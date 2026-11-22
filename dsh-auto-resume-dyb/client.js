@@ -14,7 +14,7 @@ window.__ModuleLoader__.load({
 		const NS = "auto-resume";
 		const API = "/api/auto-resume";
 		const POLL_MS = 60_000;
-		const CLIENT_VERSION = "0.1.2";
+		const CLIENT_VERSION = "0.1.3-dev";
 
 		const FALLBACK = {
 			open: "待续任务",
