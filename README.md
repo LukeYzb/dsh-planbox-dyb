@@ -16,7 +16,7 @@ git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3
 
 ## 双设备开发
 
-新设备：
+新设备完整清单见 [NEW-DEVICE.md](./NEW-DEVICE.md)（含 SSH 密钥、clone、安装、验证、禁止事项）。最短路径：
 
 ```bash
 git clone git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git dsh-auto-resume-dyb
