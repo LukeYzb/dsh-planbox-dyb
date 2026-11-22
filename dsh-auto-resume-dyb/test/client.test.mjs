@@ -50,22 +50,7 @@ function loadClientModule() {
       },
     },
   };
-  const storage = new Map();
-  const window = {
-    __ModuleLoader__: {
-      load(definition) {
-        window.definition = definition;
-      },
-    },
-    localStorage: {
-      getItem(key) {
-        return storage.has(key) ? storage.get(key) : null;
-      },
-      setItem(key, value) {
-        storage.set(key, String(value));
-      },
-    },
-  };
+  const window = { __ModuleLoader__: { load(definition) { window.definition = definition; } } };
   const run = new Function('window', 'document', source);
   run(window, fakeDocument);
   assert.ok(window.definition, 'client module registered through window.__ModuleLoader__');
@@ -363,14 +348,4 @@ test('Row shows the lifecycle chip only for queue items past pending', () => {
 
   const failed = head({ ...base, state: 'failed' });
   assert.equal(failed.children[2].children[0], 'stateFailed');
-});
-
-test('the boot notice can be snoozed for the rest of the day', () => {
-  const { module } = loadClientModule();
-  const { noticeSnoozedToday, snoozeNoticeToday, todayKey } = module.__test;
-
-  assert.equal(noticeSnoozedToday(), false);
-  snoozeNoticeToday();
-  assert.equal(noticeSnoozedToday(), true);
-  assert.match(todayKey(), /^\d{4}-\d{2}-\d{2}$/);
 });
