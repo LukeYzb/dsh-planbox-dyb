@@ -1,0 +1,244 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const source = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8');
+
+function fakeReact() {
+  return {
+    createElement(type, props, ...children) {
+      return { type, props: props ?? {}, children };
+    },
+    useMemo() {
+      throw new Error('components are not rendered by this test');
+    },
+    useState() {
+      throw new Error('components are not rendered by this test');
+    },
+    useCallback() {
+      throw new Error('components are not rendered by this test');
+    },
+    useEffect() {
+      throw new Error('components are not rendered by this test');
+    },
+    useRef() {
+      throw new Error('components are not rendered by this test');
+    },
+  };
+}
+
+function loadClientModule() {
+  const appended = [];
+  const fakeDocument = {
+    querySelector() {
+      return null;
+    },
+    createElement(tag) {
+      return {
+        tag,
+        dataset: {},
+        textContent: '',
+        parentNode: null,
+      };
+    },
+    head: {
+      appendChild(node) {
+        appended.push(node);
+      },
+    },
+  };
+  const window = { __ModuleLoader__: { load(definition) { window.definition = definition; } } };
+  const run = new Function('window', 'document', source);
+  run(window, fakeDocument);
+  assert.ok(window.definition, 'client module registered through window.__ModuleLoader__');
+  assert.equal(window.definition.id, 'dsh-auto-resume-dyb');
+
+  const module = window.definition.factory((id) => {
+    if (id === 'react') return fakeReact();
+    if (id === 'react-dom') return { createPortal: () => null };
+    throw new Error(`unexpected module ${id}`);
+  });
+
+  return { module, appended, fakeDocument };
+}
+
+test('client module declares the expected injection points', () => {
+  const { module } = loadClientModule();
+  assert.deepEqual(module.inject, ['slots', 'locale']);
+  assert.equal(typeof module.apply, 'function');
+});
+
+test('tagFor shows only manual registration as 已登记', () => {
+  const { module } = loadClientModule();
+  const tagFor = module.__test?.tagFor;
+  assert.equal(typeof tagFor, 'function');
+
+  assert.deepEqual(tagFor({ source: 'queue', origin: 'manual' }), {
+    key: 'queueTag',
+    className: 'queue',
+  });
+  assert.deepEqual(tagFor({ source: 'queue', origin: 'model' }), {
+    key: 'scanTag',
+    className: 'scan',
+  });
+  assert.deepEqual(tagFor({ source: 'scan' }), { key: 'scanTag', className: 'scan' });
+  assert.deepEqual(tagFor({ source: 'abnormal' }), {
+    key: 'abnormalTag',
+    className: 'abnormal',
+  });
+});
+
+test('groupPending keeps manual registrations above everything automatic', () => {
+  const { module } = loadClientModule();
+  const groupPending = module.__test?.groupPending;
+  assert.equal(typeof groupPending, 'function');
+
+  const groups = groupPending([
+    { id: 'scan:1', source: 'scan' },
+    { id: 'queue:manual', source: 'queue', origin: 'manual' },
+    { id: 'queue:model', source: 'queue', origin: 'model' },
+    { id: 'abnormal:1', source: 'abnormal' },
+    { id: 'scan:2', source: 'scan' },
+  ]);
+  assert.deepEqual(
+    groups.registered.map((item) => item.id),
+    ['queue:manual'],
+  );
+  assert.deepEqual(
+    groups.abnormal.map((item) => item.id),
+    ['abnormal:1'],
+  );
+  assert.deepEqual(
+    groups.scanned.map((item) => item.id),
+    ['scan:1', 'queue:model', 'scan:2'],
+  );
+});
+
+test('orderPending pins the viewed item above both sections', () => {
+  const { module } = loadClientModule();
+  const orderPending = module.__test?.orderPending;
+  assert.equal(typeof orderPending, 'function');
+
+  const items = [
+    { id: 'queue:manual', source: 'queue', origin: 'manual' },
+    { id: 'queue:model', source: 'queue', origin: 'model' },
+    { id: 'scan:1', source: 'scan' },
+    { id: 'abnormal:1', source: 'abnormal' },
+  ];
+  const ordered = orderPending(items, 'scan:1');
+  assert.equal(ordered.pinned.id, 'scan:1');
+  assert.deepEqual(
+    ordered.registered.map((item) => item.id),
+    ['queue:manual'],
+  );
+  assert.deepEqual(
+    ordered.abnormal.map((item) => item.id),
+    ['abnormal:1'],
+  );
+  assert.deepEqual(
+    ordered.scanned.map((item) => item.id),
+    ['queue:model'],
+  );
+
+  const none = orderPending(items, null);
+  assert.equal(none.pinned, null);
+  assert.equal(
+    none.registered.length + none.abnormal.length + none.scanned.length,
+    items.length,
+  );
+});
+
+test('Row renders both row actions without relying on missing props', () => {
+  const { module } = loadClientModule();
+  const Row = module.__test?.Row;
+  assert.equal(typeof Row, 'function');
+
+  const t = (key) => key;
+  const item = {
+    id: 'queue:1',
+    source: 'queue',
+    sessionId: 'session-1',
+    title: '任务',
+    prompt: '续跑说明',
+    snippet: '详情',
+    updatedAt: Date.now(),
+  };
+
+  const tree = Row({ item, t, busy: true, onOpen() {}, onDismiss() {} });
+  assert.equal(tree.type, 'div');
+  assert.equal(tree.props['data-pinned'], undefined);
+  const pinnedTree = Row({ item, t, busy: false, pinned: true, onOpen() {}, onDismiss() {} });
+  assert.equal(pinnedTree.props['data-pinned'], 'true');
+  const actions = tree.children[1];
+  assert.equal(actions.props.className, 'dar-row-actions');
+  assert.deepEqual(
+    actions.children.map((button) => button.children[0]),
+    ['view', 'dismiss'],
+  );
+  assert.equal(actions.children[1].props.disabled, true);
+});
+
+
+test('apply registers the footer entry and the turn-tail entry', () => {
+  const { module, appended } = loadClientModule();
+  const slotNames = [];
+  const specs = new Map();
+  const languages = [];
+  const effects = [];
+
+  const ctx = {
+    effect(callback, label) {
+      effects.push(label);
+      const dispose = callback();
+      return typeof dispose === 'function' ? dispose : () => {};
+    },
+    locale: {
+      register(namespace, language) {
+        languages.push(`${namespace}:${language}`);
+        return () => {};
+      },
+    },
+    slots: {
+      inject(name, callback) {
+        slotNames.push(name);
+        callback();
+      },
+      register(value, component) {
+        specs.set(value.name, { ...value, component });
+        return () => {};
+      },
+    },
+  };
+
+  module.apply(ctx);
+
+  assert.deepEqual(slotNames.sort(), [
+    'conversation.chat.turnTail',
+    'sidebar.footer.action',
+  ]);
+
+  const tail = specs.get('conversation.chat.turnTail');
+  assert.equal(tail.id, 'auto-resume-tail');
+  assert.equal(tail.order, -10);
+  assert.equal(typeof tail.inject, 'function');
+  assert.deepEqual(tail.inject('session-1'), { sessionId: 'session-1' });
+  assert.equal(typeof tail.component, 'function');
+
+  const footer = specs.get('sidebar.footer.action');
+  assert.equal(footer.id, 'auto-resume');
+  assert.equal(footer.order, 20);
+  assert.equal(footer.locale, 'auto-resume');
+  assert.equal(typeof footer.component, 'function');
+
+  assert.deepEqual(languages.sort(), ['auto-resume:en', 'auto-resume:zh']);
+  assert.ok(effects.some((label) => /styles/.test(label)));
+  assert.ok(effects.some((label) => /dictionaries/.test(label)));
+  assert.equal(appended.length, 1);
+  assert.equal(appended[0].tag, 'style');
+  assert.equal(appended[0].dataset.plugin, 'dsh-auto-resume-dyb');
+  assert.match(appended[0].textContent, /\.dar-panel/);
+  assert.match(appended[0].textContent, /\.dar-tail-btn/);
+});
