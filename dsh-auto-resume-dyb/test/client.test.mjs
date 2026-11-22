@@ -176,9 +176,10 @@ test('Row renders both row actions without relying on missing props', () => {
   assert.equal(actions.props.className, 'dar-row-actions');
   assert.deepEqual(
     actions.children.map((button) => button.children[0]),
-    ['view', 'dismiss'],
+    ['suggest', 'view', 'dismiss'],
   );
-  assert.equal(actions.children[1].props.disabled, true);
+  assert.equal(actions.children[0].props.disabled, true); // 忙碌时「建议」也禁用
+  assert.equal(actions.children[2].props.disabled, true);
 });
 
 
@@ -289,12 +290,23 @@ test('clicking the row opens the session while row actions stay isolated', () =>
   // 行内按钮阻止冒泡，各自只做自己的事
   const actions = tree.children[1];
   const stopped = [];
-  actions.children[0].props.onClick({ stopPropagation: () => stopped.push('view') });
-  actions.children[1].props.onClick({ stopPropagation: () => stopped.push('dismiss') });
+  const suggested = [];
+  const withSuggest = Row({
+    item,
+    t,
+    onOpen: (sessionId, id) => opened.push([sessionId, id]),
+    onDismiss: (id) => dismissed.push(id),
+    onSuggest: (target) => suggested.push(target.id),
+  }).children[1];
+  withSuggest.children[0].props.onClick({ stopPropagation: () => stopped.push('suggest') });
+  assert.deepEqual(suggested, ['queue:1']);
 
-  assert.deepEqual(stopped, ['view', 'dismiss']);
+  actions.children[1].props.onClick({ stopPropagation: () => stopped.push('view') });
+  actions.children[2].props.onClick({ stopPropagation: () => stopped.push('dismiss') });
+
+  assert.deepEqual(stopped, ['suggest', 'view', 'dismiss']);
   assert.deepEqual(dismissed, ['queue:1']);
-  assert.equal(opened.length, 4); // 「忽略」不会误触发跳转
+  assert.equal(opened.length, 4); // 行内三个按钮都不会误触发整行跳转
 });
 
 test('done tasks leave the active sections and land in their own group', () => {
