@@ -98,7 +98,7 @@
 
 离线环境安装时不能走 `dsh plugin add`（registry 不可达），用上述手动方式即可；配置变更会被 HMR 热加载。
 
-开发时 `profiles/web/cordis.patch.yml` 里给 `hmr.root` 加了这个工作区，保存 `index.js` 后宿主代码会自动热重载；客户端 `client.js` 改完仍要刷新页面。
+开发时：**任何 JS 改动（`index.js` 或 `client.js`）都要重启 DSH 才生效**。宿主启动时会把每个插件的 client bundle 读进内存并按内容算出带版本号的 URL（`immutable` 缓存），F5 只会拿回启动时那份；只有配置了 `hmr.root` 且另起了客户端 dev server 时才可能免重启。
 
 ## 已验证 / 未验证
 

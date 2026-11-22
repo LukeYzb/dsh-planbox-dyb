@@ -115,5 +115,5 @@ git add -A; git commit -m "..."; git push
 
 - `install-target.ps1` 是 UTF-8 **BOM**，用编辑器另存时别去掉，否则 PowerShell 5.1 可能解析失败；
 - Windows 上 DSH 偶发 `SetNamedSecurityInfoW ... grantWrite` ACL 授权失败，按 DSH 的 ACL 诊断脚本处理；
-- 客户端改动（`client.js`）要 **F5**；宿主改动（`index.js`）要重启 DSH（或在 profile 的 `cordis.patch.yml` 里给 `hmr.root` 加上源码路径做热重载，那是本机配置，不入库）；
+- **任何 JS 改动（`index.js` / `client.js`）都要重启 DSH**：client bundle 在宿主启动时读入内存并按内容做 immutable 版本缓存，F5 拿不到新代码。只有给 `hmr.root` 配了源码路径且另起客户端 dev server 时才可能免重启（本机配置，不入库）；
 - 别再装自动续跑类插件，两边会在重启后各发一条消息。

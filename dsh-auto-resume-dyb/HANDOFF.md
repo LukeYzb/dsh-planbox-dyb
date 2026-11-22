@@ -58,7 +58,7 @@ dsh plugin --profile web add "link:/abs/path/dsh-auto-resume-dyb"
 
 ## HMR（可选，开发用）
 
-在 profile 的 `cordis.patch.yml` 里给 `hmr.root` 追加源码绝对路径；已有 `- id: hmr` 条目就追加路径，不要重复建条目。改 `index.js` 自动热重载；改 `client.js` 仍需 F5。
+在 profile 的 `cordis.patch.yml` 里给 `hmr.root` 追加源码绝对路径；已有 `- id: hmr` 条目就追加路径，不要重复建条目。HMR 只覆盖宿主半；**客户端 bundle 在宿主启动时读入内存并带内容版本号缓存，改 `client.js` 也必须重启 DSH**，F5 不够。
 
 ## 验证清单
 
@@ -88,7 +88,7 @@ node test/client.test.mjs
 - 系统提示全局注入 `auto-resume-dyb:policy`，发布版应可配置关闭；
 - 浏览器接口无鉴权：本机自用没问题，端口对外暴露时 `/api/auto-resume/resume` 等于一个可写入口；
 - 扫描仍是串行读 80 个会话尾部，打开面板的冷启动延迟可以并行化优化；
-- 客户端改动需 F5；宿主改动需重启或 HMR；
+- 任何 JS 改动都要重启 DSH：client bundle 由宿主启动时读取并做 immutable 版本缓存，F5 拿不到新代码；
 - Windows 工作区可能触发 ACL 授权失败（`SetNamedSecurityInfoW ... grantWrite`），用 DSH 的 ACL 诊断脚本处理。
 
 ## 文件清单
