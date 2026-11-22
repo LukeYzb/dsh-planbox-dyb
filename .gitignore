@@ -1,0 +1,19 @@
+# 依赖与构建产物
+node_modules/
+coverage/
+*.log
+
+# 旧快照 / 压缩包（避免装到过期版本）
+*.zip
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# 本机数据与私密配置（绝不入库）
+.env
+.env.*
+*.bak-*

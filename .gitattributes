@@ -1,0 +1,8 @@
+# 两台设备（macOS / Windows）协作：统一换行处理
+* text=auto
+*.ps1 text eol=crlf
+*.mjs text eol=lf
+*.js text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.json text eol=lf
