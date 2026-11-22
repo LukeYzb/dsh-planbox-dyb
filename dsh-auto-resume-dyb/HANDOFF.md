@@ -11,6 +11,13 @@
 - 测试：`node test/host.test.mjs`（34 项）、`node test/client.test.mjs`（6 项）
 - 未包含：`node_modules`、`~/.dsh/profiles`、`~/.dsh/auto-resume` 数据、会话日志
 
+## 仓库
+
+- CodeArts（IPD 项目 `dsh-auto-resume-dyb`）：`git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git`
+- 分支 `main`；基线提交 `26b74d9`（0.1.2）。
+- 新设备先 `git clone`，再跑 `apply-profile.mjs`（**不要**从旧设备拷 profile 或 `~/.dsh` 数据）。
+- 仓库只放源码、测试、文档、安装脚本；`.gitignore` 已排除 `node_modules/`、`*.zip`、`.env`、`*.bak-*`。
+
 ## 目标
 
 在新设备以“本地开发插件（link）”方式接入 web profile，继续开发。
