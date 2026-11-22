@@ -13,6 +13,7 @@ import {
   deferFromSession,
   evaluateQueueState,
   isAutoPrompt,
+  normalizeSnapshot,
   lastUserText,
   markerIn,
   registerRoutes,
@@ -1007,4 +1008,64 @@ test('a turn that ended before the resume does not settle the task', () => {
   // 事件没有时间戳时退回旧行为，避免条目永远卡在「继续中」
   const unknown = evaluateQueueState(false, { kind: 'completed', open: false, message: '' }, 2_000);
   assert.equal(unknown.state, 'done');
+});
+
+test('normalizeSnapshot trims, limits and returns null when empty', () => {
+  assert.equal(normalizeSnapshot({}), null);
+  assert.equal(normalizeSnapshot({ nextSteps: ['', '   '] }), null);
+
+  const snapshot = normalizeSnapshot({
+    nextSteps: ['  补样式 ', '', '重跑测试'],
+    filesTouched: ['client.js', 'index.js'],
+    verifyCommand: '  node test/host.test.mjs  ',
+    lastFailedCommand: 'node test/client.test.mjs',
+  });
+  assert.deepEqual(snapshot.nextSteps, ['补样式', '重跑测试']);
+  assert.deepEqual(snapshot.filesTouched, ['client.js', 'index.js']);
+  assert.equal(snapshot.verifyCommand, 'node test/host.test.mjs');
+  assert.equal(snapshot.lastFailedCommand, 'node test/client.test.mjs');
+
+  const many = normalizeSnapshot({ nextSteps: Array.from({ length: 20 }, (_, i) => `第${i}步`) });
+  assert.equal(many.nextSteps.length, 12);
+});
+
+test('defer_resume stores the snapshot and the resume prompt carries it', async () => {
+  const { ctx, prompts } = fakeHost();
+  const store = tempStore();
+  const tools = createToolDefinitions(ctx, store);
+  const defer = tools.find((tool) => tool.name === 'defer_resume');
+
+  const value = await defer.execute(
+    {
+      title: '结构化续跑',
+      prompt: '把 0.3.0 收尾',
+      nextSteps: ['补 client 样式', '重跑两套测试'],
+      filesTouched: ['dsh-auto-resume-dyb/client.js'],
+      verifyCommand: 'node test/host.test.mjs',
+      lastFailedCommand: 'node test/client.test.mjs',
+    },
+    { agent: { id: 's1' } },
+  );
+  assert.equal(value.ok, true);
+  assert.equal(store.queue()[0].snapshot.nextSteps.length, 2);
+
+  await resumeSelected(ctx, store, { ids: [value.id] });
+  const text = prompts[prompts.length - 1].content[0].text;
+  assert.match(text, /上次进度快照/);
+  assert.match(text, /1\) 补 client 样式；2\) 重跑两套测试/);
+  assert.match(text, /涉及文件：dsh-auto-resume-dyb\/client\.js/);
+  assert.match(text, /改完后验证：node test\/host\.test\.mjs/);
+  assert.match(text, /上次失败的命令：node test\/client\.test\.mjs/);
+});
+
+test('entries without a snapshot keep the plain resume prompt', async () => {
+  const { ctx, prompts } = fakeHost();
+  const store = tempStore();
+  const entry = deferTask(store, { sessionId: 's1', title: '普通任务', prompt: '继续做' });
+
+  await resumeSelected(ctx, store, { ids: [entry.id] });
+  const text = prompts[prompts.length - 1].content[0].text;
+  assert.match(text, /继续做/);
+  assert.doesNotMatch(text, /上次进度快照/);
+  assert.equal(store.queue()[0].snapshot, null);
 });

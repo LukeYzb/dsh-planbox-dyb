@@ -4,11 +4,11 @@
 
 ## 快照信息
 
-- 插件：`dsh-auto-resume-dyb` 0.2.0（开发态，`private: true`）
+- 插件：`dsh-auto-resume-dyb` 0.3.0（开发态，`private: true`）
 - 源码来源：`F:\AI-deepseek\插件开发 - 判断继续`
 - 打包时间：2026-11-21
 - 验证环境：DSH `0.2.2-rc.1`，Node `26.13.1`，Windows；另在 macOS / Node 24 上复核过 API 兼容性与测试
-- 测试：`node test/host.test.mjs`（39 项）、`node test/client.test.mjs`（9 项）
+- 测试：`node test/host.test.mjs`（42 项）、`node test/client.test.mjs`（10 项）
 - 未包含：`node_modules`、`~/.dsh/profiles`、`~/.dsh/auto-resume` 数据、会话日志
 
 ## 仓库
@@ -99,8 +99,8 @@ client.js             浏览器侧
 cordis.patch.yml      bundle 挂载入口
 package.json          插件 manifest
 README.md             使用/检测/边界说明
-test/host.test.mjs    宿主测试（39）
-test/client.test.mjs  客户端测试（9）
+test/host.test.mjs    宿主测试（42）
+test/client.test.mjs  客户端测试（10）
 install-target.ps1    Windows 安装脚本
 apply-profile.mjs     安装脚本的 Node 实现
 HANDOFF.md            本文件

@@ -44,6 +44,28 @@ export function markerIn(text) {
   return MARKER_PATTERNS.some((pattern) => pattern.test(value));
 }
 
+/**
+ * 把模型给的结构化续跑快照归一化：去空、限长、限条数。
+ * 四项全空时返回 null（退回纯文本 prompt）。
+ * @param {object} [input] - 原始输入。
+ * @returns {{ nextSteps: string[], filesTouched: string[], verifyCommand: string, lastFailedCommand: string } | null} 快照。
+ */
+export function normalizeSnapshot(input = {}) {
+  const list = (value, limit) =>
+    (Array.isArray(value) ? value : typeof value === 'string' ? [value] : [])
+      .map((entry) => String(entry ?? '').trim())
+      .filter((entry) => entry !== '')
+      .slice(0, limit);
+  const nextSteps = list(input?.nextSteps, 12);
+  const filesTouched = list(input?.filesTouched, 20);
+  const verifyCommand = String(input?.verifyCommand ?? '').trim().slice(0, 300);
+  const lastFailedCommand = String(input?.lastFailedCommand ?? '').trim().slice(0, 300);
+  if (nextSteps.length === 0 && filesTouched.length === 0 && verifyCommand === '' && lastFailedCommand === '') {
+    return null;
+  }
+  return { nextSteps, filesTouched, verifyCommand, lastFailedCommand };
+}
+
 /** 是否是本插件自己投递的续跑提示。 */
 export function isAutoPrompt(text) {
   return typeof text === 'string' && text.trimStart().startsWith(RESUME_PREFIX.trim());
@@ -341,6 +363,7 @@ function queueItems(store) {
         detailSource: 'prompt',
         origin: entry.origin === 'model' ? 'model' : 'manual',
         note: typeof entry.note === 'string' ? entry.note : '',
+        snapshot: entry.snapshot && typeof entry.snapshot === 'object' ? entry.snapshot : null,
         state: typeof entry.state === 'string' ? entry.state : 'pending',
         lastResumeAt: Number(entry.lastResumeAt ?? 0),
         lastOutcome: typeof entry.lastOutcome === 'string' ? entry.lastOutcome : '',
@@ -663,9 +686,37 @@ function forgetFromCache(store, doneIds, doneSessions) {
   };
 }
 
+/**
+ * 把结构化快照拼成续跑提示里的一段。
+ * @param {object | null} snapshot - 归一化后的快照。
+ * @returns {string} 多行文本；无快照时空串。
+ */
+export function snapshotText(snapshot) {
+  if (!snapshot || typeof snapshot !== 'object') return '';
+  const lines = [];
+  if (Array.isArray(snapshot.nextSteps) && snapshot.nextSteps.length > 0) {
+    lines.push(`下一步（按顺序）：${snapshot.nextSteps.map((step, index) => `${index + 1}) ${step}`).join('；')}`);
+  }
+  if (Array.isArray(snapshot.filesTouched) && snapshot.filesTouched.length > 0) {
+    lines.push(`涉及文件：${snapshot.filesTouched.join('、')}`);
+  }
+  if (typeof snapshot.lastFailedCommand === 'string' && snapshot.lastFailedCommand !== '') {
+    lines.push(`上次失败的命令：${snapshot.lastFailedCommand}`);
+  }
+  if (typeof snapshot.verifyCommand === 'string' && snapshot.verifyCommand !== '') {
+    lines.push(`改完后验证：${snapshot.verifyCommand}`);
+  }
+  return lines.join('\n');
+}
+
 function resumeText(item) {
   if (item.source === 'queue' && item.prompt) {
-    return `${RESUME_PREFIX}DSH 已重启，请继续这个任务：${item.prompt}\n（若任务已完成，请简短说明；不要重复已完成的部分。）`;
+    const detail = snapshotText(item.snapshot);
+    return (
+      `${RESUME_PREFIX}DSH 已重启，请继续这个任务：${item.prompt}` +
+      (detail === '' ? '' : `\n上次进度快照：\n${detail}`) +
+      '\n（若任务已完成，请简短说明；不要重复已完成的部分。）'
+    );
   }
   if (item.source === 'abnormal') {
     // 异常中断的会话，直接发一句“继续”最自然；完整上下文本来就在会话里。
@@ -774,6 +825,7 @@ export function deferTask(store, input) {
     prompt: String(input.prompt ?? '').trim() || '继续完成此前未完成的任务。',
     note: String(input.note ?? '').trim(),
     origin: input.origin === 'model' ? 'model' : 'manual',
+    snapshot: normalizeSnapshot(input),
     state: 'pending',
     lastResumeAt: 0,
     lastOutcome: '',
@@ -986,6 +1038,8 @@ export function createToolDefinitions(ctx, store) {
     description:
       '待续任务的主路径：凡是需要重启 DSH 才能生效、验证或继续的收尾，在结束本轮前调用本工具登记。' +
       '不要只在回复里说“请重启后继续”。登记标题与续跑说明（做到哪、重启后做什么）；' +
+      '尽量再填 nextSteps / filesTouched / verifyCommand 三项结构化快照——重启后模型靠它直接接上，' +
+      '比一句通用提示更容易一次续跑成功。' +
       '重启后侧栏“待续任务”会列出来，由用户决定何时继续。',
     parameters: {
       type: 'object',
@@ -993,6 +1047,24 @@ export function createToolDefinitions(ctx, store) {
       properties: {
         title: { type: 'string', description: '任务名，用于面板显示（不超过 120 字）' },
         prompt: { type: 'string', description: '重启后给模型的续跑说明：上次进度、下一步' },
+        nextSteps: {
+          type: 'array',
+          items: { type: 'string' },
+          description: '重启后要做的下一步，按顺序，最多 12 条（例如「补 client.js 的样式」「重跑 host.test.mjs」）',
+        },
+        filesTouched: {
+          type: 'array',
+          items: { type: 'string' },
+          description: '这次改动涉及的仓库内相对路径，最多 20 个',
+        },
+        verifyCommand: {
+          type: 'string',
+          description: '改完后验证用的命令，例如 node test/host.test.mjs',
+        },
+        lastFailedCommand: {
+          type: 'string',
+          description: '上次失败的命令；没有就留空',
+        },
         note: { type: 'string', description: '可选备注，仅内部参考' },
       },
       required: ['title', 'prompt'],
@@ -1008,11 +1080,13 @@ export function createToolDefinitions(ctx, store) {
         },
         required: ['ok', 'id', 'title', 'pending'],
       },
-      render(_args, value) {
+      render(args, value) {
+        const steps = Array.isArray(args?.nextSteps) ? args.nextSteps.length : 0;
+        const extra = steps > 0 ? `，附带 ${steps} 条下一步快照` : '（未附结构化快照）';
         return [
           {
             type: 'text',
-            text: `已登记待续任务「${value.title}」。重启后侧栏“待续任务”可一键继续（当前共 ${value.pending} 条）。`,
+            text: `已登记待续任务「${value.title}」${extra}。重启后侧栏“待续任务”可一键继续（当前共 ${value.pending} 条）。`,
           },
         ];
       },
@@ -1022,6 +1096,10 @@ export function createToolDefinitions(ctx, store) {
         sessionId: sessionIdOf(exec),
         title: args?.title,
         prompt: args?.prompt,
+        nextSteps: args?.nextSteps,
+        filesTouched: args?.filesTouched,
+        verifyCommand: args?.verifyCommand,
+        lastFailedCommand: args?.lastFailedCommand,
         note: args?.note,
         origin: 'model',
       });
@@ -1053,6 +1131,17 @@ export function createToolDefinitions(ctx, store) {
                 state: { type: 'string' },
                 lastResumeAt: { type: 'integer' },
                 lastOutcome: { type: 'string' },
+                snapshot: {
+                  type: 'object',
+                  additionalProperties: false,
+                  properties: {
+                    nextSteps: { type: 'array', items: { type: 'string' } },
+                    filesTouched: { type: 'array', items: { type: 'string' } },
+                    verifyCommand: { type: 'string' },
+                    lastFailedCommand: { type: 'string' },
+                  },
+                  required: ['nextSteps', 'filesTouched', 'verifyCommand', 'lastFailedCommand'],
+                },
                 updatedAt: { type: 'integer' },
                 prompt: { type: 'string' },
                 snippet: { type: 'string' },
@@ -1116,6 +1205,7 @@ export function createToolDefinitions(ctx, store) {
           state: item.state ?? 'pending',
           lastResumeAt: Math.round(item.lastResumeAt ?? 0),
           lastOutcome: item.lastOutcome ?? '',
+          ...(item.snapshot === null || item.snapshot === undefined ? {} : { snapshot: item.snapshot }),
           updatedAt: Math.round(item.updatedAt),
           prompt: item.prompt ?? '',
           snippet: item.snippet ?? '',
@@ -1226,7 +1316,8 @@ export function apply(ctx) {
           interpolate: false,
           text:
             '待续任务约定：如果一项改动、验证或收尾必须重启 DSH 才能生效或继续，' +
-            '在结束本轮前调用 defer_resume 登记（标题 + 续跑说明：做到哪、重启后做什么）；' +
+            '在结束本轮前调用 defer_resume 登记（标题 + 续跑说明：做到哪、重启后做什么），' +
+            '并尽量填 nextSteps / filesTouched / verifyCommand，让重启后能直接接上；' +
             '不要只在回复里让用户“重启后继续”。',
         }),
       'auto-resume: policy',

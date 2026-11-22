@@ -14,7 +14,7 @@ window.__ModuleLoader__.load({
 		const NS = "auto-resume";
 		const API = "/api/auto-resume";
 		const POLL_MS = 60_000;
-		const CLIENT_VERSION = "0.2.0";
+		const CLIENT_VERSION = "0.3.0";
 
 		const FALLBACK = {
 			open: "待续任务",
@@ -228,6 +228,7 @@ window.__ModuleLoader__.load({
 			".dar-section{padding:9px 9px 3px;font-size:10.5px;line-height:15px;letter-spacing:.03em;color:var(--dsw-alias-label-tertiary,#8b8f95)}",
 			".dar-section-pinned{color:var(--dsw-alias-state-business-primary,#4c8dff);font-weight:600}",
 			".dar-section-abnormal{color:#ff9a9d}",
+			".dar-next{font-size:11px;line-height:16px;color:#9dbcff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
 			".dar-snippet{font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-secondary,#b6bac0);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}",
 			".dar-meta{display:flex;align-items:center;gap:5px;font-size:10.5px;line-height:15px;color:var(--dsw-alias-label-tertiary,#8b8f95);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
 			".dar-dot{opacity:.6}",
@@ -269,6 +270,25 @@ window.__ModuleLoader__.load({
 			return { key: "scanTag", className: "scan" };
 		}
 
+		/** 结构化快照的第一条下一步 + 完整悬停内容。 */
+		function nextStep(item) {
+			const snapshot = item && item.snapshot;
+			if (!snapshot || !Array.isArray(snapshot.nextSteps) || snapshot.nextSteps.length === 0) {
+				return null;
+			}
+			const more = snapshot.nextSteps.length - 1;
+			const files =
+				Array.isArray(snapshot.filesTouched) && snapshot.filesTouched.length > 0
+					? `\n文件：${snapshot.filesTouched.join('、')}`
+					: '';
+			const verify = snapshot.verifyCommand ? `\n验证：${snapshot.verifyCommand}` : '';
+			const failed = snapshot.lastFailedCommand ? `\n上次失败：${snapshot.lastFailedCommand}` : '';
+			return {
+				text: `下一步：${snapshot.nextSteps[0]}${more > 0 ? `（+${more}）` : ''}`,
+				full: snapshot.nextSteps.map((step, index) => `${index + 1}. ${step}`).join('\n') + files + verify + failed,
+			};
+		}
+
 		function Row(props) {
 			const { item, t, busy, pinned, onOpen, onDismiss } = props;
 			const queue = item.source === "queue";
@@ -277,6 +297,7 @@ window.__ModuleLoader__.load({
 			const full = queue ? item.prompt : item.snippet;
 			// 整行可点：和「查看」同一条路径（跳转 + 置顶），行内按钮自己 stopPropagation。
 			const open = () => onOpen(item.sessionId, item.id);
+			const next = nextStep(item);
 			return h(
 				"div",
 				{
@@ -312,6 +333,7 @@ window.__ModuleLoader__.load({
 					detail
 						? h("div", { className: "dar-snippet", title: full || detail }, detail)
 						: null,
+					next ? h("div", { className: "dar-next", title: next.full }, next.text) : null,
 					h(
 						"div",
 						{ className: "dar-meta" },
@@ -871,6 +893,7 @@ window.__ModuleLoader__.load({
 				orderPending,
 				tagFor,
 				isDone,
+				nextStep,
 			},
 		};
 	},
