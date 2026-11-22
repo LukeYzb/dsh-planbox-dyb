@@ -50,7 +50,22 @@ function loadClientModule() {
       },
     },
   };
-  const window = { __ModuleLoader__: { load(definition) { window.definition = definition; } } };
+  const storage = new Map();
+  const window = {
+    __ModuleLoader__: {
+      load(definition) {
+        window.definition = definition;
+      },
+    },
+    localStorage: {
+      getItem(key) {
+        return storage.has(key) ? storage.get(key) : null;
+      },
+      setItem(key, value) {
+        storage.set(key, String(value));
+      },
+    },
+  };
   const run = new Function('window', 'document', source);
   run(window, fakeDocument);
   assert.ok(window.definition, 'client module registered through window.__ModuleLoader__');
@@ -295,4 +310,67 @@ test('clicking the row opens the session while row actions stay isolated', () =>
   assert.deepEqual(stopped, ['view', 'dismiss']);
   assert.deepEqual(dismissed, ['queue:1']);
   assert.equal(opened.length, 4); // 「忽略」不会误触发跳转
+});
+
+test('done tasks leave the active sections and land in their own group', () => {
+  const { module } = loadClientModule();
+  const { groupPending, isDone } = module.__test;
+
+  const items = [
+    { id: 'queue:a', source: 'queue', origin: 'manual', state: 'pending' },
+    { id: 'queue:b', source: 'queue', origin: 'model', state: 'resuming' },
+    { id: 'queue:c', source: 'queue', origin: 'manual', state: 'done' },
+    { id: 'scan:s', source: 'scan' },
+    { id: 'abnormal:x', source: 'abnormal' },
+  ];
+
+  assert.equal(isDone(items[2]), true);
+  assert.equal(isDone(items[0]), false);
+  assert.equal(isDone(items[3]), false);
+
+  const groups = groupPending(items);
+  assert.deepEqual(groups.registered.map((item) => item.id), ['queue:a']);
+  assert.deepEqual(groups.scanned.map((item) => item.id), ['queue:b', 'scan:s']);
+  assert.deepEqual(groups.abnormal.map((item) => item.id), ['abnormal:x']);
+  assert.deepEqual(groups.done.map((item) => item.id), ['queue:c']);
+});
+
+test('Row shows the lifecycle chip only for queue items past pending', () => {
+  const { module } = loadClientModule();
+  const Row = module.__test.Row;
+  const t = (key) => key;
+  const base = {
+    id: 'queue:1',
+    source: 'queue',
+    origin: 'manual',
+    sessionId: 's',
+    title: '标题',
+    prompt: '说明',
+    snippet: '详情',
+    updatedAt: 1,
+  };
+  const head = (item) =>
+    Row({ item, t, onOpen() {}, onDismiss() {} }).children[0].children[0];
+
+  // 未推进到 pending 之后时不渲染状态标签（第三个子节点是 null 占位）
+  assert.equal(head({ ...base, state: 'pending' }).children[2], null);
+  assert.equal(head({ ...base, source: 'scan', state: 'done' }).children[2], null);
+
+  const running = head({ ...base, state: 'resuming' });
+  assert.equal(running.children.filter(Boolean).length, 3);
+  assert.equal(running.children[2].props.className, 'dar-state dar-state-resuming');
+  assert.equal(running.children[2].children[0], 'stateResuming');
+
+  const failed = head({ ...base, state: 'failed' });
+  assert.equal(failed.children[2].children[0], 'stateFailed');
+});
+
+test('the boot notice can be snoozed for the rest of the day', () => {
+  const { module } = loadClientModule();
+  const { noticeSnoozedToday, snoozeNoticeToday, todayKey } = module.__test;
+
+  assert.equal(noticeSnoozedToday(), false);
+  snoozeNoticeToday();
+  assert.equal(noticeSnoozedToday(), true);
+  assert.match(todayKey(), /^\d{4}-\d{2}-\d{2}$/);
 });

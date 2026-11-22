@@ -14,7 +14,7 @@ window.__ModuleLoader__.load({
 		const NS = "auto-resume";
 		const API = "/api/auto-resume";
 		const POLL_MS = 60_000;
-		const CLIENT_VERSION = "0.1.3-dev";
+		const CLIENT_VERSION = "0.2.0";
 
 		const FALLBACK = {
 			open: "待续任务",
@@ -51,6 +51,14 @@ window.__ModuleLoader__.load({
 			minutesAgo: "{n} 分钟前",
 			hoursAgo: "{n} 小时前",
 			daysAgo: "{n} 天前",
+			stateResuming: "继续中",
+			stateDone: "已完成",
+			stateFailed: "失败",
+			doneSection: "已完成（{n}）",
+			noticeText: "有 {n} 个待续任务",
+			noticeView: "查看",
+			noticeResume: "全部继续",
+			noticeDismiss: "今天不再提醒",
 		};
 
 		const ZH = { ...FALLBACK };
@@ -91,6 +99,14 @@ window.__ModuleLoader__.load({
 			minutesAgo: "{n} min ago",
 			hoursAgo: "{n} h ago",
 			daysAgo: "{n} d ago",
+			stateResuming: "Running",
+			stateDone: "Done",
+			stateFailed: "Failed",
+			doneSection: "Completed ({n})",
+			noticeText: "{n} pending task(s)",
+			noticeView: "View",
+			noticeResume: "Resume all",
+			noticeDismiss: "Don't remind today",
 		};
 
 		function fill(template, params) {
@@ -186,6 +202,17 @@ window.__ModuleLoader__.load({
 			".dar-tail-btn[data-state=\"error\"]{color:#ff9a9d;border-color:rgba(255,154,157,.5)}",
 			".dar-badge{position:absolute;top:-4px;right:-4px;min-width:15px;height:15px;padding:0 4px;border-radius:999px;background:#e5484d;color:#fff;font-size:10px;line-height:15px;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px var(--dsw-alias-bg-layer-1,#1e1e1f)}",
 			".dar-backdrop{position:fixed;inset:0;background:transparent;z-index:79}",
+			".dar-banner{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:78;display:flex;align-items:center;gap:8px;max-width:min(640px,calc(100vw - 32px));padding:7px 8px 7px 12px;border-radius:10px;background:var(--dsw-alias-bg-layer-1,#1e1e1f);border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.14));box-shadow:var(--dsw-elevation-panel,0 10px 30px rgba(0,0,0,.35));color:var(--dsw-alias-label-primary,#e8eaed);font-size:12.5px;font-family:inherit;box-sizing:border-box}",
+			".dar-banner *{box-sizing:border-box}",
+			".dar-banner-icon{display:inline-flex;align-items:center;color:var(--dsw-alias-state-business-primary,#4c8dff);flex:none}",
+			".dar-banner-text{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+			".dar-banner-btn{flex:none;height:24px;padding:0 9px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary,#b6bac0);font:inherit;font-size:12px;cursor:pointer}",
+			".dar-banner-btn:hover{background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.08));color:var(--dsw-alias-label-primary,#e8eaed)}",
+			".dar-banner-primary{flex:none;height:24px;padding:0 11px;border:0;border-radius:6px;background:var(--dsw-alias-state-business-primary,#4c8dff);color:#fff;font:inherit;font-size:12px;font-weight:600;cursor:pointer}",
+			".dar-banner-primary:hover:not(:disabled){filter:brightness(1.08)}",
+			".dar-banner-primary:disabled{opacity:.55;cursor:default}",
+			".dar-banner-close{flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-tertiary,#8b8f95);cursor:pointer}",
+			".dar-banner-close:hover{background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.08));color:var(--dsw-alias-label-primary,#e8eaed)}",
 			".dar-panel{position:fixed;left:12px;bottom:62px;z-index:80;display:flex;flex-direction:column;width:min(420px,calc(100vw - 24px));max-height:min(70vh,560px);box-sizing:border-box;background:var(--dsw-alias-bg-layer-1,#1e1e1f);border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.12));border-radius:var(--dsw-radius-lg,14px);box-shadow:var(--dsw-elevation-panel,0 16px 40px rgba(0,0,0,.4));color:var(--dsw-alias-label-primary,#e8eaed);font-size:13px;font-family:inherit;overflow:hidden}",
 			".dar-panel *{box-sizing:border-box}",
 			"@media (prefers-reduced-motion:no-preference){.dar-panel{animation:dar-in .14s ease-out}}",
@@ -211,6 +238,12 @@ window.__ModuleLoader__.load({
 			".dar-tag.queue{background:rgba(76,141,255,.18);color:#9dbcff}",
 			".dar-tag.abnormal{background:rgba(229,72,77,.16);color:#ff9a9d}",
 			".dar-tag.scan{background:rgba(255,196,0,.16);color:#e7c063}",
+			".dar-state{flex:none;padding:0 5px;border-radius:5px;font-size:10px;line-height:15px;background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.08));color:var(--dsw-alias-label-secondary,#b6bac0)}",
+			".dar-state-resuming{background:rgba(76,141,255,.18);color:#9dbcff}",
+			".dar-state-done{background:rgba(63,185,80,.16);color:#8fd18f}",
+			".dar-state-failed{background:rgba(229,72,77,.16);color:#ff9a9d}",
+			".dar-row[data-done=\"true\"]{opacity:.72}",
+			".dar-section-done{color:#8fd18f}",
 			".dar-section{padding:9px 9px 3px;font-size:10.5px;line-height:15px;letter-spacing:.03em;color:var(--dsw-alias-label-tertiary,#8b8f95)}",
 			".dar-section-pinned{color:var(--dsw-alias-state-business-primary,#4c8dff);font-weight:600}",
 			".dar-section-abnormal{color:#ff9a9d}",
@@ -243,6 +276,30 @@ window.__ModuleLoader__.load({
 			};
 		}
 
+		const NOTICE_KEY = "dsh-auto-resume-dyb:notice-date";
+
+		function todayKey() {
+			const now = new Date();
+			const pad = (value) => String(value).padStart(2, "0");
+			return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+		}
+
+		function noticeSnoozedToday() {
+			try {
+				return window.localStorage.getItem(NOTICE_KEY) === todayKey();
+			} catch (cause) {
+				return false;
+			}
+		}
+
+		function snoozeNoticeToday() {
+			try {
+				window.localStorage.setItem(NOTICE_KEY, todayKey());
+			} catch (cause) {
+				/* 隐私模式/禁用存储时忽略 */
+			}
+		}
+
 		let pluginCtx = null;
 		// 会话切换可能导致组件的宿主重新挂载；把面板开关和置顶项记在模块级，避免“查看”后面板消失。
 		const panelState = { open: false, pinnedId: null };
@@ -268,6 +325,7 @@ window.__ModuleLoader__.load({
 				{
 					className: "dar-row",
 					"data-pinned": pinned ? "true" : undefined,
+					"data-done": isDone(item) ? "true" : undefined,
 					role: "button",
 					tabIndex: 0,
 					"aria-label": t("view"),
@@ -286,6 +344,13 @@ window.__ModuleLoader__.load({
 						{ className: "dar-row-head" },
 						h("span", { className: "dar-title", title: item.title }, item.title),
 						h("span", { className: "dar-tag " + tag.className }, t(tag.key)),
+						item.source === "queue" && item.state && item.state !== "pending"
+							? h(
+									"span",
+									{ className: "dar-state dar-state-" + item.state },
+									t("state" + item.state.charAt(0).toUpperCase() + item.state.slice(1)),
+								)
+							: null,
 					),
 					detail
 						? h("div", { className: "dar-snippet", title: full || detail }, detail)
@@ -334,13 +399,20 @@ window.__ModuleLoader__.load({
 			);
 		}
 
+		function isDone(item) {
+			return item.source === "queue" && item.state === "done";
+		}
+
 		function groupPending(items) {
+			const done = items.filter(isDone);
+			const active = items.filter((item) => !isDone(item));
 			return {
-				registered: items.filter((item) => item.source === "queue" && item.origin !== "model"),
-				abnormal: items.filter((item) => item.source === "abnormal"),
-				scanned: items.filter((item) =>
+				registered: active.filter((item) => item.source === "queue" && item.origin !== "model"),
+				abnormal: active.filter((item) => item.source === "abnormal"),
+				scanned: active.filter((item) =>
 					item.source === "queue" ? item.origin === "model" : item.source !== "abnormal",
 				),
+				done,
 			};
 		}
 
@@ -371,7 +443,7 @@ window.__ModuleLoader__.load({
 			} else if (items.length === 0) {
 				body = h("div", { className: "dar-hint" }, t("empty"));
 			} else {
-				const { pinned, registered, abnormal, scanned } = orderPending(items, pinnedId);
+				const { pinned, registered, abnormal, scanned, done } = orderPending(items, pinnedId);
 				const nodes = [];
 				if (pinned !== null) {
 					nodes.push(
@@ -425,6 +497,18 @@ window.__ModuleLoader__.load({
 						nodes.push(
 							h(Row, { key: item.id, item, t, busy, onOpen, onDismiss }),
 						);
+					}
+				}
+				if (done.length > 0) {
+					nodes.push(
+						h(
+							"div",
+							{ className: "dar-section dar-section-done", key: "section-done" },
+							t("doneSection", { n: done.length }),
+						),
+					);
+					for (const item of done) {
+						nodes.push(h(Row, { key: item.id, item, t, busy, onOpen, onDismiss }));
 					}
 				}
 				body = nodes;
@@ -512,6 +596,10 @@ window.__ModuleLoader__.load({
 			const [error, setError] = React.useState(null);
 			const [result, setResult] = React.useState(null);
 			const [pinnedId, setPinnedId] = React.useState(panelState.pinnedId);
+			// 启动横幅：有货才出现；关掉或点「今天不再提醒」后本次不再打扰。
+			const [noticeClosed, setNoticeClosed] = React.useState(false);
+			const showNotice =
+				items.length > 0 && !open && !noticeClosed && !noticeSnoozedToday();
 
 			React.useEffect(() => {
 				panelState.open = open;
@@ -686,6 +774,61 @@ window.__ModuleLoader__.load({
 						: h("span", { className: "dar-trigger-label" }, label),
 					badge > 0 ? h("span", { className: "dar-badge" }, badge > 99 ? "99+" : badge) : null,
 				),
+				showNotice
+					? ReactDOM.createPortal(
+							h(
+								"div",
+								{ className: "dar-banner", role: "status" },
+								h("span", { className: "dar-banner-icon" }, ICON),
+								h(
+									"span",
+									{ className: "dar-banner-text" },
+									t("noticeText", { n: items.length }),
+								),
+								h(
+									"button",
+									{
+										type: "button",
+										className: "dar-banner-btn",
+										onClick: () => {
+											setNoticeClosed(true);
+											setOpen(true);
+											void load(true);
+										},
+									},
+									t("noticeView"),
+								),
+								h(
+									"button",
+									{
+										type: "button",
+										className: "dar-banner-primary",
+										disabled: busy,
+										onClick: () => {
+											setNoticeClosed(true);
+											void resume(null);
+										},
+									},
+									busy ? t("resuming") : t("noticeResume"),
+								),
+								h(
+									"button",
+									{
+										type: "button",
+										className: "dar-banner-close",
+										title: t("noticeDismiss"),
+										"aria-label": t("noticeDismiss"),
+										onClick: () => {
+											snoozeNoticeToday();
+											setNoticeClosed(true);
+										},
+									},
+									CLOSE_ICON,
+								),
+							),
+							document.body,
+						)
+					: null,
 				open
 					? ReactDOM.createPortal(
 							h(Panel, {
@@ -820,6 +963,20 @@ window.__ModuleLoader__.load({
 			}
 		}
 
-		return { inject: ["slots", "locale"], apply, __test: { Row, Panel, groupPending, orderPending, tagFor } };
+		return {
+			inject: ["slots", "locale"],
+			apply,
+			__test: {
+				Row,
+				Panel,
+				groupPending,
+				orderPending,
+				tagFor,
+				isDone,
+				todayKey,
+				noticeSnoozedToday,
+				snoozeNoticeToday,
+			},
+		};
 	},
 });
