@@ -4,7 +4,7 @@
 
 ## 快照信息
 
-- 插件：`dsh-auto-resume-dyb` 0.1.2（开发态，`private: true`）
+- 插件：`dsh-auto-resume-dyb` 0.1.3-dev（开发态，`private: true`）
 - 源码来源：`F:\AI-deepseek\插件开发 - 判断继续`
 - 打包时间：2026-11-21
 - 验证环境：DSH `0.2.2-rc.1`，Node `26.13.1`，Windows；另在 macOS / Node 24 上复核过 API 兼容性与测试
@@ -14,7 +14,7 @@
 ## 仓库
 
 - CodeArts（IPD 项目 `dsh-auto-resume-dyb`）：`git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git`
-- 分支 `main`；基线提交 `26b74d9`（0.1.2）。
+- 分支 `main`；起始基线 `26b74d9`（0.1.2），当前开发版本 `0.1.3-dev`。
 - 新设备先 `git clone`，再跑 `apply-profile.mjs`（**不要**从旧设备拷 profile 或 `~/.dsh` 数据）。
 - 仓库只放源码、测试、文档、安装脚本；`.gitignore` 已排除 `node_modules/`、`*.zip`、`.env`、`*.bak-*`。
 
