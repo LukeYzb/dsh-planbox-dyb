@@ -349,3 +349,45 @@ test('Row shows the lifecycle chip only for queue items past pending', () => {
   const failed = head({ ...base, state: 'failed' });
   assert.equal(failed.children[2].children[0], 'stateFailed');
 });
+
+test('Row surfaces the first next step when a snapshot exists', () => {
+  const { module } = loadClientModule();
+  const { Row, nextStep } = module.__test;
+  const t = (key) => key;
+  const base = {
+    id: 'queue:1',
+    source: 'queue',
+    origin: 'model',
+    sessionId: 's',
+    title: '标题',
+    prompt: '说明',
+    snippet: '详情',
+    updatedAt: 1,
+    state: 'pending',
+  };
+  const item = {
+    ...base,
+    snapshot: {
+      nextSteps: ['补样式', '重跑测试'],
+      filesTouched: ['client.js'],
+      verifyCommand: 'node test/host.test.mjs',
+      lastFailedCommand: '',
+    },
+  };
+
+  const next = nextStep(item);
+  assert.equal(next.text, '下一步：补样式（+1）');
+  assert.match(next.full, /2\. 重跑测试/);
+  assert.match(next.full, /文件：client\.js/);
+  assert.match(next.full, /验证：node test\/host\.test\.mjs/);
+
+  const row = Row({ item, t, onOpen() {}, onDismiss() {} });
+  const nextNode = row.children[0].children.find(
+    (child) => child && child.props && child.props.className === 'dar-next',
+  );
+  assert.ok(nextNode, 'next-step line is rendered');
+  assert.equal(nextNode.props.title, next.full);
+
+  assert.equal(nextStep({ ...base, snapshot: null }), null);
+  assert.equal(nextStep({ ...base, snapshot: { nextSteps: [] } }), null);
+});
