@@ -200,8 +200,9 @@ window.__ModuleLoader__.load({
 			".dar-body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:6px}",
 			".dar-hint{padding:22px 12px;font-size:12px;line-height:19px;color:var(--dsw-alias-label-tertiary,#8b8f95);text-align:center}",
 			".dar-error{margin:6px 6px 0;padding:7px 9px;border-radius:8px;background:rgba(229,72,77,.14);color:#ff9a9d;font-size:12px;line-height:18px;word-break:break-word}",
-			".dar-row{display:flex;align-items:flex-start;gap:8px;padding:8px;border-radius:9px}",
+			".dar-row{display:flex;align-items:flex-start;gap:8px;padding:8px;border-radius:9px;cursor:pointer}",
 			".dar-row:hover{background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.05))}",
+			".dar-row:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#4c8dff);outline-offset:-2px}",
 			".dar-row[data-pinned=\"true\"]{background:rgba(76,141,255,.10);box-shadow:inset 0 0 0 1px rgba(76,141,255,.35)}",
 			".dar-row-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:3px}",
 			".dar-row-head{display:flex;align-items:center;gap:6px;min-width:0}",
@@ -260,9 +261,23 @@ window.__ModuleLoader__.load({
 			const tag = tagFor(item);
 			const detail = queue ? item.snippet || item.prompt : item.snippet;
 			const full = queue ? item.prompt : item.snippet;
+			// 整行可点：和「查看」同一条路径（跳转 + 置顶），行内按钮自己 stopPropagation。
+			const open = () => onOpen(item.sessionId, item.id);
 			return h(
 				"div",
-				{ className: "dar-row", "data-pinned": pinned ? "true" : undefined },
+				{
+					className: "dar-row",
+					"data-pinned": pinned ? "true" : undefined,
+					role: "button",
+					tabIndex: 0,
+					"aria-label": t("view"),
+					onClick: open,
+					onKeyDown: (event) => {
+						if (event.key !== "Enter" && event.key !== " ") return;
+						event.preventDefault();
+						open();
+					},
+				},
 				h(
 					"div",
 					{ className: "dar-row-main" },
@@ -293,7 +308,10 @@ window.__ModuleLoader__.load({
 							className: "dar-mini",
 							title: t("view"),
 							"aria-label": t("view"),
-							onClick: () => onOpen(item.sessionId, item.id),
+							onClick: (event) => {
+								event.stopPropagation();
+								onOpen(item.sessionId, item.id);
+							},
 						},
 						t("view"),
 					),
@@ -305,7 +323,10 @@ window.__ModuleLoader__.load({
 							disabled: busy,
 							title: t("dismiss"),
 							"aria-label": t("dismiss"),
-							onClick: () => onDismiss(item.id),
+							onClick: (event) => {
+								event.stopPropagation();
+								onDismiss(item.id);
+							},
 						},
 						t("dismiss"),
 					),

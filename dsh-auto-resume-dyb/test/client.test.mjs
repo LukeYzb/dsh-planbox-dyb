@@ -242,3 +242,57 @@ test('apply registers the footer entry and the turn-tail entry', () => {
   assert.match(appended[0].textContent, /\.dar-panel/);
   assert.match(appended[0].textContent, /\.dar-tail-btn/);
 });
+
+test('clicking the row opens the session while row actions stay isolated', () => {
+  const { module } = loadClientModule();
+  const Row = module.__test?.Row;
+  assert.equal(typeof Row, 'function');
+
+  const t = (key) => key;
+  const item = {
+    id: 'queue:1',
+    source: 'queue',
+    sessionId: 'session-1',
+    title: '任务',
+    prompt: '续跑说明',
+    snippet: '详情',
+    updatedAt: Date.now(),
+  };
+  const opened = [];
+  const dismissed = [];
+  const tree = Row({
+    item,
+    t,
+    onOpen: (sessionId, id) => opened.push([sessionId, id]),
+    onDismiss: (id) => dismissed.push(id),
+  });
+
+  assert.equal(tree.props.role, 'button');
+  assert.equal(tree.props.tabIndex, 0);
+  assert.equal(tree.props['aria-label'], 'view');
+
+  // 点整行 = 点「查看」
+  tree.props.onClick({});
+  assert.deepEqual(opened, [['session-1', 'queue:1']]);
+
+  // 键盘：Enter / 空格触发，其它键不拦截
+  let prevented = 0;
+  const preventDefault = () => {
+    prevented += 1;
+  };
+  tree.props.onKeyDown({ key: 'Enter', preventDefault });
+  tree.props.onKeyDown({ key: ' ', preventDefault });
+  tree.props.onKeyDown({ key: 'a', preventDefault });
+  assert.equal(prevented, 2);
+  assert.equal(opened.length, 3);
+
+  // 行内按钮阻止冒泡，各自只做自己的事
+  const actions = tree.children[1];
+  const stopped = [];
+  actions.children[0].props.onClick({ stopPropagation: () => stopped.push('view') });
+  actions.children[1].props.onClick({ stopPropagation: () => stopped.push('dismiss') });
+
+  assert.deepEqual(stopped, ['view', 'dismiss']);
+  assert.deepEqual(dismissed, ['queue:1']);
+  assert.equal(opened.length, 4); // 「忽略」不会误触发跳转
+});
