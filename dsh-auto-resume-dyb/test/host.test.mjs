@@ -1069,3 +1069,24 @@ test('entries without a snapshot keep the plain resume prompt', async () => {
   assert.doesNotMatch(text, /上次进度快照/);
   assert.equal(store.queue()[0].snapshot, null);
 });
+
+test('pending items carry a suggestion text without the auto prefix', async () => {
+  const { ctx } = fakeHost();
+  const store = tempStore();
+  deferTask(store, {
+    sessionId: 's1',
+    title: '建议文本',
+    prompt: '把样式补完',
+    nextSteps: ['补 client 样式', '重跑测试'],
+    verifyCommand: 'node test/host.test.mjs',
+  });
+
+  const pending = await collectPending(ctx, store, { refresh: true, now: 10_000 });
+  const item = pending.items.find((candidate) => candidate.source === 'queue');
+  assert.ok(item, 'queue item exists');
+  assert.doesNotMatch(item.suggestion, /^\[自动继续\]/);
+  assert.match(item.suggestion, /把样式补完/);
+  assert.match(item.suggestion, /上次进度快照/);
+  assert.match(item.suggestion, /1\) 补 client 样式；2\) 重跑测试/);
+  assert.match(item.suggestion, /改完后验证：node test\/host\.test\.mjs/);
+});

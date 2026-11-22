@@ -603,8 +603,9 @@ export async function collectPending(ctx, store, options = {}) {
     .filter((item) => !known.has(item.sessionId))
     .sort((left, right) => right.updatedAt - left.updatedAt);
 
+  const items = [...queue, ...extra].map((item) => ({ ...item, suggestion: suggestionFor(item) }));
   return {
-    items: [...queue, ...extra],
+    items,
     queueCount: queue.length,
     scanCount: extra.length,
     scannedAt: scanned.scannedAt,
@@ -726,6 +727,17 @@ function resumeText(item) {
     `${RESUME_PREFIX}DSH 已重启。请接着处理本会话里此前标注“等重启后继续”的任务：` +
     '先确认上次做到哪里，再从未完成处继续，不要重做已完成的部分；如果任务已经完成，请简短说明。'
   );
+}
+
+/**
+ * 面板「建议」按钮要填进输入框的文本：就是即将投递的续跑提示，
+ * 但去掉 `[自动继续] ` 前缀（手动发送时不该带这个标记）。
+ * @param {object} item - 待续项。
+ * @returns {string} 建议文本。
+ */
+export function suggestionFor(item) {
+  const text = resumeText(item);
+  return text.startsWith(RESUME_PREFIX) ? text.slice(RESUME_PREFIX.length) : text;
 }
 
 /**

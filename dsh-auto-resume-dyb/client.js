@@ -14,7 +14,7 @@ window.__ModuleLoader__.load({
 		const NS = "auto-resume";
 		const API = "/api/auto-resume";
 		const POLL_MS = 60_000;
-		const CLIENT_VERSION = "0.3.0";
+		const CLIENT_VERSION = "0.4.0";
 
 		const FALLBACK = {
 			open: "待续任务",
@@ -51,6 +51,14 @@ window.__ModuleLoader__.load({
 			minutesAgo: "{n} 分钟前",
 			hoursAgo: "{n} 小时前",
 			daysAgo: "{n} 天前",
+			suggest: "建议",
+			fillAppendTitle: "输入框已有内容",
+			fillAppendText: "是否从下一行开始填入建议？",
+			fillOk: "确定",
+			fillCancel: "取消",
+			fillDone: "已填入建议",
+			fillCopied: "无法直接填入，已复制到剪贴板",
+			fillFailed: "填入失败：{message}",
 			stateResuming: "继续中",
 			stateDone: "已完成",
 			stateFailed: "失败",
@@ -95,6 +103,14 @@ window.__ModuleLoader__.load({
 			minutesAgo: "{n} min ago",
 			hoursAgo: "{n} h ago",
 			daysAgo: "{n} d ago",
+			suggest: "Fill",
+			fillAppendTitle: "Composer already has content",
+			fillAppendText: "Append the suggestion below the existing text?",
+			fillOk: "Append",
+			fillCancel: "Cancel",
+			fillDone: "Suggestion filled",
+			fillCopied: "Copied to clipboard instead",
+			fillFailed: "Fill failed: {message}",
 			stateResuming: "Running",
 			stateDone: "Done",
 			stateFailed: "Failed",
@@ -194,6 +210,18 @@ window.__ModuleLoader__.load({
 			".dar-tail-btn[data-state=\"error\"]{color:#ff9a9d;border-color:rgba(255,154,157,.5)}",
 			".dar-badge{position:absolute;top:-4px;right:-4px;min-width:15px;height:15px;padding:0 4px;border-radius:999px;background:#e5484d;color:#fff;font-size:10px;line-height:15px;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px var(--dsw-alias-bg-layer-1,#1e1e1f)}",
 			".dar-backdrop{position:fixed;inset:0;background:transparent;z-index:79}",
+			".dar-toast{position:fixed;left:12px;bottom:100px;z-index:81;padding:7px 10px;border-radius:8px;background:var(--dsw-alias-bg-layer-1,#1e1e1f);border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.12));box-shadow:0 8px 24px rgba(0,0,0,.35);font-size:12px;color:var(--dsw-alias-label-primary,#e8eaed)}",
+			".dar-toast.ok{color:#8fd18f}",
+			".dar-toast.bad{color:#ff9a9d}",
+			".dar-modal-backdrop{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45)}",
+			".dar-modal{width:min(360px,calc(100vw - 40px));padding:16px 18px 12px;border-radius:12px;background:var(--dsw-alias-bg-layer-1,#1e1e1f);border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.14));box-shadow:0 18px 46px rgba(0,0,0,.5);color:var(--dsw-alias-label-primary,#e8eaed);font-size:13px;box-sizing:border-box}",
+			".dar-modal-title{font-weight:600;margin-bottom:6px}",
+			".dar-modal-text{font-size:12.5px;line-height:19px;color:var(--dsw-alias-label-secondary,#b6bac0);margin-bottom:14px}",
+			".dar-modal-actions{display:flex;justify-content:flex-end;gap:8px}",
+			".dar-modal-btn{height:28px;padding:0 14px;border:1px solid rgba(128,128,128,.4);border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:12px;cursor:pointer}",
+			".dar-modal-btn:hover{background:rgba(128,128,128,.14)}",
+			".dar-modal-btn.primary{border-color:transparent;background:var(--dsw-alias-state-business-primary,#4c8dff);color:#fff;font-weight:600}",
+			".dar-modal-btn.primary:hover{filter:brightness(1.08)}",
 			".dar-panel{position:fixed;left:12px;bottom:62px;z-index:80;display:flex;flex-direction:column;width:min(420px,calc(100vw - 24px));max-height:min(70vh,560px);box-sizing:border-box;background:var(--dsw-alias-bg-layer-1,#1e1e1f);border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.12));border-radius:var(--dsw-radius-lg,14px);box-shadow:var(--dsw-elevation-panel,0 16px 40px rgba(0,0,0,.4));color:var(--dsw-alias-label-primary,#e8eaed);font-size:13px;font-family:inherit;overflow:hidden}",
 			".dar-panel *{box-sizing:border-box}",
 			"@media (prefers-reduced-motion:no-preference){.dar-panel{animation:dar-in .14s ease-out}}",
@@ -259,6 +287,46 @@ window.__ModuleLoader__.load({
 		}
 
 		let pluginCtx = null;
+
+		/** 从插件上下文取一个客户端服务；取不到返回 null（不抛）。 */
+		function clientService(name) {
+			if (pluginCtx === null) return null;
+			try {
+				const found = typeof pluginCtx.get === "function" ? pluginCtx.get(name) : undefined;
+				return found ?? pluginCtx[name] ?? null;
+			} catch (cause) {
+				return null;
+			}
+		}
+
+		function sessionBindingOf(sessionId) {
+			const sessions = clientService("sessions");
+			if (!sessions || typeof sessions.binding !== "function") return null;
+			try {
+				return sessions.binding(sessionId) ?? null;
+			} catch (cause) {
+				return null;
+			}
+		}
+
+		/** 会话切换后 binding 才会出现，轮询等一小会儿。 */
+		function waitForValue(check, timeoutMs = 1500) {
+			return new Promise((resolve) => {
+				const started = Date.now();
+				const tick = () => {
+					let value = null;
+					try {
+						value = check();
+					} catch (cause) {
+						value = null;
+					}
+					if (value !== null && value !== undefined) resolve(value);
+					else if (Date.now() - started > timeoutMs) resolve(null);
+					else window.setTimeout(tick, 50);
+				};
+				tick();
+			});
+		}
 		// 会话切换可能导致组件的宿主重新挂载；把面板开关和置顶项记在模块级，避免“查看”后面板消失。
 		const panelState = { open: false, pinnedId: null };
 
@@ -290,7 +358,7 @@ window.__ModuleLoader__.load({
 		}
 
 		function Row(props) {
-			const { item, t, busy, pinned, onOpen, onDismiss } = props;
+			const { item, t, busy, pinned, onOpen, onDismiss, onSuggest } = props;
 			const queue = item.source === "queue";
 			const tag = tagFor(item);
 			const detail = queue ? item.snippet || item.prompt : item.snippet;
@@ -350,6 +418,21 @@ window.__ModuleLoader__.load({
 						{
 							type: "button",
 							className: "dar-mini",
+							disabled: busy,
+							title: t("suggest"),
+							"aria-label": t("suggest"),
+							onClick: (event) => {
+								event.stopPropagation();
+								if (typeof onSuggest === "function") onSuggest(item);
+							},
+						},
+						t("suggest"),
+					),
+					h(
+						"button",
+						{
+							type: "button",
+							className: "dar-mini",
 							title: t("view"),
 							"aria-label": t("view"),
 							onClick: (event) => {
@@ -403,7 +486,7 @@ window.__ModuleLoader__.load({
 		}
 
 		function Panel(props) {
-			const { t, items, loading, busy, busyAction, error, result, pinnedId, onClose, onRefresh, onResume, onOpen, onDismiss } = props;
+			const { t, items, loading, busy, busyAction, error, result, pinnedId, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest } = props;
 
 			React.useEffect(() => {
 				const onKeyDown = (event) => {
@@ -433,7 +516,7 @@ window.__ModuleLoader__.load({
 						),
 					);
 					nodes.push(
-						h(Row, { key: pinned.id, item: pinned, t, busy, pinned: true, onOpen, onDismiss }),
+						h(Row, { key: pinned.id, item: pinned, t, busy, pinned: true, onOpen, onDismiss, onSuggest }),
 					);
 				}
 				if (registered.length > 0) {
@@ -446,7 +529,7 @@ window.__ModuleLoader__.load({
 					);
 					for (const item of registered) {
 						nodes.push(
-							h(Row, { key: item.id, item, t, busy, onOpen, onDismiss }),
+							h(Row, { key: item.id, item, t, busy, onOpen, onDismiss, onSuggest }),
 						);
 					}
 				}
@@ -460,7 +543,7 @@ window.__ModuleLoader__.load({
 					);
 					for (const item of abnormal) {
 						nodes.push(
-							h(Row, { key: item.id, item, t, busy, onOpen, onDismiss }),
+							h(Row, { key: item.id, item, t, busy, onOpen, onDismiss, onSuggest }),
 						);
 					}
 				}
@@ -474,7 +557,7 @@ window.__ModuleLoader__.load({
 					);
 					for (const item of scanned) {
 						nodes.push(
-							h(Row, { key: item.id, item, t, busy, onOpen, onDismiss }),
+							h(Row, { key: item.id, item, t, busy, onOpen, onDismiss, onSuggest }),
 						);
 					}
 				}
@@ -487,7 +570,7 @@ window.__ModuleLoader__.load({
 						),
 					);
 					for (const item of done) {
-						nodes.push(h(Row, { key: item.id, item, t, busy, onOpen, onDismiss }));
+						nodes.push(h(Row, { key: item.id, item, t, busy, onOpen, onDismiss, onSuggest }));
 					}
 				}
 				body = nodes;
@@ -575,6 +658,9 @@ window.__ModuleLoader__.load({
 			const [error, setError] = React.useState(null);
 			const [result, setResult] = React.useState(null);
 			const [pinnedId, setPinnedId] = React.useState(panelState.pinnedId);
+			// 「建议」：pendingFill 非空时弹确认框；fillNotice 是短暂的操作反馈。
+			const [pendingFill, setPendingFill] = React.useState(null);
+			const [fillNotice, setFillNotice] = React.useState(null);
 
 			React.useEffect(() => {
 				panelState.open = open;
@@ -719,6 +805,99 @@ window.__ModuleLoader__.load({
 				window.location.assign(`/?session=${encodeURIComponent(sessionId)}`);
 			}, []);
 
+			const copySuggestion = React.useCallback(
+				async (text) => {
+					try {
+						await navigator.clipboard.writeText(text);
+						setFillNotice({ bad: false, text: t("fillCopied") });
+					} catch (cause) {
+						setFillNotice({
+							bad: true,
+							text: t("fillFailed", { message: String(cause?.message ?? cause) }),
+						});
+					}
+				},
+				[t],
+			);
+
+			/**
+			 * 把任务的建议内容填进输入框：
+			 * 先切到目标会话，等 binding 就绪；空输入框直接填，已有内容则弹确认框，
+			 * 确认后从下一行追加（whenDraftExists: 'append'）。
+			 */
+			const suggest = React.useCallback(
+				async (item) => {
+					const text = typeof item?.suggestion === "string" ? item.suggestion : "";
+					if (text === "") return;
+
+					const workspace = clientService("uiWorkspace");
+					if (workspace && typeof workspace.openSession === "function") {
+						try {
+							workspace.openSession(item.sessionId);
+						} catch (cause) {
+							/* 切不过去也继续尝试填当前会话 */
+						}
+					}
+
+					let binding = sessionBindingOf(item.sessionId);
+					if (binding === null) binding = await waitForValue(() => sessionBindingOf(item.sessionId));
+					const conversation = clientService("conversation");
+					const input = conversation && conversation.input;
+					if (
+						binding === null ||
+						!input ||
+						typeof input.requestDraftInitialization !== "function"
+					) {
+						await copySuggestion(text);
+						return;
+					}
+
+					try {
+						const first = input.requestDraftInitialization(binding, {
+							prompt: text,
+							whenDraftExists: "keep",
+						});
+						if (first === "applied") {
+							setFillNotice({ bad: false, text: t("fillDone") });
+							return;
+						}
+						if (first !== "preserved") throw new Error(String(first));
+						setPendingFill({
+							apply: () =>
+								input.requestDraftInitialization(binding, {
+									prompt: text,
+									whenDraftExists: "append",
+								}),
+						});
+					} catch (cause) {
+						await copySuggestion(text);
+					}
+				},
+				[copySuggestion, t],
+			);
+
+			const confirmFill = React.useCallback(() => {
+				const pending = pendingFill;
+				setPendingFill(null);
+				if (pending === null) return;
+				try {
+					const result = pending.apply();
+					if (result === "applied") setFillNotice({ bad: false, text: t("fillDone") });
+					else setFillNotice({ bad: true, text: t("fillFailed", { message: String(result) }) });
+				} catch (cause) {
+					setFillNotice({
+						bad: true,
+						text: t("fillFailed", { message: String(cause?.message ?? cause) }),
+					});
+				}
+			}, [pendingFill, t]);
+
+			React.useEffect(() => {
+				if (fillNotice === null) return undefined;
+				const timer = window.setTimeout(() => setFillNotice(null), 2600);
+				return () => window.clearTimeout(timer);
+			}, [fillNotice]);
+
 			const label = t("open");
 			const badge = items.length;
 
@@ -749,6 +928,61 @@ window.__ModuleLoader__.load({
 						: h("span", { className: "dar-trigger-label" }, label),
 					badge > 0 ? h("span", { className: "dar-badge" }, badge > 99 ? "99+" : badge) : null,
 				),
+				fillNotice === null
+					? null
+					: ReactDOM.createPortal(
+							h(
+								"div",
+								{ className: "dar-toast " + (fillNotice.bad ? "bad" : "ok") },
+								fillNotice.text,
+							),
+							document.body,
+						),
+				pendingFill === null
+					? null
+					: ReactDOM.createPortal(
+							h(
+								"div",
+								{
+									className: "dar-modal-backdrop",
+									onClick: () => setPendingFill(null),
+								},
+								h(
+									"div",
+									{
+										className: "dar-modal",
+										role: "dialog",
+										"aria-modal": "true",
+										onClick: (event) => event.stopPropagation(),
+									},
+									h("div", { className: "dar-modal-title" }, t("fillAppendTitle")),
+									h("div", { className: "dar-modal-text" }, t("fillAppendText")),
+									h(
+										"div",
+										{ className: "dar-modal-actions" },
+										h(
+											"button",
+											{
+												type: "button",
+												className: "dar-modal-btn",
+												onClick: () => setPendingFill(null),
+											},
+											t("fillCancel"),
+										),
+										h(
+											"button",
+											{
+												type: "button",
+												className: "dar-modal-btn primary",
+												onClick: confirmFill,
+											},
+											t("fillOk"),
+										),
+									),
+								),
+							),
+							document.body,
+						),
 				open
 					? ReactDOM.createPortal(
 							h(Panel, {
@@ -765,6 +999,7 @@ window.__ModuleLoader__.load({
 								onResume: resume,
 								onOpen: openSession,
 								onDismiss: dismiss,
+								onSuggest: suggest,
 							}),
 							document.body,
 						)
