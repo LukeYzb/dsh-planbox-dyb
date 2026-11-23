@@ -4,7 +4,7 @@
 
 ## 快照信息
 
-- 插件：`dsh-auto-resume-dyb` 0.5.1（开发态，`private: true`）
+- 插件：`dsh-auto-resume-dyb` 0.5.2（开发态，`private: true`）
 - 源码来源：`F:\AI-deepseek\插件开发 - 判断继续`
 - 打包时间：2026-11-23
 - 验证环境：DSH `0.2.2-rc.1`，Node `26.13.1`，Windows；另在 macOS / Node 24 上复核过 API 兼容性与测试

@@ -23,6 +23,8 @@ const DEFAULT_DATA_DIR = path.join(os.homedir(), '.dsh', 'auto-resume');
 const SCAN_TTL_MS = 30_000;
 /** 单次扫描最多冷读多少个最近会话（按更新时间倒序）。 */
 const SCAN_MAX_SESSIONS = 80;
+/** 扫描时并发读会话尾部；太高会压 DSH，6 路能把 80 个会话的等待摊平。 */
+const SCAN_CONCURRENCY = 6;
 /** 异常中断默认只回溯 7 天，避免历史 error/interrupted 会话永远堆在面板里。 */
 const DEFAULT_ABNORMAL_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const MARKER_PATTERNS = [
@@ -241,7 +243,6 @@ export function createStore(options = {}) {
       const items = store.queue().filter((item) => item.sessionId !== entry.sessionId);
       items.unshift(entry);
       writeJsonAtomic(queueFile, { version: 1, items });
-      store.scanCache = null;
       return entry;
     },
 
@@ -251,7 +252,6 @@ export function createStore(options = {}) {
       const before = store.queue();
       const after = before.filter((item) => !wanted.has(item.id));
       if (after.length !== before.length) writeJsonAtomic(queueFile, { version: 1, items: after });
-      store.scanCache = null;
       return before.length - after.length;
     },
 
@@ -261,12 +261,31 @@ export function createStore(options = {}) {
       return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
     },
 
+    /**
+     * 批量忽略扫描结果：只读写一次 dismissed.json，并把对应项从扫描缓存里移除。
+     * 单条忽略也走这里，避免多选时逐条写盘。
+     */
+    dismissMany(sessionIds, at) {
+      const ids = [...new Set(sessionIds.filter((id) => typeof id === 'string' && id !== ''))];
+      if (ids.length === 0) return 0;
+      const dismissed = store.dismissed();
+      const stamp = Number(at) || Date.now();
+      for (const id of ids) dismissed[id] = stamp;
+      writeJsonAtomic(dismissedFile, dismissed);
+      const cache = store.scanCache;
+      if (cache) {
+        const done = new Set(ids);
+        cache.value = {
+          ...cache.value,
+          items: cache.value.items.filter((item) => !done.has(item.sessionId)),
+        };
+      }
+      return ids.length;
+    },
+
     /** 忽略某个扫描结果，直到该会话再次更新。 */
     dismiss(sessionId, at) {
-      const dismissed = store.dismissed();
-      dismissed[sessionId] = Number(at) || Date.now();
-      writeJsonAtomic(dismissedFile, dismissed);
-      store.scanCache = null;
+      store.dismissMany([sessionId], at);
     },
 
     /** 清掉某个会话的忽略记录（会话更新后自动失效，无需手动清理）。 */
@@ -557,25 +576,38 @@ export async function scanCandidates(ctx, store, options = {}) {
       .sort((left, right) => Number(right.updatedAt ?? 0) - Number(left.updatedAt ?? 0))
       .slice(0, SCAN_MAX_SESSIONS);
 
-    for (const summary of ordered) {
-      let tail = { lastUserText: '', lastRealUserText: '', lastAssistantText: '', lastType: '' };
-      let turn = { kind: 'none', open: false, message: '' };
-      try {
-        const page = await ctx.sessionController.events(
-          { address: { kind: 'session', sessionId: summary.sessionId }, maxMessages: 80 },
-          controller,
-        );
-        tail = tailMessages(page?.records);
-        turn = tailTurnState(page?.records);
-      } catch {
-        continue;
+    const results = new Array(ordered.length).fill(null);
+    let cursor = 0;
+    const worker = async () => {
+      while (true) {
+        const index = cursor;
+        cursor += 1;
+        if (index >= ordered.length) return;
+        const summary = ordered[index];
+        try {
+          const page = await ctx.sessionController.events(
+            { address: { kind: 'session', sessionId: summary.sessionId }, maxMessages: 80 },
+            controller,
+          );
+          results[index] = detectCandidate(
+            summary,
+            tailMessages(page?.records),
+            tailTurnState(page?.records),
+            {
+              dismissed,
+              now,
+              abnormalWindowMs: options.abnormalWindowMs ?? abnormalWindowMs(),
+            },
+          );
+        } catch {
+          results[index] = null;
+        }
       }
-
-      const item = detectCandidate(summary, tail, turn, {
-        dismissed,
-        now,
-        abnormalWindowMs: options.abnormalWindowMs ?? abnormalWindowMs(),
-      });
+    };
+    await Promise.all(
+      Array.from({ length: Math.min(SCAN_CONCURRENCY, ordered.length) }, () => worker()),
+    );
+    for (const item of results) {
       if (item !== null) items.push(item);
     }
   } catch (error) {
@@ -1021,6 +1053,7 @@ export function registerRoutes(ctx, store, connection) {
           const byId = new Map(cacheItems.map((item) => [item.id, item]));
           const sessionByQueueId = new Map(store.queue().map((entry) => [entry.id, entry.sessionId]));
           const queueIds = [];
+          const dismissSessions = new Set();
           const doneIds = new Set();
           const doneSessions = new Set();
 
@@ -1033,14 +1066,19 @@ export function registerRoutes(ctx, store, connection) {
             } else if (id.startsWith('scan:') || id.startsWith('abnormal:')) {
               const item = byId.get(id);
               const sessionId = item?.sessionId ?? id.slice(id.indexOf(':') + 1);
-              store.dismiss(sessionId, item?.updatedAt ?? Date.now());
+              dismissSessions.add(sessionId);
               doneIds.add(id);
               doneSessions.add(sessionId);
             }
           }
           if (queueIds.length > 0) store.remove(queueIds);
+          if (dismissSessions.size > 0) store.dismissMany([...dismissSessions], Date.now());
           forgetFromCache(store, doneIds, doneSessions);
-          return json(200, { ok: true });
+          return json(200, {
+            ok: true,
+            removed: queueIds.length,
+            dismissed: dismissSessions.size,
+          });
         } catch (error) {
           return json(500, { ok: false, message: String(error?.message ?? error) });
         }
