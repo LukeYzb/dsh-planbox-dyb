@@ -23,6 +23,8 @@ const DEFAULT_DATA_DIR = path.join(os.homedir(), '.dsh', 'auto-resume');
 const SCAN_TTL_MS = 30_000;
 /** 单次扫描最多冷读多少个最近会话（按更新时间倒序）。 */
 const SCAN_MAX_SESSIONS = 80;
+/** 扫描时并发读取会话尾部的路数。 */
+const SCAN_CONCURRENCY = 6;
 /** 异常中断默认只回溯 7 天，避免历史 error/interrupted 会话永远堆在面板里。 */
 const DEFAULT_ABNORMAL_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const MARKER_PATTERNS = [
@@ -241,7 +243,6 @@ export function createStore(options = {}) {
       const items = store.queue().filter((item) => item.sessionId !== entry.sessionId);
       items.unshift(entry);
       writeJsonAtomic(queueFile, { version: 1, items });
-      store.scanCache = null;
       return entry;
     },
 
@@ -251,7 +252,6 @@ export function createStore(options = {}) {
       const before = store.queue();
       const after = before.filter((item) => !wanted.has(item.id));
       if (after.length !== before.length) writeJsonAtomic(queueFile, { version: 1, items: after });
-      store.scanCache = null;
       return before.length - after.length;
     },
 
@@ -263,10 +263,21 @@ export function createStore(options = {}) {
 
     /** 忽略某个扫描结果，直到该会话再次更新。 */
     dismiss(sessionId, at) {
+      store.dismissMany([{ sessionId, at }]);
+    },
+
+    /**
+     * 批量写忽略记录：一次读、一次写，避免逐条落盘。
+     * @param {{ sessionId: string, at?: number }[]} entries - 要忽略的会话及忽略时间。
+     */
+    dismissMany(entries) {
+      if (!Array.isArray(entries) || entries.length === 0) return;
       const dismissed = store.dismissed();
-      dismissed[sessionId] = Number(at) || Date.now();
+      for (const entry of entries) {
+        if (!entry || typeof entry.sessionId !== 'string') continue;
+        dismissed[entry.sessionId] = Number(entry.at) || Date.now();
+      }
       writeJsonAtomic(dismissedFile, dismissed);
-      store.scanCache = null;
     },
 
     /** 清掉某个会话的忽略记录（会话更新后自动失效，无需手动清理）。 */
@@ -277,17 +288,6 @@ export function createStore(options = {}) {
       writeJsonAtomic(dismissedFile, dismissed);
     },
 
-    /**
-     * 更新某条登记的字段（状态机用：pending → resuming → done/failed）。
-     * @param {string} id - 登记项 id。
-     * @param {object} patch - 要合并的字段。
-     * @returns {object | undefined} 更新后的条目；id 不存在时 undefined。
-     */
-    update(id, patch) {
-      const items = store.queue().map((item) => (item.id === id ? { ...item, ...patch } : item));
-      writeJsonAtomic(queueFile, { version: 1, items });
-      return items.find((item) => item.id === id);
-    },
   };
 
   return store;
@@ -364,39 +364,10 @@ function queueItems(store) {
         origin: entry.origin === 'model' ? 'model' : 'manual',
         note: typeof entry.note === 'string' ? entry.note : '',
         snapshot: entry.snapshot && typeof entry.snapshot === 'object' ? entry.snapshot : null,
-        state: typeof entry.state === 'string' ? entry.state : 'pending',
-        lastResumeAt: Number(entry.lastResumeAt ?? 0),
-        lastOutcome: typeof entry.lastOutcome === 'string' ? entry.lastOutcome : '',
-        resumeCount: Number(entry.resumeCount ?? 0),
         updatedAt: Number(entry.createdAt ?? Date.now()),
       };
     })
     .sort((left, right) => right.updatedAt - left.updatedAt);
-}
-
-/** 已投递过续跑的条目，多久之后从面板里自动清掉（完成态）。 */
-const DONE_TTL_MS = 24 * 60 * 60 * 1000;
-
-/**
- * 续跑投递之后，根据会话尾部推断任务走到了哪一步。
- * `turn.at` 早于 `lastResumeAt` 时说明这是投递之前的旧回合（prompt 还在队列里排队），
- * 不能据此判定完成或失败。
- * @param {boolean} running - 会话当前是否在运行。
- * @param {ReturnType<typeof tailTurnState>} turn - 最后一个回合的状态。
- * @param {number} [lastResumeAt] - 本次投递的时间戳。
- * @returns {{ state: string, outcome: string }} 新状态与结果摘要。
- */
-export function evaluateQueueState(running, turn, lastResumeAt = 0) {
-  const at = Number(turn?.at ?? 0);
-  const stale = at > 0 && Number(lastResumeAt) > 0 && at < Number(lastResumeAt);
-  if (running) return { state: 'resuming', outcome: '' };
-  if (stale) return { state: 'resuming', outcome: '' };
-  if (turn.kind === 'completed') return { state: 'done', outcome: '' };
-  if (turn.open || turn.kind === 'error' || turn.kind === 'interrupted') {
-    return { state: 'failed', outcome: turn.message || '回合异常中断，未正常结束。' };
-  }
-  // 投递了但还没开跑（队列里等着）：仍然算“继续中”。
-  return { state: 'resuming', outcome: '' };
 }
 
 /**
@@ -422,47 +393,23 @@ async function queueItemsWithDetails(ctx, store, options = {}) {
   }
 
   const detailed = [];
-  const now = Number(options.now ?? Date.now());
   for (const item of base) {
     let assistantText = '';
-    let turn = { kind: 'none', open: false, message: '' };
     try {
       const page = await ctx.sessionController.events(
         { address: { kind: 'session', sessionId: item.sessionId }, maxMessages: 30 },
         controller,
       );
-      const records = page?.records;
-      assistantText = tailMessages(records).lastAssistantText;
-      turn = tailTurnState(records);
+      assistantText = tailMessages(page?.records).lastAssistantText;
     } catch {
       /* 读不到就用续跑说明兜底 */
     }
     const summary = summaries.get(item.sessionId);
-
-    // 状态机：只有已经投递过续跑的条目才根据会话尾部推进。
-    let state = item.state;
-    let lastOutcome = item.lastOutcome;
-    if (state === 'resuming' || state === 'failed') {
-      const next = evaluateQueueState(summary?.running === true, turn, item.lastResumeAt);
-      if (next.state !== state || next.outcome !== lastOutcome) {
-        store.update(item.id, { state: next.state, lastOutcome: next.outcome });
-        state = next.state;
-        lastOutcome = next.outcome;
-      }
-    }
-    // 完成态保留 24 小时供确认，之后自动清掉。
-    if (state === 'done' && now - item.lastResumeAt > DONE_TTL_MS) {
-      store.remove([item.id]);
-      continue;
-    }
-
     detailed.push({
       ...item,
-      state,
-      lastOutcome,
       title: summary ? summaryTitle(summary) : item.title,
-      snippet: lastOutcome !== '' ? tailOf(lastOutcome) : tailOf(assistantText !== '' ? assistantText : item.prompt),
-      detailSource: lastOutcome !== '' ? 'outcome' : assistantText !== '' ? 'assistant' : 'prompt',
+      snippet: tailOf(assistantText !== '' ? assistantText : item.prompt),
+      detailSource: assistantText !== '' ? 'assistant' : 'prompt',
     });
   }
   return detailed;
@@ -557,26 +504,38 @@ export async function scanCandidates(ctx, store, options = {}) {
       .sort((left, right) => Number(right.updatedAt ?? 0) - Number(left.updatedAt ?? 0))
       .slice(0, SCAN_MAX_SESSIONS);
 
-    for (const summary of ordered) {
-      let tail = { lastUserText: '', lastRealUserText: '', lastAssistantText: '', lastType: '' };
-      let turn = { kind: 'none', open: false, message: '' };
-      try {
-        const page = await ctx.sessionController.events(
-          { address: { kind: 'session', sessionId: summary.sessionId }, maxMessages: 80 },
-          controller,
-        );
-        tail = tailMessages(page?.records);
-        turn = tailTurnState(page?.records);
-      } catch {
-        continue;
+    // 6 路并发读会话尾部；结果按 updatedAt 顺序回填，保持列表稳定。
+    const settled = new Array(ordered.length);
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < ordered.length) {
+        const index = cursor;
+        cursor += 1;
+        const summary = ordered[index];
+        try {
+          const page = await ctx.sessionController.events(
+            { address: { kind: 'session', sessionId: summary.sessionId }, maxMessages: 80 },
+            controller,
+          );
+          settled[index] = detectCandidate(
+            summary,
+            tailMessages(page?.records),
+            tailTurnState(page?.records),
+            {
+              dismissed,
+              now,
+              abnormalWindowMs: options.abnormalWindowMs ?? abnormalWindowMs(),
+            },
+          );
+        } catch {
+          settled[index] = null;
+        }
       }
-
-      const item = detectCandidate(summary, tail, turn, {
-        dismissed,
-        now,
-        abnormalWindowMs: options.abnormalWindowMs ?? abnormalWindowMs(),
-      });
-      if (item !== null) items.push(item);
+    };
+    const workers = Math.min(SCAN_CONCURRENCY, ordered.length);
+    await Promise.all(Array.from({ length: workers }, () => worker()));
+    for (const item of settled) {
+      if (item !== null && item !== undefined) items.push(item);
     }
   } catch (error) {
     scanError = String(error?.message ?? error);
@@ -762,6 +721,8 @@ export async function resumeSelected(ctx, store, options = {}) {
 
   const doneIds = new Set();
   const doneSessions = new Set();
+  const queueIds = [];
+  const dismissedSessions = [];
   const results = [];
 
   for (const item of selected) {
@@ -787,17 +748,9 @@ export async function resumeSelected(ctx, store, options = {}) {
         },
         controller,
       );
-      if (item.source === 'queue') {
-        // 不再直接删：标成"继续中"，下次打开面板时按会话尾部推进到 done/failed。
-        store.update(item.id, {
-          state: 'resuming',
-          lastResumeAt: Date.now(),
-          resumeCount: Number(item.resumeCount ?? 0) + 1,
-          lastOutcome: '',
-        });
-      } else {
-        store.dismiss(item.sessionId, item.updatedAt);
-      }
+      // 投递成功即消费记录：登记项删掉，扫描/异常项写忽略记录。不跟踪后续状态。
+      if (item.source === 'queue') queueIds.push(item.id);
+      else dismissedSessions.push({ sessionId: item.sessionId, at: item.updatedAt });
       doneIds.add(item.id);
       doneSessions.add(item.sessionId);
       results.push({ id: item.id, source: item.source, ok: true });
@@ -813,6 +766,8 @@ export async function resumeSelected(ctx, store, options = {}) {
     }
   }
 
+  if (queueIds.length > 0) store.remove(queueIds);
+  if (dismissedSessions.length > 0) store.dismissMany(dismissedSessions);
   forgetFromCache(store, doneIds, doneSessions);
   const resumed = results.filter((result) => result.ok).length;
   return { resumed, failed: results.length - resumed, results };
@@ -827,7 +782,7 @@ export async function resumeSelected(ctx, store, options = {}) {
  */
 export function deferTask(store, input) {
   const sessionId = typeof input.sessionId === 'string' ? input.sessionId.trim() : '';
-  if (sessionId === '') throw new Error('缺少当前会话 id，无法登记待续任务。');
+  if (sessionId === '') throw new Error('缺少当前会话 id，无法登记计划任务。');
   const title = String(input.title ?? '').trim();
   if (title === '') throw new Error('title 不能为空。');
   const entry = {
@@ -838,10 +793,6 @@ export function deferTask(store, input) {
     note: String(input.note ?? '').trim(),
     origin: input.origin === 'model' ? 'model' : 'manual',
     snapshot: normalizeSnapshot(input),
-    state: 'pending',
-    lastResumeAt: 0,
-    lastOutcome: '',
-    resumeCount: 0,
     createdAt: Date.now(),
   };
   return store.add(entry);
@@ -849,7 +800,7 @@ export function deferTask(store, input) {
 
 /**
  * 从会话本身推断标题和续跑说明，并登记为待续任务。
- * 用于界面上的「加入待续任务」按钮：只需要 sessionId。
+ * 用于界面上的「加入计划任务」按钮：只需要 sessionId。
  * @param {object} ctx - 宿主上下文。
  * @param {ReturnType<typeof createStore>} store - 持久存储。
  * @param {string} sessionId - 目标会话。
@@ -859,7 +810,7 @@ export function deferTask(store, input) {
  */
 export async function deferFromSession(ctx, store, sessionId, overrides = {}, options = {}) {
   const target = typeof sessionId === 'string' ? sessionId.trim() : '';
-  if (target === '') throw new Error('缺少 sessionId，无法登记待续任务。');
+  if (target === '') throw new Error('缺少 sessionId，无法登记计划任务。');
 
   let title = String(overrides.title ?? '').trim();
   let prompt = String(overrides.prompt ?? '').trim();
@@ -891,7 +842,7 @@ export async function deferFromSession(ctx, store, sessionId, overrides = {}, op
 
   return deferTask(store, {
     sessionId: target,
-    title: title === '' ? '待续任务' : title,
+    title: title === '' ? '计划任务' : title,
     prompt: prompt === '' ? '继续完成此前未完成的任务。' : prompt,
     note: overrides.note,
     origin: overrides.origin,
@@ -993,6 +944,7 @@ export function registerRoutes(ctx, store, connection) {
           const byId = new Map(cacheItems.map((item) => [item.id, item]));
           const sessionByQueueId = new Map(store.queue().map((entry) => [entry.id, entry.sessionId]));
           const queueIds = [];
+          const dismissals = [];
           const doneIds = new Set();
           const doneSessions = new Set();
 
@@ -1005,12 +957,14 @@ export function registerRoutes(ctx, store, connection) {
             } else if (id.startsWith('scan:') || id.startsWith('abnormal:')) {
               const item = byId.get(id);
               const sessionId = item?.sessionId ?? id.slice(id.indexOf(':') + 1);
-              store.dismiss(sessionId, item?.updatedAt ?? Date.now());
+              dismissals.push({ sessionId, at: item?.updatedAt });
               doneIds.add(id);
               doneSessions.add(sessionId);
             }
           }
+          // 批量一次落盘：删除登记 + 写忽略记录。
           if (queueIds.length > 0) store.remove(queueIds);
+          if (dismissals.length > 0) store.dismissMany(dismissals);
           forgetFromCache(store, doneIds, doneSessions);
           return json(200, { ok: true });
         } catch (error) {
@@ -1048,11 +1002,11 @@ export function createToolDefinitions(ctx, store) {
   const deferTool = {
     name: 'defer_resume',
     description:
-      '待续任务的主路径：凡是需要重启 DSH 才能生效、验证或继续的收尾，在结束本轮前调用本工具登记。' +
+      '计划任务的主路径：凡是需要重启 DSH 才能生效、验证或继续的收尾，在结束本轮前调用本工具登记。' +
       '不要只在回复里说“请重启后继续”。登记标题与续跑说明（做到哪、重启后做什么）；' +
       '尽量再填 nextSteps / filesTouched / verifyCommand 三项结构化快照——重启后模型靠它直接接上，' +
       '比一句通用提示更容易一次续跑成功。' +
-      '重启后侧栏“待续任务”会列出来，由用户决定何时继续。',
+      '重启后侧栏“计划任务”会列出来，由用户审核后决定继续或忽略。',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -1098,7 +1052,7 @@ export function createToolDefinitions(ctx, store) {
         return [
           {
             type: 'text',
-            text: `已登记待续任务「${value.title}」${extra}。重启后侧栏“待续任务”可一键继续（当前共 ${value.pending} 条）。`,
+            text: `已登记计划任务「${value.title}」${extra}。重启后侧栏“计划任务”可查看建议并人工恢复（当前共 ${value.pending} 条）。`,
           },
         ];
       },
@@ -1121,7 +1075,7 @@ export function createToolDefinitions(ctx, store) {
 
   const listTool = {
     name: 'list_pending_resumes',
-    description: '列出待续任务：已登记、异常中断、扫描到三类。',
+    description: '列出计划任务：已登记、异常中断、扫描到三类。',
     parameters: { type: 'object', additionalProperties: false, properties: {} },
     output: {
       schema: {
@@ -1140,9 +1094,6 @@ export function createToolDefinitions(ctx, store) {
                 origin: { type: 'string' },
                 sessionId: { type: 'string' },
                 title: { type: 'string' },
-                state: { type: 'string' },
-                lastResumeAt: { type: 'integer' },
-                lastOutcome: { type: 'string' },
                 snapshot: {
                   type: 'object',
                   additionalProperties: false,
@@ -1165,8 +1116,7 @@ export function createToolDefinitions(ctx, store) {
         required: ['ok', 'count', 'items'],
       },
       render(_args, value) {
-        if (value.count === 0) return [{ type: 'text', text: '当前没有待续任务。' }];
-        const STATE_LABEL = { pending: '', resuming: '继续中', done: '已完成', failed: '失败' };
+        if (value.count === 0) return [{ type: 'text', text: '当前没有计划任务。' }];
         const line = (item) => {
           const tag =
             item.source === 'abnormal'
@@ -1174,19 +1124,16 @@ export function createToolDefinitions(ctx, store) {
               : item.source === 'queue' && item.origin !== 'model'
                 ? '已登记'
                 : '扫描到';
-          const state = STATE_LABEL[item.state] ?? '';
           const detail = item.snippet ? `\n  ${item.snippet}` : '';
-          return `- [${tag}${state === '' ? '' : '·' + state}] ${item.title}（${item.sessionId}）${detail}`;
+          return `- [${tag}] ${item.title}（${item.sessionId}）${detail}`;
         };
-        const active = value.items.filter((item) => item.state !== 'done');
-        const registered = active.filter(
+        const registered = value.items.filter(
           (item) => item.source === 'queue' && item.origin !== 'model',
         );
-        const abnormal = active.filter((item) => item.source === 'abnormal');
-        const scanned = active.filter((item) =>
+        const abnormal = value.items.filter((item) => item.source === 'abnormal');
+        const scanned = value.items.filter((item) =>
           item.source === 'queue' ? item.origin === 'model' : item.source !== 'abnormal',
         );
-        const done = value.items.filter((item) => item.state === 'done');
         const sections = [];
         if (registered.length > 0) {
           sections.push(`【已登记】\n${registered.map(line).join('\n')}`);
@@ -1197,10 +1144,7 @@ export function createToolDefinitions(ctx, store) {
         if (scanned.length > 0) {
           sections.push(`【扫描到】\n${scanned.map(line).join('\n')}`);
         }
-        if (done.length > 0) {
-          sections.push(`【已完成】\n${done.map(line).join('\n')}`);
-        }
-        return [{ type: 'text', text: `待续任务共 ${value.count} 条：\n\n${sections.join('\n\n')}` }];
+        return [{ type: 'text', text: `计划任务共 ${value.count} 条：\n\n${sections.join('\n\n')}` }];
       },
     },
     async execute() {
@@ -1214,9 +1158,6 @@ export function createToolDefinitions(ctx, store) {
           origin: item.origin ?? 'manual',
           sessionId: item.sessionId,
           title: item.title,
-          state: item.state ?? 'pending',
-          lastResumeAt: Math.round(item.lastResumeAt ?? 0),
-          lastOutcome: item.lastOutcome ?? '',
           ...(item.snapshot === null || item.snapshot === undefined ? {} : { snapshot: item.snapshot }),
           updatedAt: Math.round(item.updatedAt),
           prompt: item.prompt ?? '',
@@ -1229,7 +1170,7 @@ export function createToolDefinitions(ctx, store) {
   const resumeTool = {
     name: 'resume_pending_tasks',
     description:
-      '继续待续任务：向对应会话投递续跑提示，冷会话会被唤醒开始新一轮。不传 ids 时全部继续。',
+      '恢复计划任务：向对应会话投递续跑提示，冷会话会被唤醒开始新一轮。不传 ids 时恢复全部；投递成功后对应记录会被删除。',
     timeoutMs: 180_000,
     parameters: {
       type: 'object',
@@ -1238,7 +1179,7 @@ export function createToolDefinitions(ctx, store) {
         ids: {
           type: 'array',
           items: { type: 'string' },
-          description: '要继续的任务 id；省略则全部继续',
+          description: '要恢复的任务 id；省略则恢复全部',
         },
       },
     },
@@ -1327,7 +1268,7 @@ export function apply(ctx) {
           order: 700,
           interpolate: false,
           text:
-            '待续任务约定：如果一项改动、验证或收尾必须重启 DSH 才能生效或继续，' +
+            '计划任务约定：如果一项改动、验证或收尾必须重启 DSH 才能生效或继续，' +
             '在结束本轮前调用 defer_resume 登记（标题 + 续跑说明：做到哪、重启后做什么），' +
             '并尽量填 nextSteps / filesTouched / verifyCommand，让重启后能直接接上；' +
             '不要只在回复里让用户“重启后继续”。',
