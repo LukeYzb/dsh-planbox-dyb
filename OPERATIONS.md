@@ -1,0 +1,109 @@
+# 运行与运维
+
+## 组成
+
+| 部分 | 文件 | 作用 |
+|---|---|---|
+| 宿主半 | `index.js` | 注册工具、HTTP 路由、系统提示；读写队列；扫描/恢复/忽略 |
+| 客户端半 | `client.js` | 侧栏入口、红点、面板、行内按钮、输入框建议 |
+| Bundle | `cordis.patch.yml` | 把 `auto-resume-dyb` 挂进 profile |
+| 数据 | `~/.dsh/auto-resume/` | 计划队列与忽略记录 |
+
+宿主半和客户端半都由 DSH 进程加载；没有常驻后台服务。
+
+## 数据
+
+`pending.json`：
+
+```json
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "queue:...",
+      "sessionId": "session-...",
+      "title": "会话名",
+      "prompt": "续跑说明",
+      "note": "",
+      "origin": "manual|model",
+      "snapshot": {
+        "nextSteps": [],
+        "filesTouched": [],
+        "verifyCommand": "",
+        "lastFailedCommand": ""
+      },
+      "createdAt": 0
+    }
+  ]
+}
+```
+
+`dismissed.json`：`{ "<sessionId>": <timestamp> }`。会话 `updatedAt` 超过该时间后忽略自动失效。
+
+写入是临时文件 + rename 的原子写；文件损坏按空处理，不会阻塞启动。
+
+## 配置
+
+| 环境变量 | 默认 | 说明 |
+|---|---|---|
+| `DSH_AUTO_RESUME_DIR` | `~/.dsh/auto-resume` | 数据目录；测试或多实例时覆盖 |
+| `DSH_AUTO_RESUME_ABNORMAL_DAYS` | `7` | 异常中断回溯天数；`0` 不限；非法值退回 7 |
+
+## 扫描与性能
+
+- 扫描最近 `80` 个会话，按 `updatedAt` 倒序；
+- 6 路并发读会话尾部（`SCAN_CONCURRENCY`）；
+- 结果缓存 30 秒；打开面板用缓存，刷新按钮强制重扫；
+- 忽略/恢复按 id 定向读取，不做全量扫描；
+- 队列增删不清空扫描缓存；
+- 忽略请求客户端先本地生效，服务端批量写一次 `dismissed.json`。
+
+如果面板打开很慢，先确认是不是点「刷新」触发了全量扫描；正常打开应命中缓存。
+
+## 日志与排查
+
+- 浏览器控制台：`[auto-resume-dyb] client v0.6.0`；
+- 宿主日志：DSH 启动终端或启动器保存的 host 日志；
+- 工具：`list_pending_resumes` 看当前列表；`resume_pending_tasks` 显式继续。
+
+常见问题：
+
+| 现象 | 排查 |
+|---|---|
+| 没有侧栏入口 | profile 是否包含 bundle；是否重启；是否 Web profile |
+| 工具不存在 | 宿主半没加载；`--dump-config` 检查 |
+| 面板空 | 队列为空且扫描无候选；看 `pending.json` 和会话尾部 |
+| 恢复后 Agent 没动 | 会话可能不存在、被删除或 provider 不可用；看投递错误 |
+| 忽略后 30 秒又出现 | 会话在忽略期间又更新了；重新忽略 |
+| Windows 写工作区失败 | DSH 工作区 ACL 问题，按 ACL 诊断处理 |
+
+## 安全与隐私
+
+- 插件**只读本地会话日志**（`sessionController`），不发起外部网络请求；
+- 队列、忽略记录、快照以明文保存在 `~/.dsh/auto-resume/`；
+- 续跑消息会发给对应会话，可能触发模型调用和费用；恢复前请审核；
+- 系统提示 section `auto-resume-dyb:policy` 会注入所有会话，提醒模型在必须重启时登记；
+- HTTP 路由走 DSH 自身的鉴权，不要额外暴露到公网；
+- 不读取凭据、不修改 DSH 配置、不执行命令。
+
+## 兼容性
+
+- 验证于 DSH `0.2.2-rc.1`、Node 26.13.1、Windows；macOS 上做过 API 兼容性复核；
+- DSH 仍是 developer preview，`sessionController`、slots、`uiWorkspace` 都可能变化；升级 DSH 后先跑两套测试；
+- 仅 Web profile；headless 没有侧栏/面板；
+- 与自动续跑类插件同时启用可能在重启后重复投递，建议二选一。
+
+## 备份与迁移
+
+- 备份：复制 `~/.dsh/auto-resume/` 即可；
+- 迁移到新设备：**不要**直接复制旧队列或会话；session id 与工作区路径不通用，拷过去会得到点不开的条目。新设备从空队列开始；
+- 卸载后数据默认保留；确认不用再删除。
+
+## 已知边界
+
+- 不跟踪任务状态，恢复/继续后记录即删除；
+- 不处理子代理、后台任务、goal；
+- 不扫描助手消息里的“需要重启”；
+- 只回溯最近 7 天的异常中断（可调）；
+- 面板打开时不轮询，状态/列表更新依赖打开、刷新、关闭轮询或自己的操作；
+- 没有 npm 发布，安装依赖源码 `link:`。

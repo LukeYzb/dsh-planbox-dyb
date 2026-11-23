@@ -1,0 +1,114 @@
+# 发布说明与检查清单
+
+## 当前状态
+
+**未发布，也不建议现在发布。** 版本停在 `0.6.0`，npm 包仍是 `private: true`。
+
+代码在 `snbc_win` 分支；`main` 只有文档。发布时必须从 `snbc_win` 的 `dsh-auto-resume-dyb/` 目录打包，不要从 main 打（main 没有代码）。
+
+## 硬阻塞
+
+| 项 | 现状 | 需要 |
+|---|---|---|
+| `private: true` | 存在 | 改为 `false` 才能 `npm publish` |
+| LICENSE | 缺失 | 选 MIT/Apache-2.0，加 `LICENSE` 与 `license` 字段 |
+| npm 元数据 | 缺 `repository` / `author` / `keywords` / `engines` | 补齐，便于发现与兼容性提示 |
+| 公开安装文档 | 只有源码 `link:` | README/INSTALL 增加 `dsh plugin add <包名>` 路径（发布后） |
+| 干净 profile 安装 | 未验证 tarball | 空 profile 安装 + 启动 + UI 冒烟 |
+| registry / 账号 | 本机不可达，未登录验证 | 可用 registry、npm 账号、包名可用 |
+| 命名空间 | 数据目录/API/工具名较通用 | 发布前建议加 `-dyb` 前缀并做迁移 |
+
+## 发布前检查清单
+
+### 包与元数据
+
+- [ ] `package.json` 去掉 `"private": true`
+- [ ] `version` 与 `client.js` 的 `CLIENT_VERSION` 一致
+- [ ] 加 `license`、`repository`（含 `directory: "dsh-auto-resume-dyb"`）、`author`
+- [ ] 加 `keywords`：`dsh`, `dsh-plugin`, `deepseek-harness`, `plan`, `resume`
+- [ ] 加 `engines`（Node ≥ 20；如声明 DSH 版本，按实际验证范围）
+- [ ] `files` 包含 `LICENSE` / `README.md`，不包含测试、临时文件
+- [ ] `npm pack --dry-run` 检查 tarball 内容
+
+### 安装与运行
+
+- [ ] 在**空 profile** 里安装 tarball
+- [ ] `dsh --profile <name> --dump-config` 能看到 `auto-resume-dyb`
+- [ ] 重启 DSH 后侧栏入口、工具、系统提示都在
+- [ ] 登记 / 异常中断 / 扫描 / 建议 / 恢复中断 / 全部忽略各走一次
+- [ ] 卸载后工具、入口、系统提示消失
+- [ ] 数据目录与卸载清理写入文档
+
+### 质量
+
+- [ ] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过
+- [ ] CI（GitHub Actions 或等价）跑两套测试
+- [ ] 至少一张面板截图或 GIF（用于 README 和社区目录验证）
+- [ ] 兼容性写清：DSH 版本、Node、仅 Web
+- [ ] 已知限制、与自动续跑插件的冲突写入文档
+
+### 合规与安全
+
+- [ ] LICENSE 与第三方许可核对
+- [ ] 无外部网络请求、无凭据读取、无命令执行（当前满足）
+- [ ] 系统提示注入可配置关闭（当前不可配置，建议发布前加）
+- [ ] 数据文件权限与隐私说明
+
+## 建议的 npm 元数据模板
+
+```json
+{
+  "name": "dsh-auto-resume-dyb",
+  "version": "0.6.0",
+  "description": "DSH 计划任务收件箱：重启前登记、重启后审核并恢复中断任务",
+  "license": "MIT",
+  "author": "yuzhibin",
+  "repository": {
+    "type": "git",
+    "url": "git+ssh://git@codehub.devcloud.cn-north-4.huaweicloud.com/b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git",
+    "directory": "dsh-auto-resume-dyb"
+  },
+  "keywords": ["dsh", "dsh-plugin", "deepseek-harness", "plan", "resume"],
+  "engines": { "node": ">=20" }
+}
+```
+
+发布前请按实际仓库地址与许可调整。
+
+## 打包与发布流程
+
+```powershell
+cd <repo>\dsh-auto-resume-dyb
+node test/host.test.mjs
+node test/client.test.mjs
+npm pack --dry-run
+npm publish --access public
+```
+
+发布后：
+
+1. 打 git tag（如 `v0.6.0`）并推送；
+2. 更新 CHANGELOG 的发布日期；
+3. 在 README/INSTALL 加 npm 安装方式；
+4. 提交社区目录（如 dshbase）并附运行截图/日志；
+5. 观察首批安装的兼容性反馈。
+
+## 版本策略
+
+- 语义化版本；破坏性行为变更升 minor（0.x）或 major（1.x）；
+- 每次发布更新 `CHANGELOG.md`；
+- 不把未验证的 DSH 版本写进 `engines` 的宽范围；
+- 发布前确认 `main` 文档与 `snbc_win` 代码一致。
+
+## 分支与发布
+
+- `main`：设计/安装/使用/发布文档，不含代码；
+- `snbc_win`：Windows 代码与测试，npm 包从这里打包；
+- `mac`：macOS 分支，发布前确认是否需要同步；
+- 发布产物只从包含 `dsh-auto-resume-dyb/` 的分支生成。
+
+## 明确不做
+
+- 不在发布前移除 `private` 后直接推 npm 而不做空 profile 验证；
+- 不把 profile、会话、队列数据打进包；
+- 不把自动续跑逻辑混进本插件（定位是人工审核）。
