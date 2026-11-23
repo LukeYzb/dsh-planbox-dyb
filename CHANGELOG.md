@@ -7,7 +7,7 @@
 
 ### 文档
 
-- `master` 补齐 [USAGE.md](./USAGE.md)、[INSTALL.md](./INSTALL.md)、[OPERATIONS.md](./OPERATIONS.md)、[RELEASE.md](./RELEASE.md)，并把 README 改成文档索引；未发布状态与阻塞项写入 RELEASE。
+- `main` 补齐 [USAGE.md](./USAGE.md)、[INSTALL.md](./INSTALL.md)、[OPERATIONS.md](./OPERATIONS.md)、[RELEASE.md](./RELEASE.md)，并把 README 改成文档索引；未发布状态与阻塞项写入 RELEASE。
 
 ### 变更（破坏性）
 
@@ -109,7 +109,7 @@
 
 ### 工程化
 
-- 代码托管到华为云 CodeArts（IPD 项目 `dsh-auto-resume-dyb`），`master` 为集成分支。
+- 代码托管到华为云 CodeArts（IPD 项目 `dsh-auto-resume-dyb`），`main` 为集成分支。
 - 新增根目录 `README.md`（双设备克隆与安装流程）与 `.gitignore`（排除 `node_modules/`、`*.zip`、`.env`、`*.bak-*`）、`.gitattributes`（`*.ps1` 走 CRLF）。
 - 版本号与客户端日志版本统一为 `0.1.3-dev`。
 

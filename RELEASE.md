@@ -4,7 +4,7 @@
 
 **未发布，也不建议现在发布。** 版本停在 `0.6.0`，npm 包仍是 `private: true`。
 
-代码在 `snbc_win` 分支；`master` 只有文档。发布时必须从 `snbc_win` 的 `dsh-auto-resume-dyb/` 目录打包，不要从 master 打（master 没有代码）。
+代码在 `snbc_win` 分支；`main` 只有文档。发布时必须从 `snbc_win` 的 `dsh-auto-resume-dyb/` 目录打包，不要从 main 打（main 没有代码）。
 
 ## 硬阻塞
 
@@ -98,11 +98,11 @@ npm publish --access public
 - 语义化版本；破坏性行为变更升 minor（0.x）或 major（1.x）；
 - 每次发布更新 `CHANGELOG.md`；
 - 不把未验证的 DSH 版本写进 `engines` 的宽范围；
-- 发布前确认 `master` 文档与 `snbc_win` 代码一致。
+- 发布前确认 `main` 文档与 `snbc_win` 代码一致。
 
 ## 分支与发布
 
-- `master`：设计/安装/使用/发布文档，不含代码；
+- `main`：设计/安装/使用/发布文档，不含代码；
 - `snbc_win`：Windows 代码与测试，npm 包从这里打包；
 - `mac`：macOS 分支，发布前确认是否需要同步；
 - 发布产物只从包含 `dsh-auto-resume-dyb/` 的分支生成。
