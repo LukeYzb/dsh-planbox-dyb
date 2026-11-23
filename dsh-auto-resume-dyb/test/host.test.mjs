@@ -11,7 +11,6 @@ import {
   createToolDefinitions,
   deferTask,
   deferFromSession,
-  evaluateQueueState,
   isAutoPrompt,
   normalizeSnapshot,
   lastUserText,
@@ -227,7 +226,7 @@ test('collectPending puts registered tasks first and dedupes the same session', 
   assert.equal(pending.items.filter((item) => item.sessionId === 's1').length, 1);
 });
 
-test('resumeSelected keeps every task and marks it resuming', async () => {
+test('resumeSelected consumes every resumed task', async () => {
   const { ctx, prompts } = fakeHost();
   const store = tempStore();
   deferTask(store, { sessionId: 'queue-1', title: '队列任务', prompt: '从第二步继续' });
@@ -244,13 +243,9 @@ test('resumeSelected keeps every task and marks it resuming', async () => {
   assert.match(queuePrompt.content[0].text, /从第二步继续/);
   assert.equal(queuePrompt.mode, 'queue');
 
-  assert.equal(store.queue().length, 2);
-  for (const entry of store.queue()) {
-    assert.equal(entry.state, 'resuming');
-    assert.ok(entry.lastResumeAt > 0);
-    assert.equal(entry.resumeCount, 1);
-  }
-  assert.equal(store.dismissed().s1, undefined);
+  // 投递后不再保留任务记录，也不生成状态。
+  assert.equal(store.queue().length, 0);
+  assert.ok(store.dismissed().s1 > 0);
 
   const scannedPrompt = prompts.find((request) => request.sessionId === 's1');
   assert.match(scannedPrompt.content[0].text, /等重启后继续/);
@@ -692,24 +687,6 @@ test('the dismiss route clears multiple queued and scanned items', async () => {
   );
 });
 
-test('resuming an abnormal item skips it once it already has a plan entry', async () => {
-  const { ctx, prompts } = fakeHost({
-    sessions: [
-      { sessionId: 'e3', updatedAt: 28_000, running: false, projections: { values: { title: '已转计划' } } },
-    ],
-    events: { e3: [userEvent('干活'), turnEndEvent('error')] },
-  });
-  const store = tempStore();
-  deferTask(store, { sessionId: 'e3', title: '已转计划', prompt: '继续' });
-  store.update(store.queue()[0].id, { state: 'resuming', lastResumeAt: Date.now(), resumeCount: 1 });
-
-  const result = await resumeSelected(ctx, store, { ids: ['abnormal:e3'] });
-  assert.equal(result.resumed, 0);
-  assert.equal(result.failed, 1);
-  assert.match(result.results[0].error, /初始状态/);
-  assert.equal(prompts.length, 0);
-});
-
 test('resumeSelected can resume an abnormal item by id', async () => {
   const { ctx, prompts } = fakeHost({
     sessions: [
@@ -773,11 +750,8 @@ test('a single resume resolves the target without a full rescan', async () => {
   assert.equal(prompts[0].sessionId, 's1');
   assert.equal(listCalls, 1);
   assert.equal(eventCalls, 1); // 只读目标会话，不做 80 会话全扫
-  assert.equal(store.dismissed().s1, undefined);
-  const entries = store.queue().filter((entry) => entry.sessionId === 's1');
-  assert.equal(entries.length, 1);
-  assert.equal(entries[0].state, 'resuming');
-  assert.equal(entries[0].resumeCount, 1);
+  assert.ok(store.dismissed().s1 > 0);
+  assert.equal(store.queue().filter((entry) => entry.sessionId === 's1').length, 0);
 });
 
 test('a second resume for the same session reports busy instead of reusing the first result', async () => {
@@ -978,111 +952,6 @@ test('list_pending_resumes lists model-registered tasks under 扫描到', async 
   assert.doesNotMatch(text, /【已登记】/);
 });
 
-test('evaluateQueueState maps the session tail to a lifecycle state', () => {
-  assert.deepEqual(evaluateQueueState(true, { kind: 'none', open: false, message: '' }), {
-    state: 'resuming',
-    outcome: '',
-  });
-  assert.deepEqual(evaluateQueueState(false, { kind: 'completed', open: false, message: '' }), {
-    state: 'done',
-    outcome: '',
-  });
-  assert.deepEqual(evaluateQueueState(false, { kind: 'error', open: false, message: 'boom' }), {
-    state: 'failed',
-    outcome: 'boom',
-  });
-  assert.equal(evaluateQueueState(false, { kind: 'none', open: true, message: '' }).state, 'failed');
-  assert.equal(evaluateQueueState(false, { kind: 'none', open: false, message: '' }).state, 'resuming');
-});
-
-test('a resumed task moves from resuming to done as its session finishes', async () => {
-  const sessions = [
-    {
-      sessionId: 'q1',
-      updatedAt: 5_000,
-      running: true,
-      projections: { values: { title: '状态机' } },
-    },
-  ];
-  const events = { q1: [userEvent('干活'), turnStartEvent()] };
-  const { ctx } = fakeHost({ sessions, events });
-  const store = tempStore();
-  const entry = deferTask(store, { sessionId: 'q1', title: '状态机', prompt: '继续' });
-
-  const resumed = await resumeSelected(ctx, store, { ids: [entry.id] });
-  assert.equal(resumed.resumed, 1);
-  assert.equal(store.queue()[0].state, 'resuming');
-
-  const running = await collectPending(ctx, store, { refresh: true, now: 10_000 });
-  assert.equal(running.items.find((item) => item.id === entry.id).state, 'resuming');
-
-  sessions[0].running = false;
-  events.q1 = [userEvent('干活'), assistantEvent('做完了'), turnEndEvent('completed')];
-  const finished = await collectPending(ctx, store, { refresh: true, now: 11_000 });
-  assert.equal(finished.items.find((item) => item.id === entry.id).state, 'done');
-});
-
-test('a resumed task that errors is marked failed and keeps the reason', async () => {
-  const sessions = [
-    {
-      sessionId: 'q2',
-      updatedAt: 5_000,
-      running: false,
-      projections: { values: { title: '失败任务' } },
-    },
-  ];
-  const events = {
-    q2: [userEvent('干活'), turnEndEvent('error', { error: { message: 'build failed: missing dep' } })],
-  };
-  const { ctx } = fakeHost({ sessions, events });
-  const store = tempStore();
-  const entry = deferTask(store, { sessionId: 'q2', title: '失败任务', prompt: '继续' });
-
-  await resumeSelected(ctx, store, { ids: [entry.id] });
-  // 这次失败发生在投递之后（新回合跑挂了），才会被判成 failed
-  events.q2[1].event.time = Date.now() + 1_000;
-  const pending = await collectPending(ctx, store, { refresh: true, now: 10_000 });
-  const item = pending.items.find((candidate) => candidate.id === entry.id);
-  assert.equal(item.state, 'failed');
-  assert.equal(item.lastOutcome, 'build failed: missing dep');
-  assert.match(item.snippet, /build failed/);
-  assert.equal(store.queue()[0].state, 'failed');
-});
-
-test('completed tasks are pruned after a day', async () => {
-  const { ctx } = fakeHost({
-    sessions: [{ sessionId: 'q3', updatedAt: 5_000, running: false, projections: { values: { title: '旧完成' } } }],
-    events: { q3: [userEvent('干活'), turnEndEvent('completed')] },
-  });
-  const store = tempStore();
-  const entry = deferTask(store, { sessionId: 'q3', title: '旧完成', prompt: '继续' });
-  store.update(entry.id, { state: 'done', lastResumeAt: 1_000 });
-
-  const pending = await collectPending(ctx, store, { refresh: true, now: 1_000 + 25 * 60 * 60 * 1000 });
-  assert.equal(pending.items.some((item) => item.id === entry.id), false);
-  assert.equal(store.queue().length, 0);
-});
-
-test('a turn that ended before the resume does not settle the task', () => {
-  const endedBefore = evaluateQueueState(
-    false,
-    { kind: 'completed', open: false, message: '', at: 1_000 },
-    2_000,
-  );
-  assert.equal(endedBefore.state, 'resuming');
-
-  const endedAfter = evaluateQueueState(
-    false,
-    { kind: 'completed', open: false, message: '', at: 3_000 },
-    2_000,
-  );
-  assert.equal(endedAfter.state, 'done');
-
-  // 事件没有时间戳时退回旧行为，避免条目永远卡在「继续中」
-  const unknown = evaluateQueueState(false, { kind: 'completed', open: false, message: '' }, 2_000);
-  assert.equal(unknown.state, 'done');
-});
-
 test('normalizeSnapshot trims, limits and returns null when empty', () => {
   assert.equal(normalizeSnapshot({}), null);
   assert.equal(normalizeSnapshot({ nextSteps: ['', '   '] }), null);
@@ -1140,7 +1009,8 @@ test('entries without a snapshot keep the plain resume prompt', async () => {
   const text = prompts[prompts.length - 1].content[0].text;
   assert.match(text, /继续做/);
   assert.doesNotMatch(text, /上次进度快照/);
-  assert.equal(store.queue()[0].snapshot, null);
+  assert.equal(entry.snapshot, null);
+  assert.equal(store.queue().length, 0);
 });
 
 test('pending items carry a suggestion text without the auto prefix', async () => {
