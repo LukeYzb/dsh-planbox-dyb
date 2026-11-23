@@ -14,7 +14,7 @@ window.__ModuleLoader__.load({
 		const NS = "auto-resume";
 		const API = "/api/auto-resume";
 		const POLL_MS = 60_000;
-		const CLIENT_VERSION = "0.5.2";
+		const CLIENT_VERSION = "0.6.0";
 
 		const FALLBACK = {
 			open: "计划任务",
@@ -35,7 +35,7 @@ window.__ModuleLoader__.load({
 			view: "查看",
 			restoreInterrupted: "恢复中断",
 			restoring: "正在恢复…",
-			noInterrupted: "没有处于初始状态的中断任务。",
+			noInterrupted: "没有可恢复的中断任务。",
 			ignoreAll: "全部忽略",
 			ignoreConfirm: "确定忽略全部 {n} 个计划任务吗？",
 			ignoreDone: "已忽略 {n} 个计划任务",
@@ -66,10 +66,6 @@ window.__ModuleLoader__.load({
 			fillDone: "已填入建议",
 			fillCopied: "无法直接填入，已复制到剪贴板",
 			fillFailed: "填入失败：{message}",
-			stateResuming: "继续中",
-			stateDone: "已完成",
-			stateFailed: "失败",
-			doneSection: "已完成（{n}）",
 		};
 
 		const ZH = { ...FALLBACK };
@@ -94,7 +90,7 @@ window.__ModuleLoader__.load({
 			view: "View",
 			restoreInterrupted: "Restore interrupted",
 			restoring: "Restoring…",
-			noInterrupted: "No interrupted task is still in its initial state.",
+			noInterrupted: "No interrupted task to restore.",
 			ignoreAll: "Ignore all",
 			ignoreConfirm: "Ignore all {n} planned tasks?",
 			ignoreDone: "Ignored {n} planned tasks",
@@ -125,10 +121,6 @@ window.__ModuleLoader__.load({
 			fillDone: "Suggestion filled",
 			fillCopied: "Copied to clipboard instead",
 			fillFailed: "Fill failed: {message}",
-			stateResuming: "Running",
-			stateDone: "Done",
-			stateFailed: "Failed",
-			doneSection: "Completed ({n})",
 		};
 
 		function fill(template, params) {
@@ -261,12 +253,6 @@ window.__ModuleLoader__.load({
 			".dar-tag.queue{background:rgba(76,141,255,.18);color:#9dbcff}",
 			".dar-tag.abnormal{background:rgba(229,72,77,.16);color:#ff9a9d}",
 			".dar-tag.scan{background:rgba(255,196,0,.16);color:#e7c063}",
-			".dar-state{flex:none;padding:0 5px;border-radius:5px;font-size:10px;line-height:15px;background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.08));color:var(--dsw-alias-label-secondary,#b6bac0)}",
-			".dar-state-resuming{background:rgba(76,141,255,.18);color:#9dbcff}",
-			".dar-state-done{background:rgba(63,185,80,.16);color:#8fd18f}",
-			".dar-state-failed{background:rgba(229,72,77,.16);color:#ff9a9d}",
-			".dar-row[data-done=\"true\"]{opacity:.72}",
-			".dar-section-done{color:#8fd18f}",
 			".dar-section{padding:9px 9px 3px;font-size:10.5px;line-height:15px;letter-spacing:.03em;color:var(--dsw-alias-label-tertiary,#8b8f95)}",
 			".dar-section-pinned{color:var(--dsw-alias-state-business-primary,#4c8dff);font-weight:600}",
 			".dar-section-abnormal{color:#ff9a9d}",
@@ -360,13 +346,9 @@ window.__ModuleLoader__.load({
 			return { key: "scanTag", className: "scan" };
 		}
 
-		/** 「恢复中断」只处理仍处于初始状态的异常中断项。 */
+		/** 「恢复中断」只处理异常中断项。 */
 		function restorableItems(items) {
-			return items.filter(
-				(item) =>
-					item.source === "abnormal" &&
-					(item.state === undefined || item.state === "pending"),
-			);
+			return items.filter((item) => item.source === "abnormal");
 		}
 
 		/** 结构化快照的第一条下一步 + 完整悬停内容。 */
@@ -402,7 +384,6 @@ window.__ModuleLoader__.load({
 				{
 					className: "dar-row",
 					"data-pinned": pinned ? "true" : undefined,
-					"data-done": isDone(item) ? "true" : undefined,
 					role: "button",
 					tabIndex: 0,
 					"aria-label": t("view"),
@@ -421,13 +402,6 @@ window.__ModuleLoader__.load({
 						{ className: "dar-row-head" },
 						h("span", { className: "dar-title", title: item.title }, item.title),
 						h("span", { className: "dar-tag " + tag.className }, t(tag.key)),
-						item.source === "queue" && item.state && item.state !== "pending"
-							? h(
-									"span",
-									{ className: "dar-state dar-state-" + item.state },
-									t("state" + item.state.charAt(0).toUpperCase() + item.state.slice(1)),
-								)
-							: null,
 					),
 					detail
 						? h("div", { className: "dar-snippet", title: full || detail }, detail)
@@ -492,20 +466,13 @@ window.__ModuleLoader__.load({
 			);
 		}
 
-		function isDone(item) {
-			return item.source === "queue" && item.state === "done";
-		}
-
 		function groupPending(items) {
-			const done = items.filter(isDone);
-			const active = items.filter((item) => !isDone(item));
 			return {
-				registered: active.filter((item) => item.source === "queue" && item.origin !== "model"),
-				abnormal: active.filter((item) => item.source === "abnormal"),
-				scanned: active.filter((item) =>
+				registered: items.filter((item) => item.source === "queue" && item.origin !== "model"),
+				abnormal: items.filter((item) => item.source === "abnormal"),
+				scanned: items.filter((item) =>
 					item.source === "queue" ? item.origin === "model" : item.source !== "abnormal",
 				),
-				done,
 			};
 		}
 
@@ -519,7 +486,7 @@ window.__ModuleLoader__.load({
 		function Panel(props) {
 			const { t, items, loading, busy, busyAction, error, result, pinnedId, onClose, onRefresh, onRestoreInterrupted, onOpen, onDismiss, onSuggest, onDismissAll } = props;
 			const [confirmDismiss, setConfirmDismiss] = React.useState(false);
-			// 「恢复中断」只处理仍处于初始状态的异常中断项；继续中/已完成/失败都不动。
+			// 「恢复中断」只处理异常中断项。
 			const interrupted = restorableItems(items);
 
 			React.useEffect(() => {
@@ -539,7 +506,7 @@ window.__ModuleLoader__.load({
 			} else if (items.length === 0) {
 				body = h("div", { className: "dar-hint" }, t("empty"));
 			} else {
-				const { pinned, registered, abnormal, scanned, done } = orderPending(items, pinnedId);
+				const { pinned, registered, abnormal, scanned } = orderPending(items, pinnedId);
 				const nodes = [];
 				if (pinned !== null) {
 					nodes.push(
@@ -593,18 +560,6 @@ window.__ModuleLoader__.load({
 						nodes.push(
 							h(Row, { key: item.id, item, t, busy, onOpen, onDismiss, onSuggest }),
 						);
-					}
-				}
-				if (done.length > 0) {
-					nodes.push(
-						h(
-							"div",
-							{ className: "dar-section dar-section-done", key: "section-done" },
-							t("doneSection", { n: done.length }),
-						),
-					);
-					for (const item of done) {
-						nodes.push(h(Row, { key: item.id, item, t, busy, onOpen, onDismiss, onSuggest }));
 					}
 				}
 				body = nodes;
@@ -807,8 +762,12 @@ window.__ModuleLoader__.load({
 						setResult({ bad: false, text: t("noInterrupted") });
 						return;
 					}
+					const previous = items;
+					// 投递成功后这些记录会被删除；先本地移除，失败再恢复。
 					setBusyAction("resume");
 					setResult(null);
+					setItems((current) => current.filter((item) => !ids.includes(item.id)));
+					setPinnedId((current) => (ids.includes(current) ? null : current));
 					try {
 						const data = await request(`${API}/resume`, {
 							method: "POST",
@@ -829,10 +788,10 @@ window.__ModuleLoader__.load({
 									first: failed[0]?.error ?? "",
 								}),
 							});
+							await load(false);
 						}
-						if (Array.isArray(data.items)) setItems(data.items);
-						else await load(false);
 					} catch (cause) {
+						setItems(previous);
 						setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
 					} finally {
 						setBusyAction(null);
@@ -1239,7 +1198,6 @@ window.__ModuleLoader__.load({
 				orderPending,
 				tagFor,
 				restorableItems,
-				isDone,
 				nextStep,
 			},
 		};

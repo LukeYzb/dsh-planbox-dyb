@@ -295,18 +295,6 @@ export function createStore(options = {}) {
       delete dismissed[sessionId];
       writeJsonAtomic(dismissedFile, dismissed);
     },
-
-    /**
-     * 更新某条登记的字段（状态机用：pending → resuming → done/failed）。
-     * @param {string} id - 登记项 id。
-     * @param {object} patch - 要合并的字段。
-     * @returns {object | undefined} 更新后的条目；id 不存在时 undefined。
-     */
-    update(id, patch) {
-      const items = store.queue().map((item) => (item.id === id ? { ...item, ...patch } : item));
-      writeJsonAtomic(queueFile, { version: 1, items });
-      return items.find((item) => item.id === id);
-    },
   };
 
   return store;
@@ -383,39 +371,10 @@ function queueItems(store) {
         origin: entry.origin === 'model' ? 'model' : 'manual',
         note: typeof entry.note === 'string' ? entry.note : '',
         snapshot: entry.snapshot && typeof entry.snapshot === 'object' ? entry.snapshot : null,
-        state: typeof entry.state === 'string' ? entry.state : 'pending',
-        lastResumeAt: Number(entry.lastResumeAt ?? 0),
-        lastOutcome: typeof entry.lastOutcome === 'string' ? entry.lastOutcome : '',
-        resumeCount: Number(entry.resumeCount ?? 0),
         updatedAt: Number(entry.createdAt ?? Date.now()),
       };
     })
     .sort((left, right) => right.updatedAt - left.updatedAt);
-}
-
-/** 已投递过续跑的条目，多久之后从面板里自动清掉（完成态）。 */
-const DONE_TTL_MS = 24 * 60 * 60 * 1000;
-
-/**
- * 续跑投递之后，根据会话尾部推断任务走到了哪一步。
- * `turn.at` 早于 `lastResumeAt` 时说明这是投递之前的旧回合（prompt 还在队列里排队），
- * 不能据此判定完成或失败。
- * @param {boolean} running - 会话当前是否在运行。
- * @param {ReturnType<typeof tailTurnState>} turn - 最后一个回合的状态。
- * @param {number} [lastResumeAt] - 本次投递的时间戳。
- * @returns {{ state: string, outcome: string }} 新状态与结果摘要。
- */
-export function evaluateQueueState(running, turn, lastResumeAt = 0) {
-  const at = Number(turn?.at ?? 0);
-  const stale = at > 0 && Number(lastResumeAt) > 0 && at < Number(lastResumeAt);
-  if (running) return { state: 'resuming', outcome: '' };
-  if (stale) return { state: 'resuming', outcome: '' };
-  if (turn.kind === 'completed') return { state: 'done', outcome: '' };
-  if (turn.open || turn.kind === 'error' || turn.kind === 'interrupted') {
-    return { state: 'failed', outcome: turn.message || '回合异常中断，未正常结束。' };
-  }
-  // 投递了但还没开跑（队列里等着）：仍然算“继续中”。
-  return { state: 'resuming', outcome: '' };
 }
 
 /**
@@ -441,47 +400,24 @@ async function queueItemsWithDetails(ctx, store, options = {}) {
   }
 
   const detailed = [];
-  const now = Number(options.now ?? Date.now());
   for (const item of base) {
     let assistantText = '';
-    let turn = { kind: 'none', open: false, message: '' };
     try {
       const page = await ctx.sessionController.events(
         { address: { kind: 'session', sessionId: item.sessionId }, maxMessages: 30 },
         controller,
       );
-      const records = page?.records;
-      assistantText = tailMessages(records).lastAssistantText;
-      turn = tailTurnState(records);
+      assistantText = tailMessages(page?.records).lastAssistantText;
     } catch {
       /* 读不到就用续跑说明兜底 */
     }
     const summary = summaries.get(item.sessionId);
 
-    // 状态机：只有已经投递过续跑的条目才根据会话尾部推进。
-    let state = item.state;
-    let lastOutcome = item.lastOutcome;
-    if (state === 'resuming' || state === 'failed') {
-      const next = evaluateQueueState(summary?.running === true, turn, item.lastResumeAt);
-      if (next.state !== state || next.outcome !== lastOutcome) {
-        store.update(item.id, { state: next.state, lastOutcome: next.outcome });
-        state = next.state;
-        lastOutcome = next.outcome;
-      }
-    }
-    // 完成态保留 24 小时供确认，之后自动清掉。
-    if (state === 'done' && now - item.lastResumeAt > DONE_TTL_MS) {
-      store.remove([item.id]);
-      continue;
-    }
-
     detailed.push({
       ...item,
-      state,
-      lastOutcome,
       title: summary ? summaryTitle(summary) : item.title,
-      snippet: lastOutcome !== '' ? tailOf(lastOutcome) : tailOf(assistantText !== '' ? assistantText : item.prompt),
-      detailSource: lastOutcome !== '' ? 'outcome' : assistantText !== '' ? 'assistant' : 'prompt',
+      snippet: tailOf(assistantText !== '' ? assistantText : item.prompt),
+      detailSource: assistantText !== '' ? 'assistant' : 'prompt',
     });
   }
   return detailed;
@@ -797,21 +733,6 @@ export async function resumeSelected(ctx, store, options = {}) {
   const results = [];
 
   for (const item of selected) {
-    // 「恢复中断」只处理初始状态的异常中断项；同一会话已经转成计划任务
-    //（继续中/已完成/失败）时不要重复投递。
-    if (item.source === 'abnormal') {
-      const existing = store.queue().find((entry) => entry.sessionId === item.sessionId);
-      if (existing) {
-        results.push({
-          id: item.id,
-          source: item.source,
-          ok: false,
-          error: '该任务已不是初始状态，已跳过。',
-        });
-        continue;
-      }
-    }
-
     if (resumingSessions.has(item.sessionId)) {
       results.push({
         id: item.id,
@@ -834,29 +755,11 @@ export async function resumeSelected(ctx, store, options = {}) {
         },
         controller,
       );
+      // 投递成功即消费掉这条记录：恢复中断/继续之后，用户需要重新扫到才会再出现。
       if (item.source === 'queue') {
-        // 不再直接删：标成"继续中"，下次打开面板时按会话尾部推进到 done/failed。
-        store.update(item.id, {
-          state: 'resuming',
-          lastResumeAt: Date.now(),
-          resumeCount: Number(item.resumeCount ?? 0) + 1,
-          lastOutcome: '',
-        });
+        store.remove([item.id]);
       } else {
-        // 扫描/异常中断的候选项被手动继续后，转成正式计划任务保留在列表里，
-        // 而不是投递完就消失。
-        const entry = deferTask(store, {
-          sessionId: item.sessionId,
-          title: item.title,
-          prompt: suggestionFor(item),
-          origin: 'model',
-        });
-        store.update(entry.id, {
-          state: 'resuming',
-          lastResumeAt: Date.now(),
-          resumeCount: 1,
-          lastOutcome: '',
-        });
+        store.dismiss(item.sessionId, item.updatedAt);
       }
       doneIds.add(item.id);
       doneSessions.add(item.sessionId);
@@ -898,10 +801,6 @@ export function deferTask(store, input) {
     note: String(input.note ?? '').trim(),
     origin: input.origin === 'model' ? 'model' : 'manual',
     snapshot: normalizeSnapshot(input),
-    state: 'pending',
-    lastResumeAt: 0,
-    lastOutcome: '',
-    resumeCount: 0,
     createdAt: Date.now(),
   };
   return store.add(entry);
@@ -1206,9 +1105,6 @@ export function createToolDefinitions(ctx, store) {
                 origin: { type: 'string' },
                 sessionId: { type: 'string' },
                 title: { type: 'string' },
-                state: { type: 'string' },
-                lastResumeAt: { type: 'integer' },
-                lastOutcome: { type: 'string' },
                 snapshot: {
                   type: 'object',
                   additionalProperties: false,
@@ -1232,7 +1128,6 @@ export function createToolDefinitions(ctx, store) {
       },
       render(_args, value) {
         if (value.count === 0) return [{ type: 'text', text: '当前没有计划任务。' }];
-        const STATE_LABEL = { pending: '', resuming: '继续中', done: '已完成', failed: '失败' };
         const line = (item) => {
           const tag =
             item.source === 'abnormal'
@@ -1240,19 +1135,16 @@ export function createToolDefinitions(ctx, store) {
               : item.source === 'queue' && item.origin !== 'model'
                 ? '已登记'
                 : '扫描到';
-          const state = STATE_LABEL[item.state] ?? '';
           const detail = item.snippet ? `\n  ${item.snippet}` : '';
-          return `- [${tag}${state === '' ? '' : '·' + state}] ${item.title}（${item.sessionId}）${detail}`;
+          return `- [${tag}] ${item.title}（${item.sessionId}）${detail}`;
         };
-        const active = value.items.filter((item) => item.state !== 'done');
-        const registered = active.filter(
+        const registered = value.items.filter(
           (item) => item.source === 'queue' && item.origin !== 'model',
         );
-        const abnormal = active.filter((item) => item.source === 'abnormal');
-        const scanned = active.filter((item) =>
+        const abnormal = value.items.filter((item) => item.source === 'abnormal');
+        const scanned = value.items.filter((item) =>
           item.source === 'queue' ? item.origin === 'model' : item.source !== 'abnormal',
         );
-        const done = value.items.filter((item) => item.state === 'done');
         const sections = [];
         if (registered.length > 0) {
           sections.push(`【已登记】\n${registered.map(line).join('\n')}`);
@@ -1262,9 +1154,6 @@ export function createToolDefinitions(ctx, store) {
         }
         if (scanned.length > 0) {
           sections.push(`【扫描到】\n${scanned.map(line).join('\n')}`);
-        }
-        if (done.length > 0) {
-          sections.push(`【已完成】\n${done.map(line).join('\n')}`);
         }
         return [{ type: 'text', text: `计划任务共 ${value.count} 条：\n\n${sections.join('\n\n')}` }];
       },
@@ -1280,9 +1169,6 @@ export function createToolDefinitions(ctx, store) {
           origin: item.origin ?? 'manual',
           sessionId: item.sessionId,
           title: item.title,
-          state: item.state ?? 'pending',
-          lastResumeAt: Math.round(item.lastResumeAt ?? 0),
-          lastOutcome: item.lastOutcome ?? '',
           ...(item.snapshot === null || item.snapshot === undefined ? {} : { snapshot: item.snapshot }),
           updatedAt: Math.round(item.updatedAt),
           prompt: item.prompt ?? '',
