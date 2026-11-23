@@ -112,7 +112,7 @@ node dsh-auto-resume-dyb\test\client.test.mjs
 git add -A; git commit -m "..."; git push
 ```
 
-- 改完 bump `package.json` 的版本（当前 `0.5.1`），同步改 `client.js` 里的 `CLIENT_VERSION`；
+- 改完 bump `package.json` 的版本（当前 `0.5.2`），同步改 `client.js` 里的 `CLIENT_VERSION`；
 - 两台同时改时：`index.js` / `client.js` 是一人一块，别交叉改同一段；
 - 功能改动先提交到设备分支（Windows `snbc_win`），测试通过后需要进 main 的只有文档；main 的文档改动再同步回设备分支。
 
