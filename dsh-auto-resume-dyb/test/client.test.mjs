@@ -65,6 +65,65 @@ function loadClientModule() {
   return { module, appended, fakeDocument };
 }
 
+
+/** 带 hooks 的假 React + 强制 open=true：用来真正执行组件体，抓未定义引用这类运行时错误。 */
+function loadForRender(source) {
+  const patched = source.replace(
+    'const [open, setOpen] = React.useState(panelState.open);',
+    'const [open, setOpen] = React.useState(true);',
+  );
+  const window = {
+    __ModuleLoader__: {
+      load(definition) {
+        window.definition = definition;
+      },
+    },
+    setTimeout,
+    clearTimeout,
+    setInterval: () => 0,
+    clearInterval() {},
+    addEventListener() {},
+    removeEventListener() {},
+    location: { assign() {} },
+  };
+  const fakeDocument = {
+    querySelector: () => null,
+    createElement: (tag) => ({ tag, dataset: {}, textContent: '', parentNode: null }),
+    head: { appendChild() {} },
+    body: {},
+  };
+  new Function('window', 'document', patched)(window, fakeDocument);
+
+  const react = {
+    createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }),
+    Fragment: Symbol('Fragment'),
+    useState: (value) => [typeof value === 'function' ? value() : value, () => {}],
+    useEffect: () => {},
+    useMemo: (fn) => fn(),
+    useCallback: (fn) => fn,
+    useRef: (value) => ({ current: value }),
+  };
+  return window.definition.factory((id) => {
+    if (id === 'react') return react;
+    if (id === 'react-dom') return { createPortal: (node) => node };
+    throw new Error(`unexpected module ${id}`);
+  });
+}
+
+/** 递归调用函数组件，等价于 React 的一次渲染遍历。 */
+function renderTree(node) {
+  if (node === null || node === undefined || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    for (const child of node) renderTree(child);
+    return;
+  }
+  if (typeof node.type === 'function') {
+    renderTree(node.type(node.props));
+    return;
+  }
+  for (const child of node.children ?? []) renderTree(child);
+}
+
 test('client module declares the expected injection points', () => {
   const { module } = loadClientModule();
   assert.deepEqual(module.inject, ['slots', 'locale']);
@@ -391,4 +450,13 @@ test('Row surfaces the first next step when a snapshot exists', () => {
 
   assert.equal(nextStep({ ...base, snapshot: null }), null);
   assert.equal(nextStep({ ...base, snapshot: { nextSteps: [] } }), null);
+});
+
+test('the sidebar entry and its panel render without throwing', () => {
+  const module = loadForRender(source);
+  const Action = module.__test.AutoResumeAction;
+  assert.equal(typeof Action, 'function');
+
+  // AutoResumeAction 内部会渲染触发按钮 + 面板；任何未定义引用都会在这里抛。
+  assert.doesNotThrow(() => renderTree(Action({ wide: true })));
 });
