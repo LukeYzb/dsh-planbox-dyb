@@ -2,7 +2,7 @@
 
 ## 当前发布状态
 
-**尚未发布 npm 包。** 目前只有源码安装：从 CodeHub 的 `snbc_win` 分支取代码，再以本地 link 方式接入 profile。
+**可发布状态，尚未上传 npm。** 包元数据（`license` / `repository` / `keywords` / `engines`）与本机 `npm pack` 校验已完成，版本 `0.7.0`；目前仍从 CodeHub 取代码、以本地 link 方式接入 profile。
 
 发布进展见 [RELEASE.md](./RELEASE.md)。
 
@@ -14,6 +14,8 @@
 | Node | ≥ 20（当前验证环境 26.13.1） |
 | Profile | 已初始化，通常是 `~/.dsh/profiles/web` |
 | 运行时 | **仅 Web**；插件注册了侧栏和面板，headless 下没有这些 UI |
+| 宿主平台 | Windows / macOS / Linux 均可（Windows 用 PowerShell 脚本，其余用 Node 脚本） |
+| 客户端平台 | 任意现代浏览器；iOS / iPadOS Safari 已适配安全区、动态视口高度与触屏点击目标 |
 | 网络 | 首次 clone 需要访问 CodeHub；安装本身不需要 registry |
 
 ## 安装（Windows）

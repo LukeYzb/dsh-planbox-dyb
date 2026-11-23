@@ -2,21 +2,23 @@
 
 ## 当前状态
 
-**未发布，也不建议现在发布。** 版本停在 `0.6.0`，npm 包仍是 `private: true`。
+**已具备发布条件，尚未上传 npm。** 版本 `0.7.0`（mac 分支实现，与 `snbc_win` 同版本号但独立实现）。
 
-代码在 `snbc_win` 分支；`main` 只有文档。发布时必须从 `snbc_win` 的 `dsh-auto-resume-dyb/` 目录打包，不要从 main 打（main 没有代码）。
+- `private` 已移除，`license`（MIT）、`author`、`repository`、`keywords`、`engines` 已补齐；
+- 包名 `dsh-auto-resume-dyb` 在 registry 上 **404（未被占用）**；
+- `npm pack --dry-run`：6 个文件、29.4 kB，只含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json`；
+- 本机 **未登录 npm**（`npm whoami` → ENEEDAUTH），发布前需 `npm login`；
+- 平台支持已写入 README：宿主 Windows / macOS / Linux，客户端任意现代浏览器（含 iOS / iPadOS Safari）。
 
-## 硬阻塞
+## 剩余待办
 
 | 项 | 现状 | 需要 |
 |---|---|---|
-| `private: true` | 存在 | 改为 `false` 才能 `npm publish` |
-| LICENSE | 缺失 | 选 MIT/Apache-2.0，加 `LICENSE` 与 `license` 字段 |
-| npm 元数据 | 缺 `repository` / `author` / `keywords` / `engines` | 补齐，便于发现与兼容性提示 |
-| 公开安装文档 | 只有源码 `link:` | README/INSTALL 增加 `dsh plugin add <包名>` 路径（发布后） |
+| npm 账号 | 本机未登录 | `npm login` 后用有权限的账号发布 |
 | 干净 profile 安装 | 未验证 tarball | 空 profile 安装 + 启动 + UI 冒烟 |
-| registry / 账号 | 本机不可达，未登录验证 | 可用 registry、npm 账号、包名可用 |
-| 命名空间 | 数据目录/API/工具名较通用 | 发布前建议加 `-dyb` 前缀并做迁移 |
+| CI | 无 | 用 `npm test`（已包含两套测试）接 GitHub Actions 或等价流水线 |
+| 截图 / GIF | 无 | README 与社区目录需要 |
+| 命名空间 | 数据目录 / API / 工具名较通用 | 公共发布前建议加 `-dyb` 前缀并迁移 |
 
 ## 发布前检查清单
 

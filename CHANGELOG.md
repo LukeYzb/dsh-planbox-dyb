@@ -3,6 +3,25 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化：
 开发中的改动记在 `-dev` 下，两台设备以版本号判断对方装的是哪一份。
 
+## [0.7.0] — 2026-11-24
+
+### 发布准备
+
+- `package.json` 去掉 `private`，补齐 `license`（MIT）、`author`、`repository`（含 `directory`）、`keywords`、`engines`（Node ≥ 20）、`scripts.test`；
+- 新增 `LICENSE`（MIT）并纳入 `files`；tarball 只含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE`；
+- 文档明确平台支持：宿主 Windows / macOS / Linux，客户端任意现代浏览器（含 iOS / iPadOS Safari）。
+
+### 兼容（iOS / 触屏）
+
+- 面板底部改用 `calc(62px + env(safe-area-inset-bottom))`，避开 iPhone 底部安全区/工具栏；
+- 高度改用 `min(70dvh, 560px)`（保留 `vh` 回退），iOS 地址栏收起时不跳变；
+- 列表加 `-webkit-overflow-scrolling: touch`；
+- `@media (pointer: coarse)` 下放大点击目标：入口 34px、行内按钮 30px、尾部按钮加大内边距。
+
+### 测试
+
+- 宿主 41 项、客户端 11 项全过；`npm pack --dry-run` 校验包内容。
+
 ## [0.6.1] — 2026-11-23
 
 ### 修复
