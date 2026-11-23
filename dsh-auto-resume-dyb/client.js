@@ -14,7 +14,7 @@ window.__ModuleLoader__.load({
 		const NS = "auto-resume";
 		const API = "/api/auto-resume";
 		const POLL_MS = 60_000;
-		const CLIENT_VERSION = "0.5.1";
+		const CLIENT_VERSION = "0.5.2";
 
 		const FALLBACK = {
 			open: "计划任务",
@@ -846,48 +846,51 @@ window.__ModuleLoader__.load({
 					if (busy) return;
 					const ids = items.map((item) => item.id);
 					if (ids.length === 0) return;
+					const previous = items;
+					// 先本地清空，再后台确认；失败时恢复，避免等网络+重扫。
 					setBusyAction("dismiss");
 					setResult(null);
+					setItems([]);
+					setPinnedId(null);
 					try {
-						const data = await request(`${API}/dismiss`, {
+						await request(`${API}/dismiss`, {
 							method: "POST",
 							headers: { "content-type": "application/json" },
 							body: JSON.stringify({ ids }),
 						});
-						if (Array.isArray(data.items)) setItems(data.items);
-						else await load(false);
-						setPinnedId(null);
 						setResult({ bad: false, text: t("ignoreDone", { n: ids.length }) });
 					} catch (cause) {
+						setItems(previous);
 						setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
 					} finally {
 						setBusyAction(null);
 					}
 				},
-				[busy, items, load, t],
+				[busy, items, t],
 			);
 
 			const dismiss = React.useCallback(
 				async (id) => {
 					if (busy) return;
+					const previous = items;
 					setBusyAction("dismiss");
 					setResult(null);
+					setItems((current) => current.filter((item) => item.id !== id));
+					setPinnedId((current) => (current === id ? null : current));
 					try {
-						const data = await request(`${API}/dismiss`, {
+						await request(`${API}/dismiss`, {
 							method: "POST",
 							headers: { "content-type": "application/json" },
 							body: JSON.stringify({ ids: [id] }),
 						});
-						if (Array.isArray(data.items)) setItems(data.items);
-						else setItems((previous) => previous.filter((item) => item.id !== id));
-						setPinnedId((current) => (current === id ? null : current));
 					} catch (cause) {
+						setItems(previous);
 						setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
 					} finally {
 						setBusyAction(null);
 					}
 				},
-				[busy, t],
+				[busy, items, t],
 			);
 
 			const openSession = React.useCallback((sessionId, itemId) => {

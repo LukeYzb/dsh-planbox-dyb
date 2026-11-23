@@ -657,6 +657,16 @@ test('the dismiss route clears multiple queued and scanned items', async () => {
     },
   };
   registerRoutes({}, store, connection);
+  store.scanCache = {
+    at: Date.now(),
+    value: {
+      items: [
+        { id: 'scan:s9', sessionId: 's9', updatedAt: 1 },
+        { id: 'scan:s10', sessionId: 's10', updatedAt: 2 },
+      ],
+      scannedAt: Date.now(),
+    },
+  };
 
   const handler = routes.get('/api/auto-resume/dismiss');
   assert.ok(handler, 'dismiss route registered');
@@ -674,6 +684,12 @@ test('the dismiss route clears multiple queued and scanned items', async () => {
     [second.id],
   );
   assert.ok(store.dismissed().s9 > 0);
+  // 批量忽略不能把扫描缓存整体作废，否则下一次轮询会重扫 80 个会话。
+  assert.ok(store.scanCache, 'scan cache should survive a dismiss');
+  assert.deepEqual(
+    store.scanCache.value.items.map((item) => item.sessionId),
+    ['s10'],
+  );
 });
 
 test('resuming an abnormal item skips it once it already has a plan entry', async () => {
