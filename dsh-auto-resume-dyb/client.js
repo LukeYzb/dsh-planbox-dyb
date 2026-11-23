@@ -2,7 +2,7 @@
  * dsh-auto-resume-dyb — 浏览器侧。
  *
  * 侧栏底部一个“计划”入口：列出已登记的计划任务和扫描到的“等重启后继续”会话，
- * 点“全部继续”让宿主逐个唤醒会话并投递续跑提示。面板浮在侧栏上方，点遮罩或 Esc 关闭。
+ * 点“恢复中断”让宿主只对仍处于初始状态的异常中断会话投递“继续”。面板浮在侧栏上方，点遮罩或 Esc 关闭。
  */
 window.__ModuleLoader__.load({
 	id: "dsh-auto-resume-dyb",
@@ -14,7 +14,7 @@ window.__ModuleLoader__.load({
 		const NS = "auto-resume";
 		const API = "/api/auto-resume";
 		const POLL_MS = 60_000;
-		const CLIENT_VERSION = "0.5.0";
+		const CLIENT_VERSION = "0.5.1";
 
 		const FALLBACK = {
 			open: "计划任务",
@@ -33,7 +33,9 @@ window.__ModuleLoader__.load({
 			running: "运行中",
 			resume: "继续",
 			view: "查看",
-			resumeAll: "全部继续",
+			restoreInterrupted: "恢复中断",
+			restoring: "正在恢复…",
+			noInterrupted: "没有处于初始状态的中断任务。",
 			ignoreAll: "全部忽略",
 			ignoreConfirm: "确定忽略全部 {n} 个计划任务吗？",
 			ignoreDone: "已忽略 {n} 个计划任务",
@@ -90,7 +92,9 @@ window.__ModuleLoader__.load({
 			running: "Running",
 			resume: "Resume",
 			view: "View",
-			resumeAll: "Resume all",
+			restoreInterrupted: "Restore interrupted",
+			restoring: "Restoring…",
+			noInterrupted: "No interrupted task is still in its initial state.",
 			ignoreAll: "Ignore all",
 			ignoreConfirm: "Ignore all {n} planned tasks?",
 			ignoreDone: "Ignored {n} planned tasks",
@@ -356,6 +360,15 @@ window.__ModuleLoader__.load({
 			return { key: "scanTag", className: "scan" };
 		}
 
+		/** 「恢复中断」只处理仍处于初始状态的异常中断项。 */
+		function restorableItems(items) {
+			return items.filter(
+				(item) =>
+					item.source === "abnormal" &&
+					(item.state === undefined || item.state === "pending"),
+			);
+		}
+
 		/** 结构化快照的第一条下一步 + 完整悬停内容。 */
 		function nextStep(item) {
 			const snapshot = item && item.snapshot;
@@ -504,8 +517,10 @@ window.__ModuleLoader__.load({
 		}
 
 		function Panel(props) {
-			const { t, items, loading, busy, busyAction, error, result, pinnedId, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll } = props;
+			const { t, items, loading, busy, busyAction, error, result, pinnedId, onClose, onRefresh, onRestoreInterrupted, onOpen, onDismiss, onSuggest, onDismissAll } = props;
 			const [confirmDismiss, setConfirmDismiss] = React.useState(false);
+			// 「恢复中断」只处理仍处于初始状态的异常中断项；继续中/已完成/失败都不动。
+			const interrupted = restorableItems(items);
 
 			React.useEffect(() => {
 				const onKeyDown = (event) => {
@@ -700,12 +715,12 @@ window.__ModuleLoader__.load({
 								{
 									type: "button",
 									className: "dar-primary",
-									disabled: busy || loading || items.length === 0,
-									onClick: () => onResume(null),
+									disabled: busy || loading || interrupted.length === 0,
+									onClick: () => onRestoreInterrupted(),
 								},
 								busy
-									? t(busyAction === "dismiss" ? "processing" : "resuming")
-									: t("resumeAll"),
+									? t(busyAction === "dismiss" ? "processing" : "restoring")
+									: t("restoreInterrupted"),
 							),
 						),
 					),
@@ -784,16 +799,21 @@ window.__ModuleLoader__.load({
 				}
 			}, [items, pinnedId]);
 
-			const resume = React.useCallback(
-				async (id) => {
+			const restoreInterrupted = React.useCallback(
+				async () => {
 					if (busy) return;
+					const ids = restorableItems(items).map((item) => item.id);
+					if (ids.length === 0) {
+						setResult({ bad: false, text: t("noInterrupted") });
+						return;
+					}
 					setBusyAction("resume");
 					setResult(null);
 					try {
 						const data = await request(`${API}/resume`, {
 							method: "POST",
 							headers: { "content-type": "application/json" },
-							body: JSON.stringify(id === null ? {} : { ids: [id] }),
+							body: JSON.stringify({ ids }),
 						});
 						const failed = Array.isArray(data.results)
 							? data.results.filter((item) => item && item.ok === false)
@@ -818,7 +838,7 @@ window.__ModuleLoader__.load({
 						setBusyAction(null);
 					}
 				},
-				[busy, load, t],
+				[busy, items, load, t],
 			);
 
 			const dismissAll = React.useCallback(
@@ -1083,7 +1103,7 @@ window.__ModuleLoader__.load({
 								pinnedId,
 								onClose: closePanel,
 								onRefresh: () => load(true),
-								onResume: resume,
+								onRestoreInterrupted: restoreInterrupted,
 								onOpen: openSession,
 								onDismiss: dismiss,
 								onDismissAll: dismissAll,
@@ -1215,6 +1235,7 @@ window.__ModuleLoader__.load({
 				groupPending,
 				orderPending,
 				tagFor,
+				restorableItems,
 				isDone,
 				nextStep,
 			},
