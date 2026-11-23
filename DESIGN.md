@@ -1,0 +1,90 @@
+# dsh-auto-resume-dyb 设计说明
+
+## 1. 目标与命名
+
+DSH 重启后，上一轮的收尾工作可能中断。插件用「计划任务」承载这些工作：
+
+- **主路径**：模型在结束本轮前调用 `defer_resume` 主动登记，附续跑说明和结构化快照；
+- **兜底**：每轮回答下方「加入计划任务」按钮；扫描最后一条真实用户消息里的“等重启后继续”；
+- **异常兜底**：最后一个回合 `error` / `interrupted` / 未正常收尾的会话，单独列为「异常中断」。
+
+“计划任务”是用户可见概念；工具名、路由、数据目录保持 `auto-resume` / `defer_resume` 不变，避免破坏已登记的队列。
+
+## 2. 数据模型
+
+数据目录：`~/.dsh/auto-resume/`
+
+- `pending.json`：`{ version: 1, items: [...] }`，登记队列；
+- `dismissed.json`：`{ [sessionId]: timestamp }`，忽略扫描结果，直到该会话再次更新。
+
+登记项关键字段：
+
+| 字段 | 说明 |
+|---|---|
+| `id` | `queue:<random>`；扫描/异常项为 `scan:<sessionId>` / `abnormal:<sessionId>` |
+| `sessionId` / `title` / `prompt` | 会话、展示标题（统一取会话名）、续跑说明 |
+| `origin` | `manual`（按钮/路由）或 `model`（`defer_resume`） |
+| `state` | `pending` → `resuming` → `done` / `failed` |
+| `lastResumeAt` / `resumeCount` / `lastOutcome` | 状态机推进所需 |
+| `snapshot` | `nextSteps[]` / `filesTouched[]` / `verifyCommand` / `lastFailedCommand` |
+
+写入用临时文件 + rename 的原子写；读取失败按空队列处理。
+
+## 3. 来源与检测
+
+1. **登记队列**：手动按钮、`/api/auto-resume/defer`、`defer_resume` 工具；同一会话只保留最新一条。
+2. **扫描候选**：按更新时间倒序冷读最近 80 个会话尾部，只看最后一条 `source.kind === 'user'` 的消息，命中“等重启后继续”等明确说法；跳过注入的 `time-context`/`runtime-context`、`[自动继续]` 提示、subagent。
+3. **异常中断**：最后一个 `turn/end` 为 `error` 或 `interrupted`，或只有 `turn/start` 未正常收尾且会话不在运行；默认只看最近 7 天（`DSH_AUTO_RESUME_ABNORMAL_DAYS` 可调，`0` 不限）。手动停止 `aborted`、正常完成 `completed` 不算。
+4. 同一会话按“登记 > 异常中断 > 扫描”去重；已忽略的扫描/异常项在该会话更新时间前不再出现。
+
+## 4. 宿主接口
+
+### 工具
+
+| 工具 | 作用 |
+|---|---|
+| `defer_resume` | 登记计划任务，支持 `title` / `prompt` / `nextSteps` / `filesTouched` / `verifyCommand` / `lastFailedCommand` |
+| `list_pending_resumes` | 列出计划任务，分区 已登记 / 异常中断 / 扫描到 / 已完成 |
+| `resume_pending_tasks` | 继续指定任务；不传 `ids` 时全部继续 |
+
+### HTTP
+
+| 路径 | 说明 |
+|---|---|
+| `GET /api/auto-resume/pending` | 列表；`?refresh=1` 跳过扫描缓存 |
+| `POST /api/auto-resume/defer` | body `{ sessionId }`，按钮登记 |
+| `POST /api/auto-resume/resume` | body `{ ids? }`，逐项返回结果 |
+| `POST /api/auto-resume/dismiss` | body `{ ids[] }`，删除登记或忽略扫描项 |
+
+### 系统提示
+
+section `auto-resume-dyb:policy`（order 700）：要求模型在必须重启才能继续时先登记，而不是只让用户重启。
+
+## 5. 面板交互
+
+- 侧栏底部时钟入口，红点计数；面板浮层，Esc/遮罩关闭；
+- 分区：正在查看（置顶）→ 已登记 → 异常中断 → 扫描到 → 已完成；
+- 行内：建议 / 查看 / 忽略；整行可点，等同查看；查看不关面板并把该任务置顶；
+- 状态标签：继续中 / 已完成 / 失败；已完成保留 24 小时后清理；
+- 底部：**全部忽略**（左侧，二次确认后清空当前列表）与 **全部继续**；
+- **全部继续不清空任务**：登记项标 `resuming`；扫描/异常候选项转成正式计划任务后同样保留，之后按会话尾部推进到已完成/失败；
+- 异常中断条目续跑只发一句「继续」；其它条目发“说明 + 快照”的完整提示；
+- 建议按钮把建议填进输入框但不发送，输入框非空时先确认是否追加。
+
+## 6. 续跑与状态机
+
+1. 点击继续后，宿主向对应会话 `prompt` 投递续跑文本，并记录 `lastResumeAt`；
+2. 打开面板/刷新时读取会话尾部：
+   - 会话运行中，或最后一回合早于 `lastResumeAt` → 继续中；
+   - 最后一回合正常完成 → 已完成；
+   - `error` / `interrupted` / 未收尾 → 失败，带原因；
+3. 同一会话并发继续会被拒绝（“该会话正在继续中”），不同会话可并行；
+4. 扫描/异常项在继续时转为队列项（state `resuming`，`resumeCount` 1），因此不会点完就消失。
+
+## 7. 边界与已知约束
+
+- DSH 仍是 developer preview，插件依赖 `sessionController`、`uiWorkspace.openSession`、slots 等接口；升级 DSH 后先跑测试；
+- 客户端 bundle 在宿主启动时读入内存，**改 `client.js` 也要重启 DSH**，F5 不够；
+- 扫描是全量冷读（最多 80 会话），只在打开面板/全部继续时触发；
+- 数据目录是全局的，不随工作区隔离；同一台设备只应装一份本插件；
+- 与自动续跑类插件同时启用可能在重启后重复投递，建议二选一。

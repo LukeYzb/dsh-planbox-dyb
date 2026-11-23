@@ -2,6 +2,8 @@
 
 > 从上到下照着做。默认那台是 **Windows / PowerShell**，macOS、Linux 的差异单独标出。
 > 仓库：`git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git`
+>
+> `main` 只放设计文档；代码在 `snbc_win`（Windows）和 `mac` 分支。新设备按本文第 4 节克隆对应分支。
 
 ## 0. 前置检查
 
@@ -52,9 +54,12 @@ Host codehub.devcloud.cn-north-4.huaweicloud.com
 
 ```powershell
 cd F:\dev
-git clone git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git
+git clone --branch snbc_win git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git
 cd dsh-auto-resume-dyb
 ```
+
+> Windows 用 `snbc_win`；macOS 设备把 `--branch snbc_win` 换成 `--branch mac`（或按该分支 README 操作）。
+> 只想要设计文档时克隆 `main`，它不含可运行的插件代码。
 
 首次连接问 `Are you sure you want to continue connecting?` 输 `yes`。
 
@@ -81,18 +86,18 @@ node dsh-auto-resume-dyb/apply-profile.mjs "$HOME/.dsh/profiles/web" "$PWD/dsh-a
 # 1) 配置树里能看到插件
 dsh --profile web --dump-config | Select-String auto-resume-dyb
 
-# 2) 宿主测试 34 项
+# 2) 宿主测试 44 项
 node dsh-auto-resume-dyb\test\host.test.mjs
 
-# 3) 客户端测试 6 项
+# 3) 客户端测试 10 项
 node dsh-auto-resume-dyb\test\client.test.mjs
 ```
 
-4）重启 DSH，浏览器 **F5**，确认：侧栏底部时钟图标、回答下方「加入待续任务」、面板三区（已登记 / 异常中断 / 扫描到）。
+4）重启 DSH，浏览器 **F5**，确认：侧栏底部时钟图标、回答下方「加入计划任务」、面板分区（已登记 / 异常中断 / 扫描到 / 已完成），底部有「全部忽略」和「全部继续」。
 
 ## 7. 绝对不要做
 
-- ❌ 从旧设备拷 `~\.dsh\profiles`、`~\.dsh\auto-resume`、`~\.dsh\sessions` —— 路径和 session id 都不通用，拷过去只会得到点不开的待续项；
+- ❌ 从旧设备拷 `~\.dsh\profiles`、`~\.dsh\auto-resume`、`~\.dsh\sessions` —— 路径和 session id 都不通用，拷过去只会得到点不开的计划项；
 - ❌ 拷私钥文件 —— 每台设备自己生成、各自登记公钥；
 - ❌ 把 profile 的 `package.json` / `cordis.patch.yml` 提交进仓库 —— 里面是 `link:` 绝对路径和本机 `hmr.root`；
 - ❌ 把 `*.zip` 旧快照提交 —— `.gitignore` 已挡，别手动加回。
@@ -107,9 +112,9 @@ node dsh-auto-resume-dyb\test\client.test.mjs
 git add -A; git commit -m "..."; git push
 ```
 
-- 改完 bump `package.json` 的版本（当前 `0.1.3-dev`），同步改 `client.js` 里的 `CLIENT_VERSION`；
-- 两台同时改时：`index.js`(1147 行) / `client.js`(804 行) 是一人一块，别交叉改同一段；
-- 开分支改，`main` 只收合并请求。
+- 改完 bump `package.json` 的版本（当前 `0.5.0`），同步改 `client.js` 里的 `CLIENT_VERSION`；
+- 两台同时改时：`index.js` / `client.js` 是一人一块，别交叉改同一段；
+- 功能改动先提交到设备分支（Windows `snbc_win`），测试通过后需要进 main 的只有文档；main 的文档改动再同步回设备分支。
 
 ## 9. 本机特有的坑
 
