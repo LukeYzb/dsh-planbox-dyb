@@ -1,8 +1,9 @@
 /**
  * dsh-auto-resume-dyb — 浏览器侧。
  *
- * 侧栏底部一个“待续”入口：列出已登记的待续任务和扫描到的“等重启后继续”会话，
- * 点“全部继续”让宿主逐个唤醒会话并投递续跑提示。面板浮在侧栏上方，点遮罩或 Esc 关闭。
+ * 侧栏底部一个“计划任务”入口：列出已登记的计划任务和扫描到的“等重启后继续”会话。
+ * 面板只做审核：建议 / 查看 / 忽略；底部的「恢复中断」只对异常中断项投递一句「继续」。
+ * 面板浮在侧栏上方，点遮罩或 Esc 关闭。
  */
 window.__ModuleLoader__.load({
 	id: "dsh-auto-resume-dyb",
@@ -14,14 +15,14 @@ window.__ModuleLoader__.load({
 		const NS = "auto-resume";
 		const API = "/api/auto-resume";
 		const POLL_MS = 60_000;
-		const CLIENT_VERSION = "0.4.0";
+		const CLIENT_VERSION = "0.6.0";
 
 		const FALLBACK = {
-			open: "待续任务",
-			title: "待续任务",
+			open: "计划任务",
+			title: "计划任务",
 			close: "关闭",
 			refresh: "重新扫描",
-			empty: "没有发现待续任务。在会话里说“重启后继续”，或点回答下方的「加入待续任务」登记。",
+			empty: "没有发现计划任务。在会话里说“重启后继续”，或点回答下方的「加入计划任务」登记。",
 			hint: "扫描会话中…",
 			queueTag: "已登记",
 			scanTag: "扫描到",
@@ -33,7 +34,11 @@ window.__ModuleLoader__.load({
 			running: "运行中",
 			resume: "继续",
 			view: "查看",
-			resumeAll: "全部继续",
+			resumeAll: "恢复中断",
+			ignoreAll: "全部忽略",
+			ignoreAllConfirm: "确定忽略全部 {n} 项？扫描/中断项会写入忽略记录。",
+			ignoreAllOk: "确定",
+			noInterrupted: "没有可恢复的异常中断项",
 			resuming: "正在继续…",
 			processing: "正在处理…",
 			dismiss: "忽略",
@@ -41,11 +46,11 @@ window.__ModuleLoader__.load({
 			done: "已继续 {ok} 个任务{extra}",
 			partial: "已继续 {ok} 个，失败 {failed} 个：{first}",
 			scanFailed: "扫描失败：{message}",
-			loadFailed: "读取待续任务失败：{message}",
-			badge: "{n} 个待续任务",
-			addPending: "加入待续任务",
+			loadFailed: "读取计划任务失败：{message}",
+			badge: "{n} 个计划任务",
+			addPending: "加入计划任务",
 			adding: "正在加入…",
-			added: "已加入待续任务",
+			added: "已加入计划任务",
 			addFailed: "加入失败，重试",
 			justNow: "刚刚",
 			minutesAgo: "{n} 分钟前",
@@ -59,17 +64,13 @@ window.__ModuleLoader__.load({
 			fillDone: "已填入建议",
 			fillCopied: "无法直接填入，已复制到剪贴板",
 			fillFailed: "填入失败：{message}",
-			stateResuming: "继续中",
-			stateDone: "已完成",
-			stateFailed: "失败",
-			doneSection: "已完成（{n}）",
 		};
 
 		const ZH = { ...FALLBACK };
 
 		const EN = {
-			open: "Pending tasks",
-			title: "Pending tasks",
+			open: "Plan tasks",
+			title: "Plan tasks",
 			close: "Close",
 			refresh: "Rescan",
 			empty:
@@ -85,7 +86,11 @@ window.__ModuleLoader__.load({
 			running: "Running",
 			resume: "Resume",
 			view: "View",
-			resumeAll: "Resume all",
+			resumeAll: "Restore interrupted",
+			ignoreAll: "Ignore all",
+			ignoreAllConfirm: "Ignore all {n}? Scanned and interrupted items will be hidden.",
+			ignoreAllOk: "Confirm",
+			noInterrupted: "No interrupted sessions to restore",
 			resuming: "Resuming…",
 			processing: "Processing…",
 			dismiss: "Dismiss",
@@ -94,8 +99,8 @@ window.__ModuleLoader__.load({
 			partial: "Resumed {ok}, failed {failed}: {first}",
 			scanFailed: "Scan failed: {message}",
 			loadFailed: "Could not read pending tasks: {message}",
-			badge: "{n} pending task(s)",
-			addPending: "Add to pending",
+			badge: "{n} plan task(s)",
+			addPending: "Add plan task",
 			adding: "Adding…",
 			added: "Added to pending",
 			addFailed: "Add failed, retry",
@@ -111,10 +116,6 @@ window.__ModuleLoader__.load({
 			fillDone: "Suggestion filled",
 			fillCopied: "Copied to clipboard instead",
 			fillFailed: "Fill failed: {message}",
-			stateResuming: "Running",
-			stateDone: "Done",
-			stateFailed: "Failed",
-			doneSection: "Completed ({n})",
 		};
 
 		function fill(template, params) {
@@ -247,12 +248,6 @@ window.__ModuleLoader__.load({
 			".dar-tag.queue{background:rgba(76,141,255,.18);color:#9dbcff}",
 			".dar-tag.abnormal{background:rgba(229,72,77,.16);color:#ff9a9d}",
 			".dar-tag.scan{background:rgba(255,196,0,.16);color:#e7c063}",
-			".dar-state{flex:none;padding:0 5px;border-radius:5px;font-size:10px;line-height:15px;background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.08));color:var(--dsw-alias-label-secondary,#b6bac0)}",
-			".dar-state-resuming{background:rgba(76,141,255,.18);color:#9dbcff}",
-			".dar-state-done{background:rgba(63,185,80,.16);color:#8fd18f}",
-			".dar-state-failed{background:rgba(229,72,77,.16);color:#ff9a9d}",
-			".dar-row[data-done=\"true\"]{opacity:.72}",
-			".dar-section-done{color:#8fd18f}",
 			".dar-section{padding:9px 9px 3px;font-size:10.5px;line-height:15px;letter-spacing:.03em;color:var(--dsw-alias-label-tertiary,#8b8f95)}",
 			".dar-section-pinned{color:var(--dsw-alias-state-business-primary,#4c8dff);font-weight:600}",
 			".dar-section-abnormal{color:#ff9a9d}",
@@ -266,6 +261,13 @@ window.__ModuleLoader__.load({
 			".dar-mini:disabled{opacity:.45;cursor:default}",
 			".dar-foot{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-top:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.1));background:var(--dsw-specific-menu,rgba(255,255,255,.02))}",
 			".dar-summary{font-size:11px;color:var(--dsw-alias-label-tertiary,#8b8f95);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+			".dar-foot-actions{display:flex;align-items:center;gap:6px;flex:none}",
+			".dar-secondary{flex:none;height:28px;padding:0 12px;border:1px solid rgba(128,128,128,.4);border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:12px;cursor:pointer}",
+			".dar-secondary:hover:not(:disabled){background:rgba(128,128,128,.14)}",
+			".dar-secondary:disabled{opacity:.5;cursor:default}",
+			".dar-confirm{flex:none;display:flex;align-items:center;gap:8px;padding:8px 10px;border-top:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.1));background:rgba(229,72,77,.12);font-size:11.5px}",
+			".dar-confirm-text{flex:1 1 auto;min-width:0;color:#ff9a9d}",
+			".dar-mini.danger{color:#ff9a9d}",
 			".dar-primary{flex:none;height:28px;padding:0 14px;border:0;border-radius:8px;background:var(--dsw-alias-state-business-primary,#4c8dff);color:#fff;font:inherit;font-size:12px;font-weight:600;cursor:pointer}",
 			".dar-primary:hover:not(:disabled){filter:brightness(1.08)}",
 			".dar-primary:disabled{opacity:.5;cursor:default}",
@@ -371,7 +373,6 @@ window.__ModuleLoader__.load({
 				{
 					className: "dar-row",
 					"data-pinned": pinned ? "true" : undefined,
-					"data-done": isDone(item) ? "true" : undefined,
 					role: "button",
 					tabIndex: 0,
 					"aria-label": t("view"),
@@ -390,13 +391,6 @@ window.__ModuleLoader__.load({
 						{ className: "dar-row-head" },
 						h("span", { className: "dar-title", title: item.title }, item.title),
 						h("span", { className: "dar-tag " + tag.className }, t(tag.key)),
-						item.source === "queue" && item.state && item.state !== "pending"
-							? h(
-									"span",
-									{ className: "dar-state dar-state-" + item.state },
-									t("state" + item.state.charAt(0).toUpperCase() + item.state.slice(1)),
-								)
-							: null,
 					),
 					detail
 						? h("div", { className: "dar-snippet", title: full || detail }, detail)
@@ -461,20 +455,18 @@ window.__ModuleLoader__.load({
 			);
 		}
 
-		function isDone(item) {
-			return item.source === "queue" && item.state === "done";
+		/** 「恢复中断」只处理异常中断项。 */
+		function restorableItems(items) {
+			return items.filter((item) => item.source === "abnormal");
 		}
 
 		function groupPending(items) {
-			const done = items.filter(isDone);
-			const active = items.filter((item) => !isDone(item));
 			return {
-				registered: active.filter((item) => item.source === "queue" && item.origin !== "model"),
-				abnormal: active.filter((item) => item.source === "abnormal"),
-				scanned: active.filter((item) =>
+				registered: items.filter((item) => item.source === "queue" && item.origin !== "model"),
+				abnormal: items.filter((item) => item.source === "abnormal"),
+				scanned: items.filter((item) =>
 					item.source === "queue" ? item.origin === "model" : item.source !== "abnormal",
 				),
-				done,
 			};
 		}
 
@@ -486,7 +478,10 @@ window.__ModuleLoader__.load({
 		}
 
 		function Panel(props) {
-			const { t, items, loading, busy, busyAction, error, result, pinnedId, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest } = props;
+			const { t, items, loading, busy, busyAction, error, result, pinnedId, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll } = props;
+			const [confirmDismiss, setConfirmDismiss] = React.useState(false);
+			// 「恢复中断」只处理异常中断项，其余任务由用户自己审核。
+			const interrupted = restorableItems(items);
 
 			React.useEffect(() => {
 				const onKeyDown = (event) => {
@@ -505,7 +500,7 @@ window.__ModuleLoader__.load({
 			} else if (items.length === 0) {
 				body = h("div", { className: "dar-hint" }, t("empty"));
 			} else {
-				const { pinned, registered, abnormal, scanned, done } = orderPending(items, pinnedId);
+				const { pinned, registered, abnormal, scanned } = orderPending(items, pinnedId);
 				const nodes = [];
 				if (pinned !== null) {
 					nodes.push(
@@ -559,18 +554,6 @@ window.__ModuleLoader__.load({
 						nodes.push(
 							h(Row, { key: item.id, item, t, busy, onOpen, onDismiss, onSuggest }),
 						);
-					}
-				}
-				if (done.length > 0) {
-					nodes.push(
-						h(
-							"div",
-							{ className: "dar-section dar-section-done", key: "section-done" },
-							t("doneSection", { n: done.length }),
-						),
-					);
-					for (const item of done) {
-						nodes.push(h(Row, { key: item.id, item, t, busy, onOpen, onDismiss, onSuggest }));
 					}
 				}
 				body = nodes;
@@ -627,21 +610,64 @@ window.__ModuleLoader__.load({
 							),
 					error === null ? null : h("div", { className: "dar-error" }, error),
 					h("div", { className: "dar-body" }, body),
+					confirmDismiss
+						? h(
+								"div",
+								{ className: "dar-confirm" },
+								h("span", { className: "dar-confirm-text" }, t("ignoreAllConfirm", { n: items.length })),
+								h(
+									"button",
+									{
+										type: "button",
+										className: "dar-mini",
+										onClick: () => setConfirmDismiss(false),
+									},
+									t("fillCancel"),
+								),
+								h(
+									"button",
+									{
+										type: "button",
+										className: "dar-mini danger",
+										onClick: () => {
+											setConfirmDismiss(false);
+											onDismissAll(items.map((item) => item.id));
+										},
+									},
+									t("ignoreAllOk"),
+								),
+							)
+						: null,
 					h(
 						"div",
 						{ className: "dar-foot" },
 						h("span", { className: "dar-summary" }, t("selected", { n: items.length })),
 						h(
-							"button",
-							{
-								type: "button",
-								className: "dar-primary",
-								disabled: busy || loading || items.length === 0,
-								onClick: () => onResume(null),
-							},
-							busy
-								? t(busyAction === "dismiss" ? "processing" : "resuming")
-								: t("resumeAll"),
+							"div",
+							{ className: "dar-foot-actions" },
+							h(
+								"button",
+								{
+									type: "button",
+									className: "dar-secondary",
+									disabled: busy || loading || items.length === 0,
+									onClick: () => setConfirmDismiss(true),
+								},
+								t("ignoreAll"),
+							),
+							h(
+								"button",
+								{
+									type: "button",
+									className: "dar-primary",
+									disabled: busy || loading || interrupted.length === 0,
+									title: interrupted.length === 0 ? t("noInterrupted") : undefined,
+									onClick: () => onResume(interrupted.map((item) => item.id)),
+								},
+								busy
+									? t(busyAction === "dismiss" ? "processing" : "resuming")
+									: `${t("resumeAll")}${interrupted.length === 0 ? "" : `（${interrupted.length}）`}`,
+							),
 						),
 					),
 				),
@@ -719,16 +745,18 @@ window.__ModuleLoader__.load({
 				}
 			}, [items, pinnedId]);
 
-			const resume = React.useCallback(
-				async (id) => {
+			const restore = React.useCallback(
+				async (ids) => {
 					if (busy) return;
+					const wanted = Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : [];
+					if (wanted.length === 0) return;
 					setBusyAction("resume");
 					setResult(null);
 					try {
 						const data = await request(`${API}/resume`, {
 							method: "POST",
 							headers: { "content-type": "application/json" },
-							body: JSON.stringify(id === null ? {} : { ids: [id] }),
+							body: JSON.stringify({ ids: wanted }),
 						});
 						const failed = Array.isArray(data.results)
 							? data.results.filter((item) => item && item.ok === false)
@@ -745,12 +773,11 @@ window.__ModuleLoader__.load({
 								}),
 							});
 						}
+						// 成功的记录宿主已删除/忽略，客户端同步移除。
 						const failedIds = new Set(failed.map((item) => item.id));
-						if (Array.isArray(data.items)) setItems(data.items);
-						else if (id === null) setItems((previous) => previous.filter((item) => failedIds.has(item.id)));
-						else if (!failedIds.has(id)) {
-							setItems((previous) => previous.filter((item) => item.id !== id));
-						}
+						const done = new Set(wanted.filter((id) => !failedIds.has(id)));
+						setItems((previous) => previous.filter((item) => !done.has(item.id)));
+						setPinnedId((current) => (current !== null && done.has(current) ? null : current));
 					} catch (cause) {
 						setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
 					} finally {
@@ -760,27 +787,56 @@ window.__ModuleLoader__.load({
 				[busy, t],
 			);
 
+			/** 单条忽略：先本地移除，再后台确认；失败恢复原列表。 */
 			const dismiss = React.useCallback(
 				async (id) => {
 					if (busy) return;
+					const snapshot = items;
 					setBusyAction("dismiss");
 					setResult(null);
+					setItems((previous) => previous.filter((item) => item.id !== id));
+					setPinnedId((current) => (current === id ? null : current));
 					try {
-						const data = await request(`${API}/dismiss`, {
+						await request(`${API}/dismiss`, {
 							method: "POST",
 							headers: { "content-type": "application/json" },
 							body: JSON.stringify({ ids: [id] }),
 						});
-						if (Array.isArray(data.items)) setItems(data.items);
-						else setItems((previous) => previous.filter((item) => item.id !== id));
-						setPinnedId((current) => (current === id ? null : current));
 					} catch (cause) {
+						setItems(snapshot);
 						setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
 					} finally {
 						setBusyAction(null);
 					}
 				},
-				[busy, t],
+				[busy, items, t],
+			);
+
+			/** 全部忽略：先清空列表，再一次性请求；失败恢复。 */
+			const dismissAll = React.useCallback(
+				async (ids) => {
+					if (busy) return;
+					const wanted = Array.isArray(ids) ? ids : [];
+					if (wanted.length === 0) return;
+					const snapshot = items;
+					setBusyAction("dismiss");
+					setResult(null);
+					setItems([]);
+					setPinnedId(null);
+					try {
+						await request(`${API}/dismiss`, {
+							method: "POST",
+							headers: { "content-type": "application/json" },
+							body: JSON.stringify({ ids: wanted }),
+						});
+					} catch (cause) {
+						setItems(snapshot);
+						setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
+					} finally {
+						setBusyAction(null);
+					}
+				},
+				[busy, items, t],
 			);
 
 			const openSession = React.useCallback((sessionId, itemId) => {
@@ -1000,6 +1056,8 @@ window.__ModuleLoader__.load({
 								onOpen: openSession,
 								onDismiss: dismiss,
 								onSuggest: suggest,
+								onResume: restore,
+								onDismissAll: dismissAll,
 							}),
 							document.body,
 						)
@@ -1127,7 +1185,7 @@ window.__ModuleLoader__.load({
 				groupPending,
 				orderPending,
 				tagFor,
-				isDone,
+				restorableItems,
 				nextStep,
 			},
 		};

@@ -11,7 +11,6 @@ import {
   createToolDefinitions,
   deferTask,
   deferFromSession,
-  evaluateQueueState,
   isAutoPrompt,
   normalizeSnapshot,
   lastUserText,
@@ -244,10 +243,7 @@ test('resumeSelected prompts every task, removes queue entries and dismisses sca
   assert.match(queuePrompt.content[0].text, /从第二步继续/);
   assert.equal(queuePrompt.mode, 'queue');
 
-  assert.equal(store.queue().length, 1);
-  assert.equal(store.queue()[0].state, 'resuming');
-  assert.ok(store.queue()[0].lastResumeAt > 0);
-  assert.equal(store.queue()[0].resumeCount, 1);
+  assert.equal(store.queue().length, 0); // 投递成功即删除记录
   assert.ok(store.dismissed().s1 > 0);
 
   const scannedPrompt = prompts.find((request) => request.sessionId === 's1');
@@ -905,110 +901,10 @@ test('list_pending_resumes lists model-registered tasks under 扫描到', async 
   assert.doesNotMatch(text, /【已登记】/);
 });
 
-test('evaluateQueueState maps the session tail to a lifecycle state', () => {
-  assert.deepEqual(evaluateQueueState(true, { kind: 'none', open: false, message: '' }), {
-    state: 'resuming',
-    outcome: '',
-  });
-  assert.deepEqual(evaluateQueueState(false, { kind: 'completed', open: false, message: '' }), {
-    state: 'done',
-    outcome: '',
-  });
-  assert.deepEqual(evaluateQueueState(false, { kind: 'error', open: false, message: 'boom' }), {
-    state: 'failed',
-    outcome: 'boom',
-  });
-  assert.equal(evaluateQueueState(false, { kind: 'none', open: true, message: '' }).state, 'failed');
-  assert.equal(evaluateQueueState(false, { kind: 'none', open: false, message: '' }).state, 'resuming');
-});
 
-test('a resumed task moves from resuming to done as its session finishes', async () => {
-  const sessions = [
-    {
-      sessionId: 'q1',
-      updatedAt: 5_000,
-      running: true,
-      projections: { values: { title: '状态机' } },
-    },
-  ];
-  const events = { q1: [userEvent('干活'), turnStartEvent()] };
-  const { ctx } = fakeHost({ sessions, events });
-  const store = tempStore();
-  const entry = deferTask(store, { sessionId: 'q1', title: '状态机', prompt: '继续' });
 
-  const resumed = await resumeSelected(ctx, store, { ids: [entry.id] });
-  assert.equal(resumed.resumed, 1);
-  assert.equal(store.queue()[0].state, 'resuming');
 
-  const running = await collectPending(ctx, store, { refresh: true, now: 10_000 });
-  assert.equal(running.items.find((item) => item.id === entry.id).state, 'resuming');
 
-  sessions[0].running = false;
-  events.q1 = [userEvent('干活'), assistantEvent('做完了'), turnEndEvent('completed')];
-  const finished = await collectPending(ctx, store, { refresh: true, now: 11_000 });
-  assert.equal(finished.items.find((item) => item.id === entry.id).state, 'done');
-});
-
-test('a resumed task that errors is marked failed and keeps the reason', async () => {
-  const sessions = [
-    {
-      sessionId: 'q2',
-      updatedAt: 5_000,
-      running: false,
-      projections: { values: { title: '失败任务' } },
-    },
-  ];
-  const events = {
-    q2: [userEvent('干活'), turnEndEvent('error', { error: { message: 'build failed: missing dep' } })],
-  };
-  const { ctx } = fakeHost({ sessions, events });
-  const store = tempStore();
-  const entry = deferTask(store, { sessionId: 'q2', title: '失败任务', prompt: '继续' });
-
-  await resumeSelected(ctx, store, { ids: [entry.id] });
-  // 这次失败发生在投递之后（新回合跑挂了），才会被判成 failed
-  events.q2[1].event.time = Date.now() + 1_000;
-  const pending = await collectPending(ctx, store, { refresh: true, now: 10_000 });
-  const item = pending.items.find((candidate) => candidate.id === entry.id);
-  assert.equal(item.state, 'failed');
-  assert.equal(item.lastOutcome, 'build failed: missing dep');
-  assert.match(item.snippet, /build failed/);
-  assert.equal(store.queue()[0].state, 'failed');
-});
-
-test('completed tasks are pruned after a day', async () => {
-  const { ctx } = fakeHost({
-    sessions: [{ sessionId: 'q3', updatedAt: 5_000, running: false, projections: { values: { title: '旧完成' } } }],
-    events: { q3: [userEvent('干活'), turnEndEvent('completed')] },
-  });
-  const store = tempStore();
-  const entry = deferTask(store, { sessionId: 'q3', title: '旧完成', prompt: '继续' });
-  store.update(entry.id, { state: 'done', lastResumeAt: 1_000 });
-
-  const pending = await collectPending(ctx, store, { refresh: true, now: 1_000 + 25 * 60 * 60 * 1000 });
-  assert.equal(pending.items.some((item) => item.id === entry.id), false);
-  assert.equal(store.queue().length, 0);
-});
-
-test('a turn that ended before the resume does not settle the task', () => {
-  const endedBefore = evaluateQueueState(
-    false,
-    { kind: 'completed', open: false, message: '', at: 1_000 },
-    2_000,
-  );
-  assert.equal(endedBefore.state, 'resuming');
-
-  const endedAfter = evaluateQueueState(
-    false,
-    { kind: 'completed', open: false, message: '', at: 3_000 },
-    2_000,
-  );
-  assert.equal(endedAfter.state, 'done');
-
-  // 事件没有时间戳时退回旧行为，避免条目永远卡在「继续中」
-  const unknown = evaluateQueueState(false, { kind: 'completed', open: false, message: '' }, 2_000);
-  assert.equal(unknown.state, 'done');
-});
 
 test('normalizeSnapshot trims, limits and returns null when empty', () => {
   assert.equal(normalizeSnapshot({}), null);
@@ -1063,11 +959,12 @@ test('entries without a snapshot keep the plain resume prompt', async () => {
   const store = tempStore();
   const entry = deferTask(store, { sessionId: 's1', title: '普通任务', prompt: '继续做' });
 
+  assert.equal(store.queue()[0].snapshot, null);
   await resumeSelected(ctx, store, { ids: [entry.id] });
   const text = prompts[prompts.length - 1].content[0].text;
   assert.match(text, /继续做/);
   assert.doesNotMatch(text, /上次进度快照/);
-  assert.equal(store.queue()[0].snapshot, null);
+  assert.equal(store.queue().length, 0);
 });
 
 test('pending items carry a suggestion text without the auto prefix', async () => {
@@ -1089,4 +986,66 @@ test('pending items carry a suggestion text without the auto prefix', async () =
   assert.match(item.suggestion, /上次进度快照/);
   assert.match(item.suggestion, /1\) 补 client 样式；2\) 重跑测试/);
   assert.match(item.suggestion, /改完后验证：node test\/host\.test\.mjs/);
+});
+
+test('scan reads session tails with bounded concurrency', async () => {
+  const sessions = Array.from({ length: 12 }, (_, index) => ({
+    sessionId: `c${index}`,
+    updatedAt: 1_000 + index,
+    running: false,
+    projections: { values: { title: `会话${index}` } },
+  }));
+  const { ctx } = fakeHost({ sessions, events: {} });
+
+  let active = 0;
+  let peak = 0;
+  ctx.sessionController.events = async () => {
+    active += 1;
+    peak = Math.max(peak, active);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    active -= 1;
+    return { records: [] };
+  };
+
+  await scanCandidates(ctx, tempStore(), { refresh: true, now: 10_000 });
+  assert.ok(peak >= 2, `并发度过低：${peak}`);
+  assert.ok(peak <= 6, `并发度超过 6：${peak}`);
+});
+
+test('queue changes keep the scan cache instead of forcing a rescan', async () => {
+  const { ctx } = fakeHost();
+  const store = tempStore();
+
+  const first = await scanCandidates(ctx, store, { refresh: true, now: 10_000 });
+  const entry = deferTask(store, { sessionId: 's9', title: '临时', prompt: '做点事' });
+  store.remove([entry.id]);
+
+  assert.equal(store.scanCache.value, first);
+  const second = await scanCandidates(ctx, store, { now: 10_001 });
+  assert.equal(second, first); // 30 秒内命中缓存，不重扫
+});
+
+test('resume consumes both kinds of records in batch', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 's1', updatedAt: 3_000, running: false, projections: { values: { title: '扫描项' } } },
+      { sessionId: 'e1', updatedAt: 4_000, running: false, projections: { values: { title: '中断项' } } },
+    ],
+    events: {
+      s1: [userEvent('这个等重启后继续')],
+      e1: [userEvent('干活'), turnEndEvent('error')],
+    },
+  });
+  const store = tempStore();
+  const queue = deferTask(store, { sessionId: 's1', title: '登记项', prompt: '继续' });
+
+  const pending = await collectPending(ctx, store, { refresh: true, now: 10_000 });
+  const abnormal = pending.items.find((item) => item.source === 'abnormal');
+  assert.ok(abnormal, '异常中断项存在');
+
+  const result = await resumeSelected(ctx, store, { ids: [queue.id, abnormal.id] });
+  assert.equal(result.resumed, 2);
+
+  assert.equal(store.queue().length, 0); // 登记项被删除
+  assert.ok(store.dismissed().e1 > 0); // 异常项写入忽略记录
 });
