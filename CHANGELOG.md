@@ -5,6 +5,10 @@
 
 ## [0.6.0] — 2026-11-23
 
+### 文档
+
+- `main` 补齐 [USAGE.md](./USAGE.md)、[INSTALL.md](./INSTALL.md)、[OPERATIONS.md](./OPERATIONS.md)、[RELEASE.md](./RELEASE.md)，并把 README 改成文档索引；未发布状态与阻塞项写入 RELEASE。
+
 ### 变更（破坏性）
 
 - 移除任务状态机和所有状态标签（继续中 / 已完成 / 失败）及「已完成」分区；不再按会话尾部推断任务进度。
