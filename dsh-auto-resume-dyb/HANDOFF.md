@@ -14,7 +14,7 @@
 ## 仓库
 
 - CodeArts（IPD 项目 `dsh-auto-resume-dyb`）：`git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git`
-- 分支 `snbc_win`：Windows 工作分支，代码与测试都在这里；`main` 只保留设计文档。
+- 分支 `snbc_win`：Windows 工作分支，代码与测试都在这里；`master` 只保留设计文档。
 - 新设备先 `git clone --branch snbc_win`，再跑 `apply-profile.mjs`（**不要**从旧设备拷 profile 或 `~/.dsh` 数据）。
 - 仓库只放源码、测试、文档、安装脚本；`.gitignore` 已排除 `node_modules/`、`*.zip`、`.env`、`*.bak-*`。
 

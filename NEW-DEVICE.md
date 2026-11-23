@@ -3,7 +3,7 @@
 > 从上到下照着做。默认那台是 **Windows / PowerShell**，macOS、Linux 的差异单独标出。
 > 仓库：`git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git`
 >
-> `main` 只放设计文档；代码在 `snbc_win`（Windows）和 `mac` 分支。新设备按本文第 4 节克隆对应分支。
+> `master` 只放设计文档；代码在 `snbc_win`（Windows）和 `mac` 分支。新设备按本文第 4 节克隆对应分支。
 
 ## 0. 前置检查
 
@@ -59,7 +59,7 @@ cd dsh-auto-resume-dyb
 ```
 
 > Windows 用 `snbc_win`；macOS 设备把 `--branch snbc_win` 换成 `--branch mac`（或按该分支 README 操作）。
-> 只想要设计文档时克隆 `main`，它不含可运行的插件代码。
+> 只想要设计文档时克隆 `master`，它不含可运行的插件代码。
 
 首次连接问 `Are you sure you want to continue connecting?` 输 `yes`。
 
@@ -114,7 +114,7 @@ git add -A; git commit -m "..."; git push
 
 - 改完 bump `package.json` 的版本（当前 `0.6.0`），同步改 `client.js` 里的 `CLIENT_VERSION`；
 - 两台同时改时：`index.js` / `client.js` 是一人一块，别交叉改同一段；
-- 功能改动先提交到设备分支（Windows `snbc_win`），测试通过后需要进 main 的只有文档；main 的文档改动再同步回设备分支。
+- 功能改动先提交到设备分支（Windows `snbc_win`），测试通过后需要进 master 的只有文档；master 的文档改动再同步回设备分支。
 
 ## 9. 本机特有的坑
 
