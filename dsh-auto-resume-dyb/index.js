@@ -215,7 +215,7 @@ function asQueue(value) {
 }
 
 /**
- * 待续任务的持久存储：一个登记队列 + 一份“已忽略的扫描结果”。
+ * 计划任务的持久存储：一个登记队列 + 一份“已忽略的扫描结果”。
  * @param {{ dataDir?: string }} [options] - 数据目录，测试可覆盖。
  */
 export function createStore(options = {}) {
@@ -469,7 +469,7 @@ async function queueItemsWithDetails(ctx, store, options = {}) {
 }
 
 /**
- * 判断一个会话的尾部是否构成待续任务：
+ * 判断一个会话的尾部是否构成计划任务：
  * 1. 异常中断（error/interrupted/未正常收尾）单独归为 abnormal，并且只在 `abnormalWindowMs`
  *    窗口内列出（不传或传 Infinity 表示不限制）；
  * 2. 兜底扫描只认用户明确说的“等重启后继续”。
@@ -477,7 +477,7 @@ async function queueItemsWithDetails(ctx, store, options = {}) {
  * @param {ReturnType<typeof tailMessages>} tail - 尾部消息。
  * @param {ReturnType<typeof tailTurnState>} turn - 最后回合状态。
  * @param {{ dismissed: Record<string, number>, now: number, abnormalWindowMs?: number }} options - 判定参数。
- * @returns {object | null} 命中的待续项，或 null。
+ * @returns {object | null} 命中的计划项，或 null。
  */
 function detectCandidate(summary, tail, turn, options) {
   const sessionId = summary?.sessionId;
@@ -588,7 +588,7 @@ export async function scanCandidates(ctx, store, options = {}) {
 }
 
 /**
- * 汇总待续任务：登记队列优先，扫描结果补充（同一会话不重复）。
+ * 汇总计划任务：登记队列优先，扫描结果补充（同一会话不重复）。
  * @param {object} ctx - 宿主上下文。
  * @param {ReturnType<typeof createStore>} store - 持久存储。
  * @param {{ refresh?: boolean, signal?: AbortSignal, now?: number }} [options] - 选项。
@@ -614,13 +614,13 @@ export async function collectPending(ctx, store, options = {}) {
 }
 
 /**
- * 只为指定 id 解析待续项：先查登记队列和上次扫描缓存，缺失的再定向读那一个会话。
+ * 只为指定 id 解析计划项：先查登记队列和上次扫描缓存，缺失的再定向读那一个会话。
  * 用于单条「继续」，避免全量重扫。
  * @param {object} ctx - 宿主上下文。
  * @param {ReturnType<typeof createStore>} store - 持久存储。
  * @param {string[]} ids - 待解析的 id。
  * @param {{ signal?: AbortSignal }} [options] - 选项。
- * @returns {Promise<object[]>} 解析出的待续项。
+ * @returns {Promise<object[]>} 解析出的计划项。
  */
 async function itemsForIds(ctx, store, ids, options = {}) {
   const wanted = new Set(ids);
@@ -732,7 +732,7 @@ function resumeText(item) {
 /**
  * 面板「建议」按钮要填进输入框的文本：就是即将投递的续跑提示，
  * 但去掉 `[自动继续] ` 前缀（手动发送时不该带这个标记）。
- * @param {object} item - 待续项。
+ * @param {object} item - 计划项。
  * @returns {string} 建议文本。
  */
 export function suggestionFor(item) {
@@ -796,7 +796,20 @@ export async function resumeSelected(ctx, store, options = {}) {
           lastOutcome: '',
         });
       } else {
-        store.dismiss(item.sessionId, item.updatedAt);
+        // 扫描/异常中断的候选项被手动继续后，转成正式计划任务保留在列表里，
+        // 而不是投递完就消失。
+        const entry = deferTask(store, {
+          sessionId: item.sessionId,
+          title: item.title,
+          prompt: suggestionFor(item),
+          origin: 'model',
+        });
+        store.update(entry.id, {
+          state: 'resuming',
+          lastResumeAt: Date.now(),
+          resumeCount: 1,
+          lastOutcome: '',
+        });
       }
       doneIds.add(item.id);
       doneSessions.add(item.sessionId);
@@ -819,7 +832,7 @@ export async function resumeSelected(ctx, store, options = {}) {
 }
 
 /**
- * 登记一条待续任务。
+ * 登记一条计划任务。
  * @param {object} ctx - 宿主上下文。
  * @param {ReturnType<typeof createStore>} store - 持久存储。
  * @param {{ sessionId: string, title: string, prompt?: string, note?: string }} input - 登记内容。
@@ -827,7 +840,7 @@ export async function resumeSelected(ctx, store, options = {}) {
  */
 export function deferTask(store, input) {
   const sessionId = typeof input.sessionId === 'string' ? input.sessionId.trim() : '';
-  if (sessionId === '') throw new Error('缺少当前会话 id，无法登记待续任务。');
+  if (sessionId === '') throw new Error('缺少当前会话 id，无法登记计划任务。');
   const title = String(input.title ?? '').trim();
   if (title === '') throw new Error('title 不能为空。');
   const entry = {
@@ -848,8 +861,8 @@ export function deferTask(store, input) {
 }
 
 /**
- * 从会话本身推断标题和续跑说明，并登记为待续任务。
- * 用于界面上的「加入待续任务」按钮：只需要 sessionId。
+ * 从会话本身推断标题和续跑说明，并登记为计划任务。
+ * 用于界面上的「加入计划任务」按钮：只需要 sessionId。
  * @param {object} ctx - 宿主上下文。
  * @param {ReturnType<typeof createStore>} store - 持久存储。
  * @param {string} sessionId - 目标会话。
@@ -859,7 +872,7 @@ export function deferTask(store, input) {
  */
 export async function deferFromSession(ctx, store, sessionId, overrides = {}, options = {}) {
   const target = typeof sessionId === 'string' ? sessionId.trim() : '';
-  if (target === '') throw new Error('缺少 sessionId，无法登记待续任务。');
+  if (target === '') throw new Error('缺少 sessionId，无法登记计划任务。');
 
   let title = String(overrides.title ?? '').trim();
   let prompt = String(overrides.prompt ?? '').trim();
@@ -891,7 +904,7 @@ export async function deferFromSession(ctx, store, sessionId, overrides = {}, op
 
   return deferTask(store, {
     sessionId: target,
-    title: title === '' ? '待续任务' : title,
+    title: title === '' ? '计划任务' : title,
     prompt: prompt === '' ? '继续完成此前未完成的任务。' : prompt,
     note: overrides.note,
     origin: overrides.origin,
@@ -1048,11 +1061,11 @@ export function createToolDefinitions(ctx, store) {
   const deferTool = {
     name: 'defer_resume',
     description:
-      '待续任务的主路径：凡是需要重启 DSH 才能生效、验证或继续的收尾，在结束本轮前调用本工具登记。' +
+      '计划任务的主路径：凡是需要重启 DSH 才能生效、验证或继续的收尾，在结束本轮前调用本工具登记。' +
       '不要只在回复里说“请重启后继续”。登记标题与续跑说明（做到哪、重启后做什么）；' +
       '尽量再填 nextSteps / filesTouched / verifyCommand 三项结构化快照——重启后模型靠它直接接上，' +
       '比一句通用提示更容易一次续跑成功。' +
-      '重启后侧栏“待续任务”会列出来，由用户决定何时继续。',
+      '重启后侧栏“计划任务”会列出来，由用户决定何时继续。',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -1098,7 +1111,7 @@ export function createToolDefinitions(ctx, store) {
         return [
           {
             type: 'text',
-            text: `已登记待续任务「${value.title}」${extra}。重启后侧栏“待续任务”可一键继续（当前共 ${value.pending} 条）。`,
+            text: `已登记计划任务「${value.title}」${extra}。重启后侧栏“计划任务”可一键继续（当前共 ${value.pending} 条）。`,
           },
         ];
       },
@@ -1121,7 +1134,7 @@ export function createToolDefinitions(ctx, store) {
 
   const listTool = {
     name: 'list_pending_resumes',
-    description: '列出待续任务：已登记、异常中断、扫描到三类。',
+    description: '列出计划任务：已登记、异常中断、扫描到三类。',
     parameters: { type: 'object', additionalProperties: false, properties: {} },
     output: {
       schema: {
@@ -1165,7 +1178,7 @@ export function createToolDefinitions(ctx, store) {
         required: ['ok', 'count', 'items'],
       },
       render(_args, value) {
-        if (value.count === 0) return [{ type: 'text', text: '当前没有待续任务。' }];
+        if (value.count === 0) return [{ type: 'text', text: '当前没有计划任务。' }];
         const STATE_LABEL = { pending: '', resuming: '继续中', done: '已完成', failed: '失败' };
         const line = (item) => {
           const tag =
@@ -1200,7 +1213,7 @@ export function createToolDefinitions(ctx, store) {
         if (done.length > 0) {
           sections.push(`【已完成】\n${done.map(line).join('\n')}`);
         }
-        return [{ type: 'text', text: `待续任务共 ${value.count} 条：\n\n${sections.join('\n\n')}` }];
+        return [{ type: 'text', text: `计划任务共 ${value.count} 条：\n\n${sections.join('\n\n')}` }];
       },
     },
     async execute() {
@@ -1229,7 +1242,7 @@ export function createToolDefinitions(ctx, store) {
   const resumeTool = {
     name: 'resume_pending_tasks',
     description:
-      '继续待续任务：向对应会话投递续跑提示，冷会话会被唤醒开始新一轮。不传 ids 时全部继续。',
+      '继续计划任务：向对应会话投递续跑提示，冷会话会被唤醒开始新一轮。不传 ids 时全部继续。',
     timeoutMs: 180_000,
     parameters: {
       type: 'object',
@@ -1327,7 +1340,7 @@ export function apply(ctx) {
           order: 700,
           interpolate: false,
           text:
-            '待续任务约定：如果一项改动、验证或收尾必须重启 DSH 才能生效或继续，' +
+            '计划任务约定：如果一项改动、验证或收尾必须重启 DSH 才能生效或继续，' +
             '在结束本轮前调用 defer_resume 登记（标题 + 续跑说明：做到哪、重启后做什么），' +
             '并尽量填 nextSteps / filesTouched / verifyCommand，让重启后能直接接上；' +
             '不要只在回复里让用户“重启后继续”。',

@@ -227,7 +227,7 @@ test('collectPending puts registered tasks first and dedupes the same session', 
   assert.equal(pending.items.filter((item) => item.sessionId === 's1').length, 1);
 });
 
-test('resumeSelected prompts every task, removes queue entries and dismisses scans', async () => {
+test('resumeSelected keeps every task and marks it resuming', async () => {
   const { ctx, prompts } = fakeHost();
   const store = tempStore();
   deferTask(store, { sessionId: 'queue-1', title: '队列任务', prompt: '从第二步继续' });
@@ -244,11 +244,13 @@ test('resumeSelected prompts every task, removes queue entries and dismisses sca
   assert.match(queuePrompt.content[0].text, /从第二步继续/);
   assert.equal(queuePrompt.mode, 'queue');
 
-  assert.equal(store.queue().length, 1);
-  assert.equal(store.queue()[0].state, 'resuming');
-  assert.ok(store.queue()[0].lastResumeAt > 0);
-  assert.equal(store.queue()[0].resumeCount, 1);
-  assert.ok(store.dismissed().s1 > 0);
+  assert.equal(store.queue().length, 2);
+  for (const entry of store.queue()) {
+    assert.equal(entry.state, 'resuming');
+    assert.ok(entry.lastResumeAt > 0);
+    assert.equal(entry.resumeCount, 1);
+  }
+  assert.equal(store.dismissed().s1, undefined);
 
   const scannedPrompt = prompts.find((request) => request.sessionId === 's1');
   assert.match(scannedPrompt.content[0].text, /等重启后继续/);
@@ -641,6 +643,39 @@ test('the dismiss route accepts abnormal ids', async () => {
   assert.ok(store.dismissed().s1 > 0);
 });
 
+test('the dismiss route clears multiple queued and scanned items', async () => {
+  const store = tempStore();
+  const first = deferTask(store, { sessionId: 'q1', title: '一', prompt: '继续一' });
+  const second = deferTask(store, { sessionId: 'q2', title: '二', prompt: '继续二' });
+  const routes = new Map();
+  const connection = {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  };
+  registerRoutes({}, store, connection);
+
+  const handler = routes.get('/api/auto-resume/dismiss');
+  assert.ok(handler, 'dismiss route registered');
+  const response = await handler.fetch(
+    new Request('http://localhost/api/auto-resume/dismiss', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ids: [first.id, 'scan:s9'] }),
+    }),
+  );
+  assert.equal(response.status, 200);
+  const remaining = store.queue();
+  assert.deepEqual(
+    remaining.map((entry) => entry.id),
+    [second.id],
+  );
+  assert.ok(store.dismissed().s9 > 0);
+});
+
 test('resumeSelected can resume an abnormal item by id', async () => {
   const { ctx, prompts } = fakeHost({
     sessions: [
@@ -704,7 +739,11 @@ test('a single resume resolves the target without a full rescan', async () => {
   assert.equal(prompts[0].sessionId, 's1');
   assert.equal(listCalls, 1);
   assert.equal(eventCalls, 1); // 只读目标会话，不做 80 会话全扫
-  assert.ok(store.dismissed().s1 > 0);
+  assert.equal(store.dismissed().s1, undefined);
+  const entries = store.queue().filter((entry) => entry.sessionId === 's1');
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].state, 'resuming');
+  assert.equal(entries[0].resumeCount, 1);
 });
 
 test('a second resume for the same session reports busy instead of reusing the first result', async () => {

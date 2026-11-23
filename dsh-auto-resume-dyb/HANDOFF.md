@@ -4,18 +4,18 @@
 
 ## 快照信息
 
-- 插件：`dsh-auto-resume-dyb` 0.4.0（开发态，`private: true`）
+- 插件：`dsh-auto-resume-dyb` 0.5.0（开发态，`private: true`）
 - 源码来源：`F:\AI-deepseek\插件开发 - 判断继续`
-- 打包时间：2026-11-21
+- 打包时间：2026-11-23
 - 验证环境：DSH `0.2.2-rc.1`，Node `26.13.1`，Windows；另在 macOS / Node 24 上复核过 API 兼容性与测试
-- 测试：`node test/host.test.mjs`（43 项）、`node test/client.test.mjs`（10 项）
+- 测试：`node test/host.test.mjs`（44 项）、`node test/client.test.mjs`（10 项）
 - 未包含：`node_modules`、`~/.dsh/profiles`、`~/.dsh/auto-resume` 数据、会话日志
 
 ## 仓库
 
 - CodeArts（IPD 项目 `dsh-auto-resume-dyb`）：`git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git`
-- 分支 `main`；起始基线 `26b74d9`（0.1.2），当前开发版本 `0.1.3-dev`。
-- 新设备先 `git clone`，再跑 `apply-profile.mjs`（**不要**从旧设备拷 profile 或 `~/.dsh` 数据）。
+- 分支 `snbc_win`：Windows 工作分支，代码与测试都在这里；`main` 只保留设计文档。
+- 新设备先 `git clone --branch snbc_win`，再跑 `apply-profile.mjs`（**不要**从旧设备拷 profile 或 `~/.dsh` 数据）。
 - 仓库只放源码、测试、文档、安装脚本；`.gitignore` 已排除 `node_modules/`、`*.zip`、`.env`、`*.bak-*`。
 
 ## 目标
@@ -71,13 +71,13 @@ node test/client.test.mjs
 
 - `dsh --profile web --dump-config` 能看到 `auto-resume-dyb` 条目；
 - 工具 `list_pending_resumes` 可调用；
-- UI：侧栏「待续任务」入口、每轮回答下「加入待续任务」、面板三段（已登记 / 异常中断 / 扫描到）；
+- UI：侧栏「计划任务」入口、每轮回答下「加入计划任务」、面板三段（已登记 / 异常中断 / 扫描到）；
 - 「查看」不关闭面板且把任务置顶到「正在查看」；「忽略」移除；
 - 异常中断条目点「全部继续」时只发送一句「继续」。
 
 ## 数据与会话
 
-**不要**从旧设备拷 `~/.dsh/auto-resume` 或 `~/.dsh/sessions`：session id、工作区路径都不通用，拷过去只会得到点不开的待续项。新设备从空队列开始。若确需迁移，必须连同会话日志和相同工作区路径一起迁。
+**不要**从旧设备拷 `~/.dsh/auto-resume` 或 `~/.dsh/sessions`：session id、工作区路径都不通用，拷过去只会得到点不开的计划项。新设备从空队列开始。若确需迁移，必须连同会话日志和相同工作区路径一起迁。
 
 ## 已知问题 / 发布前待办
 
