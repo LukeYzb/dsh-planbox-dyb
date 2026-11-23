@@ -1,10 +1,48 @@
-# dsh-auto-resume-dyb · 开发仓库
+# dsh-auto-resume-dyb · 计划任务
 
-DSH 插件「待续任务」：模型主动登记 + 兜底扫描 + 一键续跑。
+DSH 插件：把“重启前没做完的活”变成可审核的计划任务。模型主动登记 + 兜底扫描 + 异常中断检测，用户在侧栏面板里查看、填建议、恢复或忽略。
 
-- 插件本体：[`dsh-auto-resume-dyb/`](./dsh-auto-resume-dyb/)
-- 使用说明：[dsh-auto-resume-dyb/README.md](./dsh-auto-resume-dyb/README.md)
-- 接手/迁移：[dsh-auto-resume-dyb/HANDOFF.md](./dsh-auto-resume-dyb/HANDOFF.md)
+**状态：开发中，未发布 npm。** 本仓库 `main` 只放文档，代码在设备分支。
+
+## 它做什么 / 不做什么
+
+- 做：重启前提醒、计划队列、异常中断检测、续跑建议、人工恢复/忽略；
+- 不做：DSH 启动时自动发消息、任务状态跟踪、子代理/后台任务/goal 恢复、跨工具会话导入。
+
+**恢复中断**只对异常中断项发一句「继续」，投递成功后删除记录；不跟踪任务是否完成，进度由用户自己审核。这是与自动续跑插件最大的区别。
+
+## 文档
+
+| 文档 | 内容 |
+|---|---|
+| [USAGE.md](./USAGE.md) | 面板、按钮、推荐工作流、无状态跟踪的边界 |
+| [INSTALL.md](./INSTALL.md) | 源码安装、验证、升级、卸载、数据位置、常见问题 |
+| [DESIGN.md](./DESIGN.md) | 概念、数据模型、检测口径、宿主接口、性能设计 |
+| [OPERATIONS.md](./OPERATIONS.md) | 运行组成、配置、日志排查、安全隐私、兼容性 |
+| [RELEASE.md](./RELEASE.md) | 未发布状态、阻塞项、发布检查清单 |
+| [CHANGELOG.md](./CHANGELOG.md) | 版本变更 |
+| [NEW-DEVICE.md](./NEW-DEVICE.md) | 新设备接入（SSH、clone、安装、验证） |
+
+## 分支模型
+
+| 分支 | 用途 | 当前版本 |
+|---|---|---|
+| `main` | 设计/安装/使用/发布文档，不放代码 | — |
+| `snbc_win` | Windows 设备工作分支（当前开发分支） | 0.6.0 |
+| `mac` | macOS 设备工作分支 | 0.4.0 基线 |
+
+- 文档改动先落 `main`，再同步到设备分支；
+- 功能改动只进设备分支，测试通过后再决定是否合入文档；
+- 发布打包从 `snbc_win` 的 `dsh-auto-resume-dyb/` 目录进行，不要从 main 打。
+
+## 取代码
+
+```bash
+git clone --branch snbc_win git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git
+cd dsh-auto-resume-dyb
+```
+
+安装步骤见 [INSTALL.md](./INSTALL.md)。
 
 ## 远端
 
@@ -14,24 +52,10 @@ DSH 插件「待续任务」：模型主动登记 + 兜底扫描 + 一键续跑�
 git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git
 ```
 
-## 双设备开发
-
-新设备完整清单见 [NEW-DEVICE.md](./NEW-DEVICE.md)（含 SSH 密钥、clone、安装、验证、禁止事项）。最短路径：
-
-```bash
-git clone git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git dsh-auto-resume-dyb
-node dsh-auto-resume-dyb/apply-profile.mjs "$HOME/.dsh/profiles/web" "$PWD/dsh-auto-resume-dyb"
-```
-
-Windows 用 `dsh-auto-resume-dyb/install-target.ps1 -ProfileName web`。
-
-改完两台都跑：
-
-```bash
-node dsh-auto-resume-dyb/test/host.test.mjs
-node dsh-auto-resume-dyb/test/client.test.mjs
-```
-
 ## 不要提交
 
-`~/.dsh/profiles/web`（里面是 `link:` 绝对路径和本机 HMR 配置）、`~/.dsh/auto-resume`（待续队列）、`~/.dsh/sessions`（会话日志）、旧源码 `*.zip`。这些已写进 `.gitignore` 或本就不在仓库内。
+`~/.dsh/profiles/web`（`link:` 绝对路径与本机 HMR 配置）、`~/.dsh/auto-resume`（计划队列）、`~/.dsh/sessions`（会话日志）、旧源码 `*.zip`。这些已写进 `.gitignore` 或本就不在仓库内。
+
+## 与市面自动方案的关系
+
+自动派（`dsh-restart-resume`、`dsh-recovery-resume`、`dsh-client-auto-continue`）追求零点击；本插件是**人工审核派**，适合“重启后先看一眼再决定继续哪个”的场景。不要同时启用自动续跑和本插件，容易重复投递。
