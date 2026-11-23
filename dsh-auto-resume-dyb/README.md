@@ -6,6 +6,22 @@
 
 产品文档在仓库根的 [../USAGE.md](../USAGE.md) / [../DESIGN.md](../DESIGN.md) / [../INSTALL.md](../INSTALL.md)。
 
+## 平台支持
+
+| 端 | 支持情况 | 说明 |
+|---|---|---|
+| **Windows** | ✅ 宿主 + 客户端 | PowerShell 安装脚本 `install-target.ps1`；面板在 Chrome / Edge 验证 |
+| **iPadOS / iOS** | ✅ 客户端 | Safari 打开 DSH 网页版即可用；面板已做安全区、`dvh` 高度、触屏加大点击目标 |
+| macOS / Linux | ✅ 宿主 + 客户端 | `apply-profile.mjs` 一行安装 |
+
+插件是 **DSH Web 插件**：宿主（`index.js`）跑在 Windows / macOS / Linux 的 DSH 上，界面（`client.js`）跑在浏览器里——所以同一份代码，桌面浏览器和 iPhone / iPad 的 Safari 都能用。headless 环境没有侧栏和面板，插件不适用。
+
+## 发布状态
+
+- npm 元数据已就绪（`license` / `repository` / `keywords` / `engines`），包内只含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE`；
+- 版本 `0.7.0`，`npm pack --dry-run` 可验证 tarball；
+- 安装既支持源码 `link:`（见 [../INSTALL.md](../INSTALL.md)），发布后也支持 `dsh plugin --profile web add dsh-auto-resume-dyb`。
+
 ## 用法
 
 1. 主路径：模型结束本轮前调用 `defer_resume`，写清标题、续跑说明，并尽量填 `nextSteps` / `filesTouched` / `verifyCommand`；
