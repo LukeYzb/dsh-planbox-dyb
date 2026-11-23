@@ -1,7 +1,7 @@
 /**
  * dsh-auto-resume-dyb — 浏览器侧。
  *
- * 侧栏底部一个“待续”入口：列出已登记的待续任务和扫描到的“等重启后继续”会话，
+ * 侧栏底部一个“计划”入口：列出已登记的计划任务和扫描到的“等重启后继续”会话，
  * 点“全部继续”让宿主逐个唤醒会话并投递续跑提示。面板浮在侧栏上方，点遮罩或 Esc 关闭。
  */
 window.__ModuleLoader__.load({
@@ -14,14 +14,14 @@ window.__ModuleLoader__.load({
 		const NS = "auto-resume";
 		const API = "/api/auto-resume";
 		const POLL_MS = 60_000;
-		const CLIENT_VERSION = "0.4.0";
+		const CLIENT_VERSION = "0.5.0";
 
 		const FALLBACK = {
-			open: "待续任务",
-			title: "待续任务",
+			open: "计划任务",
+			title: "计划任务",
 			close: "关闭",
 			refresh: "重新扫描",
-			empty: "没有发现待续任务。在会话里说“重启后继续”，或点回答下方的「加入待续任务」登记。",
+			empty: "没有发现计划任务。在会话里说“重启后继续”，或点回答下方的「加入计划任务」登记。",
 			hint: "扫描会话中…",
 			queueTag: "已登记",
 			scanTag: "扫描到",
@@ -34,6 +34,11 @@ window.__ModuleLoader__.load({
 			resume: "继续",
 			view: "查看",
 			resumeAll: "全部继续",
+			ignoreAll: "全部忽略",
+			ignoreConfirm: "确定忽略全部 {n} 个计划任务吗？",
+			ignoreDone: "已忽略 {n} 个计划任务",
+			confirmIgnore: "确认忽略",
+			cancel: "取消",
 			resuming: "正在继续…",
 			processing: "正在处理…",
 			dismiss: "忽略",
@@ -41,11 +46,11 @@ window.__ModuleLoader__.load({
 			done: "已继续 {ok} 个任务{extra}",
 			partial: "已继续 {ok} 个，失败 {failed} 个：{first}",
 			scanFailed: "扫描失败：{message}",
-			loadFailed: "读取待续任务失败：{message}",
-			badge: "{n} 个待续任务",
-			addPending: "加入待续任务",
+			loadFailed: "读取计划任务失败：{message}",
+			badge: "{n} 个计划任务",
+			addPending: "加入计划任务",
 			adding: "正在加入…",
-			added: "已加入待续任务",
+			added: "已加入计划任务",
 			addFailed: "加入失败，重试",
 			justNow: "刚刚",
 			minutesAgo: "{n} 分钟前",
@@ -86,6 +91,11 @@ window.__ModuleLoader__.load({
 			resume: "Resume",
 			view: "View",
 			resumeAll: "Resume all",
+			ignoreAll: "Ignore all",
+			ignoreConfirm: "Ignore all {n} planned tasks?",
+			ignoreDone: "Ignored {n} planned tasks",
+			confirmIgnore: "Ignore",
+			cancel: "Cancel",
 			resuming: "Resuming…",
 			processing: "Processing…",
 			dismiss: "Dismiss",
@@ -269,6 +279,14 @@ window.__ModuleLoader__.load({
 			".dar-primary{flex:none;height:28px;padding:0 14px;border:0;border-radius:8px;background:var(--dsw-alias-state-business-primary,#4c8dff);color:#fff;font:inherit;font-size:12px;font-weight:600;cursor:pointer}",
 			".dar-primary:hover:not(:disabled){filter:brightness(1.08)}",
 			".dar-primary:disabled{opacity:.5;cursor:default}",
+			".dar-foot-actions{flex:none;display:flex;align-items:center;gap:6px}",
+			".dar-secondary{flex:none;height:28px;padding:0 12px;border:1px solid rgba(128,128,128,.45);border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:12px;cursor:pointer}",
+			".dar-secondary:hover:not(:disabled){background:rgba(128,128,128,.12)}",
+			".dar-secondary:disabled{opacity:.5;cursor:default}",
+			".dar-confirm{flex:none;display:flex;align-items:center;gap:8px;padding:8px 10px;border-top:1px solid rgba(229,72,77,.3);background:rgba(229,72,77,.08);font-size:11.5px;line-height:17px;flex-wrap:wrap}",
+			".dar-confirm-text{flex:1 1 100%;color:#ff9a9d}",
+			".dar-danger{height:26px;padding:0 10px;border:0;border-radius:7px;background:#e5484d;color:#fff;font:inherit;font-size:11.5px;cursor:pointer}",
+			".dar-danger:hover{filter:brightness(1.08)}",
 			".dar-result{padding:6px 12px;border-bottom:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.08));font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-secondary,#b6bac0);word-break:break-word}",
 			".dar-result.ok{color:#8fd18f}",
 			".dar-result.bad{color:#ff9a9d}",
@@ -486,7 +504,8 @@ window.__ModuleLoader__.load({
 		}
 
 		function Panel(props) {
-			const { t, items, loading, busy, busyAction, error, result, pinnedId, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest } = props;
+			const { t, items, loading, busy, busyAction, error, result, pinnedId, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll } = props;
+			const [confirmDismiss, setConfirmDismiss] = React.useState(false);
 
 			React.useEffect(() => {
 				const onKeyDown = (event) => {
@@ -627,21 +646,67 @@ window.__ModuleLoader__.load({
 							),
 					error === null ? null : h("div", { className: "dar-error" }, error),
 					h("div", { className: "dar-body" }, body),
+					confirmDismiss
+						? h(
+								"div",
+								{ className: "dar-confirm" },
+								h(
+									"span",
+									{ className: "dar-confirm-text" },
+									t("ignoreConfirm", { n: items.length }),
+								),
+								h(
+									"button",
+									{
+										type: "button",
+										className: "dar-secondary",
+										onClick: () => setConfirmDismiss(false),
+									},
+									t("cancel"),
+								),
+								h(
+									"button",
+									{
+										type: "button",
+										className: "dar-danger",
+										onClick: () => {
+											setConfirmDismiss(false);
+											onDismissAll();
+										},
+									},
+									t("confirmIgnore"),
+								),
+							)
+						: null,
 					h(
 						"div",
 						{ className: "dar-foot" },
 						h("span", { className: "dar-summary" }, t("selected", { n: items.length })),
 						h(
-							"button",
-							{
-								type: "button",
-								className: "dar-primary",
-								disabled: busy || loading || items.length === 0,
-								onClick: () => onResume(null),
-							},
-							busy
-								? t(busyAction === "dismiss" ? "processing" : "resuming")
-								: t("resumeAll"),
+							"div",
+							{ className: "dar-foot-actions" },
+							h(
+								"button",
+								{
+									type: "button",
+									className: "dar-secondary",
+									disabled: busy || loading || items.length === 0,
+									onClick: () => setConfirmDismiss(true),
+								},
+								t("ignoreAll"),
+							),
+							h(
+								"button",
+								{
+									type: "button",
+									className: "dar-primary",
+									disabled: busy || loading || items.length === 0,
+									onClick: () => onResume(null),
+								},
+								busy
+									? t(busyAction === "dismiss" ? "processing" : "resuming")
+									: t("resumeAll"),
+							),
 						),
 					),
 				),
@@ -745,19 +810,41 @@ window.__ModuleLoader__.load({
 								}),
 							});
 						}
-						const failedIds = new Set(failed.map((item) => item.id));
 						if (Array.isArray(data.items)) setItems(data.items);
-						else if (id === null) setItems((previous) => previous.filter((item) => failedIds.has(item.id)));
-						else if (!failedIds.has(id)) {
-							setItems((previous) => previous.filter((item) => item.id !== id));
-						}
+						else await load(false);
 					} catch (cause) {
 						setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
 					} finally {
 						setBusyAction(null);
 					}
 				},
-				[busy, t],
+				[busy, load, t],
+			);
+
+			const dismissAll = React.useCallback(
+				async () => {
+					if (busy) return;
+					const ids = items.map((item) => item.id);
+					if (ids.length === 0) return;
+					setBusyAction("dismiss");
+					setResult(null);
+					try {
+						const data = await request(`${API}/dismiss`, {
+							method: "POST",
+							headers: { "content-type": "application/json" },
+							body: JSON.stringify({ ids }),
+						});
+						if (Array.isArray(data.items)) setItems(data.items);
+						else await load(false);
+						setPinnedId(null);
+						setResult({ bad: false, text: t("ignoreDone", { n: ids.length }) });
+					} catch (cause) {
+						setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
+					} finally {
+						setBusyAction(null);
+					}
+				},
+				[busy, items, load, t],
 			);
 
 			const dismiss = React.useCallback(
@@ -999,6 +1086,7 @@ window.__ModuleLoader__.load({
 								onResume: resume,
 								onOpen: openSession,
 								onDismiss: dismiss,
+								onDismissAll: dismissAll,
 								onSuggest: suggest,
 							}),
 							document.body,
