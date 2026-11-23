@@ -91,6 +91,26 @@ test('tagFor shows only manual registration as 已登记', () => {
   });
 });
 
+test('restorableItems only selects initial abnormal tasks', () => {
+  const { module } = loadClientModule();
+  const restorableItems = module.__test?.restorableItems;
+  assert.equal(typeof restorableItems, 'function');
+
+  const items = [
+    { id: 'abnormal:pending', source: 'abnormal', state: 'pending' },
+    { id: 'abnormal:fresh', source: 'abnormal' },
+    { id: 'abnormal:resuming', source: 'abnormal', state: 'resuming' },
+    { id: 'abnormal:done', source: 'abnormal', state: 'done' },
+    { id: 'abnormal:failed', source: 'abnormal', state: 'failed' },
+    { id: 'queue:pending', source: 'queue', origin: 'manual', state: 'pending' },
+    { id: 'scan:s1', source: 'scan' },
+  ];
+  assert.deepEqual(
+    restorableItems(items).map((item) => item.id),
+    ['abnormal:pending', 'abnormal:fresh'],
+  );
+});
+
 test('groupPending keeps manual registrations above everything automatic', () => {
   const { module } = loadClientModule();
   const groupPending = module.__test?.groupPending;

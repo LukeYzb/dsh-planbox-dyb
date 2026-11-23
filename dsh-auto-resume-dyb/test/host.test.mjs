@@ -676,6 +676,24 @@ test('the dismiss route clears multiple queued and scanned items', async () => {
   assert.ok(store.dismissed().s9 > 0);
 });
 
+test('resuming an abnormal item skips it once it already has a plan entry', async () => {
+  const { ctx, prompts } = fakeHost({
+    sessions: [
+      { sessionId: 'e3', updatedAt: 28_000, running: false, projections: { values: { title: '已转计划' } } },
+    ],
+    events: { e3: [userEvent('干活'), turnEndEvent('error')] },
+  });
+  const store = tempStore();
+  deferTask(store, { sessionId: 'e3', title: '已转计划', prompt: '继续' });
+  store.update(store.queue()[0].id, { state: 'resuming', lastResumeAt: Date.now(), resumeCount: 1 });
+
+  const result = await resumeSelected(ctx, store, { ids: ['abnormal:e3'] });
+  assert.equal(result.resumed, 0);
+  assert.equal(result.failed, 1);
+  assert.match(result.results[0].error, /初始状态/);
+  assert.equal(prompts.length, 0);
+});
+
 test('resumeSelected can resume an abnormal item by id', async () => {
   const { ctx, prompts } = fakeHost({
     sessions: [

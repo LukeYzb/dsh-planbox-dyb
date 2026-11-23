@@ -748,7 +748,7 @@ export function suggestionFor(item) {
 const resumingSessions = new Set();
 
 /**
- * 继续指定任务（不传 ids 时全部继续）。
+ * 继续指定任务（不传 ids 时继续全部任务）。
  * @param {object} ctx - 宿主上下文。
  * @param {ReturnType<typeof createStore>} store - 持久存储。
  * @param {{ ids?: string[], signal?: AbortSignal, now?: number }} [options] - 选项。
@@ -765,6 +765,21 @@ export async function resumeSelected(ctx, store, options = {}) {
   const results = [];
 
   for (const item of selected) {
+    // 「恢复中断」只处理初始状态的异常中断项；同一会话已经转成计划任务
+    //（继续中/已完成/失败）时不要重复投递。
+    if (item.source === 'abnormal') {
+      const existing = store.queue().find((entry) => entry.sessionId === item.sessionId);
+      if (existing) {
+        results.push({
+          id: item.id,
+          source: item.source,
+          ok: false,
+          error: '该任务已不是初始状态，已跳过。',
+        });
+        continue;
+      }
+    }
+
     if (resumingSessions.has(item.sessionId)) {
       results.push({
         id: item.id,
@@ -1242,7 +1257,7 @@ export function createToolDefinitions(ctx, store) {
   const resumeTool = {
     name: 'resume_pending_tasks',
     description:
-      '继续计划任务：向对应会话投递续跑提示，冷会话会被唤醒开始新一轮。不传 ids 时全部继续。',
+      '继续计划任务：向对应会话投递续跑提示，冷会话会被唤醒开始新一轮。不传 ids 时继续全部任务。',
     timeoutMs: 180_000,
     parameters: {
       type: 'object',
@@ -1251,7 +1266,7 @@ export function createToolDefinitions(ctx, store) {
         ids: {
           type: 'array',
           items: { type: 'string' },
-          description: '要继续的任务 id；省略则全部继续',
+          description: '要继续的任务 id；省略则继续全部任务',
         },
       },
     },

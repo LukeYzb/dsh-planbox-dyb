@@ -4,11 +4,11 @@
 
 ## 快照信息
 
-- 插件：`dsh-auto-resume-dyb` 0.5.0（开发态，`private: true`）
+- 插件：`dsh-auto-resume-dyb` 0.5.1（开发态，`private: true`）
 - 源码来源：`F:\AI-deepseek\插件开发 - 判断继续`
 - 打包时间：2026-11-23
 - 验证环境：DSH `0.2.2-rc.1`，Node `26.13.1`，Windows；另在 macOS / Node 24 上复核过 API 兼容性与测试
-- 测试：`node test/host.test.mjs`（44 项）、`node test/client.test.mjs`（10 项）
+- 测试：`node test/host.test.mjs`（45 项）、`node test/client.test.mjs`（11 项）
 - 未包含：`node_modules`、`~/.dsh/profiles`、`~/.dsh/auto-resume` 数据、会话日志
 
 ## 仓库
@@ -73,7 +73,7 @@ node test/client.test.mjs
 - 工具 `list_pending_resumes` 可调用；
 - UI：侧栏「计划任务」入口、每轮回答下「加入计划任务」、面板三段（已登记 / 异常中断 / 扫描到）；
 - 「查看」不关闭面板且把任务置顶到「正在查看」；「忽略」移除；
-- 异常中断条目点「全部继续」时只发送一句「继续」。
+- 异常中断条目点「恢复中断」时只发送一句「继续」；继续中/已完成/失败的任务不动。
 
 ## 数据与会话
 
