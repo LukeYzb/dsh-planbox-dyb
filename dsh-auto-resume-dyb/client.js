@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({
 		const NS = "auto-resume";
 		const API = "/api/auto-resume";
 		const POLL_MS = 60_000;
-		const CLIENT_VERSION = "0.6.0";
+		const CLIENT_VERSION = "0.6.1";
 
 		const FALLBACK = {
 			open: "计划任务",
@@ -1052,7 +1052,6 @@ window.__ModuleLoader__.load({
 								pinnedId,
 								onClose: closePanel,
 								onRefresh: () => load(true),
-								onResume: resume,
 								onOpen: openSession,
 								onDismiss: dismiss,
 								onSuggest: suggest,
@@ -1180,6 +1179,7 @@ window.__ModuleLoader__.load({
 			inject: ["slots", "locale"],
 			apply,
 			__test: {
+				AutoResumeAction,
 				Row,
 				Panel,
 				groupPending,
