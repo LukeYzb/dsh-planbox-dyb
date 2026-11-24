@@ -281,19 +281,19 @@ test('apply registers the footer entry and the turn-tail entry', () => {
   ]);
 
   const tail = specs.get('conversation.chat.turnTail');
-  assert.equal(tail.id, 'auto-resume-tail');
+  assert.equal(tail.id, 'planbox-tail');
   assert.equal(tail.order, -10);
   assert.equal(typeof tail.inject, 'function');
   assert.deepEqual(tail.inject('session-1'), { sessionId: 'session-1' });
   assert.equal(typeof tail.component, 'function');
 
   const footer = specs.get('sidebar.footer.action');
-  assert.equal(footer.id, 'auto-resume');
+  assert.equal(footer.id, 'planbox');
   assert.equal(footer.order, 20);
-  assert.equal(footer.locale, 'auto-resume');
+  assert.equal(footer.locale, 'planbox');
   assert.equal(typeof footer.component, 'function');
 
-  assert.deepEqual(languages.sort(), ['auto-resume:en', 'auto-resume:zh']);
+  assert.deepEqual(languages.sort(), ['planbox:en', 'planbox:zh']);
   assert.ok(effects.some((label) => /styles/.test(label)));
   assert.ok(effects.some((label) => /dictionaries/.test(label)));
   assert.equal(appended.length, 1);
