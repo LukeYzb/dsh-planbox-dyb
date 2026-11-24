@@ -18,6 +18,10 @@
 - 列表加 `-webkit-overflow-scrolling: touch`；
 - `@media (pointer: coarse)` 下放大点击目标：入口 34px、行内按钮 30px、尾部按钮加大内边距。
 
+### 未发版调整
+
+- `publish` 侧栏底部「计划任务」入口靠右（`margin-left:auto`，提交 `d9ff13d`）；版本号仍为 0.7.0。
+
 ### 测试
 
 - 宿主 41 项、客户端 11 项全过；`npm pack --dry-run` 校验包内容。

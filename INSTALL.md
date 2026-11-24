@@ -2,7 +2,7 @@
 
 ## 当前发布状态
 
-**可发布状态，尚未上传 npm。** 包元数据（`license` / `repository` / `keywords` / `engines`）与本机 `npm pack` 校验已完成，版本 `0.7.0`；目前仍从 CodeHub 取代码、以本地 link 方式接入 profile。
+**可发布候选，尚未上传 npm。** `publish` 分支为 0.7.0 发布版本（含侧栏入口靠右），包元数据与 `npm pack` 已校验；目前仍从 CodeHub 取代码、以本地 link 方式接入 profile。开发 Windows 分支时用 `snbc_win`（0.6.0）。
 
 发布进展见 [RELEASE.md](./RELEASE.md)。
 
@@ -21,7 +21,7 @@
 ## 安装（Windows）
 
 ```powershell
-git clone --branch snbc_win git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git
+git clone --branch publish git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git
 cd dsh-auto-resume-dyb
 powershell -ExecutionPolicy Bypass -File .\dsh-auto-resume-dyb\install-target.ps1 -ProfileName web
 ```
@@ -38,10 +38,12 @@ powershell -ExecutionPolicy Bypass -File .\dsh-auto-resume-dyb\install-target.ps
 ## 安装（macOS / Linux）
 
 ```bash
-git clone --branch snbc_win git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git
+git clone --branch publish git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git
 cd dsh-auto-resume-dyb
 node dsh-auto-resume-dyb/apply-profile.mjs "$HOME/.dsh/profiles/web" "$PWD/dsh-auto-resume-dyb"
 ```
+
+> Windows 开发分支用 `--branch snbc_win`；发布版本用 `publish`。
 
 ## 生效
 
@@ -112,7 +114,7 @@ Remove-Item "$env:USERPROFILE\.dsh\auto-resume" -Recurse -Force
 这是 DSH 工作区 ACL 问题，不是插件问题；按 DSH 的 ACL 诊断流程处理。
 
 **重启后 UI 还是旧文案**  
-确认 DSH 真的重启了，并且浏览器没有缓存旧 client bundle；看控制台是否有 `[auto-resume-dyb] client v0.6.0`。
+确认 DSH 真的重启了，并且浏览器没有缓存旧 client bundle；看控制台是否有 `[auto-resume-dyb] client v0.7.0`。
 
 **安装后 headless 模式没有面板**  
 正常：插件只支持 Web profile。
