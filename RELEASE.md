@@ -71,7 +71,11 @@
 
 ## 0.8.4 候选验证记录
 
+- `node --check index.js/client.js` 通过；
 - 宿主 52 项、客户端 18 项全过；
+- tarball：6 个文件、34.3 kB，内容仍只含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json`；
+- 隔离 `DSH_HOME` 的 verify profile 从 tarball 安装成功，`--dump-config` 显示 `planbox-dyb`，宿主模块 import 正常；
+- 包内 README 只保留用户操作说明；
 - 新增 `revealTurn` 单元断言：能按 `第 N 轮` / `Turn N` 定位并点击 DSH 回合导航按钮；
 - 真实面板跳转与 Mac 安装仍待验证。
 
