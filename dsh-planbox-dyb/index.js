@@ -193,6 +193,68 @@ export function tailTurnState(records) {
   return result;
 }
 
+/**
+ * 取任务对应的“最近一次对话”锚点：优先最后一条真实用户消息，退化为最近回合。
+ * 用于面板显示和「查看」时说明是哪一轮对话。
+ * @param {readonly unknown[]} records - sessionController.events() 返回的记录。
+ * @returns {{ turn: number, seq: number, at: number, messageId: string, kind: string } | null} 锚点。
+ */
+export function anchorOf(records) {
+  if (!Array.isArray(records)) return null;
+  let user = null;
+  let turn = null;
+  for (let index = records.length - 1; index >= 0; index -= 1) {
+    const record = records[index];
+    const event = record && typeof record === 'object' && record.type === 'event' ? record.event : null;
+    if (!event) continue;
+    const seq = Number(event.seq ?? record.seq ?? 0) || 0;
+    const at = Number(event.time ?? record.time ?? 0) || 0;
+    if (
+      user === null &&
+      event.type === 'user/message' &&
+      !isInjectedSource(event.data?.source)
+    ) {
+      user = {
+        seq,
+        at,
+        messageId: typeof event.data?.id === 'string' ? event.data.id : '',
+        kind: 'user',
+      };
+    }
+    if (
+      turn === null &&
+      (event.type === 'turn/start' || event.type === 'turn/end')
+    ) {
+      turn = {
+        turn: Number(event.data?.turn ?? 0) || 0,
+        seq,
+        at,
+        kind: 'turn',
+      };
+    }
+    if (user !== null && turn !== null) break;
+  }
+  const chosen = user ?? turn;
+  if (chosen === null) return null;
+  return {
+    turn: turn?.turn ?? 0,
+    seq: chosen.seq,
+    at: chosen.at,
+    messageId: user?.messageId ?? '',
+    kind: chosen.kind,
+  };
+}
+
+function normalizeAnchor(value) {
+  if (value === null || typeof value !== 'object') return null;
+  const turn = Number(value.turn ?? 0) || 0;
+  const seq = Number(value.seq ?? 0) || 0;
+  const at = Number(value.at ?? 0) || 0;
+  const messageId = typeof value.messageId === 'string' ? value.messageId : '';
+  if (turn === 0 && seq === 0 && at === 0) return null;
+  return { turn, seq, at, messageId, kind: value.kind === 'turn' ? 'turn' : 'user' };
+}
+
 /** 是否是异常中断（错误、崩溃补记，或未正常收尾的回合）。 */
 function isAbnormalTurn(turn) {
   return turn.open || turn.kind === 'error' || turn.kind === 'interrupted';
@@ -276,9 +338,12 @@ export function createStore(options = {}) {
       );
     },
 
-    /** 新增（同一会话的旧登记会被替换，只保留最新一条）。 */
+    /** 新增（同一会话、同一来源类别只保留最新一条；手动与自动分开）。 */
     add(entry) {
-      const items = store.queue().filter((item) => item.sessionId !== entry.sessionId);
+      const automatic = entry.origin === 'model';
+      const items = store.queue().filter(
+        (item) => !(item.sessionId === entry.sessionId && (item.origin === 'model') === automatic),
+      );
       items.unshift(entry);
       writeJsonAtomic(queueFile, { version: 1, items });
       return entry;
@@ -402,6 +467,7 @@ function queueItems(store) {
         origin: entry.origin === 'model' ? 'model' : 'manual',
         note: typeof entry.note === 'string' ? entry.note : '',
         snapshot: entry.snapshot && typeof entry.snapshot === 'object' ? entry.snapshot : null,
+        anchor: normalizeAnchor(entry.anchor),
         updatedAt: Number(entry.createdAt ?? Date.now()),
       };
     })
@@ -433,12 +499,14 @@ async function queueItemsWithDetails(ctx, store, options = {}) {
   const detailed = [];
   for (const item of base) {
     let assistantText = '';
+    let records = null;
     try {
       const page = await ctx.sessionController.events(
         { address: { kind: 'session', sessionId: item.sessionId }, maxMessages: 30 },
         controller,
       );
-      assistantText = tailMessages(page?.records).lastAssistantText;
+      records = page?.records;
+      assistantText = tailMessages(records).lastAssistantText;
     } catch {
       /* 读不到就用续跑说明兜底 */
     }
@@ -448,6 +516,7 @@ async function queueItemsWithDetails(ctx, store, options = {}) {
       title: summary ? summaryTitle(summary) : item.title,
       snippet: tailOf(assistantText !== '' ? assistantText : item.prompt),
       detailSource: assistantText !== '' ? 'assistant' : 'prompt',
+      anchor: item.anchor ?? normalizeAnchor(anchorOf(records)),
     });
   }
   return detailed;
@@ -494,6 +563,7 @@ function detectCandidate(summary, tail, turn, options) {
       title: summaryTitle(summary),
       snippet: tailOf(detail),
       prompt: '',
+      anchor: normalizeAnchor(options.anchor),
       updatedAt: Number(summary.updatedAt ?? options.now),
       running: false,
       cwd: typeof summary.cwd === 'string' ? summary.cwd : undefined,
@@ -510,6 +580,7 @@ function detectCandidate(summary, tail, turn, options) {
     title: summaryTitle(summary),
     snippet: snippetAround(realUserText, MARKER_PATTERNS),
     prompt: '',
+    anchor: normalizeAnchor(options.anchor),
     updatedAt: Number(summary.updatedAt ?? options.now),
     running: summary.running === true,
     cwd: typeof summary.cwd === 'string' ? summary.cwd : undefined,
@@ -560,13 +631,15 @@ export async function scanCandidates(ctx, store, options = {}) {
             { address: { kind: 'session', sessionId: summary.sessionId }, maxMessages: 80 },
             controller,
           );
+          const records = page?.records;
           settled[index] = detectCandidate(
             summary,
-            tailMessages(page?.records),
-            tailTurnState(page?.records),
+            tailMessages(records),
+            tailTurnState(records),
             {
               dismissed,
               now,
+              anchor: anchorOf(records),
               abnormalWindowMs: options.abnormalWindowMs ?? abnormalWindowMs(),
             },
           );
@@ -600,7 +673,10 @@ export async function collectPending(ctx, store, options = {}) {
   const queue = await queueItemsWithDetails(ctx, store, options);
 
   const scanned = await scanCandidates(ctx, store, options);
-  const known = new Set(queue.map((item) => item.sessionId));
+  // 只有自动登记项会吞掉同会话的扫描结果；手动登记与自动结果要分开显示。
+  const known = new Set(
+    queue.filter((item) => item.origin === 'model').map((item) => item.sessionId),
+  );
   const extra = scanned.items
     .filter((item) => !known.has(item.sessionId))
     .sort((left, right) => right.updatedAt - left.updatedAt);
@@ -665,9 +741,11 @@ async function itemsForIds(ctx, store, ids, options = {}) {
         { address: { kind: 'session', sessionId: summary.sessionId }, maxMessages: 80 },
         controller,
       );
-      const item = detectCandidate(summary, tailMessages(page?.records), tailTurnState(page?.records), {
+      const records = page?.records;
+      const item = detectCandidate(summary, tailMessages(records), tailTurnState(records), {
         dismissed,
         now: Date.now(),
+        anchor: anchorOf(records),
       });
       if (item !== null) selected.push(item);
     } catch {
@@ -876,7 +954,7 @@ export async function resumeSelected(ctx, store, options = {}) {
  * 登记一条待续任务。
  * @param {object} ctx - 宿主上下文。
  * @param {ReturnType<typeof createStore>} store - 持久存储。
- * @param {{ sessionId: string, title: string, prompt?: string, note?: string }} input - 登记内容。
+ * @param {{ sessionId: string, title: string, prompt?: string, note?: string, anchor?: object }} input - 登记内容。
  * @returns {object} 新登记项。
  */
 export function deferTask(store, input) {
@@ -892,6 +970,7 @@ export function deferTask(store, input) {
     note: String(input.note ?? '').trim(),
     origin: input.origin === 'model' ? 'model' : 'manual',
     snapshot: normalizeSnapshot(input),
+    anchor: normalizeAnchor(input.anchor),
     createdAt: Date.now(),
   };
   return store.add(entry);
@@ -913,30 +992,30 @@ export async function deferFromSession(ctx, store, sessionId, overrides = {}, op
 
   let title = String(overrides.title ?? '').trim();
   let prompt = String(overrides.prompt ?? '').trim();
+  let anchor = null;
 
-  if (title === '' || prompt === '') {
-    const controller = withTimeout(options.signal, 8_000);
-    if (title === '') {
-      try {
-        const listed = await ctx.sessionController.list({}, controller);
-        const summary = (listed?.items ?? []).find((item) => item?.sessionId === target);
-        if (summary) title = summaryTitle(summary);
-      } catch {
-        /* 标题拿不到就用兜底 */
-      }
+  const controller = withTimeout(options.signal, 8_000);
+  if (title === '') {
+    try {
+      const listed = await ctx.sessionController.list({}, controller);
+      const summary = (listed?.items ?? []).find((item) => item?.sessionId === target);
+      if (summary) title = summaryTitle(summary);
+    } catch {
+      /* 标题拿不到就用兜底 */
     }
+  }
+  try {
+    const page = await ctx.sessionController.events(
+      { address: { kind: 'session', sessionId: target }, maxMessages: 30 },
+      controller,
+    );
+    anchor = anchorOf(page?.records);
     if (prompt === '') {
-      try {
-        const page = await ctx.sessionController.events(
-          { address: { kind: 'session', sessionId: target }, maxMessages: 20 },
-          controller,
-        );
-        const lastUser = tailMessages(page?.records).lastRealUserText;
-        if (lastUser !== '') prompt = lastUser.slice(0, 200);
-      } catch {
-        /* 拿不到就用兜底 */
-      }
+      const lastUser = tailMessages(page?.records).lastRealUserText;
+      if (lastUser !== '') prompt = lastUser.slice(0, 200);
     }
+  } catch {
+    /* 读不到就用兜底 */
   }
 
   return deferTask(store, {
@@ -945,6 +1024,7 @@ export async function deferFromSession(ctx, store, sessionId, overrides = {}, op
     prompt: prompt === '' ? '继续完成此前未完成的任务。' : prompt,
     note: overrides.note,
     origin: overrides.origin,
+    anchor,
   });
 }
 
@@ -1157,8 +1237,21 @@ export function createToolDefinitions(ctx, store) {
       },
     },
     async execute(args, exec) {
+      const sessionId = sessionIdOf(exec);
+      let anchor = null;
+      if (sessionId !== '') {
+        try {
+          const page = await ctx.sessionController.events(
+            { address: { kind: 'session', sessionId }, maxMessages: 30 },
+            withTimeout(undefined, 8_000),
+          );
+          anchor = anchorOf(page?.records);
+        } catch {
+          /* 读不到就不带锚点 */
+        }
+      }
       const entry = deferTask(store, {
-        sessionId: sessionIdOf(exec),
+        sessionId,
         title: args?.title,
         prompt: args?.prompt,
         nextSteps: args?.nextSteps,
@@ -1167,6 +1260,7 @@ export function createToolDefinitions(ctx, store) {
         lastFailedCommand: args?.lastFailedCommand,
         note: args?.note,
         origin: 'model',
+        anchor,
       });
       return { ok: true, id: entry.id, title: entry.title, pending: store.queue().length };
     },
@@ -1193,6 +1287,17 @@ export function createToolDefinitions(ctx, store) {
                 origin: { type: 'string' },
                 sessionId: { type: 'string' },
                 title: { type: 'string' },
+                anchor: {
+                  type: 'object',
+                  additionalProperties: false,
+                  properties: {
+                    turn: { type: 'integer' },
+                    seq: { type: 'integer' },
+                    at: { type: 'integer' },
+                    messageId: { type: 'string' },
+                    kind: { type: 'string' },
+                  },
+                },
                 snapshot: {
                   type: 'object',
                   additionalProperties: false,
@@ -1224,7 +1329,13 @@ export function createToolDefinitions(ctx, store) {
                 ? '已登记'
                 : '扫描到';
           const detail = item.snippet ? `\n  ${item.snippet}` : '';
-          return `- [${tag}] ${item.title}（${item.sessionId}）${detail}`;
+          const anchor =
+            item.anchor?.turn > 0
+              ? ` · 第 ${item.anchor.turn} 轮`
+              : item.anchor?.seq > 0
+                ? ` · 消息 #${item.anchor.seq}`
+                : '';
+          return `- [${tag}] ${item.title}（${item.sessionId}）${anchor}${detail}`;
         };
         const registered = value.items.filter(
           (item) => item.source === 'queue' && item.origin !== 'model',
@@ -1257,6 +1368,7 @@ export function createToolDefinitions(ctx, store) {
           origin: item.origin ?? 'manual',
           sessionId: item.sessionId,
           title: item.title,
+          ...(item.anchor === null || item.anchor === undefined ? {} : { anchor: item.anchor }),
           ...(item.snapshot === null || item.snapshot === undefined ? {} : { snapshot: item.snapshot }),
           updatedAt: Math.round(item.updatedAt),
           prompt: item.prompt ?? '',

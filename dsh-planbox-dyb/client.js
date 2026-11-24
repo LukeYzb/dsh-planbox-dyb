@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({
 		const NS = "planbox";
 		const API = "/api/planbox";
 		const POLL_MS = 60_000;
-		const CLIENT_VERSION = "0.8.1";
+		const CLIENT_VERSION = "0.8.2";
 
 		const FALLBACK = {
 			open: "计划任务",
@@ -32,6 +32,10 @@ window.__ModuleLoader__.load({
 			pinnedSection: "正在查看",
 			scannedSection: "扫描到（{n}）",
 			running: "运行中",
+			anchorTurn: "第 {turn} 轮",
+			anchorTurnSeq: "第 {turn} 轮 · #{seq}",
+			anchorSeq: "消息 #{seq}",
+			viewAnchor: "已打开：{label}",
 			resume: "继续",
 			view: "查看",
 			resumeAll: "恢复中断",
@@ -84,6 +88,10 @@ window.__ModuleLoader__.load({
 			pinnedSection: "Viewing",
 			scannedSection: "Scanned ({n})",
 			running: "Running",
+			anchorTurn: "Turn {turn}",
+			anchorTurnSeq: "Turn {turn} · #{seq}",
+			anchorSeq: "Message #{seq}",
+			viewAnchor: "Opened: {label}",
 			resume: "Resume",
 			view: "View",
 			resumeAll: "Restore interrupted",
@@ -255,6 +263,7 @@ window.__ModuleLoader__.load({
 			".dpb-next{font-size:11px;line-height:16px;color:#9dbcff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
 			".dpb-snippet{font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-secondary,#b6bac0);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}",
 			".dpb-meta{display:flex;align-items:center;gap:5px;font-size:10.5px;line-height:15px;color:var(--dsw-alias-label-tertiary,#8b8f95);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+			".dpb-anchor{flex:none;color:var(--dsw-alias-state-business-primary,#4c8dff)}",
 			".dpb-dot{opacity:.6}",
 			".dpb-row-actions{flex:none;display:flex;align-items:center;gap:2px}",
 			".dpb-mini{padding:0 7px;height:24px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary,#9aa0a6);font:inherit;font-size:11px;cursor:pointer}",
@@ -360,14 +369,31 @@ window.__ModuleLoader__.load({
 			};
 		}
 
+		/** 任务对应的最近一次对话：第 N 轮 / 消息 #seq。 */
+		function anchorText(t, item) {
+			const anchor = item?.anchor;
+			if (anchor === null || anchor === undefined) return "";
+			if (anchor.turn > 0 && anchor.seq > 0) {
+				return t("anchorTurnSeq", { turn: anchor.turn, seq: anchor.seq });
+			}
+			if (anchor.turn > 0) return t("anchorTurn", { turn: anchor.turn });
+			if (anchor.seq > 0) return t("anchorSeq", { seq: anchor.seq });
+			return "";
+		}
+
 		function Row(props) {
 			const { item, t, busy, pinned, onOpen, onDismiss, onSuggest } = props;
 			const queue = item.source === "queue";
 			const tag = tagFor(item);
 			const detail = queue ? item.snippet || item.prompt : item.snippet;
 			const full = queue ? item.prompt : item.snippet;
+			const anchor = anchorText(t, item);
+			const anchorTitle =
+				anchor === "" || !item.anchor?.at
+					? anchor
+					: `${anchor} · ${new Date(item.anchor.at).toLocaleString()}`;
 			// 整行可点：和「查看」同一条路径（跳转 + 置顶），行内按钮自己 stopPropagation。
-			const open = () => onOpen(item.sessionId, item.id);
+			const open = () => onOpen(item.sessionId, item.id, item.anchor);
 			const next = nextStep(item);
 			return h(
 				"div",
@@ -400,6 +426,9 @@ window.__ModuleLoader__.load({
 					h(
 						"div",
 						{ className: "dpb-meta" },
+						anchor !== ""
+							? h("span", { className: "dpb-anchor", title: anchorTitle }, anchor)
+							: null,
 						h("span", null, ago(t, item.updatedAt)),
 						item.running ? h("span", { className: "dpb-dot" }, "·") : null,
 						item.running ? h("span", null, t("running")) : null,
@@ -432,7 +461,7 @@ window.__ModuleLoader__.load({
 							"aria-label": t("view"),
 							onClick: (event) => {
 								event.stopPropagation();
-								onOpen(item.sessionId, item.id);
+								onOpen(item.sessionId, item.id, item.anchor);
 							},
 						},
 						t("view"),
@@ -840,27 +869,34 @@ window.__ModuleLoader__.load({
 				[busy, items, t],
 			);
 
-			const openSession = React.useCallback((sessionId, itemId) => {
-				// 会话切换可能让组件重挂载，先把“面板开着 + 看的是哪条”同步写进模块状态。
-				panelState.open = true;
-				panelState.pinnedId = itemId ?? null;
-				setPinnedId(itemId ?? null);
-				let workspace = null;
-				try {
-					workspace = pluginCtx?.get?.("uiWorkspace") ?? null;
-				} catch (cause) {
-					workspace = null;
-				}
-				if (workspace !== null && typeof workspace.openSession === "function") {
-					try {
-						workspace.openSession(sessionId);
-						return;
-					} catch (cause) {
-						/* 回退到 URL 跳转 */
+			const openSession = React.useCallback(
+				(sessionId, itemId, anchor) => {
+					// 会话切换可能让组件重挂载，先把“面板开着 + 看的是哪条”同步写进模块状态。
+					panelState.open = true;
+					panelState.pinnedId = itemId ?? null;
+					setPinnedId(itemId ?? null);
+					const label = anchorText(t, { anchor });
+					if (label !== "") {
+						setFillNotice({ bad: false, text: t("viewAnchor", { label }) });
 					}
-				}
-				window.location.assign(`/?session=${encodeURIComponent(sessionId)}`);
-			}, []);
+					let workspace = null;
+					try {
+						workspace = pluginCtx?.get?.("uiWorkspace") ?? null;
+					} catch (cause) {
+						workspace = null;
+					}
+					if (workspace !== null && typeof workspace.openSession === "function") {
+						try {
+							workspace.openSession(sessionId);
+							return;
+						} catch (cause) {
+							/* 回退到 URL 跳转 */
+						}
+					}
+					window.location.assign(`/?session=${encodeURIComponent(sessionId)}`);
+				},
+				[t],
+			);
 
 			const copySuggestion = React.useCallback(
 				async (text) => {
@@ -1187,6 +1223,7 @@ window.__ModuleLoader__.load({
 				orderPending,
 				tagFor,
 				restorableItems,
+				anchorText,
 				nextStep,
 			},
 		};
