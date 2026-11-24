@@ -242,6 +242,32 @@ test('Row renders both row actions without relying on missing props', () => {
 });
 
 
+test('Row shows the conversation anchor in its meta line', () => {
+  const { module } = loadClientModule();
+  const Row = module.__test.Row;
+  const t = (key) => key;
+  const tree = Row({
+    item: {
+      id: 'queue:1',
+      source: 'queue',
+      sessionId: 'session-1',
+      title: '任务',
+      prompt: '续跑说明',
+      updatedAt: Date.now(),
+      anchor: { turn: 3, seq: 12, at: Date.now() },
+    },
+    t,
+    busy: false,
+    onOpen() {},
+    onDismiss() {},
+  });
+  const meta = tree.children[0].children[3];
+  assert.equal(meta.props.className, 'dpb-meta');
+  assert.equal(meta.children[0].props.className, 'dpb-anchor');
+  assert.deepEqual(meta.children[0].children, ['anchorTurnSeq']);
+});
+
+
 test('apply registers the footer entry and the turn-tail entry', () => {
   const { module, appended } = loadClientModule();
   const slotNames = [];
@@ -366,6 +392,17 @@ test('clicking the row opens the session while row actions stay isolated', () =>
   assert.deepEqual(stopped, ['suggest', 'view', 'dismiss']);
   assert.deepEqual(dismissed, ['queue:1']);
   assert.equal(opened.length, 4); // 行内三个按钮都不会误触发整行跳转
+});
+
+test('anchorText labels the task conversation anchor', () => {
+  const { module } = loadClientModule();
+  const { anchorText } = module.__test;
+  const t = (key, vars) => `${key}:${JSON.stringify(vars ?? {})}`;
+
+  assert.equal(anchorText(t, { anchor: { turn: 3, seq: 12 } }), 'anchorTurnSeq:{"turn":3,"seq":12}');
+  assert.equal(anchorText(t, { anchor: { turn: 3 } }), 'anchorTurn:{"turn":3}');
+  assert.equal(anchorText(t, { anchor: { seq: 12 } }), 'anchorSeq:{"seq":12}');
+  assert.equal(anchorText(t, {}), '');
 });
 
 test('restorableItems only picks abnormally interrupted sessions', () => {

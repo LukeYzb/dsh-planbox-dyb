@@ -36,16 +36,17 @@ DSH 重启后，上一轮的收尾工作可能中断。插件用「计划任务�
 | `id` | `queue:<random>`；扫描/异常项为 `scan:<sessionId>` / `abnormal:<sessionId>` |
 | `sessionId` / `title` / `prompt` | 会话、展示标题（统一取会话名）、续跑说明 |
 | `origin` | `manual`（按钮/路由）或 `model`（`planbox_defer`） |
+| `anchor` | 最近一次对话锚点：`turn` / `seq` / `at` / `messageId`，用于面板显示「第 N 轮」和查看提示 |
 | `snapshot` | `nextSteps[]` / `filesTouched[]` / `verifyCommand` / `lastFailedCommand` |
 
 写入用临时文件 + rename 的原子写；读取失败按空队列处理。
 
 ## 3. 来源与检测
 
-1. **登记队列**：手动按钮、`/api/planbox/defer`、`planbox_defer` 工具；同一会话只保留最新一条。
+1. **登记队列**：手动按钮、`/api/planbox/defer`、`planbox_defer` 工具；同一会话、同一来源类别只保留最新一条，并更新到最近对话；手动与自动分开保留。
 2. **扫描候选**：按更新时间倒序冷读最近 80 个会话尾部，只看最后一条 `source.kind === 'user'` 的消息，命中“等重启后继续”等明确说法；跳过注入的 `time-context`/`runtime-context`、`[自动继续]` 提示、subagent。
 3. **异常中断**：最后一个 `turn/end` 为 `error` 或 `interrupted`，或只有 `turn/start` 未正常收尾且会话不在运行；默认只看最近 7 天（`DSH_PLANBOX_ABNORMAL_DAYS` 可调，`0` 不限）。手动停止 `aborted`、正常完成 `completed` 不算。
-4. 同一会话按“登记 > 异常中断 > 扫描”去重；已忽略的扫描/异常项在该会话更新时间前不再出现。
+4. 同一会话内手动登记与自动结果各保留一条；自动结果内部按“登记 > 异常中断 > 扫描”去重；已忽略的扫描/异常项在该会话更新时间前不再出现。
 
 ## 4. 宿主接口
 

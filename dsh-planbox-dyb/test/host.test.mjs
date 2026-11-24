@@ -6,6 +6,7 @@ import test from 'node:test';
 
 import {
   abnormalWindowMs,
+  anchorOf,
   collectPending,
   createStore,
   createToolDefinitions,
@@ -166,6 +167,49 @@ test('store adds, replaces per session, removes and dismisses', () => {
   assert.equal(store.queue().length, 0);
 });
 
+test('anchorOf points at the last real user message and turn', () => {
+  const anchor = anchorOf([
+    userEvent('继续做这个', { kind: 'user' }, 1_000),
+    assistantEvent('好', 1_500),
+    turnEndEvent('interrupted', {}, 2_000),
+    userEvent('Time sampled', { kind: 'time-context' }, 2_500),
+  ]);
+  assert.equal(anchor.turn, 1);
+  assert.equal(anchor.seq, 1);
+  assert.equal(anchor.at, 1_000);
+  assert.equal(anchor.kind, 'user');
+});
+
+test('manual and auto registrations for one session are separate records', () => {
+  const store = tempStore();
+  const manual = deferTask(store, {
+    sessionId: 's1',
+    title: '手动',
+    prompt: '手动任务',
+    anchor: { turn: 1, seq: 1, at: 1_000, kind: 'user' },
+  });
+  const auto = deferTask(store, {
+    sessionId: 's1',
+    title: '自动',
+    prompt: '自动任务',
+    origin: 'model',
+    anchor: { turn: 1, seq: 1, at: 1_000, kind: 'user' },
+  });
+  assert.equal(store.queue().length, 2);
+
+  const manual2 = deferTask(store, {
+    sessionId: 's1',
+    title: '手动新',
+    prompt: '手动新任务',
+    anchor: { turn: 2, seq: 5, at: 2_000, kind: 'user' },
+  });
+  assert.equal(store.queue().length, 2);
+  assert.equal(manual2.id, store.queue().find((item) => item.id === manual2.id).id);
+  assert.equal(store.queue().find((item) => item.id === manual2.id).anchor.turn, 2);
+  assert.equal(store.queue().find((item) => item.id === auto.id).title, '自动');
+  assert.equal(store.queue().find((item) => item.id === manual.id), undefined);
+});
+
 test('scan finds only sessions whose latest user message still asks to continue', async () => {
   const { ctx } = fakeHost({
     sessions: [
@@ -212,7 +256,7 @@ test('scan finds only sessions whose latest user message still asks to continue'
   assert.equal(scanned.items[0].id, 'scan:s1');
 });
 
-test('collectPending puts registered tasks first and dedupes the same session', async () => {
+test('collectPending puts registered tasks first and keeps manual/auto records separate', async () => {
   const { ctx } = fakeHost();
   const store = tempStore();
   const entry = deferTask(store, {
@@ -224,7 +268,13 @@ test('collectPending puts registered tasks first and dedupes the same session', 
   const pending = await collectPending(ctx, store, { refresh: true, now: 10_000 });
   assert.equal(pending.queueCount, 1);
   assert.equal(pending.items[0].id, entry.id);
-  assert.equal(pending.items.filter((item) => item.sessionId === 's1').length, 1);
+  assert.deepEqual(
+    pending.items
+      .filter((item) => item.sessionId === 's1')
+      .map((item) => item.source)
+      .sort(),
+    ['queue', 'scan'],
+  );
 });
 
 test('resumeSelected prompts every task, removes queue entries and dismisses scans', async () => {
@@ -403,6 +453,33 @@ test('planbox_defer tool records the acting session id', async () => {
   assert.equal(store.queue()[0].sessionId, 'session-xyz');
   assert.equal(store.queue()[0].title, '重启后重建索引');
   assert.equal(store.queue()[0].origin, 'model');
+});
+
+test('deferFromSession stores the latest conversation anchor', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      {
+        sessionId: 'a1',
+        updatedAt: 9_000,
+        blank: false,
+        running: false,
+        projections: { values: { title: '锚点会话' } },
+      },
+    ],
+    events: {
+      a1: [
+        userEvent('把第三步做完', { kind: 'user' }, 1_000),
+        assistantEvent('做到一半', 1_500),
+        turnEndEvent('completed', {}, 2_000),
+      ],
+    },
+  });
+  const store = tempStore();
+  const entry = await deferFromSession(ctx, store, 'a1');
+  assert.equal(entry.anchor.turn, 1);
+  assert.equal(entry.anchor.seq, 1);
+  assert.equal(entry.anchor.at, 1_000);
+  assert.equal(entry.anchor.kind, 'user');
 });
 
 test('deferFromSession derives the title and resume prompt from the session', async () => {
