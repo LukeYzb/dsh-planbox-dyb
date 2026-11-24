@@ -5,6 +5,10 @@
 
 ## [0.7.0] — 2026-11-24
 
+### 发布
+
+- 已发布 npm `dsh-auto-resume-dyb@0.7.0`（latest）；空 profile 从 registry 安装验证通过。
+
 ### 发布准备
 
 - `package.json` 去掉 `private`，补齐 `license`（MIT）、`author`、`repository`（含 `directory`）、`keywords`、`engines`（Node ≥ 20）、`scripts.test`；
