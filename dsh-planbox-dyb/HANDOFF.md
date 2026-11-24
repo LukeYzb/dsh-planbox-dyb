@@ -6,8 +6,8 @@
 
 - 插件：`dsh-planbox-dyb` 0.8.4 候选（未发布；npm latest 0.8.3，MIT）
 - 分支：`publish` 是 0.8.4 候选；`mac` 仍为 0.7.0；`snbc_win` 仍为 0.6.0
-- 验证环境：Windows 侧 0.8.4 跑过 48 + 16；macOS 侧 0.7.0 跑过 41 + 11（DSH 0.2.2-rc.5、Node 24.19.0）
-- 测试：`node test/host.test.mjs`（48 项）、`node test/client.test.mjs`（16 项）
+- 验证环境：Windows 侧 0.8.4 跑过 48 + 17；macOS 侧 0.7.0 跑过 41 + 11（DSH 0.2.2-rc.5、Node 24.19.0）
+- 测试：`node test/host.test.mjs`（48 项）、`node test/client.test.mjs`（17 项）
 - 干净 profile：0.8.4 候选 tarball 已安装并 `--dump-config` 验证；0.8.3 已从 npm 安装；0.7.0 tarball 安装/卸载也已验证
 - 未包含：`node_modules`、`~/.dsh/profiles`、`~/.dsh/planbox` 数据、会话日志
 
