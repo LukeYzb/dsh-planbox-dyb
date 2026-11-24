@@ -25,12 +25,12 @@ window.__ModuleLoader__.load({
 			empty: "没有发现计划任务。在会话里说“重启后继续”，或点回答下方的「加入计划任务」登记。",
 			hint: "扫描会话中…",
 			queueTag: "手动",
-			scanTag: "自动",
+			scanTag: "发现",
 			abnormalTag: "中断",
 			registeredSection: "手动（{n}）",
 			abnormalSection: "中断（{n}）",
 			pinnedSection: "正在查看",
-			scannedSection: "自动（{n}）",
+			scannedSection: "发现（{n}）",
 			sessionCount: "{n} 条",
 			running: "运行中",
 			anchorTurn: "第 {turn} 轮",
@@ -83,12 +83,12 @@ window.__ModuleLoader__.load({
 				"No pending tasks found. Say “continue after restart” in a session, or use “Add to pending” under a reply.",
 			hint: "Scanning sessions…",
 			queueTag: "Manual",
-			scanTag: "Automatic",
+			scanTag: "Found",
 			abnormalTag: "Interrupted",
 			registeredSection: "Manual ({n})",
 			abnormalSection: "Interrupted ({n})",
 			pinnedSection: "Viewing",
-			scannedSection: "Automatic ({n})",
+			scannedSection: "Found ({n})",
 			sessionCount: "{n} items",
 			running: "Running",
 			anchorTurn: "Turn {turn}",
@@ -409,11 +409,19 @@ window.__ModuleLoader__.load({
 			emitJumping();
 		}
 
-		function tagFor(item) {
-			if (item.source === "abnormal") return { key: "abnormalTag", className: "abnormal" };
-			if (item.source === "queue" && item.origin !== "model") {
-				return { key: "queueTag", className: "queue" };
+		function kindOfItem(item) {
+			if (item?.kind === "manual" || item?.kind === "auto" || item?.kind === "interrupted") {
+				return item.kind;
 			}
+			if (item?.source === "abnormal") return "interrupted";
+			if (item?.source === "queue" && item?.origin !== "model") return "manual";
+			return "auto";
+		}
+
+		function tagFor(item) {
+			const kind = kindOfItem(item);
+			if (kind === "interrupted") return { key: "abnormalTag", className: "abnormal" };
+			if (kind === "manual") return { key: "queueTag", className: "queue" };
 			return { key: "scanTag", className: "scan" };
 		}
 
@@ -691,10 +699,10 @@ window.__ModuleLoader__.load({
 
 		/** 「中断恢复」只处理异常中断项。 */
 		function restorableItems(items) {
-			return items.filter((item) => item.source === "abnormal");
+			return items.filter((item) => kindOfItem(item) === "interrupted");
 		}
 
-		/** 按会话聚合，手动/自动/中断混排；最近点开过的会话优先，其余按任务最近更新。 */
+		/** 按会话聚合，手动/发现/中断混排；最近点开过的会话优先，其余按任务最近更新。 */
 		function groupSessions(items, recent = recentSessions) {
 			const groups = new Map();
 			for (const item of items) {
