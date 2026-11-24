@@ -1,8 +1,8 @@
 /**
- * dsh-auto-resume-dyb — 宿主侧。
+ * dsh-planbox-dyb — 宿主侧。
  *
  * 做三件事：
- *   1. 登记：模型在用户说“等重启后继续”时调用 defer_resume，把任务写进持久队列；
+ *   1. 登记：模型在用户说“等重启后继续”时调用 planbox_defer，把任务写进持久队列；
  *   2. 检测：打开侧栏面板时冷扫描会话——找最后一条用户消息里写着“等重启后继续”的会话；
  *   3. 继续：一键把续跑提示投递给对应会话（冷会话会被重新唤醒并开始新一轮）。
  *
@@ -13,13 +13,40 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 
-export const name = 'auto-resume-dyb';
+export const name = 'planbox-dyb';
 export const inject = ['connection', 'tools', 'sessionController'];
 
 /** 续跑提示的固定前缀；扫描时跳过带此前缀的用户消息，避免自己续跑后又被自己发现。 */
 export const RESUME_PREFIX = '[自动继续] ';
 
-const DEFAULT_DATA_DIR = path.join(os.homedir(), '.dsh', 'auto-resume');
+const DEFAULT_DATA_DIR = path.join(os.homedir(), '.dsh', 'planbox');
+/** 0.7.0 及更早版本的数据目录；首次启动时做一次只读迁移。 */
+const LEGACY_DATA_DIR = path.join(os.homedir(), '.dsh', 'auto-resume');
+
+function resolveDataDir() {
+  return (
+    process.env.DSH_PLANBOX_DIR ??
+    process.env.DSH_AUTO_RESUME_DIR ??
+    DEFAULT_DATA_DIR
+  );
+}
+
+/** 新目录里没有数据时，从旧 auto-resume 目录复制队列与忽略记录。 */
+function migrateLegacyData(target) {
+  if (target !== DEFAULT_DATA_DIR) return;
+  try {
+    fs.mkdirSync(target, { recursive: true });
+    for (const file of ['pending.json', 'dismissed.json']) {
+      const source = path.join(LEGACY_DATA_DIR, file);
+      const destination = path.join(target, file);
+      if (fs.existsSync(source) && !fs.existsSync(destination)) {
+        fs.copyFileSync(source, destination);
+      }
+    }
+  } catch {
+    /* 迁移失败不阻塞启动，旧版本仍可继续使用 */
+  }
+}
 const SCAN_TTL_MS = 30_000;
 /** 单次扫描最多冷读多少个最近会话（按更新时间倒序）。 */
 const SCAN_MAX_SESSIONS = 80;
@@ -167,11 +194,13 @@ function isAbnormalTurn(turn) {
 
 /**
  * 异常中断的回溯窗口。
- * `DSH_AUTO_RESUME_ABNORMAL_DAYS` 可覆盖：正数为天数，`0` 表示不限制；非法值退回默认 7 天。
+ * `DSH_PLANBOX_ABNORMAL_DAYS` 可覆盖：正数为天数，`0` 表示不限制；非法值退回默认 7 天。
  * @returns {number} 毫秒；`Infinity` 表示不限制。
  */
 export function abnormalWindowMs() {
-  const raw = process.env.DSH_AUTO_RESUME_ABNORMAL_DAYS;
+  const raw =
+    process.env.DSH_PLANBOX_ABNORMAL_DAYS ??
+    process.env.DSH_AUTO_RESUME_ABNORMAL_DAYS;
   if (raw === undefined || raw.trim() === '') return DEFAULT_ABNORMAL_WINDOW_MS;
   const days = Number(raw);
   if (!Number.isFinite(days) || days < 0) return DEFAULT_ABNORMAL_WINDOW_MS;
@@ -221,7 +250,10 @@ function asQueue(value) {
  * @param {{ dataDir?: string }} [options] - 数据目录，测试可覆盖。
  */
 export function createStore(options = {}) {
-  const dataDir = options.dataDir ?? DEFAULT_DATA_DIR;
+  const dataDir = options.dataDir ?? resolveDataDir();
+  if (options.dataDir === undefined && dataDir === DEFAULT_DATA_DIR) {
+    migrateLegacyData(dataDir);
+  }
   const queueFile = path.join(dataDir, 'pending.json');
   const dismissedFile = path.join(dataDir, 'dismissed.json');
 
@@ -475,7 +507,7 @@ function detectCandidate(summary, tail, turn, options) {
 
 /**
  * 兜底扫描：找“最后一条真实用户消息在说等重启后继续”的会话。
- * 主路径是模型调用 defer_resume 主动登记，扫描只负责兜底。
+ * 主路径是模型调用 planbox_defer 主动登记，扫描只负责兜底。
  * @param {object} ctx - 宿主上下文（需要 sessionController）。
  * @param {ReturnType<typeof createStore>} store - 持久存储。
  * @param {{ refresh?: boolean, signal?: AbortSignal, now?: number }} [options] - 扫描选项。
@@ -741,7 +773,7 @@ export async function resumeSelected(ctx, store, options = {}) {
     try {
       await ctx.sessionController.prompt(
         {
-          requestId: `auto-resume-${randomUUID()}`,
+          requestId: `planbox-${randomUUID()}`,
           sessionId: item.sessionId,
           mode: 'queue',
           content: [{ type: 'text', text: resumeText(item) }],
@@ -868,7 +900,7 @@ export function registerRoutes(ctx, store, connection) {
 
   disposers.push(
     connection.fetch.register({
-      path: '/api/auto-resume/pending',
+      path: '/api/planbox/pending',
       methods: ['GET'],
       requestBody: 'buffered',
       fetch: async (request) => {
@@ -885,7 +917,7 @@ export function registerRoutes(ctx, store, connection) {
 
   disposers.push(
     connection.fetch.register({
-      path: '/api/auto-resume/resume',
+      path: '/api/planbox/resume',
       methods: ['POST'],
       requestBody: 'buffered',
       fetch: async (request) => {
@@ -903,7 +935,7 @@ export function registerRoutes(ctx, store, connection) {
 
   disposers.push(
     connection.fetch.register({
-      path: '/api/auto-resume/defer',
+      path: '/api/planbox/defer',
       methods: ['POST'],
       requestBody: 'buffered',
       fetch: async (request) => {
@@ -933,7 +965,7 @@ export function registerRoutes(ctx, store, connection) {
 
   disposers.push(
     connection.fetch.register({
-      path: '/api/auto-resume/dismiss',
+      path: '/api/planbox/dismiss',
       methods: ['POST'],
       requestBody: 'buffered',
       fetch: async (request) => {
@@ -1000,7 +1032,7 @@ const OUTPUT_BASE = { type: 'object', additionalProperties: false };
  */
 export function createToolDefinitions(ctx, store) {
   const deferTool = {
-    name: 'defer_resume',
+    name: 'planbox_defer',
     description:
       '计划任务的主路径：凡是需要重启 DSH 才能生效、验证或继续的收尾，在结束本轮前调用本工具登记。' +
       '不要只在回复里说“请重启后继续”。登记标题与续跑说明（做到哪、重启后做什么）；' +
@@ -1074,7 +1106,7 @@ export function createToolDefinitions(ctx, store) {
   };
 
   const listTool = {
-    name: 'list_pending_resumes',
+    name: 'planbox_list',
     description: '列出计划任务：已登记、异常中断、扫描到三类。',
     parameters: { type: 'object', additionalProperties: false, properties: {} },
     output: {
@@ -1168,7 +1200,7 @@ export function createToolDefinitions(ctx, store) {
   };
 
   const resumeTool = {
-    name: 'resume_pending_tasks',
+    name: 'planbox_resume',
     description:
       '恢复计划任务：向对应会话投递续跑提示，冷会话会被唤醒开始新一轮。不传 ids 时恢复全部；投递成功后对应记录会被删除。',
     timeoutMs: 180_000,
@@ -1231,13 +1263,13 @@ export function createToolDefinitions(ctx, store) {
  * @param {object} ctx - 宿主上下文。
  */
 export function apply(ctx) {
-  const store = createStore({ dataDir: process.env.DSH_AUTO_RESUME_DIR || undefined });
+  const store = createStore({ dataDir: process.env.DSH_PLANBOX_DIR || undefined });
   const connection = ctx.get?.('connection') ?? ctx.connection;
 
   if (connection?.fetch?.register) {
-    ctx.effect(() => registerRoutes(ctx, store, connection), 'auto-resume: routes');
+    ctx.effect(() => registerRoutes(ctx, store, connection), 'planbox: routes');
   } else {
-    (ctx.logger?.warn ?? console.warn)('[auto-resume-dyb] connection.fetch 不可用，浏览器接口未注册');
+    (ctx.logger?.warn ?? console.warn)('[planbox-dyb] connection.fetch 不可用，浏览器接口未注册');
   }
 
   if (ctx.tools?.register) {
@@ -1254,9 +1286,9 @@ export function apply(ctx) {
           }
         }
       };
-    }, 'auto-resume: tools');
+    }, 'planbox: tools');
   } else {
-    (ctx.logger?.warn ?? console.warn)('[auto-resume-dyb] tools 服务不可用，模型工具未注册');
+    (ctx.logger?.warn ?? console.warn)('[planbox-dyb] tools 服务不可用，模型工具未注册');
   }
 
   const systemPrompt = ctx.get?.('systemPrompt') ?? ctx.systemPrompt;
@@ -1264,20 +1296,20 @@ export function apply(ctx) {
     ctx.effect(
       () =>
         systemPrompt.section({
-          name: 'auto-resume-dyb:policy',
+          name: 'planbox-dyb:policy',
           order: 700,
           interpolate: false,
           text:
             '计划任务约定：如果一项改动、验证或收尾必须重启 DSH 才能生效或继续，' +
-            '在结束本轮前调用 defer_resume 登记（标题 + 续跑说明：做到哪、重启后做什么），' +
+            '在结束本轮前调用 planbox_defer 登记（标题 + 续跑说明：做到哪、重启后做什么），' +
             '并尽量填 nextSteps / filesTouched / verifyCommand，让重启后能直接接上；' +
             '不要只在回复里让用户“重启后继续”。',
         }),
-      'auto-resume: policy',
+      'planbox: policy',
     );
   }
 
-  console.log('[auto-resume-dyb] ready');
+  console.log('[planbox-dyb] ready');
 }
 
 // HMR: 本目录已加入 hmr.root，保存后自动热重载。

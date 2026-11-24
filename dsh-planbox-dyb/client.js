@@ -1,21 +1,21 @@
 /**
- * dsh-auto-resume-dyb — 浏览器侧。
+ * dsh-planbox-dyb — 浏览器侧。
  *
  * 侧栏底部一个“计划任务”入口：列出已登记的计划任务和扫描到的“等重启后继续”会话。
  * 面板只做审核：建议 / 查看 / 忽略；底部的「恢复中断」只对异常中断项投递一句「继续」。
  * 面板浮在侧栏上方，点遮罩或 Esc 关闭。
  */
 window.__ModuleLoader__.load({
-	id: "dsh-auto-resume-dyb",
+	id: "dsh-planbox-dyb",
 	factory(require) {
 		const React = require("react");
 		const ReactDOM = require("react-dom");
 		const h = React.createElement;
 
-		const NS = "auto-resume";
-		const API = "/api/auto-resume";
+		const NS = "planbox";
+		const API = "/api/planbox";
 		const POLL_MS = 60_000;
-		const CLIENT_VERSION = "0.7.0";
+		const CLIENT_VERSION = "0.8.0";
 
 		const FALLBACK = {
 			open: "计划任务",
@@ -198,90 +198,90 @@ window.__ModuleLoader__.load({
 		);
 
 		const STYLE_TEXT = [
-			".dar-trigger{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;min-width:30px;margin-left:auto;padding:0 8px;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary,#9aa0a6);font:inherit;font-size:12px;cursor:pointer;transition:background .12s,color .12s;flex:none}",
-			".dar-trigger:hover{background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.08));color:var(--dsw-alias-label-primary,#e8eaed)}",
-			".dar-trigger:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#4c8dff);outline-offset:1px}",
-			'.dar-trigger[data-active="true"]{background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.08));color:var(--dsw-alias-label-primary,#e8eaed)}',
-			".dar-trigger-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:96px}",
-			".dar-tail{display:flex;align-items:center;gap:10px;margin:6px 0 2px;font-size:12px;opacity:.85}",
-			".dar-tail-btn{font-size:12px;padding:2px 8px;border-radius:6px;border:1px solid rgba(128,128,128,.45);background:transparent;color:inherit;font:inherit;cursor:pointer;transition:background .12s}",
-			".dar-tail-btn:hover:not(:disabled){background:rgba(128,128,128,.12)}",
-			".dar-tail-btn:disabled{opacity:.6;cursor:default}",
-			".dar-tail-btn[data-state=\"done\"]{color:#8fd18f;border-color:rgba(143,209,143,.5)}",
-			".dar-tail-btn[data-state=\"error\"]{color:#ff9a9d;border-color:rgba(255,154,157,.5)}",
-			".dar-badge{position:absolute;top:-4px;right:-4px;min-width:15px;height:15px;padding:0 4px;border-radius:999px;background:#e5484d;color:#fff;font-size:10px;line-height:15px;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px var(--dsw-alias-bg-layer-1,#1e1e1f)}",
-			".dar-backdrop{position:fixed;inset:0;background:transparent;z-index:79}",
-			".dar-toast{position:fixed;left:12px;bottom:100px;z-index:81;padding:7px 10px;border-radius:8px;background:var(--dsw-alias-bg-layer-1,#1e1e1f);border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.12));box-shadow:0 8px 24px rgba(0,0,0,.35);font-size:12px;color:var(--dsw-alias-label-primary,#e8eaed)}",
-			".dar-toast.ok{color:#8fd18f}",
-			".dar-toast.bad{color:#ff9a9d}",
-			".dar-modal-backdrop{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45)}",
-			".dar-modal{width:min(360px,calc(100vw - 40px));padding:16px 18px 12px;border-radius:12px;background:var(--dsw-alias-bg-layer-1,#1e1e1f);border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.14));box-shadow:0 18px 46px rgba(0,0,0,.5);color:var(--dsw-alias-label-primary,#e8eaed);font-size:13px;box-sizing:border-box}",
-			".dar-modal-title{font-weight:600;margin-bottom:6px}",
-			".dar-modal-text{font-size:12.5px;line-height:19px;color:var(--dsw-alias-label-secondary,#b6bac0);margin-bottom:14px}",
-			".dar-modal-actions{display:flex;justify-content:flex-end;gap:8px}",
-			".dar-modal-btn{height:28px;padding:0 14px;border:1px solid rgba(128,128,128,.4);border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:12px;cursor:pointer}",
-			".dar-modal-btn:hover{background:rgba(128,128,128,.14)}",
-			".dar-modal-btn.primary{border-color:transparent;background:var(--dsw-alias-state-business-primary,#4c8dff);color:#fff;font-weight:600}",
-			".dar-modal-btn.primary:hover{filter:brightness(1.08)}",
-			".dar-panel{position:fixed;left:12px;bottom:calc(62px + env(safe-area-inset-bottom,0px));z-index:80;display:flex;flex-direction:column;width:min(420px,calc(100vw - 24px));max-height:min(70vh,560px);max-height:min(70dvh,560px);box-sizing:border-box;background:var(--dsw-alias-bg-layer-1,#1e1e1f);border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.12));border-radius:var(--dsw-radius-lg,14px);box-shadow:var(--dsw-elevation-panel,0 16px 40px rgba(0,0,0,.4));color:var(--dsw-alias-label-primary,#e8eaed);font-size:13px;font-family:inherit;overflow:hidden}",
-			".dar-panel *{box-sizing:border-box}",
-			"@media (prefers-reduced-motion:no-preference){.dar-panel{animation:dar-in .14s ease-out}}",
-			"@keyframes dar-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}",
-			".dar-head{display:flex;align-items:center;gap:8px;padding:10px 10px 9px 12px;border-bottom:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.1));flex:none}",
-			".dar-head-icon{display:inline-flex;align-items:center;color:var(--dsw-alias-label-tertiary,#8b8f95);flex:none}",
-			".dar-head-title{font-weight:600;font-size:13px;flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
-			".dar-count{flex:none;min-width:20px;height:18px;padding:0 5px;border-radius:9px;background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.08));color:var(--dsw-alias-label-secondary,#b6bac0);font-size:11px;line-height:18px;text-align:center;font-variant-numeric:tabular-nums}",
-			".dar-iconbtn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary,#9aa0a6);cursor:pointer}",
-			".dar-iconbtn:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.08));color:var(--dsw-alias-label-primary,#e8eaed)}",
-			".dar-iconbtn:disabled{opacity:.4;cursor:default}",
-			".dar-body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:6px}",
-			".dar-hint{padding:22px 12px;font-size:12px;line-height:19px;color:var(--dsw-alias-label-tertiary,#8b8f95);text-align:center}",
-			".dar-error{margin:6px 6px 0;padding:7px 9px;border-radius:8px;background:rgba(229,72,77,.14);color:#ff9a9d;font-size:12px;line-height:18px;word-break:break-word}",
-			".dar-row{display:flex;align-items:flex-start;gap:8px;padding:8px;border-radius:9px;cursor:pointer}",
-			".dar-row:hover{background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.05))}",
-			"@media (pointer:coarse){.dar-trigger{height:34px;min-width:34px;padding:0 10px}.dar-mini{height:30px;padding:0 10px;font-size:12px}.dar-tail-btn{padding:5px 12px;font-size:12.5px}}",
-			".dar-row:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#4c8dff);outline-offset:-2px}",
-			".dar-row[data-pinned=\"true\"]{background:rgba(76,141,255,.10);box-shadow:inset 0 0 0 1px rgba(76,141,255,.35)}",
-			".dar-row-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:3px}",
-			".dar-row-head{display:flex;align-items:center;gap:6px;min-width:0}",
-			".dar-title{font-weight:600;font-size:12.5px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}",
-			".dar-tag{flex:none;padding:0 5px;border-radius:5px;font-size:10px;line-height:15px}",
-			".dar-tag.queue{background:rgba(76,141,255,.18);color:#9dbcff}",
-			".dar-tag.abnormal{background:rgba(229,72,77,.16);color:#ff9a9d}",
-			".dar-tag.scan{background:rgba(255,196,0,.16);color:#e7c063}",
-			".dar-section{padding:9px 9px 3px;font-size:10.5px;line-height:15px;letter-spacing:.03em;color:var(--dsw-alias-label-tertiary,#8b8f95)}",
-			".dar-section-pinned{color:var(--dsw-alias-state-business-primary,#4c8dff);font-weight:600}",
-			".dar-section-abnormal{color:#ff9a9d}",
-			".dar-next{font-size:11px;line-height:16px;color:#9dbcff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
-			".dar-snippet{font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-secondary,#b6bac0);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}",
-			".dar-meta{display:flex;align-items:center;gap:5px;font-size:10.5px;line-height:15px;color:var(--dsw-alias-label-tertiary,#8b8f95);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
-			".dar-dot{opacity:.6}",
-			".dar-row-actions{flex:none;display:flex;align-items:center;gap:2px}",
-			".dar-mini{padding:0 7px;height:24px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary,#9aa0a6);font:inherit;font-size:11px;cursor:pointer}",
-			".dar-mini:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.09));color:var(--dsw-alias-label-primary,#e8eaed)}",
-			".dar-mini:disabled{opacity:.45;cursor:default}",
-			".dar-foot{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-top:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.1));background:var(--dsw-specific-menu,rgba(255,255,255,.02))}",
-			".dar-summary{font-size:11px;color:var(--dsw-alias-label-tertiary,#8b8f95);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
-			".dar-foot-actions{display:flex;align-items:center;gap:6px;flex:none}",
-			".dar-secondary{flex:none;height:28px;padding:0 12px;border:1px solid rgba(128,128,128,.4);border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:12px;cursor:pointer}",
-			".dar-secondary:hover:not(:disabled){background:rgba(128,128,128,.14)}",
-			".dar-secondary:disabled{opacity:.5;cursor:default}",
-			".dar-confirm{flex:none;display:flex;align-items:center;gap:8px;padding:8px 10px;border-top:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.1));background:rgba(229,72,77,.12);font-size:11.5px}",
-			".dar-confirm-text{flex:1 1 auto;min-width:0;color:#ff9a9d}",
-			".dar-mini.danger{color:#ff9a9d}",
-			".dar-primary{flex:none;height:28px;padding:0 14px;border:0;border-radius:8px;background:var(--dsw-alias-state-business-primary,#4c8dff);color:#fff;font:inherit;font-size:12px;font-weight:600;cursor:pointer}",
-			".dar-primary:hover:not(:disabled){filter:brightness(1.08)}",
-			".dar-primary:disabled{opacity:.5;cursor:default}",
-			".dar-result{padding:6px 12px;border-bottom:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.08));font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-secondary,#b6bac0);word-break:break-word}",
-			".dar-result.ok{color:#8fd18f}",
-			".dar-result.bad{color:#ff9a9d}",
+			".dpb-trigger{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;min-width:30px;margin-left:auto;padding:0 8px;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary,#9aa0a6);font:inherit;font-size:12px;cursor:pointer;transition:background .12s,color .12s;flex:none}",
+			".dpb-trigger:hover{background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.08));color:var(--dsw-alias-label-primary,#e8eaed)}",
+			".dpb-trigger:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#4c8dff);outline-offset:1px}",
+			'.dpb-trigger[data-active="true"]{background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.08));color:var(--dsw-alias-label-primary,#e8eaed)}',
+			".dpb-trigger-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:96px}",
+			".dpb-tail{display:flex;align-items:center;gap:10px;margin:6px 0 2px;font-size:12px;opacity:.85}",
+			".dpb-tail-btn{font-size:12px;padding:2px 8px;border-radius:6px;border:1px solid rgba(128,128,128,.45);background:transparent;color:inherit;font:inherit;cursor:pointer;transition:background .12s}",
+			".dpb-tail-btn:hover:not(:disabled){background:rgba(128,128,128,.12)}",
+			".dpb-tail-btn:disabled{opacity:.6;cursor:default}",
+			".dpb-tail-btn[data-state=\"done\"]{color:#8fd18f;border-color:rgba(143,209,143,.5)}",
+			".dpb-tail-btn[data-state=\"error\"]{color:#ff9a9d;border-color:rgba(255,154,157,.5)}",
+			".dpb-badge{position:absolute;top:-4px;right:-4px;min-width:15px;height:15px;padding:0 4px;border-radius:999px;background:#e5484d;color:#fff;font-size:10px;line-height:15px;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px var(--dsw-alias-bg-layer-1,#1e1e1f)}",
+			".dpb-backdrop{position:fixed;inset:0;background:transparent;z-index:79}",
+			".dpb-toast{position:fixed;left:12px;bottom:100px;z-index:81;padding:7px 10px;border-radius:8px;background:var(--dsw-alias-bg-layer-1,#1e1e1f);border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.12));box-shadow:0 8px 24px rgba(0,0,0,.35);font-size:12px;color:var(--dsw-alias-label-primary,#e8eaed)}",
+			".dpb-toast.ok{color:#8fd18f}",
+			".dpb-toast.bad{color:#ff9a9d}",
+			".dpb-modal-backdrop{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45)}",
+			".dpb-modal{width:min(360px,calc(100vw - 40px));padding:16px 18px 12px;border-radius:12px;background:var(--dsw-alias-bg-layer-1,#1e1e1f);border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.14));box-shadow:0 18px 46px rgba(0,0,0,.5);color:var(--dsw-alias-label-primary,#e8eaed);font-size:13px;box-sizing:border-box}",
+			".dpb-modal-title{font-weight:600;margin-bottom:6px}",
+			".dpb-modal-text{font-size:12.5px;line-height:19px;color:var(--dsw-alias-label-secondary,#b6bac0);margin-bottom:14px}",
+			".dpb-modal-actions{display:flex;justify-content:flex-end;gap:8px}",
+			".dpb-modal-btn{height:28px;padding:0 14px;border:1px solid rgba(128,128,128,.4);border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:12px;cursor:pointer}",
+			".dpb-modal-btn:hover{background:rgba(128,128,128,.14)}",
+			".dpb-modal-btn.primary{border-color:transparent;background:var(--dsw-alias-state-business-primary,#4c8dff);color:#fff;font-weight:600}",
+			".dpb-modal-btn.primary:hover{filter:brightness(1.08)}",
+			".dpb-panel{position:fixed;left:12px;bottom:calc(62px + env(safe-area-inset-bottom,0px));z-index:80;display:flex;flex-direction:column;width:min(420px,calc(100vw - 24px));max-height:min(70vh,560px);max-height:min(70dvh,560px);box-sizing:border-box;background:var(--dsw-alias-bg-layer-1,#1e1e1f);border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.12));border-radius:var(--dsw-radius-lg,14px);box-shadow:var(--dsw-elevation-panel,0 16px 40px rgba(0,0,0,.4));color:var(--dsw-alias-label-primary,#e8eaed);font-size:13px;font-family:inherit;overflow:hidden}",
+			".dpb-panel *{box-sizing:border-box}",
+			"@media (prefers-reduced-motion:no-preference){.dpb-panel{animation:dpb-in .14s ease-out}}",
+			"@keyframes dpb-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}",
+			".dpb-head{display:flex;align-items:center;gap:8px;padding:10px 10px 9px 12px;border-bottom:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.1));flex:none}",
+			".dpb-head-icon{display:inline-flex;align-items:center;color:var(--dsw-alias-label-tertiary,#8b8f95);flex:none}",
+			".dpb-head-title{font-weight:600;font-size:13px;flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+			".dpb-count{flex:none;min-width:20px;height:18px;padding:0 5px;border-radius:9px;background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.08));color:var(--dsw-alias-label-secondary,#b6bac0);font-size:11px;line-height:18px;text-align:center;font-variant-numeric:tabular-nums}",
+			".dpb-iconbtn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary,#9aa0a6);cursor:pointer}",
+			".dpb-iconbtn:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.08));color:var(--dsw-alias-label-primary,#e8eaed)}",
+			".dpb-iconbtn:disabled{opacity:.4;cursor:default}",
+			".dpb-body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:6px}",
+			".dpb-hint{padding:22px 12px;font-size:12px;line-height:19px;color:var(--dsw-alias-label-tertiary,#8b8f95);text-align:center}",
+			".dpb-error{margin:6px 6px 0;padding:7px 9px;border-radius:8px;background:rgba(229,72,77,.14);color:#ff9a9d;font-size:12px;line-height:18px;word-break:break-word}",
+			".dpb-row{display:flex;align-items:flex-start;gap:8px;padding:8px;border-radius:9px;cursor:pointer}",
+			".dpb-row:hover{background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.05))}",
+			"@media (pointer:coarse){.dpb-trigger{height:34px;min-width:34px;padding:0 10px}.dpb-mini{height:30px;padding:0 10px;font-size:12px}.dpb-tail-btn{padding:5px 12px;font-size:12.5px}}",
+			".dpb-row:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#4c8dff);outline-offset:-2px}",
+			".dpb-row[data-pinned=\"true\"]{background:rgba(76,141,255,.10);box-shadow:inset 0 0 0 1px rgba(76,141,255,.35)}",
+			".dpb-row-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:3px}",
+			".dpb-row-head{display:flex;align-items:center;gap:6px;min-width:0}",
+			".dpb-title{font-weight:600;font-size:12.5px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}",
+			".dpb-tag{flex:none;padding:0 5px;border-radius:5px;font-size:10px;line-height:15px}",
+			".dpb-tag.queue{background:rgba(76,141,255,.18);color:#9dbcff}",
+			".dpb-tag.abnormal{background:rgba(229,72,77,.16);color:#ff9a9d}",
+			".dpb-tag.scan{background:rgba(255,196,0,.16);color:#e7c063}",
+			".dpb-section{padding:9px 9px 3px;font-size:10.5px;line-height:15px;letter-spacing:.03em;color:var(--dsw-alias-label-tertiary,#8b8f95)}",
+			".dpb-section-pinned{color:var(--dsw-alias-state-business-primary,#4c8dff);font-weight:600}",
+			".dpb-section-abnormal{color:#ff9a9d}",
+			".dpb-next{font-size:11px;line-height:16px;color:#9dbcff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+			".dpb-snippet{font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-secondary,#b6bac0);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}",
+			".dpb-meta{display:flex;align-items:center;gap:5px;font-size:10.5px;line-height:15px;color:var(--dsw-alias-label-tertiary,#8b8f95);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+			".dpb-dot{opacity:.6}",
+			".dpb-row-actions{flex:none;display:flex;align-items:center;gap:2px}",
+			".dpb-mini{padding:0 7px;height:24px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary,#9aa0a6);font:inherit;font-size:11px;cursor:pointer}",
+			".dpb-mini:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.09));color:var(--dsw-alias-label-primary,#e8eaed)}",
+			".dpb-mini:disabled{opacity:.45;cursor:default}",
+			".dpb-foot{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-top:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.1));background:var(--dsw-specific-menu,rgba(255,255,255,.02))}",
+			".dpb-summary{font-size:11px;color:var(--dsw-alias-label-tertiary,#8b8f95);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+			".dpb-foot-actions{display:flex;align-items:center;gap:6px;flex:none}",
+			".dpb-secondary{flex:none;height:28px;padding:0 12px;border:1px solid rgba(128,128,128,.4);border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:12px;cursor:pointer}",
+			".dpb-secondary:hover:not(:disabled){background:rgba(128,128,128,.14)}",
+			".dpb-secondary:disabled{opacity:.5;cursor:default}",
+			".dpb-confirm{flex:none;display:flex;align-items:center;gap:8px;padding:8px 10px;border-top:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.1));background:rgba(229,72,77,.12);font-size:11.5px}",
+			".dpb-confirm-text{flex:1 1 auto;min-width:0;color:#ff9a9d}",
+			".dpb-mini.danger{color:#ff9a9d}",
+			".dpb-primary{flex:none;height:28px;padding:0 14px;border:0;border-radius:8px;background:var(--dsw-alias-state-business-primary,#4c8dff);color:#fff;font:inherit;font-size:12px;font-weight:600;cursor:pointer}",
+			".dpb-primary:hover:not(:disabled){filter:brightness(1.08)}",
+			".dpb-primary:disabled{opacity:.5;cursor:default}",
+			".dpb-result{padding:6px 12px;border-bottom:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.08));font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-secondary,#b6bac0);word-break:break-word}",
+			".dpb-result.ok{color:#8fd18f}",
+			".dpb-result.bad{color:#ff9a9d}",
 		].join("\n");
 
 		function installStyles() {
-			const previous = document.querySelector('style[data-plugin="dsh-auto-resume-dyb"]');
+			const previous = document.querySelector('style[data-plugin="dsh-planbox-dyb"]');
 			if (previous !== null) previous.remove();
 			const tag = document.createElement("style");
-			tag.dataset.plugin = "dsh-auto-resume-dyb";
+			tag.dataset.plugin = "dsh-planbox-dyb";
 			tag.textContent = STYLE_TEXT;
 			document.head.appendChild(tag);
 			return () => {
@@ -372,7 +372,7 @@ window.__ModuleLoader__.load({
 			return h(
 				"div",
 				{
-					className: "dar-row",
+					className: "dpb-row",
 					"data-pinned": pinned ? "true" : undefined,
 					role: "button",
 					tabIndex: 0,
@@ -386,33 +386,33 @@ window.__ModuleLoader__.load({
 				},
 				h(
 					"div",
-					{ className: "dar-row-main" },
+					{ className: "dpb-row-main" },
 					h(
 						"div",
-						{ className: "dar-row-head" },
-						h("span", { className: "dar-title", title: item.title }, item.title),
-						h("span", { className: "dar-tag " + tag.className }, t(tag.key)),
+						{ className: "dpb-row-head" },
+						h("span", { className: "dpb-title", title: item.title }, item.title),
+						h("span", { className: "dpb-tag " + tag.className }, t(tag.key)),
 					),
 					detail
-						? h("div", { className: "dar-snippet", title: full || detail }, detail)
+						? h("div", { className: "dpb-snippet", title: full || detail }, detail)
 						: null,
-					next ? h("div", { className: "dar-next", title: next.full }, next.text) : null,
+					next ? h("div", { className: "dpb-next", title: next.full }, next.text) : null,
 					h(
 						"div",
-						{ className: "dar-meta" },
+						{ className: "dpb-meta" },
 						h("span", null, ago(t, item.updatedAt)),
-						item.running ? h("span", { className: "dar-dot" }, "·") : null,
+						item.running ? h("span", { className: "dpb-dot" }, "·") : null,
 						item.running ? h("span", null, t("running")) : null,
 					),
 				),
 				h(
 					"div",
-					{ className: "dar-row-actions" },
+					{ className: "dpb-row-actions" },
 					h(
 						"button",
 						{
 							type: "button",
-							className: "dar-mini",
+							className: "dpb-mini",
 							disabled: busy,
 							title: t("suggest"),
 							"aria-label": t("suggest"),
@@ -427,7 +427,7 @@ window.__ModuleLoader__.load({
 						"button",
 						{
 							type: "button",
-							className: "dar-mini",
+							className: "dpb-mini",
 							title: t("view"),
 							"aria-label": t("view"),
 							onClick: (event) => {
@@ -441,7 +441,7 @@ window.__ModuleLoader__.load({
 						"button",
 						{
 							type: "button",
-							className: "dar-mini",
+							className: "dpb-mini",
 							disabled: busy,
 							title: t("dismiss"),
 							"aria-label": t("dismiss"),
@@ -497,9 +497,9 @@ window.__ModuleLoader__.load({
 
 			let body;
 			if (loading && items.length === 0) {
-				body = h("div", { className: "dar-hint" }, t("hint"));
+				body = h("div", { className: "dpb-hint" }, t("hint"));
 			} else if (items.length === 0) {
-				body = h("div", { className: "dar-hint" }, t("empty"));
+				body = h("div", { className: "dpb-hint" }, t("empty"));
 			} else {
 				const { pinned, registered, abnormal, scanned } = orderPending(items, pinnedId);
 				const nodes = [];
@@ -507,7 +507,7 @@ window.__ModuleLoader__.load({
 					nodes.push(
 						h(
 							"div",
-							{ className: "dar-section dar-section-pinned", key: "section-pinned" },
+							{ className: "dpb-section dpb-section-pinned", key: "section-pinned" },
 							t("pinnedSection"),
 						),
 					);
@@ -519,7 +519,7 @@ window.__ModuleLoader__.load({
 					nodes.push(
 						h(
 							"div",
-							{ className: "dar-section", key: "section-registered" },
+							{ className: "dpb-section", key: "section-registered" },
 							t("registeredSection", { n: registered.length }),
 						),
 					);
@@ -533,7 +533,7 @@ window.__ModuleLoader__.load({
 					nodes.push(
 						h(
 							"div",
-							{ className: "dar-section dar-section-abnormal", key: "section-abnormal" },
+							{ className: "dpb-section dpb-section-abnormal", key: "section-abnormal" },
 							t("abnormalSection", { n: abnormal.length }),
 						),
 					);
@@ -547,7 +547,7 @@ window.__ModuleLoader__.load({
 					nodes.push(
 						h(
 							"div",
-							{ className: "dar-section", key: "section-scanned" },
+							{ className: "dpb-section", key: "section-scanned" },
 							t("scannedSection", { n: scanned.length }),
 						),
 					);
@@ -563,26 +563,26 @@ window.__ModuleLoader__.load({
 			return h(
 				React.Fragment,
 				null,
-				h("div", { className: "dar-backdrop", onClick: onClose }),
+				h("div", { className: "dpb-backdrop", onClick: onClose }),
 				h(
 					"div",
 					{
-						className: "dar-panel",
+						className: "dpb-panel",
 						role: "dialog",
 						"aria-modal": "false",
 						"aria-label": t("title"),
 					},
 					h(
 						"div",
-						{ className: "dar-head" },
-						h("span", { className: "dar-head-icon" }, ICON),
-						h("span", { className: "dar-head-title" }, t("title")),
-						h("span", { className: "dar-count" }, items.length),
+						{ className: "dpb-head" },
+						h("span", { className: "dpb-head-icon" }, ICON),
+						h("span", { className: "dpb-head-title" }, t("title")),
+						h("span", { className: "dpb-count" }, items.length),
 						h(
 							"button",
 							{
 								type: "button",
-								className: "dar-iconbtn",
+								className: "dpb-iconbtn",
 								title: t("refresh"),
 								"aria-label": t("refresh"),
 								disabled: loading || busy,
@@ -594,7 +594,7 @@ window.__ModuleLoader__.load({
 							"button",
 							{
 								type: "button",
-								className: "dar-iconbtn",
+								className: "dpb-iconbtn",
 								title: t("close"),
 								"aria-label": t("close"),
 								onClick: onClose,
@@ -606,21 +606,21 @@ window.__ModuleLoader__.load({
 						? null
 						: h(
 								"div",
-								{ className: "dar-result " + (result.bad ? "bad" : "ok") },
+								{ className: "dpb-result " + (result.bad ? "bad" : "ok") },
 								result.text,
 							),
-					error === null ? null : h("div", { className: "dar-error" }, error),
-					h("div", { className: "dar-body" }, body),
+					error === null ? null : h("div", { className: "dpb-error" }, error),
+					h("div", { className: "dpb-body" }, body),
 					confirmDismiss
 						? h(
 								"div",
-								{ className: "dar-confirm" },
-								h("span", { className: "dar-confirm-text" }, t("ignoreAllConfirm", { n: items.length })),
+								{ className: "dpb-confirm" },
+								h("span", { className: "dpb-confirm-text" }, t("ignoreAllConfirm", { n: items.length })),
 								h(
 									"button",
 									{
 										type: "button",
-										className: "dar-mini",
+										className: "dpb-mini",
 										onClick: () => setConfirmDismiss(false),
 									},
 									t("fillCancel"),
@@ -629,7 +629,7 @@ window.__ModuleLoader__.load({
 									"button",
 									{
 										type: "button",
-										className: "dar-mini danger",
+										className: "dpb-mini danger",
 										onClick: () => {
 											setConfirmDismiss(false);
 											onDismissAll(items.map((item) => item.id));
@@ -641,16 +641,16 @@ window.__ModuleLoader__.load({
 						: null,
 					h(
 						"div",
-						{ className: "dar-foot" },
-						h("span", { className: "dar-summary" }, t("selected", { n: items.length })),
+						{ className: "dpb-foot" },
+						h("span", { className: "dpb-summary" }, t("selected", { n: items.length })),
 						h(
 							"div",
-							{ className: "dar-foot-actions" },
+							{ className: "dpb-foot-actions" },
 							h(
 								"button",
 								{
 									type: "button",
-									className: "dar-secondary",
+									className: "dpb-secondary",
 									disabled: busy || loading || items.length === 0,
 									onClick: () => setConfirmDismiss(true),
 								},
@@ -660,7 +660,7 @@ window.__ModuleLoader__.load({
 								"button",
 								{
 									type: "button",
-									className: "dar-primary",
+									className: "dpb-primary",
 									disabled: busy || loading || interrupted.length === 0,
 									title: interrupted.length === 0 ? t("noInterrupted") : undefined,
 									onClick: () => onResume(interrupted.map((item) => item.id)),
@@ -729,14 +729,14 @@ window.__ModuleLoader__.load({
 				const onChanged = () => {
 					void load(false);
 				};
-				window.addEventListener("dsh-auto-resume-dyb:changed", onChanged);
+				window.addEventListener("dsh-planbox-dyb:changed", onChanged);
 				const timer = window.setInterval(() => {
 					if (!open) void load(false);
 				}, POLL_MS);
 				return () => {
 					muted.current = true;
 					window.clearInterval(timer);
-					window.removeEventListener("dsh-auto-resume-dyb:changed", onChanged);
+					window.removeEventListener("dsh-planbox-dyb:changed", onChanged);
 				};
 			}, [load, open]);
 
@@ -965,7 +965,7 @@ window.__ModuleLoader__.load({
 					"button",
 					{
 						type: "button",
-						className: "dar-trigger",
+						className: "dpb-trigger",
 						title: badge > 0 ? t("badge", { n: badge }) : label,
 						"aria-label": label,
 						"aria-haspopup": "dialog",
@@ -982,15 +982,15 @@ window.__ModuleLoader__.load({
 					ICON,
 					typeof props.wide === "boolean" && !props.wide
 						? null
-						: h("span", { className: "dar-trigger-label" }, label),
-					badge > 0 ? h("span", { className: "dar-badge" }, badge > 99 ? "99+" : badge) : null,
+						: h("span", { className: "dpb-trigger-label" }, label),
+					badge > 0 ? h("span", { className: "dpb-badge" }, badge > 99 ? "99+" : badge) : null,
 				),
 				fillNotice === null
 					? null
 					: ReactDOM.createPortal(
 							h(
 								"div",
-								{ className: "dar-toast " + (fillNotice.bad ? "bad" : "ok") },
+								{ className: "dpb-toast " + (fillNotice.bad ? "bad" : "ok") },
 								fillNotice.text,
 							),
 							document.body,
@@ -1001,27 +1001,27 @@ window.__ModuleLoader__.load({
 							h(
 								"div",
 								{
-									className: "dar-modal-backdrop",
+									className: "dpb-modal-backdrop",
 									onClick: () => setPendingFill(null),
 								},
 								h(
 									"div",
 									{
-										className: "dar-modal",
+										className: "dpb-modal",
 										role: "dialog",
 										"aria-modal": "true",
 										onClick: (event) => event.stopPropagation(),
 									},
-									h("div", { className: "dar-modal-title" }, t("fillAppendTitle")),
-									h("div", { className: "dar-modal-text" }, t("fillAppendText")),
+									h("div", { className: "dpb-modal-title" }, t("fillAppendTitle")),
+									h("div", { className: "dpb-modal-text" }, t("fillAppendText")),
 									h(
 										"div",
-										{ className: "dar-modal-actions" },
+										{ className: "dpb-modal-actions" },
 										h(
 											"button",
 											{
 												type: "button",
-												className: "dar-modal-btn",
+												className: "dpb-modal-btn",
 												onClick: () => setPendingFill(null),
 											},
 											t("fillCancel"),
@@ -1030,7 +1030,7 @@ window.__ModuleLoader__.load({
 											"button",
 											{
 												type: "button",
-												className: "dar-modal-btn primary",
+												className: "dpb-modal-btn primary",
 												onClick: confirmFill,
 											},
 											t("fillOk"),
@@ -1090,7 +1090,7 @@ window.__ModuleLoader__.load({
 						body: JSON.stringify({ sessionId }),
 					});
 					setState("done");
-					window.dispatchEvent(new CustomEvent("dsh-auto-resume-dyb:changed"));
+					window.dispatchEvent(new CustomEvent("dsh-planbox-dyb:changed"));
 				} catch (cause) {
 					setState("error");
 				}
@@ -1109,12 +1109,12 @@ window.__ModuleLoader__.load({
 
 			return h(
 				"div",
-				{ className: "dar-tail" },
+				{ className: "dpb-tail" },
 				h(
 					"button",
 					{
 						type: "button",
-						className: "dar-tail-btn",
+						className: "dpb-tail-btn",
 						"data-state": state,
 						disabled: state === "busy",
 						onClick: add,
@@ -1126,14 +1126,14 @@ window.__ModuleLoader__.load({
 
 		function apply(ctx) {
 			pluginCtx = ctx;
-			console.info(`[auto-resume-dyb] client v${CLIENT_VERSION}`);
+			console.info(`[planbox-dyb] client v${CLIENT_VERSION}`);
 
 			// 先注册侧栏入口：即使后面的 turnTail 注册失败，它也不会一起消失。
 			ctx.slots.inject("sidebar.footer.action", () =>
 				ctx.slots.register(
 					{
 						name: "sidebar.footer.action",
-						id: "auto-resume",
+						id: "planbox",
 						order: 20,
 						locale: NS,
 					},
@@ -1142,9 +1142,9 @@ window.__ModuleLoader__.load({
 			);
 
 			try {
-				ctx.effect(() => installStyles(), "auto-resume: styles");
+				ctx.effect(() => installStyles(), "planbox: styles");
 			} catch (error) {
-				console.warn("[auto-resume-dyb] styles failed:", error);
+				console.warn("[planbox-dyb] styles failed:", error);
 			}
 
 			if (ctx.locale !== undefined && typeof ctx.locale.register === "function") {
@@ -1155,7 +1155,7 @@ window.__ModuleLoader__.load({
 						disposeZh();
 						disposeEn();
 					};
-				}, "auto-resume: dictionaries");
+				}, "planbox: dictionaries");
 			}
 
 			try {
@@ -1163,7 +1163,7 @@ window.__ModuleLoader__.load({
 					ctx.slots.register(
 						{
 							name: "conversation.chat.turnTail",
-							id: "auto-resume-tail",
+							id: "planbox-tail",
 							order: -10,
 							locale: NS,
 							inject: (sessionId) => ({ sessionId }),
@@ -1172,7 +1172,7 @@ window.__ModuleLoader__.load({
 					),
 				);
 			} catch (error) {
-				console.warn("[auto-resume-dyb] turnTail slot failed:", error);
+				console.warn("[planbox-dyb] turnTail slot failed:", error);
 			}
 		}
 

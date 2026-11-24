@@ -1,21 +1,22 @@
 {
-  "name": "dsh-auto-resume-dyb",
-  "version": "0.7.0",
-  "description": "DSH 计划任务收件箱：重启前登记、重启后审核并恢复中断任务。宿主 Windows / macOS / Linux，客户端任意现代浏览器（含 iOS / iPadOS Safari）。",
+  "name": "dsh-planbox-dyb",
+  "version": "0.8.0",
+  "description": "PlanBox：DSH 计划任务收件箱——重启前登记、重启后审核并恢复中断任务。宿主 Windows / macOS / Linux，客户端任意现代浏览器（含 iOS / iPadOS Safari）。",
   "license": "MIT",
   "author": "ZhibinYU",
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git",
-    "directory": "dsh-auto-resume-dyb"
+    "url": "git+ssh://git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git",
+    "directory": "dsh-planbox-dyb"
   },
   "keywords": [
     "dsh",
     "dsh-plugin",
     "deepseek-harness",
-    "plan",
-    "resume",
+    "planbox",
+    "plan-inbox",
     "task-inbox",
+    "resume",
     "cross-platform"
   ],
   "engines": {
