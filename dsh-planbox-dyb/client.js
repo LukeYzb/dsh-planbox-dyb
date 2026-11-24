@@ -39,7 +39,6 @@ window.__ModuleLoader__.load({
 			jumping: "跳转中",
 			resume: "继续",
 			view: "详情",
-			openSession: "打开会话",
 			detailEmpty: "无更多详情",
 			resumeAll: "中断恢复",
 			ignoreAll: "全部忽略",
@@ -68,8 +67,6 @@ window.__ModuleLoader__.load({
 			fillAppendText: "是否从下一行开始填入建议？",
 			fillOk: "确定",
 			fillCancel: "取消",
-			fillDone: "已填入建议",
-			fillCopied: "无法直接填入，已复制到剪贴板",
 			fillFailed: "填入失败：{message}",
 		};
 
@@ -98,7 +95,6 @@ window.__ModuleLoader__.load({
 			jumping: "Jumping",
 			resume: "Resume",
 			view: "Details",
-			openSession: "Open session",
 			detailEmpty: "No more details",
 			resumeAll: "Restore interrupted",
 			ignoreAll: "Ignore all",
@@ -127,8 +123,6 @@ window.__ModuleLoader__.load({
 			fillAppendText: "Append the suggestion below the existing text?",
 			fillOk: "Append",
 			fillCancel: "Cancel",
-			fillDone: "Suggestion filled",
-			fillCopied: "Copied to clipboard instead",
 			fillFailed: "Fill failed: {message}",
 		};
 
@@ -225,9 +219,6 @@ window.__ModuleLoader__.load({
 			".dpb-tail-btn[data-state=\"error\"]{color:#ff9a9d;border-color:rgba(255,154,157,.5)}",
 			".dpb-badge{position:absolute;top:-4px;right:-4px;min-width:15px;height:15px;padding:0 4px;border-radius:999px;background:#e5484d;color:#fff;font-size:10px;line-height:15px;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px var(--dsw-alias-bg-layer-1,#1e1e1f)}",
 			".dpb-backdrop{position:fixed;inset:0;background:transparent;z-index:79}",
-			".dpb-toast{position:fixed;left:12px;bottom:100px;z-index:81;padding:7px 10px;border-radius:8px;background:var(--dsw-alias-bg-layer-1,#1e1e1f);border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.12));box-shadow:0 8px 24px rgba(0,0,0,.35);font-size:12px;color:var(--dsw-alias-label-primary,#e8eaed)}",
-			".dpb-toast.ok{color:#8fd18f}",
-			".dpb-toast.bad{color:#ff9a9d}",
 			".dpb-modal-backdrop{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45)}",
 			".dpb-modal{width:min(360px,calc(100vw - 40px));padding:16px 18px 12px;border-radius:12px;background:var(--dsw-alias-bg-layer-1,#1e1e1f);border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.14));box-shadow:0 18px 46px rgba(0,0,0,.5);color:var(--dsw-alias-label-primary,#e8eaed);font-size:13px;box-sizing:border-box}",
 			".dpb-modal-title{font-weight:600;margin-bottom:6px}",
@@ -281,7 +272,6 @@ window.__ModuleLoader__.load({
 			".dpb-meta{display:flex;align-items:center;gap:5px;font-size:10.5px;line-height:15px;color:var(--dsw-alias-label-tertiary,#8b8f95);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
 			".dpb-detail{margin-top:7px;padding:8px 9px;border-radius:8px;background:rgba(128,128,128,.1);font-size:11.5px;line-height:18px;color:var(--dsw-alias-label-secondary,#b6bac0);white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto;cursor:text}",
 			".dpb-detail-anchor{margin-top:6px;color:var(--dsw-alias-label-tertiary,#8b8f95);font-size:10.5px}",
-			".dpb-detail .dpb-mini{margin-top:7px}",
 			".dpb-anchor{flex:none;color:var(--dsw-alias-state-business-primary,#4c8dff)}",
 			".dpb-dot{opacity:.6}",
 			".dpb-row-actions{flex:none;display:flex;align-items:center;gap:2px}",
@@ -620,6 +610,7 @@ window.__ModuleLoader__.load({
 			const toggle = () => {
 				if (typeof onDetail === "function") onDetail(item);
 			};
+			const open = () => onOpen(item.sessionId, item.id, item.anchor);
 			return h(
 				"div",
 				{
@@ -628,12 +619,11 @@ window.__ModuleLoader__.load({
 					role: "button",
 					tabIndex: 0,
 					"aria-label": t("view"),
-					"aria-expanded": expanded ? "true" : "false",
-					onClick: toggle,
+					onClick: open,
 					onKeyDown: (event) => {
 						if (event.key !== "Enter" && event.key !== " ") return;
 						event.preventDefault();
-						toggle();
+						open();
 					},
 				},
 				h(
@@ -680,18 +670,6 @@ window.__ModuleLoader__.load({
 								anchorTitle !== ""
 									? h("div", { className: "dpb-detail-anchor" }, anchorTitle)
 									: null,
-								h(
-									"button",
-									{
-										type: "button",
-										className: "dpb-mini",
-										onClick: (event) => {
-											event.stopPropagation();
-											onOpen(item.sessionId, item.id, item.anchor);
-										},
-									},
-									t("openSession"),
-								),
 							)
 						: null,
 				),
@@ -1025,9 +1003,8 @@ window.__ModuleLoader__.load({
 			const [error, setError] = React.useState(null);
 			const [result, setResult] = React.useState(null);
 			const [pinnedId, setPinnedId] = React.useState(panelState.pinnedId);
-			// 「建议」：pendingFill 非空时弹确认框；fillNotice 是短暂的操作反馈。
+			// 「建议」：pendingFill 非空时弹确认框。
 			const [pendingFill, setPendingFill] = React.useState(null);
-			const [fillNotice, setFillNotice] = React.useState(null);
 			const [jumpingId, setJumpingState] = React.useState(panelState.jumpingId);
 			const [, bumpRecent] = React.useState(0);
 			const loadSeq = React.useRef(0);
@@ -1252,12 +1229,8 @@ window.__ModuleLoader__.load({
 				async (text) => {
 					try {
 						await navigator.clipboard.writeText(text);
-						setFillNotice({ bad: false, text: t("fillCopied") });
 					} catch (cause) {
-						setFillNotice({
-							bad: true,
-							text: t("fillFailed", { message: String(cause?.message ?? cause) }),
-						});
+						setError(t("fillFailed", { message: String(cause?.message ?? cause) }));
 					}
 				},
 				[t],
@@ -1303,7 +1276,6 @@ window.__ModuleLoader__.load({
 							whenDraftExists: "keep",
 						});
 						if (first === "applied") {
-							setFillNotice({ bad: false, text: t("fillDone") });
 							return;
 						}
 						if (first !== "preserved") throw new Error(String(first));
@@ -1327,21 +1299,13 @@ window.__ModuleLoader__.load({
 				if (pending === null) return;
 				try {
 					const result = pending.apply();
-					if (result === "applied") setFillNotice({ bad: false, text: t("fillDone") });
-					else setFillNotice({ bad: true, text: t("fillFailed", { message: String(result) }) });
+					if (result !== "applied") {
+						setError(t("fillFailed", { message: String(result) }));
+					}
 				} catch (cause) {
-					setFillNotice({
-						bad: true,
-						text: t("fillFailed", { message: String(cause?.message ?? cause) }),
-					});
+					setError(t("fillFailed", { message: String(cause?.message ?? cause) }));
 				}
 			}, [pendingFill, t]);
-
-			React.useEffect(() => {
-				if (fillNotice === null) return undefined;
-				const timer = window.setTimeout(() => setFillNotice(null), 2600);
-				return () => window.clearTimeout(timer);
-			}, [fillNotice]);
 
 			const label = t("open");
 			const badge = items.length;
@@ -1373,16 +1337,6 @@ window.__ModuleLoader__.load({
 						: h("span", { className: "dpb-trigger-label" }, label),
 					badge > 0 ? h("span", { className: "dpb-badge" }, badge > 99 ? "99+" : badge) : null,
 				),
-				fillNotice === null
-					? null
-					: ReactDOM.createPortal(
-							h(
-								"div",
-								{ className: "dpb-toast " + (fillNotice.bad ? "bad" : "ok") },
-								fillNotice.text,
-							),
-							document.body,
-						),
 				pendingFill === null
 					? null
 					: ReactDOM.createPortal(

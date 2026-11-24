@@ -338,7 +338,7 @@ test('apply registers the footer entry and the turn-tail entry', () => {
   assert.match(appended[0].textContent, /\.dpb-tail-btn/);
 });
 
-test('clicking the row toggles details while row actions stay isolated', () => {
+test('clicking the row opens the session while the detail button toggles details', () => {
   const { module } = loadClientModule();
   const Row = module.__test?.Row;
   assert.equal(typeof Row, 'function');
@@ -368,10 +368,10 @@ test('clicking the row toggles details while row actions stay isolated', () => {
   assert.equal(tree.props.tabIndex, 0);
   assert.equal(tree.props['aria-label'], 'view');
 
-  // 点整行 = 折叠/展开详情
+  // 点整行仍跳会话
   tree.props.onClick({});
-  assert.deepEqual(details, ['queue:1']);
-  assert.deepEqual(opened, []);
+  assert.deepEqual(opened, [['session-1', 'queue:1']]);
+  assert.deepEqual(details, []);
 
   // 键盘：Enter / 空格触发，其它键不拦截
   let prevented = 0;
@@ -382,7 +382,7 @@ test('clicking the row toggles details while row actions stay isolated', () => {
   tree.props.onKeyDown({ key: ' ', preventDefault });
   tree.props.onKeyDown({ key: 'a', preventDefault });
   assert.equal(prevented, 2);
-  assert.equal(details.length, 3);
+  assert.equal(opened.length, 3);
 
   // 行内按钮阻止冒泡，各自只做自己的事
   const actions = tree.children[1];
@@ -404,8 +404,8 @@ test('clicking the row toggles details while row actions stay isolated', () => {
 
   assert.deepEqual(stopped, ['suggest', 'view', 'dismiss']);
   assert.deepEqual(dismissed, ['queue:1']);
-  assert.equal(opened.length, 0); // 行内按钮和整行都不再直接跳转
-  assert.equal(details.length, 4);
+  assert.deepEqual(details, ['queue:1']);
+  assert.equal(opened.length, 3);
 });
 
 test('anchorText labels the task conversation anchor', () => {
