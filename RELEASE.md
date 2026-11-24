@@ -31,7 +31,7 @@
 - [x] 加 `keywords`：`dsh`, `dsh-plugin`, `deepseek-harness`, `plan`, `resume`
 - [x] 加 `engines`（Node ≥ 20）
 - [x] `files` 包含 `LICENSE` / `README.md`，不包含测试、临时文件
-- [x] `npm pack --dry-run` 检查 tarball 内容（6 个文件 / 34.2 kB）
+- [x] `npm pack --dry-run` 检查 tarball 内容（6 个文件 / 34.7 kB）
 
 ### 安装与运行
 
