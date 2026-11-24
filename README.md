@@ -2,7 +2,7 @@
 
 DSH 插件：把“重启前没做完的活”变成可审核的计划任务。模型主动登记 + 兜底扫描 + 异常中断检测，用户在侧栏面板里查看、填建议、恢复或忽略。
 
-**状态：可发布，尚未上传 npm（0.7.0）。** 本仓库 `main` 只放文档，代码在设备分支。
+**状态：可发布候选，尚未上传 npm（`publish` 分支 0.7.0）。** 本仓库 `main` 只放文档，代码在设备/发布分支。
 
 **平台**：宿主 Windows / macOS / Linux；客户端任意现代浏览器，含 **iOS / iPadOS Safari**（已适配安全区、动态视口高度、触屏点击目标）。
 
@@ -21,7 +21,7 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 | [INSTALL.md](./INSTALL.md) | 源码安装、验证、升级、卸载、数据位置、常见问题 |
 | [DESIGN.md](./DESIGN.md) | 概念、数据模型、检测口径、宿主接口、性能设计 |
 | [OPERATIONS.md](./OPERATIONS.md) | 运行组成、配置、日志排查、安全隐私、兼容性 |
-| [RELEASE.md](./RELEASE.md) | 未发布状态、阻塞项、发布检查清单 |
+| [RELEASE.md](./RELEASE.md) | 发布候选状态、剩余检查清单、打包流程 |
 | [CHANGELOG.md](./CHANGELOG.md) | 版本变更 |
 | [NEW-DEVICE.md](./NEW-DEVICE.md) | 新设备接入（SSH、clone、安装、验证） |
 
@@ -30,21 +30,22 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 | 分支 | 用途 | 当前版本 |
 |---|---|---|
 | `main` | 设计/安装/使用/发布文档，不放代码 | — |
-| `snbc_win` | Windows 设备工作分支（当前开发分支） | 0.6.0 |
-| `mac` | macOS 设备工作分支 | 0.4.0 基线 |
+| `publish` | 发布分支：0.7.0 发布准备 + 侧栏入口靠右 | 0.7.0 |
+| `mac` | macOS 设备工作分支 | 0.7.0 |
+| `snbc_win` | Windows 设备开发分支 | 0.6.0 |
 
-- 文档改动先落 `main`，再同步到设备分支；
-- 功能改动只进设备分支，测试通过后再决定是否合入文档；
-- 发布打包从 `snbc_win` 的 `dsh-auto-resume-dyb/` 目录进行，不要从 main 打。
+- 文档改动先落 `main`，再同步到 `publish` / 设备分支；
+- 功能改动先进设备分支，测试通过后再决定是否合入发布分支；
+- 发布打包从 `publish` 的 `dsh-auto-resume-dyb/` 目录进行，不要从 main 打。
 
 ## 取代码
 
 ```bash
-git clone --branch snbc_win git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git
+git clone --branch publish git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git
 cd dsh-auto-resume-dyb
 ```
 
-安装步骤见 [INSTALL.md](./INSTALL.md)。
+开发 Windows 分支时把 `--branch publish` 换成 `--branch snbc_win`。安装步骤见 [INSTALL.md](./INSTALL.md)。
 
 ## 远端
 
