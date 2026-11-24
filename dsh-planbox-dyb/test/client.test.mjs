@@ -451,6 +451,30 @@ test('revealTurn clicks the matching DSH turn navigator button', () => {
   }
 });
 
+test('nudgeTurnRail scrolls the virtual turn rail toward the target turn', () => {
+  const { module } = loadClientModule();
+  const scroller = {
+    scrollHeight: 1_000,
+    clientHeight: 100,
+    scrollTop: 0,
+    style: { overflowY: 'auto' },
+    parentElement: null,
+  };
+  const button = {
+    parentElement: scroller,
+    getAttribute(name) {
+      if (name === 'data-index') return '60';
+      if (name === 'aria-label') return '跳转到第 61 轮';
+      return null;
+    },
+  };
+  const root = {
+    querySelectorAll: () => [button],
+  };
+  assert.equal(module.__test.nudgeTurnRail(root, 69), true);
+  assert.ok(scroller.scrollTop > 0);
+});
+
 test('Row shows the animated jumping indicator next to the tag', () => {
   const { module } = loadClientModule();
   const tree = module.__test.Row({

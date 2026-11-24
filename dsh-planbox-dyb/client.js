@@ -433,6 +433,48 @@ window.__ModuleLoader__.load({
 			return true;
 		}
 
+		/** 回合导航是虚拟列表；目标回合不在可视区时先滚动导航轨，再点它的按钮。 */
+		function nudgeTurnRail(root, turn) {
+			const buttons = [...root.querySelectorAll("button[data-index][aria-label]")];
+			if (buttons.length === 0) return false;
+			let scroller = buttons[0].parentElement;
+			while (scroller !== null) {
+				const overflow =
+					typeof getComputedStyle === "function"
+						? getComputedStyle(scroller).overflowY
+						: scroller.style.overflowY;
+				if (
+					scroller.scrollHeight > scroller.clientHeight &&
+					(overflow === "auto" || overflow === "scroll")
+				) {
+					break;
+				}
+				scroller = scroller.parentElement;
+			}
+			if (scroller === null || scroller.clientHeight === 0) return false;
+			let offset = null;
+			for (const button of buttons) {
+				const label = button.getAttribute("aria-label") || "";
+				const labelTurn = /第\s*(\d+)\s*轮/.exec(label) ?? /turn\s+(\d+)/i.exec(label);
+				const index = Number(button.getAttribute("data-index"));
+				if (labelTurn !== null && Number.isFinite(index)) {
+					offset = Number(labelTurn[1]) - index;
+					break;
+				}
+			}
+			if (offset === null) return false;
+			const targetIndex = turn - offset;
+			const targetTop = Math.max(
+				0,
+				Math.min(
+					scroller.scrollHeight - scroller.clientHeight,
+					targetIndex * 10 + 6 - scroller.clientHeight / 2,
+				),
+			);
+			scroller.scrollTop = targetTop;
+			return true;
+		}
+
 		/** 打开会话后尽量定位到锚点回合开头；只在新会话挂载后操作，避免误点旧会话的导航。 */
 		function revealTurn(turn, sessionId, onDone) {
 			let settled = false;
@@ -446,6 +488,7 @@ window.__ModuleLoader__.load({
 				return;
 			}
 			let attempts = 0;
+			let railNudged = false;
 			const tick = () => {
 				if (settled) return;
 				const matches = sessionId
@@ -459,12 +502,13 @@ window.__ModuleLoader__.load({
 					: document;
 				if (sessionId && root === null) {
 					attempts += 1;
-					if (attempts < 40) globalThis.setTimeout(tick, 120);
+					if (attempts < 200) globalThis.setTimeout(tick, 120);
 					else done();
 					return;
 				}
 				const buttons = root.querySelectorAll("button[data-index][aria-label]");
 				for (const button of buttons) {
+					if (button.disabled || button.getAttribute("aria-busy") === "true") continue;
 					const label = button.getAttribute("aria-label") || "";
 					if (
 						label.includes(`第 ${turn} 轮`) ||
@@ -472,16 +516,22 @@ window.__ModuleLoader__.load({
 					) {
 						button.click();
 						// 按钮触发的是 DSH 自己的加载/滚动，留一点时间让指示器覆盖这段等待。
-						globalThis.setTimeout(done, 700);
+						globalThis.setTimeout(done, 1_200);
 						return;
 					}
+				}
+				if (!railNudged && nudgeTurnRail(root, turn)) {
+					railNudged = true;
+					attempts += 1;
+					globalThis.setTimeout(tick, 180);
+					return;
 				}
 				if (scrollTurnStart(turn, root)) {
 					done();
 					return;
 				}
 				attempts += 1;
-				if (attempts < 40) globalThis.setTimeout(tick, 120);
+				if (attempts < 200) globalThis.setTimeout(tick, 120);
 				else done();
 			};
 			globalThis.setTimeout(tick, 180);
@@ -1416,6 +1466,7 @@ window.__ModuleLoader__.load({
 				anchorText,
 				revealTurn,
 				scrollTurnStart,
+				nudgeTurnRail,
 				nextStep,
 			},
 		};
