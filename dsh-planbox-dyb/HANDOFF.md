@@ -6,8 +6,8 @@
 
 - 插件：`dsh-planbox-dyb` 0.8.4 候选（未发布；npm latest 0.8.3，MIT）
 - 分支：`publish` 是 0.8.4 候选；`mac` 仍为 0.7.0；`snbc_win` 仍为 0.6.0
-- 验证环境：Windows 侧 0.8.4 跑过 48 + 16；macOS 侧 0.7.0 跑过 41 + 11（DSH 0.2.2-rc.5、Node 24.19.0）
-- 测试：`node test/host.test.mjs`（48 项）、`node test/client.test.mjs`（16 项）
+- 验证环境：Windows 侧 0.8.4 跑过 48 + 15；macOS 侧 0.7.0 跑过 41 + 11（DSH 0.2.2-rc.5、Node 24.19.0）
+- 测试：`node test/host.test.mjs`（48 项）、`node test/client.test.mjs`（15 项）
 - 干净 profile：0.8.4 候选 tarball 已安装并 `--dump-config` 验证；0.8.3 已从 npm 安装；0.7.0 tarball 安装/卸载也已验证
 - 未包含：`node_modules`、`~/.dsh/profiles`、`~/.dsh/planbox` 数据、会话日志
 
@@ -47,7 +47,7 @@ dsh --profile web --dump-config | grep planbox-dyb
 ```
 
 - 工具 `planbox_list` / `planbox_defer` / `planbox_resume` 可调用；
-- UI：侧栏底部时钟入口、每轮回答下「加入计划任务」、面板分区（手动 / 自动 / 中断），底部「全部忽略」和「中断恢复」；
+- UI：侧栏底部时钟入口、每轮回答下「加入计划任务」、面板按会话分组（组内手动/自动/中断混排，回合由旧到新），底部「全部忽略」和「中断恢复」；
 - 「建议」填进输入框但不发送；「忽略」移除；异常中断恢复后记录消失；
 - 卸载：`dsh plugin --profile web remove dsh-planbox-dyb`，再确认 `--dump-config` 里没有该条目。
 
