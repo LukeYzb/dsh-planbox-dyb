@@ -2,7 +2,7 @@
 
 ## 当前发布状态
 
-**源码 `0.8.4` 候选（未发布，等 Mac 验证）；npm latest `0.8.3`。** 推荐直接 `dsh plugin add dsh-planbox-dyb`；也支持从 `publish` 分支源码 `link:` 安装（开发/离线）。
+**已发布 npm `0.8.4`（latest）。** 推荐直接 `dsh plugin add dsh-planbox-dyb`；也支持从 `publish` 分支源码 `link:` 安装（开发/离线）。
 
 发布进展见 [RELEASE.md](./RELEASE.md)。
 
