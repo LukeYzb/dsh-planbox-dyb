@@ -2,7 +2,7 @@
  * dsh-planbox-dyb — 浏览器侧。
  *
  * 侧栏底部一个“计划任务”入口：列出已登记的计划任务和扫描到的“等重启后继续”会话。
- * 面板只做审核：建议 / 查看 / 忽略；底部的「恢复中断」只对异常中断项投递一句「继续」。
+ * 面板只做审核：建议 / 查看 / 忽略；底部的「中断恢复」只对异常中断项投递一句「继续」。
  * 面板浮在侧栏上方，点遮罩或 Esc 关闭。
  */
 window.__ModuleLoader__.load({
@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({
 		const NS = "planbox";
 		const API = "/api/planbox";
 		const POLL_MS = 60_000;
-		const CLIENT_VERSION = "0.8.2";
+		const CLIENT_VERSION = "0.8.3";
 
 		const FALLBACK = {
 			open: "计划任务",
@@ -38,7 +38,7 @@ window.__ModuleLoader__.load({
 			viewAnchor: "已打开：{label}",
 			resume: "继续",
 			view: "查看",
-			resumeAll: "恢复中断",
+			resumeAll: "中断恢复",
 			ignoreAll: "全部忽略",
 			ignoreAllConfirm: "确定忽略全部 {n} 项？扫描/中断项会写入忽略记录。",
 			ignoreAllOk: "确定",
@@ -485,7 +485,7 @@ window.__ModuleLoader__.load({
 			);
 		}
 
-		/** 「恢复中断」只处理异常中断项。 */
+		/** 「中断恢复」只处理异常中断项。 */
 		function restorableItems(items) {
 			return items.filter((item) => item.source === "abnormal");
 		}
@@ -510,7 +510,7 @@ window.__ModuleLoader__.load({
 		function Panel(props) {
 			const { t, items, loading, busy, busyAction, error, result, pinnedId, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll } = props;
 			const [confirmDismiss, setConfirmDismiss] = React.useState(false);
-			// 「恢复中断」只处理异常中断项，其余任务由用户自己审核。
+			// 「中断恢复」只处理异常中断项，其余任务由用户自己审核。
 			const interrupted = restorableItems(items);
 
 			React.useEffect(() => {
@@ -680,7 +680,7 @@ window.__ModuleLoader__.load({
 								{
 									type: "button",
 									className: "dpb-secondary",
-									disabled: busy || loading || items.length === 0,
+									disabled: busy || items.length === 0,
 									onClick: () => setConfirmDismiss(true),
 								},
 								t("ignoreAll"),
@@ -690,7 +690,7 @@ window.__ModuleLoader__.load({
 								{
 									type: "button",
 									className: "dpb-primary",
-									disabled: busy || loading || interrupted.length === 0,
+									disabled: busy || interrupted.length === 0,
 									title: interrupted.length === 0 ? t("noInterrupted") : undefined,
 									onClick: () => onResume(interrupted.map((item) => item.id)),
 								},
@@ -717,6 +717,8 @@ window.__ModuleLoader__.load({
 			// 「建议」：pendingFill 非空时弹确认框；fillNotice 是短暂的操作反馈。
 			const [pendingFill, setPendingFill] = React.useState(null);
 			const [fillNotice, setFillNotice] = React.useState(null);
+			const loadSeq = React.useRef(0);
+			const busyRef = React.useRef(false);
 
 			React.useEffect(() => {
 				panelState.open = open;
@@ -737,14 +739,19 @@ window.__ModuleLoader__.load({
 
 			const load = React.useCallback(
 				async (refresh) => {
-					if (muted.current) return;
+					if (muted.current || busyRef.current) return;
+					const seq = loadSeq.current + 1;
+					loadSeq.current = seq;
 					setLoading(true);
 					try {
 						const data = await request(`${API}/pending${refresh ? "?refresh=1" : ""}`);
+						if (seq !== loadSeq.current || muted.current) return;
 						setItems(Array.isArray(data.items) ? data.items : []);
 						setError(data.scanError ? t("scanFailed", { message: data.scanError }) : null);
 					} catch (cause) {
-						setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
+						if (seq === loadSeq.current && !muted.current) {
+							setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
+						}
 					} finally {
 						setLoading(false);
 					}
@@ -780,6 +787,8 @@ window.__ModuleLoader__.load({
 					if (busy) return;
 					const wanted = Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : [];
 					if (wanted.length === 0) return;
+					busyRef.current = true;
+					loadSeq.current += 1;
 					setBusyAction("resume");
 					setResult(null);
 					try {
@@ -811,6 +820,7 @@ window.__ModuleLoader__.load({
 					} catch (cause) {
 						setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
 					} finally {
+						busyRef.current = false;
 						setBusyAction(null);
 					}
 				},
@@ -822,6 +832,8 @@ window.__ModuleLoader__.load({
 				async (id) => {
 					if (busy) return;
 					const snapshot = items;
+					busyRef.current = true;
+					loadSeq.current += 1;
 					setBusyAction("dismiss");
 					setResult(null);
 					setItems((previous) => previous.filter((item) => item.id !== id));
@@ -836,6 +848,7 @@ window.__ModuleLoader__.load({
 						setItems(snapshot);
 						setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
 					} finally {
+						busyRef.current = false;
 						setBusyAction(null);
 					}
 				},
@@ -849,6 +862,8 @@ window.__ModuleLoader__.load({
 					const wanted = Array.isArray(ids) ? ids : [];
 					if (wanted.length === 0) return;
 					const snapshot = items;
+					busyRef.current = true;
+					loadSeq.current += 1;
 					setBusyAction("dismiss");
 					setResult(null);
 					setItems([]);
@@ -863,6 +878,7 @@ window.__ModuleLoader__.load({
 						setItems(snapshot);
 						setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
 					} finally {
+						busyRef.current = false;
 						setBusyAction(null);
 					}
 				},

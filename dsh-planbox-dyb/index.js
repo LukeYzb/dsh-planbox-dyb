@@ -330,6 +330,8 @@ export function createStore(options = {}) {
     queueFile,
     dismissedFile,
     scanCache: null,
+    scanEpoch: 0,
+    scanRefresh: null,
 
     /** 当前登记队列。 */
     queue() {
@@ -597,10 +599,26 @@ function detectCandidate(summary, tail, turn, options) {
  */
 export async function scanCandidates(ctx, store, options = {}) {
   const now = typeof options.now === 'number' ? options.now : Date.now();
-  if (!options.refresh && store.scanCache && now - store.scanCache.at < SCAN_TTL_MS) {
+  if (!options.refresh && store.scanCache) {
+    if (now - store.scanCache.at < SCAN_TTL_MS) {
+      return store.scanCache.value;
+    }
+    // 过期缓存先返回，后台更新；面板打开不再等整轮扫描。
+    if (store.scanRefresh === null) {
+      store.scanRefresh = scanCandidates(ctx, store, {
+        refresh: true,
+        background: true,
+        now: Date.now(),
+      })
+        .catch(() => null)
+        .finally(() => {
+          store.scanRefresh = null;
+        });
+    }
     return store.scanCache.value;
   }
 
+  const epoch = store.scanEpoch ?? 0;
   const controller = withTimeout(options.signal, 20_000);
   const items = [];
   let scanError;
@@ -657,8 +675,19 @@ export async function scanCandidates(ctx, store, options = {}) {
     scanError = String(error?.message ?? error);
   }
 
-  const value = { items, scannedAt: now, ...(scanError === undefined ? {} : { scanError }) };
-  store.scanCache = { at: now, value };
+  const dismissedNow = store.dismissed();
+  const liveItems = items.filter((item) => {
+    const ignoredAt = Number(dismissedNow[item.sessionId] ?? 0);
+    return !(ignoredAt > 0 && Number(item.updatedAt ?? 0) <= ignoredAt);
+  });
+  const value = {
+    items: liveItems,
+    scannedAt: now,
+    ...(scanError === undefined ? {} : { scanError }),
+  };
+  if ((store.scanEpoch ?? 0) === epoch) {
+    store.scanCache = { at: now, value };
+  }
   return value;
 }
 
@@ -670,9 +699,10 @@ export async function scanCandidates(ctx, store, options = {}) {
  * @returns {Promise<{ items: object[], queueCount: number, scanCount: number, scannedAt: number, scanError?: string }>} 汇总。
  */
 export async function collectPending(ctx, store, options = {}) {
-  const queue = await queueItemsWithDetails(ctx, store, options);
-
-  const scanned = await scanCandidates(ctx, store, options);
+  const [queue, scanned] = await Promise.all([
+    queueItemsWithDetails(ctx, store, options),
+    scanCandidates(ctx, store, options),
+  ]);
   // 只有自动登记项会吞掉同会话的扫描结果；手动登记与自动结果要分开显示。
   const known = new Set(
     queue.filter((item) => item.origin === 'model').map((item) => item.sessionId),
@@ -757,6 +787,8 @@ async function itemsForIds(ctx, store, ids, options = {}) {
 
 /** 已处理的项从扫描缓存里移除，避免下一次 GET 又看到它。 */
 function forgetFromCache(store, doneIds, doneSessions) {
+  // 让正在进行的扫描在写入缓存前发现“已忽略/已恢复”，避免旧结果把数字又刷回来。
+  store.scanEpoch = (store.scanEpoch ?? 0) + 1;
   const cache = store.scanCache;
   if (!cache) return;
   cache.value = {
