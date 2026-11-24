@@ -340,7 +340,7 @@ export function createStore(options = {}) {
       );
     },
 
-    /** 新增：自动按会话更新；手动只在同一回合内更新，不同回合分别保留。 */
+    /** 新增：自动按会话更新；手动只在同一回合内更新，不同回合分别保留；手动会收编同回合的自动项。 */
     add(entry) {
       const automatic = entry.origin === 'model';
       const entryTurn = automatic
@@ -348,8 +348,8 @@ export function createStore(options = {}) {
         : Number(entry.anchor?.turn ?? 0) || Number(entry.anchor?.seq ?? 0) || 0;
       const items = store.queue().filter((item) => {
         if (item.sessionId !== entry.sessionId) return true;
-        if ((item.origin === 'model') !== automatic) return true;
-        if (automatic) return false;
+        const itemAutomatic = item.origin === 'model';
+        if (automatic) return !itemAutomatic;
         const itemTurn = Number(item.anchor?.turn ?? 0) || Number(item.anchor?.seq ?? 0) || 0;
         return itemTurn !== entryTurn;
       });
@@ -705,23 +705,46 @@ export async function scanCandidates(ctx, store, options = {}) {
  * @param {{ refresh?: boolean, signal?: AbortSignal, now?: number }} [options] - 选项。
  * @returns {Promise<{ items: object[], queueCount: number, scanCount: number, scannedAt: number, scanError?: string }>} 汇总。
  */
+function turnOfItem(item) {
+  return Number(item?.anchor?.turn ?? 0) || 0;
+}
+
+function manualTurnKey(item) {
+  const turn = turnOfItem(item);
+  return turn > 0 ? `${item.sessionId}\u0000${turn}` : '';
+}
+
 export async function collectPending(ctx, store, options = {}) {
   const [queue, scanned] = await Promise.all([
     queueItemsWithDetails(ctx, store, options),
     scanCandidates(ctx, store, options),
   ]);
-  // 只有自动登记项会吞掉同会话的扫描结果；手动登记与自动结果要分开显示。
+
+  const manualKeys = new Set(
+    queue
+      .filter((item) => item.origin !== 'model' && manualTurnKey(item) !== '')
+      .map((item) => manualTurnKey(item)),
+  );
+  const visibleQueue = queue.filter(
+    (item) =>
+      item.origin !== 'model' || manualTurnKey(item) === '' || !manualKeys.has(manualTurnKey(item)),
+  );
+  // 自动登记项吞掉同会话的扫描结果；手动登记只吞掉同会话、同回合的自动/中断结果。
   const known = new Set(
-    queue.filter((item) => item.origin === 'model').map((item) => item.sessionId),
+    visibleQueue.filter((item) => item.origin === 'model').map((item) => item.sessionId),
   );
   const extra = scanned.items
-    .filter((item) => !known.has(item.sessionId))
+    .filter((item) => {
+      if (known.has(item.sessionId)) return false;
+      const key = manualTurnKey(item);
+      return key === '' || !manualKeys.has(key);
+    })
     .sort((left, right) => right.updatedAt - left.updatedAt);
 
-  const items = [...queue, ...extra].map((item) => ({ ...item, suggestion: suggestionFor(item) }));
+  const items = [...visibleQueue, ...extra].map((item) => ({ ...item, suggestion: suggestionFor(item) }));
   return {
     items,
-    queueCount: queue.length,
+    queueCount: visibleQueue.length,
     scanCount: extra.length,
     scannedAt: scanned.scannedAt,
     ...(scanned.scanError === undefined ? {} : { scanError: scanned.scanError }),
