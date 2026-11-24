@@ -54,6 +54,12 @@ const SCAN_MAX_SESSIONS = 80;
 const SCAN_CONCURRENCY = 6;
 /** 异常中断默认只回溯 7 天，避免历史 error/interrupted 会话永远堆在面板里。 */
 const DEFAULT_ABNORMAL_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+/** 助手结尾的“需要重启”只自动收最近 24 小时的会话，避免历史会话全部堆进来。 */
+const RESTART_WINDOW_MS = 24 * 60 * 60 * 1000;
+const RESTART_NEEDED_PATTERNS = [
+  /DSH\s*重启\s*[：:]\s*需要/i,
+  /重启\s*DSH\s*[：:]\s*需要/i,
+];
 const MARKER_PATTERNS = [
   /等?重启后(?:继续|接着)/,
   /等?重启再(?:继续|接着)?/,
@@ -579,6 +585,23 @@ function detectCandidate(summary, tail, turn, options) {
     };
   }
 
+  const restartWindow =
+    Number(summary.updatedAt ?? 0) > 0 && now - Number(summary.updatedAt ?? now) <= RESTART_WINDOW_MS;
+  if (summary.running !== true && restartWindow && restartNeededIn(tail.lastAssistantText)) {
+    return {
+      id: `scan:${sessionId}`,
+      source: 'scan',
+      sessionId,
+      title: summaryTitle(summary),
+      snippet: snippetAround(tail.lastAssistantText, RESTART_NEEDED_PATTERNS),
+      prompt: tailOf(tail.lastAssistantText, 240),
+      anchor: normalizeAnchor(options.anchor),
+      updatedAt: Number(summary.updatedAt ?? options.now),
+      running: false,
+      cwd: typeof summary.cwd === 'string' ? summary.cwd : undefined,
+    };
+  }
+
   const realUserText = tail.lastRealUserText ?? '';
   if (realUserText === '' || isAutoPrompt(realUserText) || !markerIn(realUserText)) return null;
 
@@ -596,9 +619,15 @@ function detectCandidate(summary, tail, turn, options) {
   };
 }
 
+/** 助手最后一条消息是否明确说“需要重启 DSH”。 */
+export function restartNeededIn(text) {
+  const value = typeof text === 'string' ? text : '';
+  return RESTART_NEEDED_PATTERNS.some((pattern) => pattern.test(value));
+}
+
 /**
  * 兜底扫描：找“最后一条真实用户消息在说等重启后继续”的会话。
- * 主路径是模型调用 planbox_defer 主动登记，扫描只负责兜底。
+ * 主路径是模型调用 planbox_defer 主动登记，扫描只负责兜底；助手明确说“DSH 重启：需要”也自动收。
  * @param {object} ctx - 宿主上下文（需要 sessionController）。
  * @param {ReturnType<typeof createStore>} store - 持久存储。
  * @param {{ refresh?: boolean, signal?: AbortSignal, now?: number }} [options] - 扫描选项。
@@ -864,6 +893,9 @@ function resumeText(item) {
   if (item.source === 'abnormal') {
     // 异常中断的会话，直接发一句“继续”最自然；完整上下文本来就在会话里。
     return '继续';
+  }
+  if (item.source === 'scan' && item.prompt) {
+    return `${RESUME_PREFIX}DSH 已重启，请继续这个任务：${item.prompt}`;
   }
   return (
     `${RESUME_PREFIX}DSH 已重启。请接着处理本会话里此前标注“等重启后继续”的任务：` +
