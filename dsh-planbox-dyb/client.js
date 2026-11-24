@@ -1162,6 +1162,8 @@ window.__ModuleLoader__.load({
 			const [state, setState] = React.useState("idle");
 			const timer = React.useRef(0);
 			const sessionId = props.sessionId;
+			const turn = Number(props.turn?.turn ?? props.turn ?? 0) || 0;
+			const seq = Number(props.seq ?? 0) || 0;
 
 			React.useEffect(
 				() => () => {
@@ -1179,7 +1181,12 @@ window.__ModuleLoader__.load({
 					await request(`${API}/defer`, {
 						method: "POST",
 						headers: { "content-type": "application/json" },
-						body: JSON.stringify({ sessionId }),
+						body: JSON.stringify({
+							sessionId,
+							...(turn > 0
+								? { anchor: { turn, seq, at: Date.now(), kind: "user" } }
+								: {}),
+						}),
 					});
 					setState("done");
 					window.dispatchEvent(new CustomEvent("dsh-planbox-dyb:changed"));

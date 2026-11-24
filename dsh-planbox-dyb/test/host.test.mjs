@@ -455,6 +455,34 @@ test('planbox_defer tool records the acting session id', async () => {
   assert.equal(store.queue()[0].origin, 'model');
 });
 
+test('deferFromSession honours the turn anchor sent by the manual button', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      {
+        sessionId: 'a2',
+        updatedAt: 9_000,
+        blank: false,
+        running: false,
+        projections: { values: { title: '手动锚点' } },
+      },
+    ],
+    events: {
+      a2: [
+        userEvent('第一轮', { kind: 'user' }, 1_000),
+        turnEndEvent('completed', {}, 2_000),
+        userEvent('第二轮', { kind: 'user' }, 3_000),
+        turnEndEvent('completed', {}, 4_000),
+      ],
+    },
+  });
+  const store = tempStore();
+  const entry = await deferFromSession(ctx, store, 'a2', {
+    anchor: { turn: 1, seq: 3, at: 2_000, kind: 'user' },
+  });
+  assert.equal(entry.anchor.turn, 1);
+  assert.equal(entry.anchor.seq, 3);
+});
+
 test('deferFromSession stores the latest conversation anchor', async () => {
   const { ctx } = fakeHost({
     sessions: [
