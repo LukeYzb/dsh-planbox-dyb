@@ -6,7 +6,7 @@
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`、`keywords`、`engines` 已补齐；
 - 包名 `dsh-auto-resume-dyb` 在 registry 上 **404（未被占用）**；
-- `npm pack --dry-run`：6 个文件、29.4 kB，只含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json`；
+- `npm pack --dry-run`：6 个文件、约 29 kB，只含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json`；
 - 0.7.0 在 Windows 与 macOS（DSH 0.2.2-rc.5、Node 24.19.0）上测试 **41 + 11** 全过；
 - 干净 Web profile 用 0.7.0 tarball 安装、`--dump-config`、宿主模块 import、卸载均验证通过；
 - 本机 **未登录 npm**（`npm whoami` → ENEEDAUTH），发布前需 `npm login`；
@@ -32,7 +32,7 @@
 - [x] 加 `keywords`：`dsh`, `dsh-plugin`, `deepseek-harness`, `plan`, `resume`
 - [x] 加 `engines`（Node ≥ 20）
 - [x] `files` 包含 `LICENSE` / `README.md`，不包含测试、临时文件
-- [x] `npm pack --dry-run` 检查 tarball 内容（6 个文件 / 29.4 kB）
+- [x] `npm pack --dry-run` 检查 tarball 内容（6 个文件 / 约 29 kB）
 
 ### 安装与运行
 
