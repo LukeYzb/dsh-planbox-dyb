@@ -55,8 +55,6 @@ cd dsh-planbox-dyb
 git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
 ```
 
-> CodeArts 仓库改名需要在网页操作；完成前实际 remote 仍是 `.../dsh-auto-resume-dyb.git`，clone/推送暂用旧地址。
-
 ## 不要提交
 
 `~/.dsh/profiles/web`（`link:` 绝对路径与本机 HMR 配置）、`~/.dsh/planbox`（计划队列）、`~/.dsh/sessions`（会话日志）、旧源码 `*.zip`。这些已写进 `.gitignore` 或本就不在仓库内。
