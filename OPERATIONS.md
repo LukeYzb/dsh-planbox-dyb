@@ -62,7 +62,7 @@
 
 ## 日志与排查
 
-- 浏览器控制台：`[planbox-dyb] client v0.8.2`；
+- 浏览器控制台：`[planbox-dyb] client v0.8.3`；
 - 宿主日志：DSH 启动终端或启动器保存的 host 日志；
 - 工具：`planbox_list` 看当前列表；`planbox_resume` 显式继续。
 
@@ -88,7 +88,7 @@
 
 ## 兼容性
 
-- 0.8.2 在 Windows 上测试 **47 + 13** 全过；0.7.0 在 macOS（DSH `0.2.2-rc.5`、Node 24.19.0）上 41 + 11；干净 Web profile 的 tarball 安装/卸载已验证；
+- 0.8.3 在 Windows 上测试 **47 + 13** 全过；0.7.0 在 macOS（DSH `0.2.2-rc.5`、Node 24.19.0）上 41 + 11；干净 Web profile 的 tarball 安装/卸载已验证；
 - DSH 仍是 developer preview，`sessionController`、slots、`uiWorkspace` 都可能变化；升级 DSH 后先跑两套测试；
 - 仅 Web profile；headless 没有侧栏/面板；
 - 与自动续跑插件可以共存；自动续跑过的会话不再列为异常中断，恢复前也会复核并跳过已继续的会话。
