@@ -119,7 +119,7 @@ function isInjectedSource(source) {
  * 读事件页的最后一条用户消息和最后一条助手消息。
  * `lastRealUserText` 只认真正的用户输入，跳过 DSH 注入的上下文。
  * @param {readonly unknown[]} records - sessionController.events() 返回的记录。
- * @returns {{ lastUserText: string, lastRealUserText: string, lastAssistantText: string, lastType: string }} 尾部消息。
+ * @returns {{ lastUserText: string, lastRealUserText: string, lastAssistantText: string, lastType: string, lastUserAt: number, lastAssistantAt: number }} 尾部消息。
  */
 export function tailMessages(records) {
   const result = {
@@ -127,6 +127,8 @@ export function tailMessages(records) {
     lastRealUserText: '',
     lastAssistantText: '',
     lastType: '',
+    lastUserAt: 0,
+    lastAssistantAt: 0,
   };
   if (!Array.isArray(records)) return result;
   for (let index = records.length - 1; index >= 0; index -= 1) {
@@ -134,16 +136,19 @@ export function tailMessages(records) {
     const event = record && typeof record === 'object' && record.type === 'event' ? record.event : null;
     if (!event) continue;
     if (event.type !== 'user/message' && event.type !== 'assistant/message') continue;
+    const at = Number(event.time ?? record.time ?? 0) || 0;
     if (result.lastType === '') result.lastType = event.type;
     if (event.type === 'user/message') {
       const text = textOf(event.data?.content);
       if (result.lastUserText === '') result.lastUserText = text;
+      if (result.lastUserAt === 0) result.lastUserAt = at;
       if (result.lastRealUserText === '' && !isInjectedSource(event.data?.source)) {
         result.lastRealUserText = text;
       }
     }
     if (event.type === 'assistant/message' && result.lastAssistantText === '') {
       result.lastAssistantText = textOf(event.data?.message?.content ?? event.data?.content);
+      result.lastAssistantAt = at;
     }
     if (
       result.lastUserText !== '' &&
@@ -181,6 +186,7 @@ export function tailTurnState(records) {
     if (event.type === 'turn/start') {
       result.kind = 'open';
       result.open = true;
+      result.at = Number(event.time ?? record.time ?? 0) || 0;
       return result;
     }
   }
@@ -469,7 +475,12 @@ function detectCandidate(summary, tail, turn, options) {
   // 只有显式给出有限窗口时才按时间过滤；显式续跑单条（itemsForIds）不看窗口。
   const withinWindow = !Number.isFinite(window) || now - Number(summary.updatedAt ?? now) <= window;
 
-  if (summary.running !== true && withinWindow && isAbnormalTurn(turn)) {
+  // 中断回合之后又出现了用户消息：说明已被自动续跑插件或用户手动继续，
+  // 不再作为「异常中断」重复列出。
+  const promptedAfter =
+    turn.at > 0 && tail.lastUserAt > turn.at;
+
+  if (summary.running !== true && !promptedAfter && withinWindow && isAbnormalTurn(turn)) {
     const detail =
       turn.message !== ''
         ? `异常中断：${turn.message}`
@@ -732,6 +743,35 @@ export function suggestionFor(item) {
 }
 
 /**
+ * 恢复异常中断项前再核对一次会话尾部：自动续跑插件可能已经抢先投递，
+ * 或者用户已经手动继续。此时不能再重复发一遍「继续」。
+ * @param {object} ctx - 宿主上下文。
+ * @param {object} item - 待恢复项。
+ * @param {Map<string, object>} summaries - 会话摘要。
+ * @param {AbortSignal} signal - 取消信号。
+ * @returns {Promise<boolean>} 是否仍然是可以恢复的异常中断。
+ */
+async function abnormalStillPending(ctx, item, summaries, signal) {
+  if (item.source !== 'abnormal') return true;
+  if (summaries.get(item.sessionId)?.running === true) return false;
+  try {
+    const page = await ctx.sessionController.events(
+      { address: { kind: 'session', sessionId: item.sessionId }, maxMessages: 40 },
+      withTimeout(signal, 8_000),
+    );
+    const records = page?.records;
+    const turn = tailTurnState(records);
+    const tail = tailMessages(records);
+    if (!isAbnormalTurn(turn)) return false;
+    if (turn.at > 0 && tail.lastUserAt > turn.at) return false;
+    return true;
+  } catch {
+    // 读不到就按原样尝试；prompt 本身会报错，不会造成重复投递。
+    return true;
+  }
+}
+
+/**
  * 正在投递续跑提示的会话。并发调用不再共享同一个 promise：
  * 同一会话的第二个请求会拿到一条失败结果（`error` 说明正在继续），
  * 而不是把第一个请求的结果原样返回、自己那条却没投递。
@@ -756,8 +796,35 @@ export async function resumeSelected(ctx, store, options = {}) {
   const queueIds = [];
   const dismissedSessions = [];
   const results = [];
+  const summaries = new Map();
+
+  if (selected.some((item) => item.source === 'abnormal')) {
+    try {
+      const listed = await ctx.sessionController.list(
+        {},
+        withTimeout(options.signal, 8_000),
+      );
+      for (const summary of listed?.items ?? []) {
+        if (summary && typeof summary.sessionId === 'string') {
+          summaries.set(summary.sessionId, summary);
+        }
+      }
+    } catch {
+      /* 摘要读不到时，后面只靠事件尾部复核 */
+    }
+  }
 
   for (const item of selected) {
+    if (!(await abnormalStillPending(ctx, item, summaries, options.signal))) {
+      results.push({
+        id: item.id,
+        source: item.source,
+        ok: false,
+        error: '该会话已被继续，已跳过。',
+      });
+      continue;
+    }
+
     if (resumingSessions.has(item.sessionId)) {
       results.push({
         id: item.id,

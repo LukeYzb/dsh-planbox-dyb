@@ -98,4 +98,4 @@
 - 需要子代理、后台任务、goal 的自动恢复；
 - 需要跨 Codex / Claude Code 导入会话。
 
-自动方案可看 `dsh-restart-resume`、`dsh-recovery-resume`、`dsh-client-auto-continue`；不要和本插件同时启用自动续跑，容易重复投递。
+自动方案可看 `dsh-restart-resume`、`dsh-recovery-resume`、`dsh-client-auto-continue`；可以和本插件共存：自动续跑过的会话不再出现在「异常中断」，恢复前也会复核并跳过已继续的会话。

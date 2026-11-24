@@ -38,12 +38,13 @@ function tempStore() {
   return createStore({ dataDir: dir });
 }
 
-function userEvent(text, source = { kind: 'user' }) {
+function userEvent(text, source = { kind: 'user' }, time = 0) {
   return {
     type: 'event',
     event: {
       type: 'user/message',
       seq: 1,
+      ...(time > 0 ? { time } : {}),
       data: { source, content: [{ type: 'text', text }] },
     },
   };
@@ -61,13 +62,13 @@ function assistantEvent(text, time = Date.now()) {
   };
 }
 
-function turnEndEvent(kind, extra = {}) {
+function turnEndEvent(kind, extra = {}, time = Date.now()) {
   return {
     type: 'event',
     event: {
       type: 'turn/end',
       seq: 3,
-      time: Date.now(),
+      time,
       data: { turn: 1, reason: { kind, ...extra } },
     },
   };
@@ -609,6 +610,96 @@ test('a non-running open turn is abnormal; a running one is not', async () => {
     ['o1'],
   );
   assert.equal(scanned.items[0].source, 'abnormal');
+});
+
+test('scan hides an interrupted turn once a newer user message follows', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'e9', updatedAt: 30_000, running: false, projections: { values: { title: '已继续' } } },
+    ],
+    events: {
+      e9: [
+        userEvent('干活', { kind: 'user' }, 1_000),
+        turnEndEvent('interrupted', {}, 2_000),
+        userEvent('继续', { kind: 'user' }, 3_000),
+      ],
+    },
+  });
+  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 40_000 });
+  assert.equal(scanned.items.length, 0);
+});
+
+test('resumeSelected skips a cached abnormal item that was already continued', async () => {
+  const { ctx, prompts } = fakeHost({
+    sessions: [
+      { sessionId: 'c1', updatedAt: 30_000, running: false, projections: { values: { title: '已继续' } } },
+    ],
+    events: {
+      c1: [
+        userEvent('干活', { kind: 'user' }, 1_000),
+        turnEndEvent('error', {}, 2_000),
+        userEvent('继续', { kind: 'user' }, 3_000),
+      ],
+    },
+  });
+  const store = tempStore();
+  store.scanCache = {
+    at: Date.now(),
+    value: {
+      items: [
+        {
+          id: 'abnormal:c1',
+          source: 'abnormal',
+          sessionId: 'c1',
+          title: '缓存里的异常',
+          snippet: '',
+          prompt: '',
+          updatedAt: 30_000,
+        },
+      ],
+      scannedAt: Date.now(),
+    },
+  };
+
+  const result = await resumeSelected(ctx, store, { ids: ['abnormal:c1'] });
+  assert.equal(result.resumed, 0);
+  assert.equal(result.failed, 1);
+  assert.match(result.results[0].error, /已跳过/);
+  assert.equal(prompts.length, 0);
+});
+
+test('resumeSelected skips an abnormal item whose session is already running', async () => {
+  const { ctx, prompts } = fakeHost({
+    sessions: [
+      { sessionId: 'c2', updatedAt: 30_000, running: true, projections: { values: { title: '自动续跑中' } } },
+    ],
+    events: {
+      c2: [userEvent('干活', { kind: 'user' }, 1_000), turnEndEvent('interrupted', {}, 2_000)],
+    },
+  });
+  const store = tempStore();
+  store.scanCache = {
+    at: Date.now(),
+    value: {
+      items: [
+        {
+          id: 'abnormal:c2',
+          source: 'abnormal',
+          sessionId: 'c2',
+          title: '运行中',
+          snippet: '',
+          prompt: '',
+          updatedAt: 30_000,
+        },
+      ],
+      scannedAt: Date.now(),
+    },
+  };
+
+  const result = await resumeSelected(ctx, store, { ids: ['abnormal:c2'] });
+  assert.equal(result.resumed, 0);
+  assert.match(result.results[0].error, /已跳过/);
+  assert.equal(prompts.length, 0);
 });
 
 test('the dismiss route accepts abnormal ids', async () => {
