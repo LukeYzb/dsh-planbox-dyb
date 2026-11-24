@@ -2,13 +2,13 @@
 
 ## 当前状态
 
-**源码 `0.8.4` 候选（未发布，等 Mac 验证后发布）；npm latest `0.8.3`。** `publish` 是 0.8.4 候选；`mac` 仍是 0.7.0（待同步）；`snbc_win` 仍是 0.6.0 开发分支。
+**已发布 npm `0.8.4`（latest，2026-11-24）；Windows 自动化测试与 macOS 实机验证均完成。** `publish` 是 0.8.4；`mac` 分支仍是 0.7.0（本次 Mac 验证使用 npm 0.8.4）；`snbc_win` 仍是 0.6.0 开发分支。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`、`keywords`、`engines` 已补齐；
-- registry 上 `latest = 0.8.3`，tarball 6 个文件、30.0 kB，只含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json`；
-- 0.8.3 在 Windows 上测试 **47 + 13** 全过；0.7.0 在 macOS（DSH 0.2.2-rc.5、Node 24.19.0）上 41 + 11；
+- registry 上 `latest = 0.8.4`，tarball 6 个文件、34.3 kB，只含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json`；
+- 0.8.4 在 Windows 上测试 **52 + 18** 全过；macOS 实机已验证面板与交互；0.8.3 发布版为 47 + 13；
 - 干净 Web profile 用 tarball 安装、`--dump-config`、宿主模块 import、卸载均验证通过；
-- 本机隔离 `DSH_HOME` 的空 profile 从 npm registry 安装 `0.8.3`，`--dump-config` 能看到 `planbox-dyb`；
+- 本机隔离 `DSH_HOME` 的空 profile 从 npm registry 安装 `0.8.4`，`--dump-config` 能看到 `planbox-dyb`；
 - 平台支持：宿主 Windows / macOS / Linux，客户端任意现代浏览器（含 iOS / iPadOS Safari）。
 
 ## 剩余待办
@@ -35,8 +35,8 @@
 
 ### 安装与运行
 
-- [x] npm publish `0.8.3`（已发布，latest，2026-11-24）
-- [ ] npm publish `0.8.4`（待 Mac 验证后发布）
+- [x] npm publish `0.8.3`（已发布，2026-11-24）
+- [x] npm publish `0.8.4`（latest，2026-11-24；macOS 验证后发布）
 - [x] 在**空 profile** 里安装 tarball（从内置 Web 模板新建空 profile，`dsh plugin add <tgz>`）
 - [x] `dsh --profile <name> --dump-config` 能看到 `planbox-dyb`
 - [ ] 重启 DSH 后侧栏入口、工具、系统提示都在
@@ -69,7 +69,7 @@
 - 隔离 DSH 实例（127.0.0.1:3097）API 冒烟：无 token 返回 401；带 token 后 `defer → pending → 同会话更新 → dismiss → 空列表` 全部符合预期；
 - 包内 README 只保留用户操作说明，无 API/工具/测试/版本号等内部信息。
 
-## 0.8.4 候选验证记录
+## 0.8.4 验证记录（已发布）
 
 - `node --check index.js/client.js` 通过；
 - 宿主 52 项、客户端 18 项全过；
@@ -77,9 +77,9 @@
 - 隔离 `DSH_HOME` 的 verify profile 从 tarball 安装成功，`--dump-config` 显示 `planbox-dyb`，宿主模块 import 正常；
 - 包内 README 只保留用户操作说明；
 - 新增 `revealTurn` 单元断言：能按 `第 N 轮` / `Turn N` 定位并点击 DSH 回合导航按钮；
-- 真实面板跳转与 Mac 安装仍待验证。
+- macOS 实机已验证面板分组、详情展开、点击整行跳转与详情按钮交互。
 
-> macOS 0.8.4 和真实面板点击尚未验证，等 Mac 设备确认后再发布 0.8.4 并补这一项。
+> macOS 实机验证已完成，0.8.4 已发布 npm latest。
 
 ## 建议的 npm 元数据模板
 
