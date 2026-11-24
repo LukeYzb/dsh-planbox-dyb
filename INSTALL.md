@@ -2,7 +2,7 @@
 
 ## 当前发布状态
 
-**可发布候选，尚未上传 npm。** `publish` 分支为 0.7.0 发布版本（含侧栏入口靠右），包元数据与 `npm pack` 已校验；目前仍从 CodeHub 取代码、以本地 link 方式接入 profile。开发 Windows 分支时用 `snbc_win`（0.6.0）。
+**已发布 npm `0.8.3`（latest）。** 推荐直接 `dsh plugin add dsh-planbox-dyb`；也支持从 `publish` 分支源码 `link:` 安装（开发/离线）。
 
 发布进展见 [RELEASE.md](./RELEASE.md)。
 
@@ -18,7 +18,17 @@
 | 客户端平台 | 任意现代浏览器；iOS / iPadOS Safari 已适配安全区、动态视口高度与触屏点击目标 |
 | 网络 | 首次 clone 需要访问 CodeHub；安装本身不需要 registry |
 
-## 安装（Windows）
+## 安装（npm，推荐）
+
+```powershell
+dsh plugin --profile web add dsh-planbox-dyb
+```
+
+然后重启 DSH、浏览器 F5。插件没有第三方依赖，不需要编译。
+
+## 源码安装（Windows）
+
+> 开发或 registry 不可达时用这一节；普通安装用上面的 npm 方式。
 
 ```powershell
 git clone --branch publish git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
@@ -35,7 +45,7 @@ powershell -ExecutionPolicy Bypass -File .\dsh-planbox-dyb\install-target.ps1 -P
 
 只改这一个插件，不碰其它插件。`install-target.ps1` 为 UTF-8 BOM，另存时不要去掉。
 
-## 安装（macOS / Linux）
+## 源码安装（macOS / Linux）
 
 ```bash
 git clone --branch publish git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
@@ -55,7 +65,7 @@ node dsh-planbox-dyb/apply-profile.mjs "$HOME/.dsh/profiles/web" "$PWD/dsh-planb
 ## 验证
 
 ```powershell
-dsh --profile web --dump-config | Select-String auto-resume-dyb
+dsh --profile web --dump-config | Select-String planbox-dyb
 node dsh-planbox-dyb\test\host.test.mjs
 node dsh-planbox-dyb\test\client.test.mjs
 ```
@@ -65,7 +75,7 @@ UI 上应看到：
 - 侧栏底部时钟入口，带计划任务数量红点；
 - 每轮回答下方「加入计划任务」；
 - 面板分区：已登记 / 异常中断 / 扫描到；
-- 底部「全部忽略」「恢复中断」。
+- 底部「全部忽略」「中断恢复」。
 
 ## 升级
 
@@ -85,10 +95,10 @@ powershell -ExecutionPolicy Bypass -File .\dsh-planbox-dyb\install-target.ps1 -P
 3. 删除 `node_modules/dsh-planbox-dyb`（junction/软链）；
 4. 重启 DSH，确认侧栏入口、工具和系统提示 section 消失。
 
-数据默认保留在 `~/.dsh/auto-resume/`。确认不再使用后可删除：
+数据默认保留在 `~/.dsh/planbox/`。确认不再使用后可删除：
 
 ```powershell
-Remove-Item "$env:USERPROFILE\.dsh\auto-resume" -Recurse -Force
+Remove-Item "$env:USERPROFILE\.dsh\planbox" -Recurse -Force
 ```
 
 > 卸载不会自动删除已登记的队列和忽略记录；这是有意的，重装后还能接上。
@@ -97,10 +107,10 @@ Remove-Item "$env:USERPROFILE\.dsh\auto-resume" -Recurse -Force
 
 | 路径 | 内容 |
 |---|---|
-| `~/.dsh/auto-resume/pending.json` | 已登记的计划队列 |
-| `~/.dsh/auto-resume/dismissed.json` | 已忽略的扫描/异常项（会话更新后失效） |
+| `~/.dsh/planbox/pending.json` | 已登记的计划队列 |
+| `~/.dsh/planbox/dismissed.json` | 已忽略的扫描/异常项（会话更新后失效） |
 
-可用 `DSH_AUTO_RESUME_DIR` 覆盖数据目录；`DSH_AUTO_RESUME_ABNORMAL_DAYS` 控制异常中断回溯天数。
+可用 `DSH_PLANBOX_DIR` 覆盖数据目录；`DSH_PLANBOX_ABNORMAL_DAYS` 控制异常中断回溯天数。
 
 ## 常见问题
 
@@ -114,7 +124,7 @@ Remove-Item "$env:USERPROFILE\.dsh\auto-resume" -Recurse -Force
 这是 DSH 工作区 ACL 问题，不是插件问题；按 DSH 的 ACL 诊断流程处理。
 
 **重启后 UI 还是旧文案**  
-确认 DSH 真的重启了，并且浏览器没有缓存旧 client bundle；看控制台是否有 `[auto-resume-dyb] client v0.7.0`。
+确认 DSH 真的重启了，并且浏览器没有缓存旧 client bundle；看控制台是否有 `[planbox-dyb] client v0.8.3`。
 
 **安装后 headless 模式没有面板**  
 正常：插件只支持 Web profile。

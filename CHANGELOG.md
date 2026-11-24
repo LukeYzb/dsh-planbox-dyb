@@ -3,6 +3,17 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化：
 开发中的改动记在 `-dev` 下，两台设备以版本号判断对方装的是哪一份。
 
+## [待跟进] — 设计已更新到 0.8.3（mac 分支尚未实现）
+
+`main` 上的设计文档已推进到 0.8.3，mac 分支代码停在「只改包名」的 0.8.1。待跟进的差异：
+
+- **0.8.0 运行时改名**：工具 `defer_resume` → `planbox_defer`（`planbox_list` / `planbox_resume`）、API `/api/auto-resume/*` → `/api/planbox/*`、数据目录 `~/.dsh/auto-resume` → `~/.dsh/planbox`（启动时自动复制旧数据）、环境变量 `DSH_PLANBOX_*`、客户端事件与 CSS 前缀 `dpb-*`；
+- **0.8.1 自动续跑共存**：异常中断忽略“中断后已有新用户消息”的会话；投递前复核运行状态与尾部，跳过已继续项；
+- **0.8.2 对话锚点**：条目带 `anchor`（turn / seq / at / messageId），面板显示「第 N 轮」；手动与自动分开登记；
+- **0.8.3 缓存优先面板**：「全部忽略」「中断恢复」不等刷新；旧加载结果不回填；扫描代际校验；按钮改名「中断恢复」。
+
+文档已同步（`git checkout origin/main -- *.md`），代码未动。
+
 ## [0.8.1] — 2026-11-24
 
 ### 变更（破坏性：包名）
