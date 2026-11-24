@@ -4,17 +4,17 @@
 
 ## 快照信息
 
-- 插件：`dsh-planbox-dyb` 0.8.2（发布态，`private` 已移除，MIT）
-- 分支：`publish` 是 0.8.2（改名版）；`mac` 仍为 0.7.0；`snbc_win` 仍为 0.6.0
-- 验证环境：Windows 侧 0.8.2 跑过 47 + 13；macOS 侧 0.7.0 跑过 41 + 11（DSH 0.2.2-rc.5、Node 24.19.0）
+- 插件：`dsh-planbox-dyb` 0.8.3（发布态，`private` 已移除，MIT）
+- 分支：`publish` 是 0.8.3（改名版）；`mac` 仍为 0.7.0；`snbc_win` 仍为 0.6.0
+- 验证环境：Windows 侧 0.8.3 跑过 47 + 13；macOS 侧 0.7.0 跑过 41 + 11（DSH 0.2.2-rc.5、Node 24.19.0）
 - 测试：`node test/host.test.mjs`（47 项）、`node test/client.test.mjs`（13 项）
-- 干净 profile：0.8.2 已从 npm 安装并 `--dump-config` 验证；0.7.0 tarball 安装/卸载也已验证
+- 干净 profile：0.8.3 已从 npm 安装并 `--dump-config` 验证；0.7.0 tarball 安装/卸载也已验证
 - 未包含：`node_modules`、`~/.dsh/profiles`、`~/.dsh/planbox` 数据、会话日志
 
 ## 仓库与分支
 
 - CodeArts（IPD 项目 `dsh-planbox-dyb`）：`git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git`
-- `main` 只放文档；`publish` 是 0.8.2；`mac` 是 0.7.0；`snbc_win` 是 0.6.0 Windows 分支
+- `main` 只放文档；`publish` 是 0.8.3；`mac` 是 0.7.0；`snbc_win` 是 0.6.0 Windows 分支
 - 文档改动先落 `main`，再同步 `publish` / 设备分支；发布打包从 `publish` 的 `dsh-planbox-dyb/` 目录进行
 - 新设备普通使用 / 发布取 `publish`，macOS 开发取 `mac`，Windows 开发取 `snbc_win`
 
@@ -47,7 +47,7 @@ dsh --profile web --dump-config | grep planbox-dyb
 ```
 
 - 工具 `planbox_list` / `planbox_defer` / `planbox_resume` 可调用；
-- UI：侧栏底部时钟入口、每轮回答下「加入计划任务」、面板分区（已登记 / 异常中断 / 扫描到），底部「全部忽略」和「恢复中断」；
+- UI：侧栏底部时钟入口、每轮回答下「加入计划任务」、面板分区（已登记 / 异常中断 / 扫描到），底部「全部忽略」和「中断恢复」；
 - 「建议」填进输入框但不发送；「忽略」移除；异常中断恢复后记录消失；
 - 卸载：`dsh plugin --profile web remove dsh-planbox-dyb`，再确认 `--dump-config` 里没有该条目。
 
