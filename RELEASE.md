@@ -31,7 +31,7 @@
 - [x] 加 `keywords`：`dsh`, `dsh-plugin`, `deepseek-harness`, `plan`, `resume`
 - [x] 加 `engines`（Node ≥ 20）
 - [x] `files` 包含 `LICENSE` / `README.md`，不包含测试、临时文件
-- [x] `npm pack --dry-run` 检查 tarball 内容（6 个文件 / 30.6 kB）
+- [x] `npm pack --dry-run` 检查 tarball 内容（6 个文件 / 30.8 kB）
 
 ### 安装与运行
 
@@ -46,7 +46,7 @@
 
 ### 质量
 
-- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（47 + 15；0.8.3 发布版为 47 + 13）
+- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（48 + 15；0.8.3 发布版为 47 + 13）
 - [x] macOS 上 0.7.0 同样 41 + 11 全过（DSH 0.2.2-rc.5 / Node 24.19.0，`node --check` 通过）
 - [ ] CI（GitHub Actions 或等价）跑两套测试
 - [ ] 至少一张面板截图或 GIF（用于 README 和社区目录验证）
@@ -71,7 +71,7 @@
 
 ## 0.8.4 候选验证记录
 
-- 宿主 47 项、客户端 15 项全过；
+- 宿主 48 项、客户端 15 项全过；
 - 新增 `revealTurn` 单元断言：能按 `第 N 轮` / `Turn N` 定位并点击 DSH 回合导航按钮；
 - 真实面板跳转与 Mac 安装仍待验证。
 

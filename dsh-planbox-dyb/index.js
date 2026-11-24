@@ -1024,7 +1024,7 @@ export async function deferFromSession(ctx, store, sessionId, overrides = {}, op
 
   let title = String(overrides.title ?? '').trim();
   let prompt = String(overrides.prompt ?? '').trim();
-  let anchor = null;
+  let anchor = normalizeAnchor(overrides.anchor);
 
   const controller = withTimeout(options.signal, 8_000);
   if (title === '') {
@@ -1041,7 +1041,7 @@ export async function deferFromSession(ctx, store, sessionId, overrides = {}, op
       { address: { kind: 'session', sessionId: target }, maxMessages: 30 },
       controller,
     );
-    anchor = anchorOf(page?.records);
+    if (anchor === null) anchor = anchorOf(page?.records);
     if (prompt === '') {
       const lastUser = tailMessages(page?.records).lastRealUserText;
       if (lastUser !== '') prompt = lastUser.slice(0, 200);
@@ -1128,6 +1128,7 @@ export function registerRoutes(ctx, store, connection) {
               title: typeof body?.title === 'string' ? body.title : undefined,
               prompt: typeof body?.prompt === 'string' ? body.prompt : undefined,
               note: typeof body?.note === 'string' ? body.note : undefined,
+              anchor: body?.anchor,
               origin: 'manual',
             },
           );
