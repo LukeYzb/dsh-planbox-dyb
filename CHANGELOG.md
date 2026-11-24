@@ -21,6 +21,8 @@
 ### 未发版调整
 
 - `publish` 侧栏底部「计划任务」入口靠右（`margin-left:auto`，提交 `d9ff13d`）；版本号仍为 0.7.0。
+- `mac` 设备分支同步到 `publish` 的 0.7.0（含侧栏入口靠右与发布文档），发布/设备分支不再分叉。
+- 干净 Web profile 用 0.7.0 tarball 完成安装、`--dump-config`、宿主模块 import 与卸载验证；macOS 上 41 + 11 测试全过。
 
 ### 测试
 
