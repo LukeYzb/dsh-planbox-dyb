@@ -2,7 +2,7 @@
 
 ## 当前发布状态
 
-**已发布 npm `0.8.3`（latest）。** 推荐直接 `dsh plugin add dsh-planbox-dyb`；也支持从 `publish` 分支源码 `link:` 安装（开发/离线）。
+**源码 `0.8.4` 候选（未发布，等 Mac 验证）；npm latest `0.8.3`。** 推荐直接 `dsh plugin add dsh-planbox-dyb`；也支持从 `publish` 分支源码 `link:` 安装（开发/离线）。
 
 发布进展见 [RELEASE.md](./RELEASE.md)。
 
@@ -124,7 +124,7 @@ Remove-Item "$env:USERPROFILE\.dsh\planbox" -Recurse -Force
 这是 DSH 工作区 ACL 问题，不是插件问题；按 DSH 的 ACL 诊断流程处理。
 
 **重启后 UI 还是旧文案**  
-确认 DSH 真的重启了，并且浏览器没有缓存旧 client bundle；看控制台是否有 `[planbox-dyb] client v0.8.3`。
+确认 DSH 真的重启了，并且浏览器没有缓存旧 client bundle；看控制台是否有 `[planbox-dyb] client v0.8.4`。
 
 **安装后 headless 模式没有面板**  
 正常：插件只支持 Web profile。
