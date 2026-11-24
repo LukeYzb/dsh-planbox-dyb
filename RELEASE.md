@@ -2,12 +2,13 @@
 
 ## 当前状态
 
-**发布候选：`publish` 分支 0.7.0，尚未上传 npm。** `publish` 从 `mac` 的 0.7.0 发布提交派生，并追加“侧栏入口靠右”（`d9ff13d`）；`snbc_win` 仍是 0.6.0 开发分支。
+**发布候选：`publish` 分支 0.7.0，尚未上传 npm。** `publish` 与 `mac` 同源且均为 0.7.0（含“侧栏入口靠右” `d9ff13d`）；`snbc_win` 仍是 0.6.0 开发分支。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`、`keywords`、`engines` 已补齐；
 - 包名 `dsh-auto-resume-dyb` 在 registry 上 **404（未被占用）**；
 - `npm pack --dry-run`：6 个文件、29.4 kB，只含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json`；
-- `publish` 在 Windows 上测试 **41 + 11** 全过；
+- 0.7.0 在 Windows 与 macOS（DSH 0.2.2-rc.5、Node 24.19.0）上测试 **41 + 11** 全过；
+- 干净 Web profile 用 0.7.0 tarball 安装、`--dump-config`、宿主模块 import、卸载均验证通过；
 - 本机 **未登录 npm**（`npm whoami` → ENEEDAUTH），发布前需 `npm login`；
 - 平台支持：宿主 Windows / macOS / Linux，客户端任意现代浏览器（含 iOS / iPadOS Safari）。
 
@@ -16,7 +17,7 @@
 | 项 | 现状 | 需要 |
 |---|---|---|
 | npm 账号 | 本机未登录 | `npm login` 后用有权限的账号发布 |
-| 干净 profile 安装 | 未验证 tarball | 空 profile 安装 + 启动 + UI 冒烟 |
+| 干净 profile 安装 | tarball 安装/卸载已验证 | 启动 DSH 后的 UI 冒烟 |
 | CI | 无 | 用 `npm test`（已包含两套测试）接 GitHub Actions 或等价流水线 |
 | 截图 / GIF | 无 | README 与社区目录需要 |
 | 命名空间 | 数据目录 / API / 工具名较通用 | 公共发布前建议加 `-dyb` 前缀并迁移 |
@@ -35,16 +36,17 @@
 
 ### 安装与运行
 
-- [ ] 在**空 profile** 里安装 tarball
-- [ ] `dsh --profile <name> --dump-config` 能看到 `auto-resume-dyb`
+- [x] 在**空 profile** 里安装 tarball（从内置 Web 模板新建空 profile，`dsh plugin add <tgz>`）
+- [x] `dsh --profile <name> --dump-config` 能看到 `auto-resume-dyb`
 - [ ] 重启 DSH 后侧栏入口、工具、系统提示都在
 - [ ] 登记 / 异常中断 / 扫描 / 建议 / 恢复中断 / 全部忽略各走一次
-- [ ] 卸载后工具、入口、系统提示消失
-- [ ] 数据目录与卸载清理写入文档
+- [x] 卸载后配置树里的工具、入口、系统提示条目消失（`dsh plugin remove` 后 dump 为 0）
+- [x] 数据目录与卸载清理写入文档
 
 ### 质量
 
 - [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（41 + 11）
+- [x] macOS 上同样 41 + 11 全过（DSH 0.2.2-rc.5 / Node 24.19.0，`node --check` 通过）
 - [ ] CI（GitHub Actions 或等价）跑两套测试
 - [ ] 至少一张面板截图或 GIF（用于 README 和社区目录验证）
 - [x] 兼容性写清：DSH 版本、Node、仅 Web、iOS 客户端
@@ -109,7 +111,7 @@ npm publish --access public
 - `main`：设计/安装/使用/发布文档，不含代码；
 - `publish`：发布分支，0.7.0 从这里打包（含侧栏入口靠右）；
 - `snbc_win`：Windows 开发分支（0.6.0），功能成熟后合入 publish；
-- `mac`：macOS 设备分支，与 publish 的 0.7.0 同源；
+- `mac`：macOS 设备分支，已同步到 `publish` 的 0.7.0（同一提交，不再单独偏离）；
 - 发布产物只从包含 `dsh-auto-resume-dyb/` 的 `publish` 分支生成。
 
 ## 明确不做
