@@ -20,7 +20,6 @@
 | 截图 / GIF | 无 | README 与社区目录需要 |
 | 命名空间 | 数据目录 / API / 工具名较通用 | 后续版本建议加 `-dyb` 前缀并迁移 |
 | 系统提示开关 | 目前全局注入 | 后续版本可加配置关闭 |
-| CodeArts 仓库名 | 仍是 `dsh-auto-resume-dyb.git` | 网页改名后再更新 remote / package.repository |
 
 ## 发布前检查清单
 
