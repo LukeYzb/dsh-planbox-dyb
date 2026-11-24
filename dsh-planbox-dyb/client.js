@@ -381,16 +381,27 @@ window.__ModuleLoader__.load({
 			return "";
 		}
 
-		/** 打开会话后尽量定位到锚点回合；DSH 没暴露跳转 API，优先用聊天自带的回合导航按钮。 */
+		/** 已渲染时滚到回合开头：从 turn-tail 往前找到上一回合边界后的第一个节点。 */
+		function scrollTurnStart(turn) {
+			const tail = document.querySelector(`[data-turn-tail="${turn}"]`);
+			if (tail === null) return false;
+			let first = tail;
+			let node = tail;
+			while (node.previousElementSibling !== null) {
+				const previous = node.previousElementSibling;
+				if (previous.matches?.("[data-turn-tail]")) break;
+				first = previous;
+				node = previous;
+			}
+			first.scrollIntoView({ block: "start", behavior: "auto" });
+			return true;
+		}
+
+		/** 打开会话后尽量定位到锚点回合开头；DSH 没暴露跳转 API，优先用聊天自带的回合导航按钮。 */
 		function revealTurn(turn) {
 			if (!(turn > 0) || typeof document === "undefined") return;
 			let attempts = 0;
 			const tick = () => {
-				const tail = document.querySelector(`[data-turn-tail="${turn}"]`);
-				if (tail !== null) {
-					tail.scrollIntoView({ block: "center", behavior: "auto" });
-					return;
-				}
 				const buttons = document.querySelectorAll("button[data-index][aria-label]");
 				for (const button of buttons) {
 					const label = button.getAttribute("aria-label") || "";
@@ -402,6 +413,7 @@ window.__ModuleLoader__.load({
 						return;
 					}
 				}
+				if (scrollTurnStart(turn)) return;
 				attempts += 1;
 				if (attempts < 20) globalThis.setTimeout(tick, 120);
 			};
@@ -1269,6 +1281,7 @@ window.__ModuleLoader__.load({
 				restorableItems,
 				anchorText,
 				revealTurn,
+				scrollTurnStart,
 				nextStep,
 			},
 		};

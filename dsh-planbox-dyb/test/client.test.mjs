@@ -408,6 +408,29 @@ test('anchorText labels the task conversation anchor', () => {
   assert.equal(anchorText(t, {}), '');
 });
 
+test('scrollTurnStart scrolls the first node after the previous turn boundary', () => {
+  const { module, fakeDocument } = loadClientModule();
+  let scrolled = null;
+  const first = {
+    previousElementSibling: null,
+    scrollIntoView: () => {
+      scrolled = 'first';
+    },
+  };
+  const middle = {
+    previousElementSibling: first,
+    matches: () => false,
+  };
+  const tail = {
+    previousElementSibling: middle,
+    matches: () => false,
+  };
+  fakeDocument.querySelector = () => tail;
+
+  assert.equal(module.__test.scrollTurnStart(3), true);
+  assert.equal(scrolled, 'first');
+});
+
 test('revealTurn clicks the matching DSH turn navigator button', () => {
   const { module, fakeDocument } = loadClientModule();
   const previousSetTimeout = globalThis.setTimeout;
