@@ -6,8 +6,8 @@
 |---|---|---|
 | 宿主半 | `index.js` | 注册工具、HTTP 路由、系统提示；读写队列；扫描/恢复/忽略 |
 | 客户端半 | `client.js` | 侧栏入口、红点、面板、行内按钮、输入框建议 |
-| Bundle | `cordis.patch.yml` | 把 `auto-resume-dyb` 挂进 profile |
-| 数据 | `~/.dsh/auto-resume/` | 计划队列与忽略记录 |
+| Bundle | `cordis.patch.yml` | 把 `planbox-dyb` 挂进 profile |
+| 数据 | `~/.dsh/planbox/` | 计划队列与忽略记录 |
 
 宿主半和客户端半都由 DSH 进程加载；没有常驻后台服务。
 
@@ -46,8 +46,8 @@
 
 | 环境变量 | 默认 | 说明 |
 |---|---|---|
-| `DSH_AUTO_RESUME_DIR` | `~/.dsh/auto-resume` | 数据目录；测试或多实例时覆盖 |
-| `DSH_AUTO_RESUME_ABNORMAL_DAYS` | `7` | 异常中断回溯天数；`0` 不限；非法值退回 7 |
+| `DSH_PLANBOX_DIR` | `~/.dsh/planbox` | 数据目录；测试或多实例时覆盖 |
+| `DSH_PLANBOX_ABNORMAL_DAYS` | `7` | 异常中断回溯天数；`0` 不限；非法值退回 7 |
 
 ## 扫描与性能
 
@@ -62,9 +62,9 @@
 
 ## 日志与排查
 
-- 浏览器控制台：`[auto-resume-dyb] client v0.7.0`；
+- 浏览器控制台：`[planbox-dyb] client v0.8.0`；
 - 宿主日志：DSH 启动终端或启动器保存的 host 日志；
-- 工具：`list_pending_resumes` 看当前列表；`resume_pending_tasks` 显式继续。
+- 工具：`planbox_list` 看当前列表；`planbox_resume` 显式继续。
 
 常见问题：
 
@@ -80,22 +80,22 @@
 ## 安全与隐私
 
 - 插件**只读本地会话日志**（`sessionController`），不发起外部网络请求；
-- 队列、忽略记录、快照以明文保存在 `~/.dsh/auto-resume/`，按系统 umask 的默认权限写入（通常文件 0644、目录 0755）；同机多账号或共享目录场景请自行收紧权限；
+- 队列、忽略记录、快照以明文保存在 `~/.dsh/planbox/`，按系统 umask 的默认权限写入（通常文件 0644、目录 0755）；同机多账号或共享目录场景请自行收紧权限；
 - 续跑消息会发给对应会话，可能触发模型调用和费用；恢复前请审核；
-- 系统提示 section `auto-resume-dyb:policy` 会注入所有会话，提醒模型在必须重启时登记；
+- 系统提示 section `planbox-dyb:policy` 会注入所有会话，提醒模型在必须重启时登记；
 - HTTP 路由走 DSH 自身的鉴权，不要额外暴露到公网；
 - 不读取凭据、不修改 DSH 配置、不执行命令。
 
 ## 兼容性
 
-- 0.7.0 在 Windows 与 macOS（DSH `0.2.2-rc.5`、Node 24.19.0）上测试 **41 + 11** 全过；干净 Web profile 的 tarball 安装/卸载已验证；
+- 0.8.0 在 Windows 与 macOS（DSH `0.2.2-rc.5`、Node 24.19.0）上测试 **41 + 11** 全过；干净 Web profile 的 tarball 安装/卸载已验证；
 - DSH 仍是 developer preview，`sessionController`、slots、`uiWorkspace` 都可能变化；升级 DSH 后先跑两套测试；
 - 仅 Web profile；headless 没有侧栏/面板；
 - 与自动续跑类插件同时启用可能在重启后重复投递，建议二选一。
 
 ## 备份与迁移
 
-- 备份：复制 `~/.dsh/auto-resume/` 即可；
+- 备份：复制 `~/.dsh/planbox/` 即可；
 - 迁移到新设备：**不要**直接复制旧队列或会话；session id 与工作区路径不通用，拷过去会得到点不开的条目。新设备从空队列开始；
 - 卸载后数据默认保留；确认不用再删除。
 
