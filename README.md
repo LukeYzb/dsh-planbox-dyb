@@ -31,7 +31,7 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 |---|---|---|
 | `main` | 设计/安装/使用/发布文档，不放代码 | — |
 | `publish` | 发布分支：0.8.0（含侧栏入口靠右） | 0.8.0 |
-| `mac` | macOS 设备工作分支（已同步 publish） | 0.8.0 |
+| `mac` | macOS 设备工作分支（仍为 0.7.0，待同步） | 0.7.0 |
 | `snbc_win` | Windows 设备开发分支 | 0.6.0 |
 
 - 文档改动先落 `main`，再同步到 `publish` / 设备分支；
@@ -54,6 +54,8 @@ cd dsh-planbox-dyb
 ```
 git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
 ```
+
+> CodeArts 仓库改名需要在网页操作；完成前实际 remote 仍是 `.../dsh-auto-resume-dyb.git`，clone/推送暂用旧地址。
 
 ## 不要提交
 
