@@ -133,7 +133,7 @@ test('client module declares the expected injection points', () => {
   assert.equal(typeof module.apply, 'function');
 });
 
-test('tagFor shows only manual registration as 已登记', () => {
+test('tagFor shows only manual registration as 手动', () => {
   const { module } = loadClientModule();
   const tagFor = module.__test?.tagFor;
   assert.equal(typeof tagFor, 'function');
@@ -166,16 +166,39 @@ test('groupPending keeps manual registrations above everything automatic', () =>
     { id: 'scan:2', source: 'scan' },
   ]);
   assert.deepEqual(
-    groups.registered.map((item) => item.id),
+    groups.manual.map((item) => item.id),
     ['queue:manual'],
   );
   assert.deepEqual(
-    groups.abnormal.map((item) => item.id),
-    ['abnormal:1'],
+    groups.auto.map((item) => item.id),
+    ['scan:1', 'queue:model', 'scan:2'],
   );
   assert.deepEqual(
-    groups.scanned.map((item) => item.id),
-    ['scan:1', 'queue:model', 'scan:2'],
+    groups.interrupted.map((item) => item.id),
+    ['abnormal:1'],
+  );
+});
+
+test('groupPending keeps the turns of one session together inside each category', () => {
+  const { module } = loadClientModule();
+  const groups = module.__test.groupPending([
+    { id: 'manual-s1-t3', source: 'queue', origin: 'manual', sessionId: 's1', anchor: { turn: 3 }, updatedAt: 300 },
+    { id: 'manual-s2-t1', source: 'queue', origin: 'manual', sessionId: 's2', anchor: { turn: 1 }, updatedAt: 400 },
+    { id: 'manual-s1-t1', source: 'queue', origin: 'manual', sessionId: 's1', anchor: { turn: 1 }, updatedAt: 100 },
+    { id: 'auto-s1', source: 'scan', sessionId: 's1', updatedAt: 500 },
+    { id: 'int-s2', source: 'abnormal', sessionId: 's2', updatedAt: 600 },
+  ]);
+  assert.deepEqual(
+    groups.manual.map((item) => item.id),
+    ['manual-s2-t1', 'manual-s1-t3', 'manual-s1-t1'],
+  );
+  assert.deepEqual(
+    groups.auto.map((item) => item.id),
+    ['auto-s1'],
+  );
+  assert.deepEqual(
+    groups.interrupted.map((item) => item.id),
+    ['int-s2'],
   );
 });
 
@@ -193,22 +216,22 @@ test('orderPending pins the viewed item above both sections', () => {
   const ordered = orderPending(items, 'scan:1');
   assert.equal(ordered.pinned.id, 'scan:1');
   assert.deepEqual(
-    ordered.registered.map((item) => item.id),
+    ordered.manual.map((item) => item.id),
     ['queue:manual'],
   );
   assert.deepEqual(
-    ordered.abnormal.map((item) => item.id),
+    ordered.interrupted.map((item) => item.id),
     ['abnormal:1'],
   );
   assert.deepEqual(
-    ordered.scanned.map((item) => item.id),
+    ordered.auto.map((item) => item.id),
     ['queue:model'],
   );
 
   const none = orderPending(items, null);
   assert.equal(none.pinned, null);
   assert.equal(
-    none.registered.length + none.abnormal.length + none.scanned.length,
+    none.manual.length + none.auto.length + none.interrupted.length,
     items.length,
   );
 });

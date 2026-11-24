@@ -1096,7 +1096,7 @@ test('abnormalWindowMs defaults to 7 days and honours planbox/legacy env', () =>
   }
 });
 
-test('planbox_list lists model-registered tasks under 扫描到', async () => {
+test('planbox_list lists model-registered tasks under 自动', async () => {
   const { ctx } = fakeHost({
     sessions: [
       {
@@ -1118,9 +1118,9 @@ test('planbox_list lists model-registered tasks under 扫描到', async () => {
   assert.equal(value.count, 1);
 
   const text = list.output.render({}, value)[0].text;
-  assert.match(text, /【扫描到】/);
+  assert.match(text, /【自动】/);
   assert.match(text, /模型登记会话/);
-  assert.doesNotMatch(text, /【已登记】/);
+  assert.doesNotMatch(text, /【手动】/);
 });
 
 

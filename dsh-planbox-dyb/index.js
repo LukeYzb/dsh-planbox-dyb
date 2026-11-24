@@ -1308,7 +1308,7 @@ export function createToolDefinitions(ctx, store) {
 
   const listTool = {
     name: 'planbox_list',
-    description: '列出计划任务：已登记、异常中断、扫描到三类。',
+    description: '列出计划任务：手动、自动、中断三类。',
     parameters: { type: 'object', additionalProperties: false, properties: {} },
     output: {
       schema: {
@@ -1364,10 +1364,10 @@ export function createToolDefinitions(ctx, store) {
         const line = (item) => {
           const tag =
             item.source === 'abnormal'
-              ? '异常中断'
+              ? '中断'
               : item.source === 'queue' && item.origin !== 'model'
-                ? '已登记'
-                : '扫描到';
+                ? '手动'
+                : '自动';
           const detail = item.snippet ? `\n  ${item.snippet}` : '';
           const anchor =
             item.anchor?.turn > 0
@@ -1377,22 +1377,22 @@ export function createToolDefinitions(ctx, store) {
                 : '';
           return `- [${tag}] ${item.title}（${item.sessionId}）${anchor}${detail}`;
         };
-        const registered = value.items.filter(
+        const manual = value.items.filter(
           (item) => item.source === 'queue' && item.origin !== 'model',
         );
-        const abnormal = value.items.filter((item) => item.source === 'abnormal');
-        const scanned = value.items.filter((item) =>
-          item.source === 'queue' ? item.origin === 'model' : item.source !== 'abnormal',
+        const auto = value.items.filter((item) =>
+          item.source === 'queue' ? item.origin === 'model' : item.source === 'scan',
         );
+        const interrupted = value.items.filter((item) => item.source === 'abnormal');
         const sections = [];
-        if (registered.length > 0) {
-          sections.push(`【已登记】\n${registered.map(line).join('\n')}`);
+        if (manual.length > 0) {
+          sections.push(`【手动】\n${manual.map(line).join('\n')}`);
         }
-        if (abnormal.length > 0) {
-          sections.push(`【异常中断】\n${abnormal.map(line).join('\n')}`);
+        if (auto.length > 0) {
+          sections.push(`【自动】\n${auto.map(line).join('\n')}`);
         }
-        if (scanned.length > 0) {
-          sections.push(`【扫描到】\n${scanned.map(line).join('\n')}`);
+        if (interrupted.length > 0) {
+          sections.push(`【中断】\n${interrupted.map(line).join('\n')}`);
         }
         return [{ type: 'text', text: `计划任务共 ${value.count} 条：\n\n${sections.join('\n\n')}` }];
       },

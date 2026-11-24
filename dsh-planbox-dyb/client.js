@@ -24,13 +24,13 @@ window.__ModuleLoader__.load({
 			refresh: "重新扫描",
 			empty: "没有发现计划任务。在会话里说“重启后继续”，或点回答下方的「加入计划任务」登记。",
 			hint: "扫描会话中…",
-			queueTag: "已登记",
-			scanTag: "扫描到",
-			abnormalTag: "异常中断",
-			registeredSection: "已登记（{n}）",
-			abnormalSection: "异常中断（{n}）",
+			queueTag: "手动",
+			scanTag: "自动",
+			abnormalTag: "中断",
+			registeredSection: "手动（{n}）",
+			abnormalSection: "中断（{n}）",
 			pinnedSection: "正在查看",
-			scannedSection: "扫描到（{n}）",
+			scannedSection: "自动（{n}）",
 			running: "运行中",
 			anchorTurn: "第 {turn} 轮",
 			anchorTurnSeq: "第 {turn} 轮 · #{seq}",
@@ -80,13 +80,13 @@ window.__ModuleLoader__.load({
 			empty:
 				"No pending tasks found. Say “continue after restart” in a session, or use “Add to pending” under a reply.",
 			hint: "Scanning sessions…",
-			queueTag: "Registered",
-			scanTag: "Found",
-			abnormalTag: "Abnormally interrupted",
-			registeredSection: "Registered ({n})",
-			abnormalSection: "Abnormally interrupted ({n})",
+			queueTag: "Manual",
+			scanTag: "Automatic",
+			abnormalTag: "Interrupted",
+			registeredSection: "Manual ({n})",
+			abnormalSection: "Interrupted ({n})",
 			pinnedSection: "Viewing",
-			scannedSection: "Scanned ({n})",
+			scannedSection: "Automatic ({n})",
 			running: "Running",
 			anchorTurn: "Turn {turn}",
 			anchorTurnSeq: "Turn {turn} · #{seq}",
@@ -544,17 +544,44 @@ window.__ModuleLoader__.load({
 			return items.filter((item) => item.source === "abnormal");
 		}
 
+		/** 同一会话的条目排在一起；会话间按最近更新排序，会话内按回合倒序。 */
+		function groupBySession(items) {
+			const groups = new Map();
+			for (const item of items) {
+				const key = item.sessionId ?? "";
+				const group = groups.get(key);
+				if (group === undefined) groups.set(key, [item]);
+				else group.push(item);
+			}
+			const latest = (group) => Math.max(...group.map((item) => Number(item.updatedAt ?? 0)));
+			return [...groups.values()]
+				.sort((left, right) => latest(right) - latest(left))
+				.flatMap((group) =>
+					group.sort(
+						(left, right) =>
+							Number(right.anchor?.turn ?? 0) - Number(left.anchor?.turn ?? 0) ||
+							Number(right.updatedAt ?? 0) - Number(left.updatedAt ?? 0),
+					),
+				);
+		}
+
 		function groupPending(items) {
 			return {
-				registered: items.filter((item) => item.source === "queue" && item.origin !== "model"),
-				abnormal: items.filter((item) => item.source === "abnormal"),
-				scanned: items.filter((item) =>
-					item.source === "queue" ? item.origin === "model" : item.source !== "abnormal",
+				manual: groupBySession(
+					items.filter((item) => item.source === "queue" && item.origin !== "model"),
+				),
+				auto: groupBySession(
+					items.filter((item) =>
+						item.source === "queue" ? item.origin === "model" : item.source === "scan",
+					),
+				),
+				interrupted: groupBySession(
+					items.filter((item) => item.source === "abnormal"),
 				),
 			};
 		}
 
-		/** 把正在查看的任务单独置顶，其余仍按已登记/异常中断/扫描到分区。 */
+		/** 把正在查看的任务单独置顶，其余按手动/自动/中断分区。 */
 		function orderPending(items, pinnedId) {
 			const pinned = items.find((item) => item.id === pinnedId) ?? null;
 			const rest = pinned === null ? items : items.filter((item) => item.id !== pinnedId);
@@ -584,7 +611,7 @@ window.__ModuleLoader__.load({
 			} else if (items.length === 0) {
 				body = h("div", { className: "dpb-hint" }, t("empty"));
 			} else {
-				const { pinned, registered, abnormal, scanned } = orderPending(items, pinnedId);
+				const { pinned, manual, auto, interrupted: interruptedGroup } = orderPending(items, pinnedId);
 				const nodes = [];
 				if (pinned !== null) {
 					nodes.push(
@@ -598,43 +625,43 @@ window.__ModuleLoader__.load({
 						h(Row, { key: pinned.id, item: pinned, t, busy, pinned: true, onOpen, onDismiss, onSuggest }),
 					);
 				}
-				if (registered.length > 0) {
+				if (manual.length > 0) {
 					nodes.push(
 						h(
 							"div",
-							{ className: "dpb-section", key: "section-registered" },
-							t("registeredSection", { n: registered.length }),
+							{ className: "dpb-section", key: "section-manual" },
+							t("registeredSection", { n: manual.length }),
 						),
 					);
-					for (const item of registered) {
+					for (const item of manual) {
 						nodes.push(
 							h(Row, { key: item.id, item, t, busy, onOpen, onDismiss, onSuggest }),
 						);
 					}
 				}
-				if (abnormal.length > 0) {
+				if (auto.length > 0) {
 					nodes.push(
 						h(
 							"div",
-							{ className: "dpb-section dpb-section-abnormal", key: "section-abnormal" },
-							t("abnormalSection", { n: abnormal.length }),
+							{ className: "dpb-section", key: "section-auto" },
+							t("scannedSection", { n: auto.length }),
 						),
 					);
-					for (const item of abnormal) {
+					for (const item of auto) {
 						nodes.push(
 							h(Row, { key: item.id, item, t, busy, onOpen, onDismiss, onSuggest }),
 						);
 					}
 				}
-				if (scanned.length > 0) {
+				if (interruptedGroup.length > 0) {
 					nodes.push(
 						h(
 							"div",
-							{ className: "dpb-section", key: "section-scanned" },
-							t("scannedSection", { n: scanned.length }),
+							{ className: "dpb-section dpb-section-abnormal", key: "section-interrupted" },
+							t("abnormalSection", { n: interruptedGroup.length }),
 						),
 					);
-					for (const item of scanned) {
+					for (const item of interruptedGroup) {
 						nodes.push(
 							h(Row, { key: item.id, item, t, busy, onOpen, onDismiss, onSuggest }),
 						);
