@@ -47,7 +47,7 @@ dsh --profile web --dump-config | grep planbox-dyb
 ```
 
 - 工具 `planbox_list` / `planbox_defer` / `planbox_resume` 可调用；
-- UI：侧栏底部时钟入口、每轮回答下「加入计划任务」、面板按会话分组（组内手动/自动/中断混排，回合由旧到新），底部「全部忽略」和「中断恢复」；
+- UI：侧栏底部时钟入口、每轮回答下「加入计划任务」、面板按会话分组（组内手动/发现/中断混排，回合由旧到新），底部「全部忽略」和「中断恢复」；
 - 「建议」填进输入框但不发送；「忽略」移除；异常中断恢复后记录消失；
 - 卸载：`dsh plugin --profile web remove dsh-planbox-dyb`，再确认 `--dump-config` 里没有该条目。
 

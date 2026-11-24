@@ -218,7 +218,8 @@ test('anchorOf points at the last real user message and turn', () => {
   assert.equal(anchor.kind, 'user');
 });
 
-test('manual registration takes over the same-turn automatic task', () => {
+test('manual registration wins over the same-turn automatic task in pending', async () => {
+  const { ctx } = fakeHost({ sessions: [] });
   const store = tempStore();
   const auto = deferTask(store, {
     sessionId: 's1',
@@ -234,10 +235,13 @@ test('manual registration takes over the same-turn automatic task', () => {
     prompt: '手动任务',
     anchor: { turn: 5, seq: 50, at: 5_000, kind: 'user' },
   });
-  assert.equal(store.queue().length, 1);
-  assert.equal(store.queue()[0].id, manual.id);
-  assert.equal(store.queue()[0].origin, 'manual');
-  assert.equal(store.queue().find((item) => item.id === auto.id), undefined);
+  assert.equal(store.queue().length, 2);
+
+  const pending = await collectPending(ctx, store, { now: 6_000 });
+  assert.equal(pending.items.length, 1);
+  assert.equal(pending.items[0].id, manual.id);
+  assert.equal(pending.items[0].kind, 'manual');
+  assert.ok(store.queue().some((item) => item.id === auto.id));
 });
 
 test('collectPending lets a manual task hide same-turn auto/interrupted items', async () => {
@@ -1201,7 +1205,7 @@ test('abnormalWindowMs defaults to 7 days and honours planbox/legacy env', () =>
   }
 });
 
-test('planbox_list lists model-registered tasks under 自动', async () => {
+test('planbox_list lists model-registered tasks under 发现', async () => {
   const { ctx } = fakeHost({
     sessions: [
       {
@@ -1223,7 +1227,7 @@ test('planbox_list lists model-registered tasks under 自动', async () => {
   assert.equal(value.count, 1);
 
   const text = list.output.render({}, value)[0].text;
-  assert.match(text, /【自动】/);
+  assert.match(text, /【发现】/);
   assert.match(text, /模型登记会话/);
   assert.doesNotMatch(text, /【手动】/);
 });

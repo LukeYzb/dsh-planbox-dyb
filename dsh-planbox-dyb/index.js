@@ -55,10 +55,11 @@ const SCAN_CONCURRENCY = 6;
 /** 异常中断默认只回溯 7 天，避免历史 error/interrupted 会话永远堆在面板里。 */
 const DEFAULT_ABNORMAL_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 /** 助手结尾的“需要重启”只自动收最近 24 小时的会话，避免历史会话全部堆进来。 */
-const RESTART_WINDOW_MS = 24 * 60 * 60 * 1000;
-const RESTART_NEEDED_PATTERNS = [
-  /(?<!不)重启[\s\S]{0,5}(?<!不)需要/,
-  /(?<!不)需要[\s\S]{0,5}(?<!不)重启/,
+const DEFAULT_RESTART_WINDOW_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_RESTART_GAP = 5;
+const RESTART_NEEDED_PATTERN = (gap) => [
+  new RegExp(`(?<!不)重启[\\s\\S]{0,${gap}}(?<!不)需要`),
+  new RegExp(`(?<!不)需要[\\s\\S]{0,${gap}}(?<!不)重启`),
 ];
 const MARKER_PATTERNS = [
   /等?重启后(?:继续|接着)/,
@@ -346,7 +347,7 @@ export function createStore(options = {}) {
       );
     },
 
-    /** 新增：自动按会话更新；手动只在同一回合内更新，不同回合分别保留；手动会收编同回合的自动项。 */
+    /** 新增：自动按会话更新；手动只在同一回合内更新，不同回合分别保留。 */
     add(entry) {
       const automatic = entry.origin === 'model';
       const entryTurn = automatic
@@ -354,8 +355,8 @@ export function createStore(options = {}) {
         : Number(entry.anchor?.turn ?? 0) || Number(entry.anchor?.seq ?? 0) || 0;
       const items = store.queue().filter((item) => {
         if (item.sessionId !== entry.sessionId) return true;
-        const itemAutomatic = item.origin === 'model';
-        if (automatic) return !itemAutomatic;
+        if ((item.origin === 'model') !== automatic) return true;
+        if (automatic) return false;
         const itemTurn = Number(item.anchor?.turn ?? 0) || Number(item.anchor?.seq ?? 0) || 0;
         return itemTurn !== entryTurn;
       });
@@ -471,6 +472,7 @@ function queueItems(store) {
     .queue()
     .map((entry) => {
       const prompt = typeof entry.prompt === 'string' ? entry.prompt : '';
+      const origin = entry.origin === 'model' ? 'model' : 'manual';
       return {
         id: entry.id,
         source: 'queue',
@@ -479,7 +481,8 @@ function queueItems(store) {
         prompt,
         snippet: tailOf(prompt),
         detailSource: 'prompt',
-        origin: entry.origin === 'model' ? 'model' : 'manual',
+        origin,
+        kind: origin === 'model' ? 'auto' : 'manual',
         note: typeof entry.note === 'string' ? entry.note : '',
         snapshot: entry.snapshot && typeof entry.snapshot === 'object' ? entry.snapshot : null,
         anchor: normalizeAnchor(entry.anchor),
@@ -574,6 +577,7 @@ function detectCandidate(summary, tail, turn, options) {
     return {
       id: `abnormal:${sessionId}`,
       source: 'abnormal',
+      kind: 'interrupted',
       sessionId,
       title: summaryTitle(summary),
       snippet: tailOf(detail),
@@ -586,14 +590,16 @@ function detectCandidate(summary, tail, turn, options) {
   }
 
   const restartWindow =
-    Number(summary.updatedAt ?? 0) > 0 && now - Number(summary.updatedAt ?? now) <= RESTART_WINDOW_MS;
+    Number(summary.updatedAt ?? 0) > 0 &&
+    now - Number(summary.updatedAt ?? now) <= restartWindowMs();
   if (summary.running !== true && restartWindow && restartNeededIn(tail.lastAssistantText)) {
     return {
       id: `scan:${sessionId}`,
       source: 'scan',
+      kind: 'auto',
       sessionId,
       title: summaryTitle(summary),
-      snippet: snippetAround(tail.lastAssistantText, RESTART_NEEDED_PATTERNS),
+      snippet: snippetAround(tail.lastAssistantText, RESTART_NEEDED_PATTERN(restartGapChars())),
       prompt: tailOf(tail.lastAssistantText, 240),
       anchor: normalizeAnchor(options.anchor),
       updatedAt: Number(summary.updatedAt ?? options.now),
@@ -619,10 +625,26 @@ function detectCandidate(summary, tail, turn, options) {
   };
 }
 
-/** 助手最后一条消息是否明确说“需要重启 DSH”。 */
+/** 判断文本里“重启”和“需要”的间隔，可由 DSH_PLANBOX_RESTART_GAP 覆盖（0–20，默认 5）。 */
+export function restartGapChars() {
+  const raw = Number(process.env.DSH_PLANBOX_RESTART_GAP ?? DEFAULT_RESTART_GAP);
+  if (!Number.isFinite(raw) || raw < 0 || raw > 20) return DEFAULT_RESTART_GAP;
+  return Math.floor(raw);
+}
+
+/** 助手重启结论的自动收集窗口，可由 DSH_PLANBOX_RESTART_HOURS 覆盖（0 = 不限，默认 24 小时）。 */
+export function restartWindowMs() {
+  const raw = process.env.DSH_PLANBOX_RESTART_HOURS;
+  if (raw === undefined || raw.trim() === '') return DEFAULT_RESTART_WINDOW_MS;
+  const hours = Number(raw);
+  if (!Number.isFinite(hours) || hours < 0) return DEFAULT_RESTART_WINDOW_MS;
+  return hours === 0 ? Number.POSITIVE_INFINITY : hours * 60 * 60 * 1000;
+}
+
+/** 助手最后一条消息是否同时提到“重启”和“需要”（间隔内，且需要/重启前都不是“不”）。 */
 export function restartNeededIn(text) {
   const value = typeof text === 'string' ? text : '';
-  return RESTART_NEEDED_PATTERNS.some((pattern) => pattern.test(value));
+  return RESTART_NEEDED_PATTERN(restartGapChars()).some((pattern) => pattern.test(value));
 }
 
 /**
@@ -738,9 +760,14 @@ function turnOfItem(item) {
   return Number(item?.anchor?.turn ?? 0) || 0;
 }
 
-function manualTurnKey(item) {
-  const turn = turnOfItem(item);
-  return turn > 0 ? `${item.sessionId}\u0000${turn}` : '';
+/** 统一任务类别：manual / auto / interrupted。 */
+export function kindOf(item) {
+  if (item?.kind === 'manual' || item?.kind === 'auto' || item?.kind === 'interrupted') {
+    return item.kind;
+  }
+  if (item?.source === 'abnormal') return 'interrupted';
+  if (item?.source === 'queue' && item?.origin !== 'model') return 'manual';
+  return 'auto';
 }
 
 export async function collectPending(ctx, store, options = {}) {
@@ -749,32 +776,41 @@ export async function collectPending(ctx, store, options = {}) {
     scanCandidates(ctx, store, options),
   ]);
 
-  const manualKeys = new Set(
-    queue
-      .filter((item) => item.origin !== 'model' && manualTurnKey(item) !== '')
-      .map((item) => manualTurnKey(item)),
-  );
-  const visibleQueue = queue.filter(
-    (item) =>
-      item.origin !== 'model' || manualTurnKey(item) === '' || !manualKeys.has(manualTurnKey(item)),
-  );
-  // 自动登记项吞掉同会话的扫描结果；手动登记只吞掉同会话、同回合的自动/中断结果。
-  const known = new Set(
-    visibleQueue.filter((item) => item.origin === 'model').map((item) => item.sessionId),
-  );
-  const extra = scanned.items
-    .filter((item) => {
-      if (known.has(item.sessionId)) return false;
-      const key = manualTurnKey(item);
-      return key === '' || !manualKeys.has(key);
-    })
-    .sort((left, right) => right.updatedAt - left.updatedAt);
+  const priority = { auto: 1, interrupted: 2, manual: 3 };
+  const merged = new Map();
+  for (const item of [...queue, ...scanned.items]) {
+    const kind = kindOf(item);
+    const normalized = item.kind === kind ? item : { ...item, kind };
+    const key =
+      turnOfItem(normalized) > 0
+        ? `${normalized.sessionId}\u0000${turnOfItem(normalized)}`
+        : `id:${normalized.id}`;
+    const current = merged.get(key);
+    if (current === undefined) {
+      merged.set(key, normalized);
+      continue;
+    }
+    const currentPriority = priority[kindOf(current)];
+    const nextPriority = priority[kind];
+    if (nextPriority > currentPriority) {
+      merged.set(key, normalized);
+    } else if (
+      nextPriority === currentPriority &&
+      current.source !== 'queue' &&
+      normalized.source === 'queue'
+    ) {
+      merged.set(key, normalized);
+    }
+  }
 
-  const items = [...visibleQueue, ...extra].map((item) => ({ ...item, suggestion: suggestionFor(item) }));
+  const items = [...merged.values()]
+    .sort((left, right) => right.updatedAt - left.updatedAt)
+    .map((item) => ({ ...item, suggestion: suggestionFor(item) }));
+  const visibleQueue = items.filter((item) => item.source === 'queue');
   return {
     items,
     queueCount: visibleQueue.length,
-    scanCount: extra.length,
+    scanCount: items.length - visibleQueue.length,
     scannedAt: scanned.scannedAt,
     ...(scanned.scanError === undefined ? {} : { scanError: scanned.scanError }),
   };
@@ -1363,7 +1399,7 @@ export function createToolDefinitions(ctx, store) {
 
   const listTool = {
     name: 'planbox_list',
-    description: '列出计划任务：手动、自动、中断三类。',
+    description: '列出计划任务：手动、发现、中断三类。',
     parameters: { type: 'object', additionalProperties: false, properties: {} },
     output: {
       schema: {
@@ -1380,6 +1416,7 @@ export function createToolDefinitions(ctx, store) {
                 id: { type: 'string' },
                 source: { type: 'string' },
                 origin: { type: 'string' },
+                kind: { type: 'string' },
                 sessionId: { type: 'string' },
                 title: { type: 'string' },
                 anchor: {
@@ -1417,12 +1454,8 @@ export function createToolDefinitions(ctx, store) {
       render(_args, value) {
         if (value.count === 0) return [{ type: 'text', text: '当前没有计划任务。' }];
         const line = (item) => {
-          const tag =
-            item.source === 'abnormal'
-              ? '中断'
-              : item.source === 'queue' && item.origin !== 'model'
-                ? '手动'
-                : '自动';
+          const kind = kindOf(item);
+          const tag = kind === 'manual' ? '手动' : kind === 'interrupted' ? '中断' : '发现';
           const detail = item.snippet ? `\n  ${item.snippet}` : '';
           const anchor =
             item.anchor?.turn > 0
@@ -1432,19 +1465,15 @@ export function createToolDefinitions(ctx, store) {
                 : '';
           return `- [${tag}] ${item.title}（${item.sessionId}）${anchor}${detail}`;
         };
-        const manual = value.items.filter(
-          (item) => item.source === 'queue' && item.origin !== 'model',
-        );
-        const auto = value.items.filter((item) =>
-          item.source === 'queue' ? item.origin === 'model' : item.source === 'scan',
-        );
-        const interrupted = value.items.filter((item) => item.source === 'abnormal');
+        const manual = value.items.filter((item) => kindOf(item) === 'manual');
+        const auto = value.items.filter((item) => kindOf(item) === 'auto');
+        const interrupted = value.items.filter((item) => kindOf(item) === 'interrupted');
         const sections = [];
         if (manual.length > 0) {
           sections.push(`【手动】\n${manual.map(line).join('\n')}`);
         }
         if (auto.length > 0) {
-          sections.push(`【自动】\n${auto.map(line).join('\n')}`);
+          sections.push(`【发现】\n${auto.map(line).join('\n')}`);
         }
         if (interrupted.length > 0) {
           sections.push(`【中断】\n${interrupted.map(line).join('\n')}`);
@@ -1461,6 +1490,7 @@ export function createToolDefinitions(ctx, store) {
           id: item.id,
           source: item.source,
           origin: item.origin ?? 'manual',
+          kind: kindOf(item),
           sessionId: item.sessionId,
           title: item.title,
           ...(item.anchor === null || item.anchor === undefined ? {} : { anchor: item.anchor }),
