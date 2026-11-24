@@ -2,11 +2,11 @@
 
 ## 当前状态
 
-**已发布 npm `0.8.0`（latest，2026-11-24）。** `publish` 与 `mac` 同源且均为 0.8.0（含“侧栏入口靠右” `d9ff13d`）；`snbc_win` 仍是 0.6.0 开发分支。
+**已发布 npm `0.8.0`（latest，2026-11-24）。** `publish` 是 0.8.0（含“侧栏入口靠右” `d9ff13d`）；`mac` 仍是 0.7.0（待同步改名）；`snbc_win` 仍是 0.6.0 开发分支。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`、`keywords`、`engines` 已补齐；
 - registry 上 `latest = 0.8.0`，tarball 6 个文件、约 29 kB，只含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json`；
-- 0.8.0 在 Windows 与 macOS（DSH 0.2.2-rc.5、Node 24.19.0）上测试 **41 + 11** 全过；
+- 0.8.0 在 Windows 上测试 **41 + 11** 全过；0.7.0 在 macOS（DSH 0.2.2-rc.5、Node 24.19.0）同样 41 + 11；
 - 干净 Web profile 用 tarball 安装、`--dump-config`、宿主模块 import、卸载均验证通过；
 - 本机隔离 `DSH_HOME` 的空 profile 从 npm registry 安装 `0.8.0`，`--dump-config` 能看到 `planbox-dyb`；
 - 平台支持：宿主 Windows / macOS / Linux，客户端任意现代浏览器（含 iOS / iPadOS Safari）。
@@ -20,6 +20,7 @@
 | 截图 / GIF | 无 | README 与社区目录需要 |
 | 命名空间 | 数据目录 / API / 工具名较通用 | 后续版本建议加 `-dyb` 前缀并迁移 |
 | 系统提示开关 | 目前全局注入 | 后续版本可加配置关闭 |
+| CodeArts 仓库名 | 仍是 `dsh-auto-resume-dyb.git` | 网页改名后再更新 remote / package.repository |
 
 ## 发布前检查清单
 
@@ -111,7 +112,7 @@ npm publish --access public
 - `main`：设计/安装/使用/发布文档，不含代码；
 - `publish`：发布分支，0.8.0 从这里打包（含侧栏入口靠右）；
 - `snbc_win`：Windows 开发分支（0.6.0），功能成熟后合入 publish；
-- `mac`：macOS 设备分支，已同步到 `publish` 的 0.8.0（同一提交，不再单独偏离）；
+- `mac`：macOS 设备分支，仍为 0.7.0，待同步 0.8.0 改名；
 - 发布产物只从包含 `dsh-planbox-dyb/` 的 `publish` 分支生成。
 
 ## 明确不做

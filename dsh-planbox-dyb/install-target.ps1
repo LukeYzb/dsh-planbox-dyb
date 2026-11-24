@@ -1,4 +1,4 @@
-# 把 dsh-planbox-dyb 以 link 方式接入一个 DSH profile。
+﻿# 把 dsh-planbox-dyb 以 link 方式接入一个 DSH profile。
 # 只改 profile 的 package.json 和 node_modules 链接，不碰其它插件。
 [CmdletBinding()]
 param(
