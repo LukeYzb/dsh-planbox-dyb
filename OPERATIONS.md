@@ -91,7 +91,7 @@
 - 0.8.0 在 Windows 与 macOS（DSH `0.2.2-rc.5`、Node 24.19.0）上测试 **41 + 11** 全过；干净 Web profile 的 tarball 安装/卸载已验证；
 - DSH 仍是 developer preview，`sessionController`、slots、`uiWorkspace` 都可能变化；升级 DSH 后先跑两套测试；
 - 仅 Web profile；headless 没有侧栏/面板；
-- 与自动续跑类插件同时启用可能在重启后重复投递，建议二选一。
+- 与自动续跑插件可以共存；自动续跑过的会话不再列为异常中断，恢复前也会复核并跳过已继续的会话。
 
 ## 备份与迁移
 

@@ -121,4 +121,4 @@ git add -A; git commit -m "..."; git push
 - `install-target.ps1` 是 UTF-8 **BOM**，用编辑器另存时别去掉，否则 PowerShell 5.1 可能解析失败；
 - Windows 上 DSH 偶发 `SetNamedSecurityInfoW ... grantWrite` ACL 授权失败，按 DSH 的 ACL 诊断脚本处理；
 - **任何 JS 改动（`index.js` / `client.js`）都要重启 DSH**：client bundle 在宿主启动时读入内存并按内容做 immutable 版本缓存，F5 拿不到新代码。只有给 `hmr.root` 配了源码路径且另起客户端 dev server 时才可能免重启（本机配置，不入库）；
-- 别再装自动续跑类插件，两边会在重启后各发一条消息。
+- 可以和自动续跑类插件共存；PlanBox 会跳过已被自动续跑的异常项，不会重复发消息。

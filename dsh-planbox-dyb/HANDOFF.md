@@ -56,6 +56,6 @@ dsh --profile web --dump-config | grep planbox-dyb
 - 仅支持 Web profile；headless 没有侧栏和面板；
 - 任何 JS 改动都要重启 DSH：client bundle 由宿主启动时读入并做 immutable 版本缓存，F5 不够；
 - 单次最多扫最近 80 个会话，异常中断默认只回溯 7 天（`DSH_PLANBOX_ABNORMAL_DAYS` 可调）；
-- 与自动续跑类插件同装会重复投递，建议二选一；
+- 可与自动续跑类插件共存；已被自动续跑的异常项会从列表消失/恢复时跳过，不会重复发。
 - 浏览器接口无鉴权，端口对外暴露时 `/api/planbox/resume` 等于一个可写入口；
 - 系统提示全局注入 `planbox-dyb:policy`，公共发布前建议做成可配置关闭。
