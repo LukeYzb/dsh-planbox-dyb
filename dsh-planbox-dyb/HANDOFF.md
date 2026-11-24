@@ -4,9 +4,9 @@
 
 ## 快照信息
 
-- 插件：`dsh-planbox-dyb` 0.7.0（发布态，`private` 已移除，MIT）
+- 插件：`dsh-planbox-dyb` 0.8.3-mac.1（mac 实现；npm 已发布 0.8.0 来自 `snbc_win`）
 - 分支：`publish` = `mac`（0.7.0，含「侧栏入口靠右」）；`snbc_win` 仍为 0.6.0
-- 验证环境：DSH `0.2.2-rc.5`、Node 24.19.0、macOS 15.6；Windows 侧 0.7.0 同样跑过 41 + 11
+- 验证环境：DSH `0.2.2-rc.5`、Node 24.19.0、macOS 15.6；Windows 侧 0.8.3 同样跑过 47 + 13
 - 测试：`node test/host.test.mjs`（41 项）、`node test/client.test.mjs`（11 项）
 - 干净 profile：0.7.0 tarball 安装、`--dump-config`、宿主模块 import、卸载均已验证
 - 未包含：`node_modules`、`~/.dsh/profiles`、`~/.dsh/auto-resume` 数据、会话日志
