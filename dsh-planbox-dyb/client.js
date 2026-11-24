@@ -36,7 +36,6 @@ window.__ModuleLoader__.load({
 			anchorTurn: "第 {turn} 轮",
 			anchorTurnSeq: "第 {turn} 轮 · #{seq}",
 			anchorSeq: "消息 #{seq}",
-			viewAnchor: "已打开：{label}",
 			jumping: "跳转中",
 			resume: "继续",
 			view: "查看",
@@ -94,7 +93,6 @@ window.__ModuleLoader__.load({
 			anchorTurn: "Turn {turn}",
 			anchorTurnSeq: "Turn {turn} · #{seq}",
 			anchorSeq: "Message #{seq}",
-			viewAnchor: "Opened: {label}",
 			jumping: "Jumping",
 			resume: "Resume",
 			view: "View",
@@ -1166,10 +1164,6 @@ window.__ModuleLoader__.load({
 					panelState.pinnedId = itemId ?? null;
 					setPinnedId(itemId ?? null);
 					if (itemId !== null && itemId !== undefined) markJumping(itemId);
-					const label = anchorText(t, { anchor });
-					if (label !== "") {
-						setFillNotice({ bad: false, text: t("viewAnchor", { label }) });
-					}
 					let workspace = null;
 					try {
 						workspace = pluginCtx?.get?.("uiWorkspace") ?? null;
