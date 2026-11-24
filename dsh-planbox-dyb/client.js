@@ -12,7 +12,7 @@ window.__ModuleLoader__.load({
 		const ReactDOM = require("react-dom");
 		const h = React.createElement;
 
-		const NS = "auto-resume";
+		const NS = "planbox";
 		const API = "/api/planbox";
 		const POLL_MS = 60_000;
 		const CLIENT_VERSION = "0.8.3-mac.1";
@@ -1162,14 +1162,14 @@ window.__ModuleLoader__.load({
 
 		function apply(ctx) {
 			pluginCtx = ctx;
-			console.info(`[auto-resume-dyb] client v${CLIENT_VERSION}`);
+			console.info(`[planbox-dyb] client v${CLIENT_VERSION}`);
 
 			// 先注册侧栏入口：即使后面的 turnTail 注册失败，它也不会一起消失。
 			ctx.slots.inject("sidebar.footer.action", () =>
 				ctx.slots.register(
 					{
 						name: "sidebar.footer.action",
-						id: "auto-resume",
+						id: "planbox",
 						order: 20,
 						locale: NS,
 					},
@@ -1178,9 +1178,9 @@ window.__ModuleLoader__.load({
 			);
 
 			try {
-				ctx.effect(() => installStyles(), "auto-resume: styles");
+				ctx.effect(() => installStyles(), "planbox: styles");
 			} catch (error) {
-				console.warn("[auto-resume-dyb] styles failed:", error);
+				console.warn("[planbox-dyb] styles failed:", error);
 			}
 
 			if (ctx.locale !== undefined && typeof ctx.locale.register === "function") {
@@ -1191,7 +1191,7 @@ window.__ModuleLoader__.load({
 						disposeZh();
 						disposeEn();
 					};
-				}, "auto-resume: dictionaries");
+				}, "planbox: dictionaries");
 			}
 
 			try {
@@ -1199,7 +1199,7 @@ window.__ModuleLoader__.load({
 					ctx.slots.register(
 						{
 							name: "conversation.chat.turnTail",
-							id: "auto-resume-tail",
+							id: "planbox-tail",
 							order: -10,
 							locale: NS,
 							inject: (sessionId) => ({ sessionId }),
@@ -1208,7 +1208,7 @@ window.__ModuleLoader__.load({
 					),
 				);
 			} catch (error) {
-				console.warn("[auto-resume-dyb] turnTail slot failed:", error);
+				console.warn("[planbox-dyb] turnTail slot failed:", error);
 			}
 		}
 
