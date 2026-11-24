@@ -16,6 +16,7 @@ import {
   normalizeSnapshot,
   lastUserText,
   markerIn,
+  restartNeededIn,
   registerRoutes,
   resumeSelected,
   scanCandidates,
@@ -139,6 +140,39 @@ test('markerIn recognizes deferral phrases and ignores unrelated text', () => {
   assert.equal(markerIn('please continue after restart'), true);
   assert.equal(markerIn('今天重启了服务'), false);
   assert.equal(markerIn(''), false);
+});
+
+test('restartNeededIn detects the explicit DSH restart verdict', () => {
+  assert.equal(restartNeededIn('**DSH 重启：需要** —— 改了 client.js'), true);
+  assert.equal(restartNeededIn('DSH 重启：不需要'), false);
+  assert.equal(restartNeededIn('重启 DSH：需要'), true);
+  assert.equal(restartNeededIn('宿主半需要重启 DSH 才生效'), false);
+});
+
+test('scan auto-adds a conversation whose assistant says DSH restart is needed', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      {
+        sessionId: 'r1',
+        updatedAt: 5_000,
+        blank: false,
+        running: false,
+        projections: { values: { title: '需要重启的会话' } },
+      },
+    ],
+    events: {
+      r1: [
+        userEvent('改完给我结论', { kind: 'user' }, 1_000),
+        assistantEvent('已改完，需要重启 DSH。\n\n**DSH 重启：需要**', 4_000),
+        turnEndEvent('completed', {}, 4_500),
+      ],
+    },
+  });
+  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 6_000 });
+  assert.equal(scanned.items.length, 1);
+  assert.equal(scanned.items[0].source, 'scan');
+  assert.equal(scanned.items[0].anchor.turn, 1);
+  assert.match(scanned.items[0].prompt, /DSH 重启：需要/);
 });
 
 test('isAutoPrompt excludes our own prompts', () => {

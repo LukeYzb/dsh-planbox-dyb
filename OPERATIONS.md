@@ -88,7 +88,7 @@
 
 ## 兼容性
 
-- 0.8.4 候选在 Windows 上测试 **50 + 18** 全过；0.8.3 已发布版本为 47 + 13；0.7.0 在 macOS（DSH `0.2.2-rc.5`、Node 24.19.0）上 41 + 11；
+- 0.8.4 候选在 Windows 上测试 **52 + 18** 全过；0.8.3 已发布版本为 47 + 13；0.7.0 在 macOS（DSH `0.2.2-rc.5`、Node 24.19.0）上 41 + 11；
 - DSH 仍是 developer preview，`sessionController`、slots、`uiWorkspace` 都可能变化；升级 DSH 后先跑两套测试；
 - 仅 Web profile；headless 没有侧栏/面板；
 - 与自动续跑插件可以共存；自动续跑过的会话不再列为异常中断，恢复前也会复核并跳过已继续的会话。
