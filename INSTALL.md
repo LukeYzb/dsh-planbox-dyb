@@ -21,26 +21,26 @@
 ## 安装（Windows）
 
 ```powershell
-git clone --branch publish git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git
-cd dsh-auto-resume-dyb
-powershell -ExecutionPolicy Bypass -File .\dsh-auto-resume-dyb\install-target.ps1 -ProfileName web
+git clone --branch publish git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
+cd dsh-planbox-dyb
+powershell -ExecutionPolicy Bypass -File .\dsh-planbox-dyb\install-target.ps1 -ProfileName web
 ```
 
 脚本会：
 
-1. 备份 profile 的 `package.json`（`.bak-dsh-auto-resume-dyb-*`）；
-2. 写入 `"dsh-auto-resume-dyb": "link:<仓库>/dsh-auto-resume-dyb"`；
+1. 备份 profile 的 `package.json`（`.bak-dsh-planbox-dyb-*`）；
+2. 写入 `"dsh-planbox-dyb": "link:<仓库>/dsh-planbox-dyb"`；
 3. 加入 `dsh.profile.bundles`；
-4. 建立 `node_modules/dsh-auto-resume-dyb` junction。
+4. 建立 `node_modules/dsh-planbox-dyb` junction。
 
 只改这一个插件，不碰其它插件。`install-target.ps1` 为 UTF-8 BOM，另存时不要去掉。
 
 ## 安装（macOS / Linux）
 
 ```bash
-git clone --branch publish git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git
-cd dsh-auto-resume-dyb
-node dsh-auto-resume-dyb/apply-profile.mjs "$HOME/.dsh/profiles/web" "$PWD/dsh-auto-resume-dyb"
+git clone --branch publish git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
+cd dsh-planbox-dyb
+node dsh-planbox-dyb/apply-profile.mjs "$HOME/.dsh/profiles/web" "$PWD/dsh-planbox-dyb"
 ```
 
 > Windows 开发分支用 `--branch snbc_win`；发布版本用 `publish`。
@@ -56,8 +56,8 @@ node dsh-auto-resume-dyb/apply-profile.mjs "$HOME/.dsh/profiles/web" "$PWD/dsh-a
 
 ```powershell
 dsh --profile web --dump-config | Select-String auto-resume-dyb
-node dsh-auto-resume-dyb\test\host.test.mjs
-node dsh-auto-resume-dyb\test\client.test.mjs
+node dsh-planbox-dyb\test\host.test.mjs
+node dsh-planbox-dyb\test\client.test.mjs
 ```
 
 UI 上应看到：
@@ -71,7 +71,7 @@ UI 上应看到：
 
 ```powershell
 git pull --rebase
-powershell -ExecutionPolicy Bypass -File .\dsh-auto-resume-dyb\install-target.ps1 -ProfileName web
+powershell -ExecutionPolicy Bypass -File .\dsh-planbox-dyb\install-target.ps1 -ProfileName web
 ```
 
 `link:` 安装不需要重新拷贝文件，拉代码后重启 DSH 即可；只有 profile 路径或结构变化时才重跑脚本。
@@ -80,9 +80,9 @@ powershell -ExecutionPolicy Bypass -File .\dsh-auto-resume-dyb\install-target.ps
 
 先备份 profile 的 `package.json`，然后：
 
-1. 从 `dsh.profile.bundles` 移除 `dsh-auto-resume-dyb`；
-2. 从 `dependencies` 移除 `dsh-auto-resume-dyb`；
-3. 删除 `node_modules/dsh-auto-resume-dyb`（junction/软链）；
+1. 从 `dsh.profile.bundles` 移除 `dsh-planbox-dyb`；
+2. 从 `dependencies` 移除 `dsh-planbox-dyb`；
+3. 删除 `node_modules/dsh-planbox-dyb`（junction/软链）；
 4. 重启 DSH，确认侧栏入口、工具和系统提示 section 消失。
 
 数据默认保留在 `~/.dsh/auto-resume/`。确认不再使用后可删除：
@@ -108,7 +108,7 @@ Remove-Item "$env:USERPROFILE\.dsh\auto-resume" -Recurse -Force
 本插件目前不发布 npm，直接按上面的源码方式安装；不要依赖 registry。
 
 **profile 里出现两个同名条目 / 链接指向旧目录**  
-检查 `dependencies` 和 `node_modules` 是否都指向当前仓库的 `dsh-auto-resume-dyb/`。旧版本可能指向仓库根目录，重跑安装脚本即可修正。
+检查 `dependencies` 和 `node_modules` 是否都指向当前仓库的 `dsh-planbox-dyb/`。旧版本可能指向仓库根目录，重跑安装脚本即可修正。
 
 **Windows 报 `SetNamedSecurityInfoW ... grantWrite`**  
 这是 DSH 工作区 ACL 问题，不是插件问题；按 DSH 的 ACL 诊断流程处理。

@@ -1,7 +1,7 @@
 # 第二台设备接入清单
 
 > 从上到下照着做。默认那台是 **Windows / PowerShell**，macOS、Linux 的差异单独标出。
-> 仓库：`git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git`
+> 仓库：`git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git`
 >
 > `main` 只放设计文档；发布代码在 `publish`，设备分支为 `snbc_win`（Windows）和 `mac`。新设备按本文第 4 节克隆对应分支。
 
@@ -54,8 +54,8 @@ Host codehub.devcloud.cn-north-4.huaweicloud.com
 
 ```powershell
 cd F:\dev
-git clone --branch publish git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git
-cd dsh-auto-resume-dyb
+git clone --branch publish git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
+cd dsh-planbox-dyb
 ```
 
 > 普通安装/发布用 `publish`；Windows 开发用 `snbc_win`；macOS 开发用 `mac`。
@@ -69,13 +69,13 @@ cd dsh-auto-resume-dyb
 ## 5. 装进 profile
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\dsh-auto-resume-dyb\install-target.ps1 -ProfileName web
+powershell -ExecutionPolicy Bypass -File .\dsh-planbox-dyb\install-target.ps1 -ProfileName web
 ```
 
 macOS / Linux：
 
 ```bash
-node dsh-auto-resume-dyb/apply-profile.mjs "$HOME/.dsh/profiles/web" "$PWD/dsh-auto-resume-dyb"
+node dsh-planbox-dyb/apply-profile.mjs "$HOME/.dsh/profiles/web" "$PWD/dsh-planbox-dyb"
 ```
 
 脚本只做三件事：备份 profile 的 `package.json` → 加 `link:` 依赖和 bundle → 建 `node_modules` 链接。不碰其它插件。
@@ -87,10 +87,10 @@ node dsh-auto-resume-dyb/apply-profile.mjs "$HOME/.dsh/profiles/web" "$PWD/dsh-a
 dsh --profile web --dump-config | Select-String auto-resume-dyb
 
 # 2) 宿主测试 41 项（publish 0.7.0；snbc_win 0.6.0 为 39 项）
-node dsh-auto-resume-dyb\test\host.test.mjs
+node dsh-planbox-dyb\test\host.test.mjs
 
 # 3) 客户端测试 11 项
-node dsh-auto-resume-dyb\test\client.test.mjs
+node dsh-planbox-dyb\test\client.test.mjs
 ```
 
 4）重启 DSH，浏览器 **F5**，确认：侧栏底部时钟图标、回答下方「加入计划任务」、面板分区（已登记 / 异常中断 / 扫描到），底部有「全部忽略」和「恢复中断」。
@@ -107,8 +107,8 @@ node dsh-auto-resume-dyb\test\client.test.mjs
 ```powershell
 git pull --rebase        # 开工前
 # ...改代码...
-node dsh-auto-resume-dyb\test\host.test.mjs
-node dsh-auto-resume-dyb\test\client.test.mjs
+node dsh-planbox-dyb\test\host.test.mjs
+node dsh-planbox-dyb\test\client.test.mjs
 git add -A; git commit -m "..."; git push
 ```
 

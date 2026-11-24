@@ -1,4 +1,4 @@
-﻿# 把 dsh-auto-resume-dyb 以 link 方式接入一个 DSH profile。
+﻿# 把 dsh-planbox-dyb 以 link 方式接入一个 DSH profile。
 # 只改 profile 的 package.json 和 node_modules 链接，不碰其它插件。
 [CmdletBinding()]
 param(
@@ -16,8 +16,8 @@ if (-not (Test-Path -LiteralPath $manifestPath)) {
   throw "找不到插件 manifest：$manifestPath"
 }
 $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding utf8 | ConvertFrom-Json
-if ($manifest.name -ne 'dsh-auto-resume-dyb') {
-  throw "包名不是 dsh-auto-resume-dyb：$($manifest.name)"
+if ($manifest.name -ne 'dsh-planbox-dyb') {
+  throw "包名不是 dsh-planbox-dyb：$($manifest.name)"
 }
 if (-not (Test-Path -LiteralPath (Join-Path $SourceDir 'cordis.patch.yml'))) {
   throw "缺少 cordis.patch.yml，安装后不会被 bundle 加载。"

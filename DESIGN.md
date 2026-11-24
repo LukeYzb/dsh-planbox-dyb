@@ -1,4 +1,4 @@
-# dsh-auto-resume-dyb 设计说明
+# dsh-planbox-dyb 设计说明
 
 ## 1. 目标与命名
 

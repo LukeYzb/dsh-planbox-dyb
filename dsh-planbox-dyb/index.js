@@ -1,5 +1,5 @@
 /**
- * dsh-auto-resume-dyb — 宿主侧。
+ * dsh-planbox-dyb — 宿主侧。
  *
  * 做三件事：
  *   1. 登记：模型在用户说“等重启后继续”时调用 defer_resume，把任务写进持久队列；
