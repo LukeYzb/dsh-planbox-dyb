@@ -80,7 +80,7 @@
 ## 安全与隐私
 
 - 插件**只读本地会话日志**（`sessionController`），不发起外部网络请求；
-- 队列、忽略记录、快照以明文保存在 `~/.dsh/auto-resume/`；
+- 队列、忽略记录、快照以明文保存在 `~/.dsh/auto-resume/`，按系统 umask 的默认权限写入（通常文件 0644、目录 0755）；同机多账号或共享目录场景请自行收紧权限；
 - 续跑消息会发给对应会话，可能触发模型调用和费用；恢复前请审核；
 - 系统提示 section `auto-resume-dyb:policy` 会注入所有会话，提醒模型在必须重启时登记；
 - HTTP 路由走 DSH 自身的鉴权，不要额外暴露到公网；
@@ -88,7 +88,7 @@
 
 ## 兼容性
 
-- 验证于 DSH `0.2.2-rc.1`、Node 26.13.1、Windows；macOS 上做过 API 兼容性复核；
+- 0.7.0 在 Windows 与 macOS（DSH `0.2.2-rc.5`、Node 24.19.0）上测试 **41 + 11** 全过；干净 Web profile 的 tarball 安装/卸载已验证；
 - DSH 仍是 developer preview，`sessionController`、slots、`uiWorkspace` 都可能变化；升级 DSH 后先跑两套测试；
 - 仅 Web profile；headless 没有侧栏/面板；
 - 与自动续跑类插件同时启用可能在重启后重复投递，建议二选一。
