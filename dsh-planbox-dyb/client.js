@@ -741,8 +741,22 @@ window.__ModuleLoader__.load({
 		function Panel(props) {
 			const { t, items, loading, busy, busyAction, error, result, pinnedId, jumpingId, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll } = props;
 			const [confirmDismiss, setConfirmDismiss] = React.useState(false);
+			const confirmRef = React.useRef(null);
+			const ignoreAllRef = React.useRef(null);
 			// 「中断恢复」只处理异常中断项，其余任务由用户自己审核。
 			const interrupted = restorableItems(items);
+
+			React.useEffect(() => {
+				if (!confirmDismiss) return undefined;
+				const onPointerDown = (event) => {
+					const target = event.target;
+					if (confirmRef.current?.contains(target)) return;
+					if (ignoreAllRef.current?.contains(target)) return;
+					setConfirmDismiss(false);
+				};
+				document.addEventListener("pointerdown", onPointerDown, true);
+				return () => document.removeEventListener("pointerdown", onPointerDown, true);
+			}, [confirmDismiss]);
 
 			React.useEffect(() => {
 				const onKeyDown = (event) => {
@@ -879,7 +893,7 @@ window.__ModuleLoader__.load({
 					confirmDismiss
 						? h(
 								"div",
-								{ className: "dpb-confirm" },
+								{ className: "dpb-confirm", ref: confirmRef },
 								h("span", { className: "dpb-confirm-text" }, t("ignoreAllConfirm", { n: items.length })),
 								h(
 									"button",
@@ -916,6 +930,7 @@ window.__ModuleLoader__.load({
 								{
 									type: "button",
 									className: "dpb-secondary",
+									ref: ignoreAllRef,
 									disabled: busy || items.length === 0,
 									onClick: () => setConfirmDismiss(true),
 								},
