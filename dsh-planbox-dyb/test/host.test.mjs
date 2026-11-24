@@ -180,6 +180,73 @@ test('anchorOf points at the last real user message and turn', () => {
   assert.equal(anchor.kind, 'user');
 });
 
+test('manual registration takes over the same-turn automatic task', () => {
+  const store = tempStore();
+  const auto = deferTask(store, {
+    sessionId: 's1',
+    title: '自动',
+    prompt: '自动任务',
+    origin: 'model',
+    anchor: { turn: 5, seq: 50, at: 5_000, kind: 'user' },
+  });
+  assert.equal(store.queue().length, 1);
+  const manual = deferTask(store, {
+    sessionId: 's1',
+    title: '手动',
+    prompt: '手动任务',
+    anchor: { turn: 5, seq: 50, at: 5_000, kind: 'user' },
+  });
+  assert.equal(store.queue().length, 1);
+  assert.equal(store.queue()[0].id, manual.id);
+  assert.equal(store.queue()[0].origin, 'manual');
+  assert.equal(store.queue().find((item) => item.id === auto.id), undefined);
+});
+
+test('collectPending lets a manual task hide same-turn auto/interrupted items', async () => {
+  const { ctx } = fakeHost();
+  const store = tempStore();
+  const manual = deferTask(store, {
+    sessionId: 's1',
+    title: '手动',
+    prompt: '手动任务',
+    anchor: { turn: 3, seq: 30, at: 3_000, kind: 'user' },
+  });
+  store.scanCache = {
+    at: Date.now(),
+    value: {
+      items: [
+        {
+          id: 'scan:s1',
+          source: 'scan',
+          sessionId: 's1',
+          title: '自动',
+          snippet: '自动任务',
+          prompt: '',
+          anchor: { turn: 3, seq: 30, at: 3_000, kind: 'user' },
+          updatedAt: 3_000,
+        },
+        {
+          id: 'abnormal:s1',
+          source: 'abnormal',
+          sessionId: 's1',
+          title: '中断',
+          snippet: '中断任务',
+          prompt: '',
+          anchor: { turn: 4, seq: 40, at: 4_000, kind: 'user' },
+          updatedAt: 4_000,
+        },
+      ],
+      scannedAt: Date.now(),
+    },
+  };
+
+  const pending = await collectPending(ctx, store, { now: Date.now() });
+  assert.deepEqual(
+    pending.items.map((item) => item.id),
+    [manual.id, 'abnormal:s1'],
+  );
+});
+
 test('manual registrations are separate per turn; automatic stays per session', () => {
   const store = tempStore();
   const manual = deferTask(store, {
