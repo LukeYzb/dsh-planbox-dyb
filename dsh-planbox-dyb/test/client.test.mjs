@@ -54,7 +54,7 @@ function loadClientModule() {
   const run = new Function('window', 'document', source);
   run(window, fakeDocument);
   assert.ok(window.definition, 'client module registered through window.__ModuleLoader__');
-  assert.equal(window.definition.id, 'dsh-auto-resume-dyb');
+  assert.equal(window.definition.id, 'dsh-planbox-dyb');
 
   const module = window.definition.factory((id) => {
     if (id === 'react') return fakeReact();
@@ -232,7 +232,7 @@ test('Row renders both row actions without relying on missing props', () => {
   const pinnedTree = Row({ item, t, busy: false, pinned: true, onOpen() {}, onDismiss() {} });
   assert.equal(pinnedTree.props['data-pinned'], 'true');
   const actions = tree.children[1];
-  assert.equal(actions.props.className, 'dar-row-actions');
+  assert.equal(actions.props.className, 'dpb-row-actions');
   assert.deepEqual(
     actions.children.map((button) => button.children[0]),
     ['suggest', 'view', 'dismiss'],
@@ -281,26 +281,26 @@ test('apply registers the footer entry and the turn-tail entry', () => {
   ]);
 
   const tail = specs.get('conversation.chat.turnTail');
-  assert.equal(tail.id, 'auto-resume-tail');
+  assert.equal(tail.id, 'planbox-tail');
   assert.equal(tail.order, -10);
   assert.equal(typeof tail.inject, 'function');
   assert.deepEqual(tail.inject('session-1'), { sessionId: 'session-1' });
   assert.equal(typeof tail.component, 'function');
 
   const footer = specs.get('sidebar.footer.action');
-  assert.equal(footer.id, 'auto-resume');
+  assert.equal(footer.id, 'planbox');
   assert.equal(footer.order, 20);
-  assert.equal(footer.locale, 'auto-resume');
+  assert.equal(footer.locale, 'planbox');
   assert.equal(typeof footer.component, 'function');
 
-  assert.deepEqual(languages.sort(), ['auto-resume:en', 'auto-resume:zh']);
+  assert.deepEqual(languages.sort(), ['planbox:en', 'planbox:zh']);
   assert.ok(effects.some((label) => /styles/.test(label)));
   assert.ok(effects.some((label) => /dictionaries/.test(label)));
   assert.equal(appended.length, 1);
   assert.equal(appended[0].tag, 'style');
-  assert.equal(appended[0].dataset.plugin, 'dsh-auto-resume-dyb');
-  assert.match(appended[0].textContent, /\.dar-panel/);
-  assert.match(appended[0].textContent, /\.dar-tail-btn/);
+  assert.equal(appended[0].dataset.plugin, 'dsh-planbox-dyb');
+  assert.match(appended[0].textContent, /\.dpb-panel/);
+  assert.match(appended[0].textContent, /\.dpb-tail-btn/);
 });
 
 test('clicking the row opens the session while row actions stay isolated', () => {
@@ -443,7 +443,7 @@ test('Row surfaces the first next step when a snapshot exists', () => {
 
   const row = Row({ item, t, onOpen() {}, onDismiss() {} });
   const nextNode = row.children[0].children.find(
-    (child) => child && child.props && child.props.className === 'dar-next',
+    (child) => child && child.props && child.props.className === 'dpb-next',
   );
   assert.ok(nextNode, 'next-step line is rendered');
   assert.equal(nextNode.props.title, next.full);

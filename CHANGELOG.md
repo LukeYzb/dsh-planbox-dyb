@@ -3,6 +3,23 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化：
 开发中的改动记在 `-dev` 下，两台设备以版本号判断对方装的是哪一份。
 
+## [0.8.0] — 2026-11-24
+
+### 改名（破坏性）
+
+- 包名：`dsh-auto-resume-dyb` → **`dsh-planbox-dyb`**，版本 0.8.0；
+- loader / client module / 系统提示 section：`planbox-dyb`；
+- API：`/api/auto-resume/*` → `/api/planbox/*`；
+- 数据目录：`~/.dsh/auto-resume` → `~/.dsh/planbox`；首次启动自动复制旧 `pending.json` / `dismissed.json`；
+- 环境变量：`DSH_PLANBOX_DIR` / `DSH_PLANBOX_ABNORMAL_DAYS`；旧 `DSH_AUTO_RESUME_*` 保留兼容；
+- 工具：`defer_resume` / `list_pending_resumes` / `resume_pending_tasks` → `planbox_defer` / `planbox_list` / `planbox_resume`；
+- 客户端事件与 CSS 前缀：`dsh-planbox-dyb:changed` / `dpb-*`；
+- 旧 npm 包 `dsh-auto-resume-dyb` 标记 deprecated，指向新包。
+
+### 测试
+
+- 宿主 41 项、客户端 11 项全过；新增旧异常窗口环境变量兼容断言。
+
 ## [0.7.0] — 2026-11-24
 
 ### 发布

@@ -1,14 +1,14 @@
-# dsh-auto-resume-dyb 设计说明
+# dsh-planbox-dyb 设计说明
 
 ## 1. 目标与命名
 
 DSH 重启后，上一轮的收尾工作可能中断。插件用「计划任务」承载这些工作：
 
-- **主路径**：模型在结束本轮前调用 `defer_resume` 主动登记，附续跑说明和结构化快照；
+- **主路径**：模型在结束本轮前调用 `planbox_defer` 主动登记，附续跑说明和结构化快照；
 - **兜底**：每轮回答下方「加入计划任务」按钮；扫描最后一条真实用户消息里的“等重启后继续”；
 - **异常兜底**：最后一个回合 `error` / `interrupted` / 未正常收尾的会话，单独列为「异常中断」。
 
-“计划任务”是用户可见概念；工具名、路由、数据目录保持 `auto-resume` / `defer_resume` 不变，避免破坏已登记的队列。
+“计划任务”是用户可见概念；工具名、路由、数据目录保持 `planbox` / `planbox_defer` 不变，避免破坏已登记的队列。
 
 ### 1.1 非目标
 
@@ -24,7 +24,7 @@ DSH 重启后，上一轮的收尾工作可能中断。插件用「计划任务�
 
 ## 2. 数据模型
 
-数据目录：`~/.dsh/auto-resume/`
+数据目录：`~/.dsh/planbox/`
 
 - `pending.json`：`{ version: 1, items: [...] }`，登记队列；
 - `dismissed.json`：`{ [sessionId]: timestamp }`，忽略扫描结果，直到该会话再次更新。
@@ -35,16 +35,16 @@ DSH 重启后，上一轮的收尾工作可能中断。插件用「计划任务�
 |---|---|
 | `id` | `queue:<random>`；扫描/异常项为 `scan:<sessionId>` / `abnormal:<sessionId>` |
 | `sessionId` / `title` / `prompt` | 会话、展示标题（统一取会话名）、续跑说明 |
-| `origin` | `manual`（按钮/路由）或 `model`（`defer_resume`） |
+| `origin` | `manual`（按钮/路由）或 `model`（`planbox_defer`） |
 | `snapshot` | `nextSteps[]` / `filesTouched[]` / `verifyCommand` / `lastFailedCommand` |
 
 写入用临时文件 + rename 的原子写；读取失败按空队列处理。
 
 ## 3. 来源与检测
 
-1. **登记队列**：手动按钮、`/api/auto-resume/defer`、`defer_resume` 工具；同一会话只保留最新一条。
+1. **登记队列**：手动按钮、`/api/planbox/defer`、`planbox_defer` 工具；同一会话只保留最新一条。
 2. **扫描候选**：按更新时间倒序冷读最近 80 个会话尾部，只看最后一条 `source.kind === 'user'` 的消息，命中“等重启后继续”等明确说法；跳过注入的 `time-context`/`runtime-context`、`[自动继续]` 提示、subagent。
-3. **异常中断**：最后一个 `turn/end` 为 `error` 或 `interrupted`，或只有 `turn/start` 未正常收尾且会话不在运行；默认只看最近 7 天（`DSH_AUTO_RESUME_ABNORMAL_DAYS` 可调，`0` 不限）。手动停止 `aborted`、正常完成 `completed` 不算。
+3. **异常中断**：最后一个 `turn/end` 为 `error` 或 `interrupted`，或只有 `turn/start` 未正常收尾且会话不在运行；默认只看最近 7 天（`DSH_PLANBOX_ABNORMAL_DAYS` 可调，`0` 不限）。手动停止 `aborted`、正常完成 `completed` 不算。
 4. 同一会话按“登记 > 异常中断 > 扫描”去重；已忽略的扫描/异常项在该会话更新时间前不再出现。
 
 ## 4. 宿主接口
@@ -53,22 +53,22 @@ DSH 重启后，上一轮的收尾工作可能中断。插件用「计划任务�
 
 | 工具 | 作用 |
 |---|---|
-| `defer_resume` | 登记计划任务，支持 `title` / `prompt` / `nextSteps` / `filesTouched` / `verifyCommand` / `lastFailedCommand` |
-| `list_pending_resumes` | 列出计划任务，分区 已登记 / 异常中断 / 扫描到 |
-| `resume_pending_tasks` | 继续指定任务；不传 `ids` 时继续全部任务 |
+| `planbox_defer` | 登记计划任务，支持 `title` / `prompt` / `nextSteps` / `filesTouched` / `verifyCommand` / `lastFailedCommand` |
+| `planbox_list` | 列出计划任务，分区 已登记 / 异常中断 / 扫描到 |
+| `planbox_resume` | 继续指定任务；不传 `ids` 时继续全部任务 |
 
 ### HTTP
 
 | 路径 | 说明 |
 |---|---|
-| `GET /api/auto-resume/pending` | 列表；`?refresh=1` 跳过扫描缓存 |
-| `POST /api/auto-resume/defer` | body `{ sessionId }`，按钮登记 |
-| `POST /api/auto-resume/resume` | body `{ ids? }`，逐项返回结果 |
-| `POST /api/auto-resume/dismiss` | body `{ ids[] }`，删除登记或忽略扫描项 |
+| `GET /api/planbox/pending` | 列表；`?refresh=1` 跳过扫描缓存 |
+| `POST /api/planbox/defer` | body `{ sessionId }`，按钮登记 |
+| `POST /api/planbox/resume` | body `{ ids? }`，逐项返回结果 |
+| `POST /api/planbox/dismiss` | body `{ ids[] }`，删除登记或忽略扫描项 |
 
 ### 系统提示
 
-section `auto-resume-dyb:policy`（order 700）：要求模型在必须重启才能继续时先登记，而不是只让用户重启。
+section `planbox-dyb:policy`（order 700）：要求模型在必须重启才能继续时先登记，而不是只让用户重启。
 
 ## 5. 面板交互
 

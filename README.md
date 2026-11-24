@@ -1,8 +1,8 @@
-# dsh-auto-resume-dyb · 计划任务
+# dsh-planbox-dyb · 计划任务
 
 DSH 插件：把“重启前没做完的活”变成可审核的计划任务。模型主动登记 + 兜底扫描 + 异常中断检测，用户在侧栏面板里查看、填建议、恢复或忽略。
 
-**状态：已发布 npm `0.7.0`（latest）。** 本仓库 `main` 只放文档，代码在设备/发布分支。
+**状态：已发布 npm `0.8.0`（latest）。** 本仓库 `main` 只放文档，代码在设备/发布分支。
 
 **平台**：宿主 Windows / macOS / Linux；客户端任意现代浏览器，含 **iOS / iPadOS Safari**（已适配安全区、动态视口高度、触屏点击目标）。
 
@@ -30,34 +30,34 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 | 分支 | 用途 | 当前版本 |
 |---|---|---|
 | `main` | 设计/安装/使用/发布文档，不放代码 | — |
-| `publish` | 发布分支：0.7.0（含侧栏入口靠右） | 0.7.0 |
-| `mac` | macOS 设备工作分支（已同步 publish） | 0.7.0 |
+| `publish` | 发布分支：0.8.0（含侧栏入口靠右） | 0.8.0 |
+| `mac` | macOS 设备工作分支（已同步 publish） | 0.8.0 |
 | `snbc_win` | Windows 设备开发分支 | 0.6.0 |
 
 - 文档改动先落 `main`，再同步到 `publish` / 设备分支；
 - 功能改动先进设备分支，测试通过后再决定是否合入发布分支；
-- 发布打包从 `publish` 的 `dsh-auto-resume-dyb/` 目录进行，不要从 main 打。
+- 发布打包从 `publish` 的 `dsh-planbox-dyb/` 目录进行，不要从 main 打。
 
 ## 取代码
 
 ```bash
-git clone --branch publish git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git
-cd dsh-auto-resume-dyb
+git clone --branch publish git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
+cd dsh-planbox-dyb
 ```
 
 开发 Windows 分支时把 `--branch publish` 换成 `--branch snbc_win`。安装步骤见 [INSTALL.md](./INSTALL.md)。
 
 ## 远端
 
-华为云 CodeArts（IPD 项目 `dsh-auto-resume-dyb`）：
+华为云 CodeArts（IPD 项目 `dsh-planbox-dyb`）：
 
 ```
-git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git
+git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
 ```
 
 ## 不要提交
 
-`~/.dsh/profiles/web`（`link:` 绝对路径与本机 HMR 配置）、`~/.dsh/auto-resume`（计划队列）、`~/.dsh/sessions`（会话日志）、旧源码 `*.zip`。这些已写进 `.gitignore` 或本就不在仓库内。
+`~/.dsh/profiles/web`（`link:` 绝对路径与本机 HMR 配置）、`~/.dsh/planbox`（计划队列）、`~/.dsh/sessions`（会话日志）、旧源码 `*.zip`。这些已写进 `.gitignore` 或本就不在仓库内。
 
 ## 与市面自动方案的关系
 

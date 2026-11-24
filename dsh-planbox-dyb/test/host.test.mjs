@@ -34,7 +34,7 @@ async function waitFor(predicate, timeoutMs = 2_000) {
 }
 
 function tempStore() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-auto-resume-dyb-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-planbox-dyb-'));
   return createStore({ dataDir: dir });
 }
 
@@ -387,11 +387,11 @@ test('a registered task shows the tail of its prompt as the detail', async () =>
   assert.equal(tailOf('短任务', 180), '短任务');
 });
 
-test('defer_resume tool records the acting session id', async () => {
+test('planbox_defer tool records the acting session id', async () => {
   const store = tempStore();
   const { ctx } = fakeHost();
   const tools = createToolDefinitions(ctx, store);
-  const defer = tools.find((tool) => tool.name === 'defer_resume');
+  const defer = tools.find((tool) => tool.name === 'planbox_defer');
   assert.ok(defer);
 
   const value = await defer.execute(
@@ -437,11 +437,11 @@ test('the defer route registers the current session for one click', async () => 
   };
   registerRoutes(ctx, store, connection);
 
-  const handler = routes.get('/api/auto-resume/defer');
+  const handler = routes.get('/api/planbox/defer');
   assert.ok(handler, 'defer route registered');
 
   const response = await handler.fetch(
-    new Request('http://localhost/api/auto-resume/defer', {
+    new Request('http://localhost/api/planbox/defer', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ sessionId: 's1' }),
@@ -456,7 +456,7 @@ test('the defer route registers the current session for one click', async () => 
   assert.match(store.queue()[0].prompt, /等重启后继续/);
 
   const bad = await handler.fetch(
-    new Request('http://localhost/api/auto-resume/defer', {
+    new Request('http://localhost/api/planbox/defer', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({}),
@@ -465,11 +465,11 @@ test('the defer route registers the current session for one click', async () => 
   assert.equal(bad.status, 400);
 });
 
-test('resume_pending_tasks tool reports canonical counts', async () => {
+test('planbox_resume tool reports canonical counts', async () => {
   const { ctx } = fakeHost();
   const store = tempStore();
   const tools = createToolDefinitions(ctx, store);
-  const resume = tools.find((tool) => tool.name === 'resume_pending_tasks');
+  const resume = tools.find((tool) => tool.name === 'planbox_resume');
   assert.ok(resume);
 
   const value = await resume.execute({});
@@ -624,10 +624,10 @@ test('the dismiss route accepts abnormal ids', async () => {
   };
   registerRoutes({}, store, connection);
 
-  const handler = routes.get('/api/auto-resume/dismiss');
+  const handler = routes.get('/api/planbox/dismiss');
   assert.ok(handler, 'dismiss route registered');
   const response = await handler.fetch(
-    new Request('http://localhost/api/auto-resume/dismiss', {
+    new Request('http://localhost/api/planbox/dismiss', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ ids: ['abnormal:s1'] }),
@@ -854,27 +854,35 @@ test('an unlimited abnormal window still lists old interrupts', async () => {
   assert.equal(scanned.items[0].source, 'abnormal');
 });
 
-test('abnormalWindowMs defaults to 7 days and honours DSH_AUTO_RESUME_ABNORMAL_DAYS', () => {
-  const saved = process.env.DSH_AUTO_RESUME_ABNORMAL_DAYS;
+test('abnormalWindowMs defaults to 7 days and honours planbox/legacy env', () => {
+  const saved = process.env.DSH_PLANBOX_ABNORMAL_DAYS;
+  const savedLegacy = process.env.DSH_AUTO_RESUME_ABNORMAL_DAYS;
   try {
+    delete process.env.DSH_PLANBOX_ABNORMAL_DAYS;
     delete process.env.DSH_AUTO_RESUME_ABNORMAL_DAYS;
     assert.equal(abnormalWindowMs(), 7 * DAY_MS);
 
-    process.env.DSH_AUTO_RESUME_ABNORMAL_DAYS = '3';
+    process.env.DSH_PLANBOX_ABNORMAL_DAYS = '3';
     assert.equal(abnormalWindowMs(), 3 * DAY_MS);
 
-    process.env.DSH_AUTO_RESUME_ABNORMAL_DAYS = '0';
+    process.env.DSH_PLANBOX_ABNORMAL_DAYS = '0';
     assert.equal(abnormalWindowMs(), Number.POSITIVE_INFINITY);
 
-    process.env.DSH_AUTO_RESUME_ABNORMAL_DAYS = '不知道';
+    process.env.DSH_PLANBOX_ABNORMAL_DAYS = '不知道';
     assert.equal(abnormalWindowMs(), 7 * DAY_MS);
+
+    delete process.env.DSH_PLANBOX_ABNORMAL_DAYS;
+    process.env.DSH_AUTO_RESUME_ABNORMAL_DAYS = '2';
+    assert.equal(abnormalWindowMs(), 2 * DAY_MS);
   } finally {
-    if (saved === undefined) delete process.env.DSH_AUTO_RESUME_ABNORMAL_DAYS;
-    else process.env.DSH_AUTO_RESUME_ABNORMAL_DAYS = saved;
+    if (saved === undefined) delete process.env.DSH_PLANBOX_ABNORMAL_DAYS;
+    else process.env.DSH_PLANBOX_ABNORMAL_DAYS = saved;
+    if (savedLegacy === undefined) delete process.env.DSH_AUTO_RESUME_ABNORMAL_DAYS;
+    else process.env.DSH_AUTO_RESUME_ABNORMAL_DAYS = savedLegacy;
   }
 });
 
-test('list_pending_resumes lists model-registered tasks under 扫描到', async () => {
+test('planbox_list lists model-registered tasks under 扫描到', async () => {
   const { ctx } = fakeHost({
     sessions: [
       {
@@ -891,7 +899,7 @@ test('list_pending_resumes lists model-registered tasks under 扫描到', async 
   deferTask(store, { sessionId: 'm1', title: '模型登记的任务', prompt: '从第二步继续', origin: 'model' });
 
   const tools = createToolDefinitions(ctx, store);
-  const list = tools.find((tool) => tool.name === 'list_pending_resumes');
+  const list = tools.find((tool) => tool.name === 'planbox_list');
   const value = await list.execute({});
   assert.equal(value.count, 1);
 
@@ -925,18 +933,18 @@ test('normalizeSnapshot trims, limits and returns null when empty', () => {
   assert.equal(many.nextSteps.length, 12);
 });
 
-test('defer_resume stores the snapshot and the resume prompt carries it', async () => {
+test('planbox_defer stores the snapshot and the resume prompt carries it', async () => {
   const { ctx, prompts } = fakeHost();
   const store = tempStore();
   const tools = createToolDefinitions(ctx, store);
-  const defer = tools.find((tool) => tool.name === 'defer_resume');
+  const defer = tools.find((tool) => tool.name === 'planbox_defer');
 
   const value = await defer.execute(
     {
       title: '结构化续跑',
       prompt: '把 0.3.0 收尾',
       nextSteps: ['补 client 样式', '重跑两套测试'],
-      filesTouched: ['dsh-auto-resume-dyb/client.js'],
+      filesTouched: ['dsh-planbox-dyb/client.js'],
       verifyCommand: 'node test/host.test.mjs',
       lastFailedCommand: 'node test/client.test.mjs',
     },
@@ -949,7 +957,7 @@ test('defer_resume stores the snapshot and the resume prompt carries it', async 
   const text = prompts[prompts.length - 1].content[0].text;
   assert.match(text, /上次进度快照/);
   assert.match(text, /1\) 补 client 样式；2\) 重跑两套测试/);
-  assert.match(text, /涉及文件：dsh-auto-resume-dyb\/client\.js/);
+  assert.match(text, /涉及文件：dsh-planbox-dyb\/client\.js/);
   assert.match(text, /改完后验证：node test\/host\.test\.mjs/);
   assert.match(text, /上次失败的命令：node test\/client\.test\.mjs/);
 });

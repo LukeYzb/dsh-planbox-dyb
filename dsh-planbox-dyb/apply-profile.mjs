@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const PACKAGE_NAME = 'dsh-auto-resume-dyb';
+const PACKAGE_NAME = 'dsh-planbox-dyb';
 
 const [profileDirArg, sourceDirArg] = process.argv.slice(2);
 if (!profileDirArg || !sourceDirArg) {
