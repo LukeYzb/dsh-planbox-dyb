@@ -340,12 +340,19 @@ export function createStore(options = {}) {
       );
     },
 
-    /** 新增（同一会话、同一来源类别只保留最新一条；手动与自动分开）。 */
+    /** 新增：自动按会话更新；手动只在同一回合内更新，不同回合分别保留。 */
     add(entry) {
       const automatic = entry.origin === 'model';
-      const items = store.queue().filter(
-        (item) => !(item.sessionId === entry.sessionId && (item.origin === 'model') === automatic),
-      );
+      const entryTurn = automatic
+        ? 0
+        : Number(entry.anchor?.turn ?? 0) || Number(entry.anchor?.seq ?? 0) || 0;
+      const items = store.queue().filter((item) => {
+        if (item.sessionId !== entry.sessionId) return true;
+        if ((item.origin === 'model') !== automatic) return true;
+        if (automatic) return false;
+        const itemTurn = Number(item.anchor?.turn ?? 0) || Number(item.anchor?.seq ?? 0) || 0;
+        return itemTurn !== entryTurn;
+      });
       items.unshift(entry);
       writeJsonAtomic(queueFile, { version: 1, items });
       return entry;
