@@ -5,7 +5,7 @@
 **已发布 npm `0.8.3`（latest，2026-11-24）。** `publish` 是 0.8.3（含“侧栏入口靠右” `d9ff13d`）；`mac` 仍是 0.7.0（待同步改名）；`snbc_win` 仍是 0.6.0 开发分支。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`、`keywords`、`engines` 已补齐；
-- registry 上 `latest = 0.8.3`，tarball 6 个文件、约 29 kB，只含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json`；
+- registry 上 `latest = 0.8.3`，tarball 6 个文件、30.0 kB，只含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json`；
 - 0.8.3 在 Windows 上测试 **47 + 13** 全过；0.7.0 在 macOS（DSH 0.2.2-rc.5、Node 24.19.0）上 41 + 11；
 - 干净 Web profile 用 tarball 安装、`--dump-config`、宿主模块 import、卸载均验证通过；
 - 本机隔离 `DSH_HOME` 的空 profile 从 npm registry 安装 `0.8.3`，`--dump-config` 能看到 `planbox-dyb`；
@@ -58,6 +58,17 @@
 - [x] 无外部网络请求、无凭据读取、无命令执行（宿主只读写 `~/.dsh/planbox` 与 DSH 会话接口；浏览器只请求本地 `/api/planbox/*`）
 - [ ] 系统提示注入可配置关闭（当前不可配置，后续版本加）
 - [x] 数据文件权限与隐私说明（OPERATIONS「安全与隐私」+「数据」；文件按系统 umask 默认权限写入）
+
+## 0.8.3 Windows 验证记录
+
+- `node --check index.js/client.js` 通过；
+- 宿主 47 项、客户端 13 项全过；
+- tarball：6 个文件、30.0 kB，含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json`；
+- 隔离 `DSH_HOME` 的 verify profile 从 tarball 安装成功，`--dump-config` 显示 `planbox-dyb`，宿主模块 import 正常；
+- 隔离 DSH 实例（127.0.0.1:3097）API 冒烟：无 token 返回 401；带 token 后 `defer → pending → 同会话更新 → dismiss → 空列表` 全部符合预期；
+- 包内 README 只保留用户操作说明，无 API/工具/测试/版本号等内部信息。
+
+> macOS 0.8.3 和真实面板点击尚未验证，等 Mac 设备确认后再补这一项。
 
 ## 建议的 npm 元数据模板
 
