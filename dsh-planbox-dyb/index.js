@@ -57,8 +57,8 @@ const DEFAULT_ABNORMAL_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 /** 助手结尾的“需要重启”只自动收最近 24 小时的会话，避免历史会话全部堆进来。 */
 const RESTART_WINDOW_MS = 24 * 60 * 60 * 1000;
 const RESTART_NEEDED_PATTERNS = [
-  /DSH\s*重启\s*[：:]\s*需要/i,
-  /重启\s*DSH\s*[：:]\s*需要/i,
+  /(?<!不)重启[\s\S]{0,5}(?<!不)需要/,
+  /(?<!不)需要[\s\S]{0,5}(?<!不)重启/,
 ];
 const MARKER_PATTERNS = [
   /等?重启后(?:继续|接着)/,

@@ -142,11 +142,15 @@ test('markerIn recognizes deferral phrases and ignores unrelated text', () => {
   assert.equal(markerIn(''), false);
 });
 
-test('restartNeededIn detects the explicit DSH restart verdict', () => {
+test('restartNeededIn detects 重启/需要 within five characters unless negated', () => {
   assert.equal(restartNeededIn('**DSH 重启：需要** —— 改了 client.js'), true);
+  assert.equal(restartNeededIn('重启12345需要'), true);
+  assert.equal(restartNeededIn('重启123456需要'), false);
+  assert.equal(restartNeededIn('需要重启'), true);
   assert.equal(restartNeededIn('DSH 重启：不需要'), false);
-  assert.equal(restartNeededIn('重启 DSH：需要'), true);
-  assert.equal(restartNeededIn('宿主半需要重启 DSH 才生效'), false);
+  assert.equal(restartNeededIn('不需要重启 DSH'), false);
+  assert.equal(restartNeededIn('不重启，但需要刷新页面'), false);
+  assert.equal(restartNeededIn('这里需要重启 DSH 才生效'), true);
 });
 
 test('scan auto-adds a conversation whose assistant says DSH restart is needed', async () => {
@@ -732,7 +736,7 @@ test('restart-like assistant text alone is not a scan candidate', async () => {
     events: {
       a1: [
         userEvent('有个问题，点击后没有跳转到对应标签页'),
-        assistantEvent('找到原因了。宿主半需要重启 DSH 才生效；客户端半刷新页面即可。两个都做一下。'),
+        assistantEvent('找到原因了。宿主半不需要重启 DSH；客户端半刷新页面即可。两个都做一下。'),
       ],
     },
   });
