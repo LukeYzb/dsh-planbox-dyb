@@ -1,4 +1,4 @@
-# dsh-auto-resume-dyb · 计划任务
+# dsh-planbox-dyb · 计划任务
 
 DSH 插件：把“重启前没做完的活”变成可审核的计划任务。模型主动登记 + 兜底扫描 + 异常中断检测，用户在侧栏面板里查看、填建议、恢复或忽略。
 
@@ -36,23 +36,23 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 
 - 文档改动先落 `main`，再同步到 `publish` / 设备分支；
 - 功能改动先进设备分支，测试通过后再决定是否合入发布分支；
-- 发布打包从 `publish` 的 `dsh-auto-resume-dyb/` 目录进行，不要从 main 打。
+- 发布打包从 `publish` 的 `dsh-planbox-dyb/` 目录进行，不要从 main 打。
 
 ## 取代码
 
 ```bash
-git clone --branch publish git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git
-cd dsh-auto-resume-dyb
+git clone --branch publish git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
+cd dsh-planbox-dyb
 ```
 
 开发 Windows 分支时把 `--branch publish` 换成 `--branch snbc_win`。安装步骤见 [INSTALL.md](./INSTALL.md)。
 
 ## 远端
 
-华为云 CodeArts（IPD 项目 `dsh-auto-resume-dyb`）：
+华为云 CodeArts（IPD 项目 `dsh-planbox-dyb`）：
 
 ```
-git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git
+git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
 ```
 
 ## 不要提交

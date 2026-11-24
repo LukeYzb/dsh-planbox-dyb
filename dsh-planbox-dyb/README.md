@@ -1,4 +1,4 @@
-# dsh-auto-resume-dyb — 重启后的计划任务收件箱
+# dsh-planbox-dyb — 重启后的计划任务收件箱
 
 > 名字后缀 `-dyb` = 大尾巴（山东话读 yǐ bā）。
 
@@ -21,7 +21,7 @@
 - npm 元数据已就绪（`license` / `repository` / `keywords` / `engines`），包内只含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE`；
 - 版本 `0.7.0`（`publish` / `mac` 同源），`npm pack --dry-run` 可验证 tarball；
 - 干净 Web profile 用 0.7.0 tarball 完成安装、`--dump-config` 与卸载验证（macOS，DSH 0.2.2-rc.5）；
-- 安装既支持源码 `link:`（见 [../INSTALL.md](../INSTALL.md)），发布后也支持 `dsh plugin --profile web add dsh-auto-resume-dyb`。
+- 安装既支持源码 `link:`（见 [../INSTALL.md](../INSTALL.md)），发布后也支持 `dsh plugin --profile web add dsh-planbox-dyb`。
 
 ## 用法
 

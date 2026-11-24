@@ -1,12 +1,12 @@
 /**
- * dsh-auto-resume-dyb — 浏览器侧。
+ * dsh-planbox-dyb — 浏览器侧。
  *
  * 侧栏底部一个“计划任务”入口：列出已登记的计划任务和扫描到的“等重启后继续”会话。
  * 面板只做审核：建议 / 查看 / 忽略；底部的「恢复中断」只对异常中断项投递一句「继续」。
  * 面板浮在侧栏上方，点遮罩或 Esc 关闭。
  */
 window.__ModuleLoader__.load({
-	id: "dsh-auto-resume-dyb",
+	id: "dsh-planbox-dyb",
 	factory(require) {
 		const React = require("react");
 		const ReactDOM = require("react-dom");
@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({
 		const NS = "auto-resume";
 		const API = "/api/auto-resume";
 		const POLL_MS = 60_000;
-		const CLIENT_VERSION = "0.7.0";
+		const CLIENT_VERSION = "0.8.1";
 
 		const FALLBACK = {
 			open: "计划任务",
@@ -278,10 +278,10 @@ window.__ModuleLoader__.load({
 		].join("\n");
 
 		function installStyles() {
-			const previous = document.querySelector('style[data-plugin="dsh-auto-resume-dyb"]');
+			const previous = document.querySelector('style[data-plugin="dsh-planbox-dyb"]');
 			if (previous !== null) previous.remove();
 			const tag = document.createElement("style");
-			tag.dataset.plugin = "dsh-auto-resume-dyb";
+			tag.dataset.plugin = "dsh-planbox-dyb";
 			tag.textContent = STYLE_TEXT;
 			document.head.appendChild(tag);
 			return () => {
@@ -729,14 +729,14 @@ window.__ModuleLoader__.load({
 				const onChanged = () => {
 					void load(false);
 				};
-				window.addEventListener("dsh-auto-resume-dyb:changed", onChanged);
+				window.addEventListener("dsh-planbox-dyb:changed", onChanged);
 				const timer = window.setInterval(() => {
 					if (!open) void load(false);
 				}, POLL_MS);
 				return () => {
 					muted.current = true;
 					window.clearInterval(timer);
-					window.removeEventListener("dsh-auto-resume-dyb:changed", onChanged);
+					window.removeEventListener("dsh-planbox-dyb:changed", onChanged);
 				};
 			}, [load, open]);
 
@@ -1090,7 +1090,7 @@ window.__ModuleLoader__.load({
 						body: JSON.stringify({ sessionId }),
 					});
 					setState("done");
-					window.dispatchEvent(new CustomEvent("dsh-auto-resume-dyb:changed"));
+					window.dispatchEvent(new CustomEvent("dsh-planbox-dyb:changed"));
 				} catch (cause) {
 					setState("error");
 				}

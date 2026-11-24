@@ -3,6 +3,18 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化：
 开发中的改动记在 `-dev` 下，两台设备以版本号判断对方装的是哪一份。
 
+## [0.8.1] — 2026-11-24
+
+### 变更（破坏性：包名）
+
+- 包名与仓库改名为 `dsh-planbox-dyb`（原名 `dsh-auto-resume-dyb`）：目录、`package.json`、`cordis.patch.yml` 的 bundle 名、安装脚本、文档全部同步；`origin` 指向新仓库地址。
+- 运行时标识保持不变，旧数据无缝沿用：数据目录 `~/.dsh/auto-resume`、路由 `/api/auto-resume/*`、工具 `defer_resume` / `list_pending_resumes` / `resume_pending_tasks`、系统提示 section `auto-resume-dyb:policy`。
+- 本机 web profile 已删旧依赖并重新以 `link:` 接入新包名。
+
+### 说明
+
+- npm 上的 `0.8.0` 来自 `snbc_win` 分支的实现；`mac` 分支是并行实现，版本从 `0.8.1` 起，发布前需与 `snbc_win` 收敛。
+
 ## [0.7.0] — 2026-11-24
 
 ### 发布准备
@@ -145,7 +157,7 @@
 
 ### 工程化
 
-- 代码托管到华为云 CodeArts（IPD 项目 `dsh-auto-resume-dyb`），`main` 为集成分支。
+- 代码托管到华为云 CodeArts（IPD 项目 `dsh-planbox-dyb`），`main` 为集成分支。
 - 新增根目录 `README.md`（双设备克隆与安装流程）与 `.gitignore`（排除 `node_modules/`、`*.zip`、`.env`、`*.bak-*`）、`.gitattributes`（`*.ps1` 走 CRLF）。
 - 版本号与客户端日志版本统一为 `0.1.3-dev`。
 
@@ -162,5 +174,5 @@
 
 ## [0.1.1] — 迁移快照
 
-- 打包为 `dsh-auto-resume-dyb-src.zip`，用于在新设备上接手开发。
+- 打包为 `dsh-planbox-dyb-src.zip`，用于在新设备上接手开发。
 - 宿主侧 28 项、客户端侧 6 项测试全过；真实链路（冷会话唤醒、投递 `[自动继续]`）已验证。

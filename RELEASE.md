@@ -5,7 +5,7 @@
 **发布候选：`publish` 分支 0.7.0，尚未上传 npm。** `publish` 与 `mac` 同源且均为 0.7.0（含“侧栏入口靠右” `d9ff13d`）；`snbc_win` 仍是 0.6.0 开发分支。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`、`keywords`、`engines` 已补齐；
-- 包名 `dsh-auto-resume-dyb` 在 registry 上 **404（未被占用）**；
+- 包名 `dsh-planbox-dyb` 在 registry 上 **404（未被占用）**；
 - `npm pack --dry-run`：6 个文件、约 29 kB，只含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json`；
 - 0.7.0 在 Windows 与 macOS（DSH 0.2.2-rc.5、Node 24.19.0）上测试 **41 + 11** 全过；
 - 干净 Web profile 用 0.7.0 tarball 安装、`--dump-config`、宿主模块 import、卸载均验证通过；
@@ -29,7 +29,7 @@
 
 - [x] `package.json` 去掉 `"private": true`
 - [x] `version` 与 `client.js` 的 `CLIENT_VERSION` 一致（0.7.0）
-- [x] 加 `license`、`repository`（含 `directory: "dsh-auto-resume-dyb"`）、`author`
+- [x] 加 `license`、`repository`（含 `directory: "dsh-planbox-dyb"`）、`author`
 - [x] 加 `keywords`：`dsh`, `dsh-plugin`, `deepseek-harness`, `plan`, `resume`
 - [x] 加 `engines`（Node ≥ 20）
 - [x] `files` 包含 `LICENSE` / `README.md`，不包含测试、临时文件
@@ -64,15 +64,15 @@
 
 ```json
 {
-  "name": "dsh-auto-resume-dyb",
+  "name": "dsh-planbox-dyb",
   "version": "0.7.0",
   "description": "DSH 计划任务收件箱：重启前登记、重启后审核并恢复中断任务",
   "license": "MIT",
   "author": "ZhibinYU",
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@codehub.devcloud.cn-north-4.huaweicloud.com/b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git",
-    "directory": "dsh-auto-resume-dyb"
+    "url": "git+ssh://git@codehub.devcloud.cn-north-4.huaweicloud.com/b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git",
+    "directory": "dsh-planbox-dyb"
   },
   "keywords": ["dsh", "dsh-plugin", "deepseek-harness", "plan", "resume", "task-inbox", "cross-platform"],
   "engines": { "node": ">=20" }
@@ -84,7 +84,7 @@
 ## 打包与发布流程
 
 ```powershell
-cd <repo>\dsh-auto-resume-dyb
+cd <repo>\dsh-planbox-dyb
 git switch publish
 node test/host.test.mjs
 node test/client.test.mjs
@@ -113,7 +113,7 @@ npm publish --access public
 - `publish`：发布分支，0.7.0 从这里打包（含侧栏入口靠右）；
 - `snbc_win`：Windows 开发分支（0.6.0），功能成熟后合入 publish；
 - `mac`：macOS 设备分支，已同步到 `publish` 的 0.7.0（同一提交，不再单独偏离）；
-- 发布产物只从包含 `dsh-auto-resume-dyb/` 的 `publish` 分支生成。
+- 发布产物只从包含 `dsh-planbox-dyb/` 的 `publish` 分支生成。
 
 ## 明确不做
 

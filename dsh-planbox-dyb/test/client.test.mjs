@@ -54,7 +54,7 @@ function loadClientModule() {
   const run = new Function('window', 'document', source);
   run(window, fakeDocument);
   assert.ok(window.definition, 'client module registered through window.__ModuleLoader__');
-  assert.equal(window.definition.id, 'dsh-auto-resume-dyb');
+  assert.equal(window.definition.id, 'dsh-planbox-dyb');
 
   const module = window.definition.factory((id) => {
     if (id === 'react') return fakeReact();
@@ -298,7 +298,7 @@ test('apply registers the footer entry and the turn-tail entry', () => {
   assert.ok(effects.some((label) => /dictionaries/.test(label)));
   assert.equal(appended.length, 1);
   assert.equal(appended[0].tag, 'style');
-  assert.equal(appended[0].dataset.plugin, 'dsh-auto-resume-dyb');
+  assert.equal(appended[0].dataset.plugin, 'dsh-planbox-dyb');
   assert.match(appended[0].textContent, /\.dar-panel/);
   assert.match(appended[0].textContent, /\.dar-tail-btn/);
 });

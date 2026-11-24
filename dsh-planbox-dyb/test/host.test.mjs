@@ -34,7 +34,7 @@ async function waitFor(predicate, timeoutMs = 2_000) {
 }
 
 function tempStore() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-auto-resume-dyb-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-planbox-dyb-'));
   return createStore({ dataDir: dir });
 }
 
@@ -936,7 +936,7 @@ test('defer_resume stores the snapshot and the resume prompt carries it', async 
       title: '结构化续跑',
       prompt: '把 0.3.0 收尾',
       nextSteps: ['补 client 样式', '重跑两套测试'],
-      filesTouched: ['dsh-auto-resume-dyb/client.js'],
+      filesTouched: ['dsh-planbox-dyb/client.js'],
       verifyCommand: 'node test/host.test.mjs',
       lastFailedCommand: 'node test/client.test.mjs',
     },
@@ -949,7 +949,7 @@ test('defer_resume stores the snapshot and the resume prompt carries it', async 
   const text = prompts[prompts.length - 1].content[0].text;
   assert.match(text, /上次进度快照/);
   assert.match(text, /1\) 补 client 样式；2\) 重跑两套测试/);
-  assert.match(text, /涉及文件：dsh-auto-resume-dyb\/client\.js/);
+  assert.match(text, /涉及文件：dsh-planbox-dyb\/client\.js/);
   assert.match(text, /改完后验证：node test\/host\.test\.mjs/);
   assert.match(text, /上次失败的命令：node test\/client\.test\.mjs/);
 });
