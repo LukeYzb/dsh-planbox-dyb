@@ -355,6 +355,38 @@ window.__ModuleLoader__.load({
 		}
 		// 会话切换可能导致组件的宿主重新挂载；把面板开关和置顶项记在模块级，避免“查看”后面板消失。
 		const panelState = { open: false, pinnedId: null, jumpingId: null };
+		const RECENT_KEY = "dsh-planbox-dyb:recent-sessions";
+
+		function readRecentSessions() {
+			const recent = new Map();
+			try {
+				const raw = globalThis.localStorage?.getItem(RECENT_KEY);
+				if (typeof raw !== "string" || raw === "") return recent;
+				const parsed = JSON.parse(raw);
+				for (const [sessionId, at] of Object.entries(parsed ?? {})) {
+					const value = Number(at);
+					if (typeof sessionId === "string" && Number.isFinite(value)) recent.set(sessionId, value);
+				}
+			} catch {
+				/* 读取失败就按内存顺序 */
+			}
+			return recent;
+		}
+
+		const recentSessions = readRecentSessions();
+
+		function markSessionOpened(sessionId) {
+			if (typeof sessionId !== "string" || sessionId === "") return;
+			recentSessions.set(sessionId, Date.now());
+			try {
+				globalThis.localStorage?.setItem(
+					RECENT_KEY,
+					JSON.stringify(Object.fromEntries(recentSessions)),
+				);
+			} catch {
+				/* 存不下就只保留内存顺序 */
+			}
+		}
 
 		function emitJumping() {
 			if (
@@ -662,8 +694,8 @@ window.__ModuleLoader__.load({
 			return items.filter((item) => item.source === "abnormal");
 		}
 
-		/** 按会话聚合，手动/自动/中断混排；会话间按最近更新倒序，会话内按回合从旧到新。 */
-		function groupSessions(items) {
+		/** 按会话聚合，手动/自动/中断混排；最近点开过的会话优先，其余按任务最近更新。 */
+		function groupSessions(items, recent = recentSessions) {
 			const groups = new Map();
 			for (const item of items) {
 				const key = item.sessionId ?? "";
@@ -676,6 +708,7 @@ window.__ModuleLoader__.load({
 				.map(([sessionId, group]) => ({
 					sessionId,
 					title: String(group[0]?.title ?? ""),
+					openedAt: Number(recent?.get(sessionId) ?? 0),
 					items: group.sort(
 						(left, right) =>
 							Number(left.anchor?.turn ?? 0) - Number(right.anchor?.turn ?? 0) ||
@@ -684,7 +717,10 @@ window.__ModuleLoader__.load({
 							Number(left.updatedAt ?? 0) - Number(right.updatedAt ?? 0),
 					),
 				}))
-				.sort((left, right) => latest(right.items) - latest(left.items));
+				.sort(
+					(left, right) =>
+						(right.openedAt || latest(right.items)) - (left.openedAt || latest(left.items)),
+				);
 		}
 
 		/** 把正在查看的任务单独置顶，其余按会话聚合。 */
@@ -910,6 +946,7 @@ window.__ModuleLoader__.load({
 			const [pendingFill, setPendingFill] = React.useState(null);
 			const [fillNotice, setFillNotice] = React.useState(null);
 			const [jumpingId, setJumpingState] = React.useState(panelState.jumpingId);
+			const [, bumpRecent] = React.useState(0);
 			const loadSeq = React.useRef(0);
 			const busyRef = React.useRef(false);
 
@@ -1098,6 +1135,9 @@ window.__ModuleLoader__.load({
 
 			const openSession = React.useCallback(
 				(sessionId, itemId, anchor) => {
+					// 最近点开过的会话排到最前；切换可能导致组件重挂载，顺序也写进模块级缓存。
+					markSessionOpened(sessionId);
+					bumpRecent((value) => value + 1);
 					// 会话切换可能让组件重挂载，先把“面板开着 + 看的是哪条”同步写进模块状态。
 					panelState.open = true;
 					panelState.pinnedId = itemId ?? null;
@@ -1129,7 +1169,6 @@ window.__ModuleLoader__.load({
 				},
 				[t, markJumping, clearJumping],
 			);
-
 			const copySuggestion = React.useCallback(
 				async (text) => {
 					try {
@@ -1158,6 +1197,8 @@ window.__ModuleLoader__.load({
 					const workspace = clientService("uiWorkspace");
 					if (workspace && typeof workspace.openSession === "function") {
 						try {
+							markSessionOpened(item.sessionId);
+							bumpRecent((value) => value + 1);
 							workspace.openSession(item.sessionId);
 						} catch (cause) {
 							/* 切不过去也继续尝试填当前会话 */

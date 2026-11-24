@@ -179,6 +179,21 @@ test('groupSessions mixes manual/auto/interrupted per session, oldest turn first
   );
 });
 
+test('groupSessions puts the most recently opened session first', () => {
+  const { module } = loadClientModule();
+  const groups = module.__test.groupSessions(
+    [
+      { id: 's1', source: 'queue', origin: 'manual', sessionId: 's1', title: '较早的任务会话', updatedAt: 1_000 },
+      { id: 's2', source: 'queue', origin: 'manual', sessionId: 's2', title: '较新的任务会话', updatedAt: 2_000 },
+    ],
+    new Map([['s1', 5_000]]),
+  );
+  assert.deepEqual(
+    groups.map((group) => group.sessionId),
+    ['s1', 's2'],
+  );
+});
+
 test('orderPending pins the viewed item above session groups', () => {
   const { module } = loadClientModule();
   const orderPending = module.__test?.orderPending;
