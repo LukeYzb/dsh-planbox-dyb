@@ -2,25 +2,24 @@
 
 ## 当前状态
 
-**发布候选：`publish` 分支 0.7.0，尚未上传 npm。** `publish` 与 `mac` 同源且均为 0.7.0（含“侧栏入口靠右” `d9ff13d`）；`snbc_win` 仍是 0.6.0 开发分支。
+**已发布 npm `0.7.0`（latest，2026-11-24）。** `publish` 与 `mac` 同源且均为 0.7.0（含“侧栏入口靠右” `d9ff13d`）；`snbc_win` 仍是 0.6.0 开发分支。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`、`keywords`、`engines` 已补齐；
-- 包名 `dsh-auto-resume-dyb` 在 registry 上 **404（未被占用）**；
-- `npm pack --dry-run`：6 个文件、约 29 kB，只含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json`；
+- registry 上 `latest = 0.7.0`，tarball 6 个文件、约 29 kB，只含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json`；
 - 0.7.0 在 Windows 与 macOS（DSH 0.2.2-rc.5、Node 24.19.0）上测试 **41 + 11** 全过；
-- 干净 Web profile 用 0.7.0 tarball 安装、`--dump-config`、宿主模块 import、卸载均验证通过；
-- 本机 **未登录 npm**（`npm whoami` → ENEEDAUTH），发布前需 `npm login`；
+- 干净 Web profile 用 tarball 安装、`--dump-config`、宿主模块 import、卸载均验证通过；
+- 本机隔离 `DSH_HOME` 的空 profile 从 npm registry 安装 `0.7.0`，`--dump-config` 能看到 `auto-resume-dyb`；
 - 平台支持：宿主 Windows / macOS / Linux，客户端任意现代浏览器（含 iOS / iPadOS Safari）。
 
 ## 剩余待办
 
 | 项 | 现状 | 需要 |
 |---|---|---|
-| npm 账号 | 本机未登录 | `npm login` 后用有权限的账号发布 |
-| 干净 profile 安装 | tarball 安装/卸载已验证 | 启动 DSH 后的 UI 冒烟 |
+| 干净 profile 的 UI 冒烟 | tarball/npm 安装、dump-config 已验证 | 启动 DSH 后的 UI 冒烟 |
 | CI | 无 | 用 `npm test`（已包含两套测试）接 GitHub Actions 或等价流水线 |
 | 截图 / GIF | 无 | README 与社区目录需要 |
-| 命名空间 | 数据目录 / API / 工具名较通用 | 公共发布前建议加 `-dyb` 前缀并迁移 |
+| 命名空间 | 数据目录 / API / 工具名较通用 | 后续版本建议加 `-dyb` 前缀并迁移 |
+| 系统提示开关 | 目前全局注入 | 后续版本可加配置关闭 |
 
 ## 发布前检查清单
 
@@ -36,6 +35,7 @@
 
 ### 安装与运行
 
+- [x] npm publish `0.7.0`（latest，2026-11-24）
 - [x] 在**空 profile** 里安装 tarball（从内置 Web 模板新建空 profile，`dsh plugin add <tgz>`）
 - [x] `dsh --profile <name> --dump-config` 能看到 `auto-resume-dyb`
 - [ ] 重启 DSH 后侧栏入口、工具、系统提示都在
@@ -56,7 +56,7 @@
 
 - [x] LICENSE 与第三方许可核对（MIT；仓库只含自有代码，React 等运行时由 DSH 提供，不随包分发）
 - [x] 无外部网络请求、无凭据读取、无命令执行（宿主只读写 `~/.dsh/auto-resume` 与 DSH 会话接口；浏览器只请求本地 `/api/auto-resume/*`）
-- [ ] 系统提示注入可配置关闭（当前不可配置，建议发布前加）
+- [ ] 系统提示注入可配置关闭（当前不可配置，后续版本加）
 - [x] 数据文件权限与隐私说明（OPERATIONS「安全与隐私」+「数据」；文件按系统 umask 默认权限写入）
 
 ## 建议的 npm 元数据模板

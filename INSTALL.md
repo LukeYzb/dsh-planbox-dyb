@@ -2,7 +2,7 @@
 
 ## 当前发布状态
 
-**可发布候选，尚未上传 npm。** `publish` 分支为 0.7.0 发布版本（含侧栏入口靠右），包元数据与 `npm pack` 已校验；目前仍从 CodeHub 取代码、以本地 link 方式接入 profile。开发 Windows 分支时用 `snbc_win`（0.6.0）。
+**已发布 npm `0.7.0`（latest）。** 推荐直接 `dsh plugin add dsh-auto-resume-dyb`；也支持从 `publish` 分支源码 `link:` 安装（开发/离线）。
 
 发布进展见 [RELEASE.md](./RELEASE.md)。
 
@@ -18,7 +18,17 @@
 | 客户端平台 | 任意现代浏览器；iOS / iPadOS Safari 已适配安全区、动态视口高度与触屏点击目标 |
 | 网络 | 首次 clone 需要访问 CodeHub；安装本身不需要 registry |
 
-## 安装（Windows）
+## 安装（npm，推荐）
+
+```powershell
+dsh plugin --profile web add dsh-auto-resume-dyb
+```
+
+然后重启 DSH、浏览器 F5。插件没有第三方依赖，不需要编译。
+
+## 源码安装（Windows）
+
+> 开发或 registry 不可达时用这一节；普通安装用上面的 npm 方式。
 
 ```powershell
 git clone --branch publish git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git
@@ -35,7 +45,7 @@ powershell -ExecutionPolicy Bypass -File .\dsh-auto-resume-dyb\install-target.ps
 
 只改这一个插件，不碰其它插件。`install-target.ps1` 为 UTF-8 BOM，另存时不要去掉。
 
-## 安装（macOS / Linux）
+## 源码安装（macOS / Linux）
 
 ```bash
 git clone --branch publish git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git
