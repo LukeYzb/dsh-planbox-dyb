@@ -261,7 +261,10 @@ export function anchorOf(records) {
   for (const record of records) {
     const event = record && typeof record === 'object' && record.type === 'event' ? record.event : null;
     if (!event) continue;
-    if (event.type === 'turn/start') turn = Number(event.data?.turn ?? turn + 1) || turn + 1;
+    // 回合号出现在 turn/start、turn/end、step/start/end、developer/message 等事件上；
+    // 长回合的 turn/start 可能不在窗口内，所以取窗口里最后一个带 turn 的事件。
+    const eventTurn = Number(event.data?.turn);
+    if (Number.isFinite(eventTurn) && eventTurn > 0) turn = eventTurn;
     if (event.type === 'assistant/message') {
       seq = Number(event.seq ?? 0) || seq;
       at = Number(event.time ?? 0) || at;
@@ -284,7 +287,7 @@ async function anchorForSession(ctx, sessionId, signal) {
   if (typeof sessionId !== 'string' || sessionId === '') return null;
   try {
     const page = await ctx.sessionController.events(
-      { address: { kind: 'session', sessionId }, maxMessages: 30 },
+      { address: { kind: 'session', sessionId }, maxMessages: 80 },
       withTimeout(signal, 8_000),
     );
     return anchorOf(page?.records);

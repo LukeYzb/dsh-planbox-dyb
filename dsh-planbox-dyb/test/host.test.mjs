@@ -6,6 +6,7 @@ import test from 'node:test';
 
 import {
   abnormalWindowMs,
+  anchorOf,
   collectPending,
   continuedAfterTurnEnd,
   createStore,
@@ -1194,4 +1195,18 @@ test('kindOf and turnOf classify task records', () => {
   assert.equal(turnOf({ anchor: { turn: 4 } }), 4);
   assert.equal(turnOf({ anchor: null }), 0);
   assert.equal(turnOf({}), 0);
+});
+
+test('anchorOf takes the turn from step events when turn/start is outside the window', () => {
+  const records = [
+    userEvent('继续'),
+    {
+      type: 'event',
+      event: { type: 'step/start', seq: 7, time: 1_000, data: { turn: 12, step: 1 } },
+    },
+    assistantEvent('做完了'),
+  ];
+  const anchor = anchorOf(records);
+  assert.equal(anchor.turn, 12);
+  assert.ok(anchor.seq > 0);
 });
