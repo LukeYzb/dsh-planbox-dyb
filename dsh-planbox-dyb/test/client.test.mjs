@@ -426,6 +426,7 @@ test('revealTurn clicks the matching DSH turn navigator button', () => {
   const { module, fakeDocument } = loadClientModule();
   const previousSetTimeout = globalThis.setTimeout;
   let clicked = 0;
+  let finished = 0;
   fakeDocument.querySelector = () => null;
   fakeDocument.querySelectorAll = () => [
     {
@@ -440,11 +441,39 @@ test('revealTurn clicks the matching DSH turn navigator button', () => {
     return 0;
   };
   try {
-    module.__test.revealTurn(3);
+    module.__test.revealTurn(3, undefined, () => {
+      finished += 1;
+    });
     assert.equal(clicked, 1);
+    assert.equal(finished, 1);
   } finally {
     globalThis.setTimeout = previousSetTimeout;
   }
+});
+
+test('Row shows the animated jumping indicator next to the tag', () => {
+  const { module } = loadClientModule();
+  const tree = module.__test.Row({
+    item: {
+      id: 'queue:1',
+      source: 'queue',
+      origin: 'manual',
+      sessionId: 'session-1',
+      title: '任务',
+      prompt: '说明',
+      updatedAt: Date.now(),
+    },
+    t: (key) => key,
+    busy: false,
+    jumping: true,
+    onOpen() {},
+    onDismiss() {},
+  });
+  const head = tree.children[0].children[0];
+  const jumping = head.children.find((child) => child?.props?.className === 'dpb-jumping');
+  assert.ok(jumping);
+  assert.equal(jumping.children[0], 'jumping');
+  assert.equal(jumping.children[1].props.className, 'dpb-dots');
 });
 
 test('restorableItems only picks abnormally interrupted sessions', () => {

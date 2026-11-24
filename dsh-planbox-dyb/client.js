@@ -37,6 +37,7 @@ window.__ModuleLoader__.load({
 			anchorTurnSeq: "第 {turn} 轮 · #{seq}",
 			anchorSeq: "消息 #{seq}",
 			viewAnchor: "已打开：{label}",
+			jumping: "跳转中",
 			resume: "继续",
 			view: "查看",
 			resumeAll: "中断恢复",
@@ -94,6 +95,7 @@ window.__ModuleLoader__.load({
 			anchorTurnSeq: "Turn {turn} · #{seq}",
 			anchorSeq: "Message #{seq}",
 			viewAnchor: "Opened: {label}",
+			jumping: "Jumping",
 			resume: "Resume",
 			view: "View",
 			resumeAll: "Restore interrupted",
@@ -259,6 +261,12 @@ window.__ModuleLoader__.load({
 			".dpb-tag.queue{background:rgba(76,141,255,.18);color:#9dbcff}",
 			".dpb-tag.abnormal{background:rgba(229,72,77,.16);color:#ff9a9d}",
 			".dpb-tag.scan{background:rgba(255,196,0,.16);color:#e7c063}",
+			".dpb-jumping{flex:none;display:inline-flex;align-items:center;gap:3px;font-size:10px;line-height:15px;color:var(--dsw-alias-state-business-primary,#4c8dff)}",
+			".dpb-dots{display:inline-flex;gap:1px}",
+			".dpb-dots i{width:2px;height:2px;border-radius:50%;background:currentColor;animation:dpb-jumping-dot 1.1s infinite ease-in-out}",
+			".dpb-dots i:nth-child(2){animation-delay:.18s}",
+			".dpb-dots i:nth-child(3){animation-delay:.36s}",
+			"@keyframes dpb-jumping-dot{0%,80%,100%{opacity:.2}40%{opacity:1}}",
 			".dpb-section{padding:9px 9px 3px;font-size:10.5px;line-height:15px;letter-spacing:.03em;color:var(--dsw-alias-label-tertiary,#8b8f95)}",
 			".dpb-session{margin:0 0 6px;padding:0 4px 4px;border-left:2px solid var(--dsw-alias-border-secondary,rgba(255,255,255,.08))}",
 			".dpb-session-head{display:flex;align-items:center;gap:6px;padding:5px 5px 3px;font-size:10.5px;line-height:15px;color:var(--dsw-alias-label-secondary,#b6bac0)}",
@@ -346,7 +354,28 @@ window.__ModuleLoader__.load({
 			});
 		}
 		// 会话切换可能导致组件的宿主重新挂载；把面板开关和置顶项记在模块级，避免“查看”后面板消失。
-		const panelState = { open: false, pinnedId: null };
+		const panelState = { open: false, pinnedId: null, jumpingId: null };
+
+		function emitJumping() {
+			if (
+				typeof window !== "undefined" &&
+				typeof window.dispatchEvent === "function" &&
+				typeof CustomEvent !== "undefined"
+			) {
+				window.dispatchEvent(new CustomEvent("dsh-planbox-dyb:jumping"));
+			}
+		}
+
+		function setJumping(id) {
+			panelState.jumpingId = id;
+			emitJumping();
+		}
+
+		function finishJump(id) {
+			if (panelState.jumpingId !== id) return;
+			panelState.jumpingId = null;
+			emitJumping();
+		}
 
 		function tagFor(item) {
 			if (item.source === "abnormal") return { key: "abnormalTag", className: "abnormal" };
@@ -405,10 +434,20 @@ window.__ModuleLoader__.load({
 		}
 
 		/** 打开会话后尽量定位到锚点回合开头；只在新会话挂载后操作，避免误点旧会话的导航。 */
-		function revealTurn(turn, sessionId) {
-			if (!(turn > 0) || typeof document === "undefined") return;
+		function revealTurn(turn, sessionId, onDone) {
+			let settled = false;
+			const done = () => {
+				if (settled) return;
+				settled = true;
+				if (typeof onDone === "function") onDone();
+			};
+			if (!(turn > 0) || typeof document === "undefined") {
+				done();
+				return;
+			}
 			let attempts = 0;
 			const tick = () => {
+				if (settled) return;
 				const matches = sessionId
 					? document.querySelectorAll(`[data-conversation-session="${sessionId}"]`)
 					: [];
@@ -421,6 +460,7 @@ window.__ModuleLoader__.load({
 				if (sessionId && root === null) {
 					attempts += 1;
 					if (attempts < 40) globalThis.setTimeout(tick, 120);
+					else done();
 					return;
 				}
 				const buttons = root.querySelectorAll("button[data-index][aria-label]");
@@ -431,18 +471,24 @@ window.__ModuleLoader__.load({
 						new RegExp(`\\bturn ${turn}\\b`, "i").test(label)
 					) {
 						button.click();
+						// 按钮触发的是 DSH 自己的加载/滚动，留一点时间让指示器覆盖这段等待。
+						globalThis.setTimeout(done, 700);
 						return;
 					}
 				}
-				if (scrollTurnStart(turn, root)) return;
+				if (scrollTurnStart(turn, root)) {
+					done();
+					return;
+				}
 				attempts += 1;
 				if (attempts < 40) globalThis.setTimeout(tick, 120);
+				else done();
 			};
 			globalThis.setTimeout(tick, 180);
 		}
 
 		function Row(props) {
-			const { item, t, busy, pinned, hideTitle, onOpen, onDismiss, onSuggest } = props;
+			const { item, t, busy, pinned, hideTitle, jumping, onOpen, onDismiss, onSuggest } = props;
 			const queue = item.source === "queue";
 			const tag = tagFor(item);
 			const detail = queue ? item.snippet || item.prompt : item.snippet;
@@ -480,6 +526,20 @@ window.__ModuleLoader__.load({
 							? null
 							: h("span", { className: "dpb-title", title: item.title }, item.title),
 						h("span", { className: "dpb-tag " + tag.className }, t(tag.key)),
+						jumping
+							? h(
+									"span",
+									{ className: "dpb-jumping", "aria-live": "polite" },
+									t("jumping"),
+									h(
+										"span",
+										{ className: "dpb-dots", "aria-hidden": "true" },
+										h("i", null),
+										h("i", null),
+										h("i", null),
+									),
+								)
+							: null,
 					),
 					detail
 						? h("div", { className: "dpb-snippet", title: full || detail }, detail)
@@ -585,7 +645,7 @@ window.__ModuleLoader__.load({
 		}
 
 		function Panel(props) {
-			const { t, items, loading, busy, busyAction, error, result, pinnedId, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll } = props;
+			const { t, items, loading, busy, busyAction, error, result, pinnedId, jumpingId, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll } = props;
 			const [confirmDismiss, setConfirmDismiss] = React.useState(false);
 			// 「中断恢复」只处理异常中断项，其余任务由用户自己审核。
 			const interrupted = restorableItems(items);
@@ -618,7 +678,17 @@ window.__ModuleLoader__.load({
 						),
 					);
 					nodes.push(
-						h(Row, { key: pinned.id, item: pinned, t, busy, pinned: true, onOpen, onDismiss, onSuggest }),
+						h(Row, {
+							key: pinned.id,
+							item: pinned,
+							t,
+							busy,
+							pinned: true,
+							jumping: jumpingId === pinned.id,
+							onOpen,
+							onDismiss,
+							onSuggest,
+						}),
 					);
 				}
 				for (let index = 0; index < sessions.length; index += 1) {
@@ -643,6 +713,7 @@ window.__ModuleLoader__.load({
 								t,
 								busy,
 								hideTitle: true,
+								jumping: jumpingId === item.id,
 								onOpen,
 								onDismiss,
 								onSuggest,
@@ -788,6 +859,7 @@ window.__ModuleLoader__.load({
 			// 「建议」：pendingFill 非空时弹确认框；fillNotice 是短暂的操作反馈。
 			const [pendingFill, setPendingFill] = React.useState(null);
 			const [fillNotice, setFillNotice] = React.useState(null);
+			const [jumpingId, setJumpingState] = React.useState(panelState.jumpingId);
 			const loadSeq = React.useRef(0);
 			const busyRef = React.useRef(false);
 
@@ -799,11 +871,29 @@ window.__ModuleLoader__.load({
 				panelState.pinnedId = pinnedId;
 			}, [pinnedId]);
 
+			React.useEffect(() => {
+				const syncJumping = () => setJumpingState(panelState.jumpingId);
+				window.addEventListener("dsh-planbox-dyb:jumping", syncJumping);
+				return () => window.removeEventListener("dsh-planbox-dyb:jumping", syncJumping);
+			}, []);
+
+			const markJumping = React.useCallback((id) => {
+				panelState.jumpingId = id;
+				setJumpingState(id);
+				emitJumping();
+			}, []);
+
+			const clearJumping = React.useCallback((id) => {
+				finishJump(id);
+			}, []);
+
 			const closePanel = React.useCallback(() => {
 				panelState.open = false;
 				panelState.pinnedId = null;
+				panelState.jumpingId = null;
 				setOpen(false);
 				setPinnedId(null);
+				setJumpingState(null);
 			}, []);
 
 			const muted = React.useRef(false);
@@ -962,6 +1052,7 @@ window.__ModuleLoader__.load({
 					panelState.open = true;
 					panelState.pinnedId = itemId ?? null;
 					setPinnedId(itemId ?? null);
+					if (itemId !== null && itemId !== undefined) markJumping(itemId);
 					const label = anchorText(t, { anchor });
 					if (label !== "") {
 						setFillNotice({ bad: false, text: t("viewAnchor", { label }) });
@@ -975,15 +1066,18 @@ window.__ModuleLoader__.load({
 					if (workspace !== null && typeof workspace.openSession === "function") {
 						try {
 							workspace.openSession(sessionId);
-							revealTurn(anchor?.turn, sessionId);
+							revealTurn(anchor?.turn, sessionId, () => {
+								if (itemId !== null && itemId !== undefined) clearJumping(itemId);
+							});
 							return;
 						} catch (cause) {
 							/* 回退到 URL 跳转 */
 						}
 					}
+					if (itemId !== null && itemId !== undefined) clearJumping(itemId);
 					window.location.assign(`/?session=${encodeURIComponent(sessionId)}`);
 				},
-				[t],
+				[t, markJumping, clearJumping],
 			);
 
 			const copySuggestion = React.useCallback(
@@ -1175,6 +1269,7 @@ window.__ModuleLoader__.load({
 								error,
 								result,
 								pinnedId,
+								jumpingId,
 								onClose: closePanel,
 								onRefresh: () => load(true),
 								onOpen: openSession,
