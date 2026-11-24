@@ -48,6 +48,8 @@
 |---|---|---|
 | `DSH_PLANBOX_DIR` | `~/.dsh/planbox` | 数据目录；测试或多实例时覆盖 |
 | `DSH_PLANBOX_ABNORMAL_DAYS` | `7` | 异常中断回溯天数；`0` 不限；非法值退回 7 |
+| `DSH_PLANBOX_RESTART_HOURS` | `24` | 助手“重启+需要”结论自动收集窗口；`0` 不限 |
+| `DSH_PLANBOX_RESTART_GAP` | `5` | 「重启」「需要」最大间隔字符数（0–20） |
 
 ## 扫描与性能
 
