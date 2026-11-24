@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({
 		const NS = "planbox";
 		const API = "/api/planbox";
 		const POLL_MS = 60_000;
-		const CLIENT_VERSION = "0.8.3";
+		const CLIENT_VERSION = "0.8.4";
 
 		const FALLBACK = {
 			open: "计划任务",
@@ -379,6 +379,33 @@ window.__ModuleLoader__.load({
 			if (anchor.turn > 0) return t("anchorTurn", { turn: anchor.turn });
 			if (anchor.seq > 0) return t("anchorSeq", { seq: anchor.seq });
 			return "";
+		}
+
+		/** 打开会话后尽量定位到锚点回合；DSH 没暴露跳转 API，优先用聊天自带的回合导航按钮。 */
+		function revealTurn(turn) {
+			if (!(turn > 0) || typeof document === "undefined") return;
+			let attempts = 0;
+			const tick = () => {
+				const tail = document.querySelector(`[data-turn-tail="${turn}"]`);
+				if (tail !== null) {
+					tail.scrollIntoView({ block: "center", behavior: "auto" });
+					return;
+				}
+				const buttons = document.querySelectorAll("button[data-index][aria-label]");
+				for (const button of buttons) {
+					const label = button.getAttribute("aria-label") || "";
+					if (
+						label.includes(`第 ${turn} 轮`) ||
+						new RegExp(`\\bturn ${turn}\\b`, "i").test(label)
+					) {
+						button.click();
+						return;
+					}
+				}
+				attempts += 1;
+				if (attempts < 20) globalThis.setTimeout(tick, 120);
+			};
+			globalThis.setTimeout(tick, 250);
 		}
 
 		function Row(props) {
@@ -904,6 +931,7 @@ window.__ModuleLoader__.load({
 					if (workspace !== null && typeof workspace.openSession === "function") {
 						try {
 							workspace.openSession(sessionId);
+							revealTurn(anchor?.turn);
 							return;
 						} catch (cause) {
 							/* 回退到 URL 跳转 */
@@ -1240,6 +1268,7 @@ window.__ModuleLoader__.load({
 				tagFor,
 				restorableItems,
 				anchorText,
+				revealTurn,
 				nextStep,
 			},
 		};

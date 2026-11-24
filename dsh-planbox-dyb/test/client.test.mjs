@@ -36,6 +36,9 @@ function loadClientModule() {
     querySelector() {
       return null;
     },
+    querySelectorAll() {
+      return [];
+    },
     createElement(tag) {
       return {
         tag,
@@ -403,6 +406,31 @@ test('anchorText labels the task conversation anchor', () => {
   assert.equal(anchorText(t, { anchor: { turn: 3 } }), 'anchorTurn:{"turn":3}');
   assert.equal(anchorText(t, { anchor: { seq: 12 } }), 'anchorSeq:{"seq":12}');
   assert.equal(anchorText(t, {}), '');
+});
+
+test('revealTurn clicks the matching DSH turn navigator button', () => {
+  const { module, fakeDocument } = loadClientModule();
+  const previousSetTimeout = globalThis.setTimeout;
+  let clicked = 0;
+  fakeDocument.querySelector = () => null;
+  fakeDocument.querySelectorAll = () => [
+    {
+      getAttribute: () => '跳转到第 3 轮',
+      click: () => {
+        clicked += 1;
+      },
+    },
+  ];
+  globalThis.setTimeout = (callback) => {
+    callback();
+    return 0;
+  };
+  try {
+    module.__test.revealTurn(3);
+    assert.equal(clicked, 1);
+  } finally {
+    globalThis.setTimeout = previousSetTimeout;
+  }
 });
 
 test('restorableItems only picks abnormally interrupted sessions', () => {
