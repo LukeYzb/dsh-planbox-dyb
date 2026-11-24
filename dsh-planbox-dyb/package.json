@@ -1,6 +1,6 @@
 {
   "name": "dsh-planbox-dyb",
-  "version": "0.8.3",
+  "version": "0.8.4",
   "description": "PlanBox：DSH 计划任务收件箱——重启前登记、重启后审核并恢复中断任务。宿主 Windows / macOS / Linux，客户端任意现代浏览器（含 iOS / iPadOS Safari）。",
   "license": "MIT",
   "author": "ZhibinYU",
