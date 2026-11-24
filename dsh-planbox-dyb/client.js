@@ -29,7 +29,7 @@ window.__ModuleLoader__.load({
 			abnormalTag: "中断",
 			registeredSection: "手动（{n}）",
 			abnormalSection: "中断（{n}）",
-			pinnedSection: "正在查看",
+			pinnedSection: "当前详情",
 			scannedSection: "发现（{n}）",
 			sessionCount: "{n} 条",
 			running: "运行中",
@@ -38,7 +38,9 @@ window.__ModuleLoader__.load({
 			anchorSeq: "消息 #{seq}",
 			jumping: "跳转中",
 			resume: "继续",
-			view: "查看",
+			view: "详情",
+			openSession: "打开会话",
+			detailEmpty: "无更多详情",
 			resumeAll: "中断恢复",
 			ignoreAll: "全部忽略",
 			ignoreAllConfirm: "确定忽略全部 {n} 项？扫描/中断项会写入忽略记录。",
@@ -95,7 +97,9 @@ window.__ModuleLoader__.load({
 			anchorSeq: "Message #{seq}",
 			jumping: "Jumping",
 			resume: "Resume",
-			view: "View",
+			view: "Details",
+			openSession: "Open session",
+			detailEmpty: "No more details",
 			resumeAll: "Restore interrupted",
 			ignoreAll: "Ignore all",
 			ignoreAllConfirm: "Ignore all {n}? Scanned and interrupted items will be hidden.",
@@ -275,6 +279,9 @@ window.__ModuleLoader__.load({
 			".dpb-next{font-size:11px;line-height:16px;color:#9dbcff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
 			".dpb-snippet{font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-secondary,#b6bac0);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}",
 			".dpb-meta{display:flex;align-items:center;gap:5px;font-size:10.5px;line-height:15px;color:var(--dsw-alias-label-tertiary,#8b8f95);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+			".dpb-detail{margin-top:7px;padding:8px 9px;border-radius:8px;background:rgba(128,128,128,.1);font-size:11.5px;line-height:18px;color:var(--dsw-alias-label-secondary,#b6bac0);white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto;cursor:text}",
+			".dpb-detail-anchor{margin-top:6px;color:var(--dsw-alias-label-tertiary,#8b8f95);font-size:10.5px}",
+			".dpb-detail .dpb-mini{margin-top:7px}",
 			".dpb-anchor{flex:none;color:var(--dsw-alias-state-business-primary,#4c8dff)}",
 			".dpb-dot{opacity:.6}",
 			".dpb-row-actions{flex:none;display:flex;align-items:center;gap:2px}",
@@ -576,7 +583,19 @@ window.__ModuleLoader__.load({
 		}
 
 		function Row(props) {
-			const { item, t, busy, pinned, hideTitle, jumping, onOpen, onDismiss, onSuggest } = props;
+			const {
+				item,
+				t,
+				busy,
+				pinned,
+				hideTitle,
+				jumping,
+				expanded = false,
+				onOpen,
+				onDismiss,
+				onSuggest,
+				onDetail,
+			} = props;
 			const queue = item.source === "queue";
 			const tag = tagFor(item);
 			const detail = queue ? item.snippet || item.prompt : item.snippet;
@@ -586,9 +605,21 @@ window.__ModuleLoader__.load({
 				anchor === "" || !item.anchor?.at
 					? anchor
 					: `${anchor} · ${new Date(item.anchor.at).toLocaleString()}`;
-			// 整行可点：和「查看」同一条路径（跳转 + 置顶），行内按钮自己 stopPropagation。
-			const open = () => onOpen(item.sessionId, item.id, item.anchor);
 			const next = nextStep(item);
+			const detailParts = [];
+			if (full !== "") detailParts.push(full);
+			if (next !== null) detailParts.push(next.full);
+			if (item.snapshot?.filesTouched?.length) {
+				detailParts.push(`涉及文件：\n${item.snapshot.filesTouched.join("\n")}`);
+			}
+			if (item.snapshot?.verifyCommand) detailParts.push(`验证：${item.snapshot.verifyCommand}`);
+			if (item.snapshot?.lastFailedCommand) {
+				detailParts.push(`上次失败：${item.snapshot.lastFailedCommand}`);
+			}
+			const detailText = detailParts.join("\n\n");
+			const toggle = () => {
+				if (typeof onDetail === "function") onDetail(item);
+			};
 			return h(
 				"div",
 				{
@@ -597,11 +628,12 @@ window.__ModuleLoader__.load({
 					role: "button",
 					tabIndex: 0,
 					"aria-label": t("view"),
-					onClick: open,
+					"aria-expanded": expanded ? "true" : "false",
+					onClick: toggle,
 					onKeyDown: (event) => {
 						if (event.key !== "Enter" && event.key !== " ") return;
 						event.preventDefault();
-						open();
+						toggle();
 					},
 				},
 				h(
@@ -610,9 +642,7 @@ window.__ModuleLoader__.load({
 					h(
 						"div",
 						{ className: "dpb-row-head" },
-						hideTitle
-							? null
-							: h("span", { className: "dpb-title", title: item.title }, item.title),
+						hideTitle ? null : h("span", { className: "dpb-title" }, item.title),
 						h("span", { className: "dpb-tag " + tag.className }, t(tag.key)),
 						jumping
 							? h(
@@ -629,20 +659,41 @@ window.__ModuleLoader__.load({
 								)
 							: null,
 					),
-					detail
-						? h("div", { className: "dpb-snippet", title: full || detail }, detail)
-						: null,
-					next ? h("div", { className: "dpb-next", title: next.full }, next.text) : null,
+					detail ? h("div", { className: "dpb-snippet" }, detail) : null,
+					next ? h("div", { className: "dpb-next" }, next.text) : null,
 					h(
 						"div",
 						{ className: "dpb-meta" },
-						anchor !== ""
-							? h("span", { className: "dpb-anchor", title: anchorTitle }, anchor)
-							: null,
+						anchor !== "" ? h("span", { className: "dpb-anchor" }, anchor) : null,
 						h("span", null, ago(t, item.updatedAt)),
 						item.running ? h("span", { className: "dpb-dot" }, "·") : null,
 						item.running ? h("span", null, t("running")) : null,
 					),
+					expanded
+						? h(
+								"div",
+								{
+									className: "dpb-detail",
+									onClick: (event) => event.stopPropagation(),
+								},
+								h("div", { className: "dpb-detail-text" }, detailText === "" ? t("detailEmpty") : detailText),
+								anchorTitle !== ""
+									? h("div", { className: "dpb-detail-anchor" }, anchorTitle)
+									: null,
+								h(
+									"button",
+									{
+										type: "button",
+										className: "dpb-mini",
+										onClick: (event) => {
+											event.stopPropagation();
+											onOpen(item.sessionId, item.id, item.anchor);
+										},
+									},
+									t("openSession"),
+								),
+							)
+						: null,
 				),
 				h(
 					"div",
@@ -671,7 +722,7 @@ window.__ModuleLoader__.load({
 							"aria-label": t("view"),
 							onClick: (event) => {
 								event.stopPropagation();
-								onOpen(item.sessionId, item.id, item.anchor);
+								toggle();
 							},
 						},
 						t("view"),
@@ -739,10 +790,21 @@ window.__ModuleLoader__.load({
 		function Panel(props) {
 			const { t, items, loading, busy, busyAction, error, result, pinnedId, jumpingId, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll } = props;
 			const [confirmDismiss, setConfirmDismiss] = React.useState(false);
+			const [detailId, setDetailId] = React.useState(null);
 			const confirmRef = React.useRef(null);
 			const ignoreAllRef = React.useRef(null);
 			// 「中断恢复」只处理异常中断项，其余任务由用户自己审核。
 			const interrupted = restorableItems(items);
+
+			React.useEffect(() => {
+				if (detailId !== null && !items.some((item) => item.id === detailId)) {
+					setDetailId(null);
+				}
+			}, [detailId, items]);
+
+			const toggleDetail = React.useCallback((item) => {
+				setDetailId((current) => (current === item.id ? null : item.id));
+			}, []);
 
 			React.useEffect(() => {
 				if (!confirmDismiss) return undefined;
@@ -791,9 +853,11 @@ window.__ModuleLoader__.load({
 							busy,
 							pinned: true,
 							jumping: jumpingId === pinned.id,
+							expanded: detailId === pinned.id,
 							onOpen,
 							onDismiss,
 							onSuggest,
+							onDetail: toggleDetail,
 						}),
 					);
 				}
@@ -803,11 +867,7 @@ window.__ModuleLoader__.load({
 						h(
 							"div",
 							{ className: "dpb-session-head", key: "head" },
-							h(
-								"span",
-								{ className: "dpb-session-title", title: group.title },
-								group.title === "" ? t("title") : group.title,
-							),
+							h("span", { className: "dpb-session-title" }, group.title === "" ? t("title") : group.title),
 							h("span", { className: "dpb-session-count" }, t("sessionCount", { n: group.items.length })),
 						),
 					];
@@ -820,9 +880,11 @@ window.__ModuleLoader__.load({
 								busy,
 								hideTitle: true,
 								jumping: jumpingId === item.id,
+								expanded: detailId === item.id,
 								onOpen,
 								onDismiss,
 								onSuggest,
+								onDetail: toggleDetail,
 							}),
 						);
 					}

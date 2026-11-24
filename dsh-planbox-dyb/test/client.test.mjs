@@ -338,7 +338,7 @@ test('apply registers the footer entry and the turn-tail entry', () => {
   assert.match(appended[0].textContent, /\.dpb-tail-btn/);
 });
 
-test('clicking the row opens the session while row actions stay isolated', () => {
+test('clicking the row toggles details while row actions stay isolated', () => {
   const { module } = loadClientModule();
   const Row = module.__test?.Row;
   assert.equal(typeof Row, 'function');
@@ -355,20 +355,23 @@ test('clicking the row opens the session while row actions stay isolated', () =>
   };
   const opened = [];
   const dismissed = [];
+  const details = [];
   const tree = Row({
     item,
     t,
     onOpen: (sessionId, id) => opened.push([sessionId, id]),
     onDismiss: (id) => dismissed.push(id),
+    onDetail: (target) => details.push(target.id),
   });
 
   assert.equal(tree.props.role, 'button');
   assert.equal(tree.props.tabIndex, 0);
   assert.equal(tree.props['aria-label'], 'view');
 
-  // 点整行 = 点「查看」
+  // 点整行 = 折叠/展开详情
   tree.props.onClick({});
-  assert.deepEqual(opened, [['session-1', 'queue:1']]);
+  assert.deepEqual(details, ['queue:1']);
+  assert.deepEqual(opened, []);
 
   // 键盘：Enter / 空格触发，其它键不拦截
   let prevented = 0;
@@ -379,7 +382,7 @@ test('clicking the row opens the session while row actions stay isolated', () =>
   tree.props.onKeyDown({ key: ' ', preventDefault });
   tree.props.onKeyDown({ key: 'a', preventDefault });
   assert.equal(prevented, 2);
-  assert.equal(opened.length, 3);
+  assert.equal(details.length, 3);
 
   // 行内按钮阻止冒泡，各自只做自己的事
   const actions = tree.children[1];
@@ -391,6 +394,7 @@ test('clicking the row opens the session while row actions stay isolated', () =>
     onOpen: (sessionId, id) => opened.push([sessionId, id]),
     onDismiss: (id) => dismissed.push(id),
     onSuggest: (target) => suggested.push(target.id),
+    onDetail: (target) => details.push(target.id),
   }).children[1];
   withSuggest.children[0].props.onClick({ stopPropagation: () => stopped.push('suggest') });
   assert.deepEqual(suggested, ['queue:1']);
@@ -400,7 +404,8 @@ test('clicking the row opens the session while row actions stay isolated', () =>
 
   assert.deepEqual(stopped, ['suggest', 'view', 'dismiss']);
   assert.deepEqual(dismissed, ['queue:1']);
-  assert.equal(opened.length, 4); // 行内三个按钮都不会误触发整行跳转
+  assert.equal(opened.length, 0); // 行内按钮和整行都不再直接跳转
+  assert.equal(details.length, 4);
 });
 
 test('anchorText labels the task conversation anchor', () => {
@@ -588,12 +593,16 @@ test('Row surfaces the first next step when a snapshot exists', () => {
   assert.match(next.full, /文件：client\.js/);
   assert.match(next.full, /验证：node test\/host\.test\.mjs/);
 
-  const row = Row({ item, t, onOpen() {}, onDismiss() {} });
+  const row = Row({ item, t, expanded: true, onOpen() {}, onDismiss() {} });
   const nextNode = row.children[0].children.find(
     (child) => child && child.props && child.props.className === 'dpb-next',
   );
   assert.ok(nextNode, 'next-step line is rendered');
-  assert.equal(nextNode.props.title, next.full);
+  const detailNode = row.children[0].children.find(
+    (child) => child && child.props && child.props.className === 'dpb-detail',
+  );
+  assert.ok(detailNode, 'details are rendered on demand');
+  assert.match(detailNode.children[0].children.join(''), /2\. 重跑测试/);
 
   assert.equal(nextStep({ ...base, snapshot: null }), null);
   assert.equal(nextStep({ ...base, snapshot: { nextSteps: [] } }), null);
