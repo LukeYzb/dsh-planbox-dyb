@@ -2,33 +2,31 @@
 
 ## 当前状态
 
-**发布候选：`publish` 分支 0.7.0，尚未上传 npm。** `publish` 与 `mac` 同源且均为 0.7.0（含“侧栏入口靠右” `d9ff13d`）；`snbc_win` 仍是 0.6.0 开发分支。
+**已发布 npm `0.8.3`（latest，2026-11-24）。** `publish` 是 0.8.3（含“侧栏入口靠右” `d9ff13d`）；`mac` 仍是 0.7.0（待同步改名）；`snbc_win` 仍是 0.6.0 开发分支。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`、`keywords`、`engines` 已补齐；
-- 包名 `dsh-planbox-dyb` 在 registry 上 **404（未被占用）**；
-- `npm pack --dry-run`：6 个文件、约 29 kB，只含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json`；
-- 0.7.0 在 Windows 与 macOS（DSH 0.2.2-rc.5、Node 24.19.0）上测试 **41 + 11** 全过；
-- 干净 Web profile 用 0.7.0 tarball 安装、`--dump-config`、宿主模块 import、卸载均验证通过；
-- tarball 在**干净 profile** 里装过并 dump-config 验证通过（临时 profile 已清理）；
-- 本机 **未登录 npm**（`npm whoami` → ENEEDAUTH），发布前需 `npm login`；
+- registry 上 `latest = 0.8.3`，tarball 6 个文件、30.0 kB，只含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json`；
+- 0.8.3 在 Windows 上测试 **47 + 13** 全过；0.7.0 在 macOS（DSH 0.2.2-rc.5、Node 24.19.0）上 41 + 11；
+- 干净 Web profile 用 tarball 安装、`--dump-config`、宿主模块 import、卸载均验证通过；
+- 本机隔离 `DSH_HOME` 的空 profile 从 npm registry 安装 `0.8.3`，`--dump-config` 能看到 `planbox-dyb`；
 - 平台支持：宿主 Windows / macOS / Linux，客户端任意现代浏览器（含 iOS / iPadOS Safari）。
 
 ## 剩余待办
 
 | 项 | 现状 | 需要 |
 |---|---|---|
-| npm 账号 | 本机未登录 | `npm login` 后用有权限的账号发布 |
-| 干净 profile 安装 | ✅ tarball 安装/卸载已验证；2026-11-24 mac 侧再验：`npm install <tgz>` + `dsh --profile smoke-test --dump-config` 可见 `- id: auto-resume-dyb` | 启动 DSH 后的 UI 冒烟 |
+| 干净 profile 的 UI 冒烟 | tarball/npm 安装、dump-config 已验证 | 启动 DSH 后的 UI 冒烟 |
 | CI | 无 | 用 `npm test`（已包含两套测试）接 GitHub Actions 或等价流水线 |
 | 截图 / GIF | 无 | README 与社区目录需要 |
-| 命名空间 | 数据目录 / API / 工具名较通用 | 公共发布前建议加 `-dyb` 前缀并迁移 |
+| 命名空间 | 数据目录 / API / 工具名较通用 | 后续版本建议加 `-dyb` 前缀并迁移 |
+| 系统提示开关 | 目前全局注入 | 后续版本可加配置关闭 |
 
 ## 发布前检查清单
 
 ### 包与元数据
 
 - [x] `package.json` 去掉 `"private": true`
-- [x] `version` 与 `client.js` 的 `CLIENT_VERSION` 一致（0.7.0）
+- [x] `version` 与 `client.js` 的 `CLIENT_VERSION` 一致（0.8.3）
 - [x] 加 `license`、`repository`（含 `directory: "dsh-planbox-dyb"`）、`author`
 - [x] 加 `keywords`：`dsh`, `dsh-plugin`, `deepseek-harness`, `plan`, `resume`
 - [x] 加 `engines`（Node ≥ 20）
@@ -37,35 +35,47 @@
 
 ### 安装与运行
 
+- [x] npm publish `0.8.3`（latest，2026-11-24）
 - [x] 在**空 profile** 里安装 tarball（从内置 Web 模板新建空 profile，`dsh plugin add <tgz>`）
-- [x] `dsh --profile <name> --dump-config` 能看到 `auto-resume-dyb`
+- [x] `dsh --profile <name> --dump-config` 能看到 `planbox-dyb`
 - [ ] 重启 DSH 后侧栏入口、工具、系统提示都在
-- [ ] 登记 / 异常中断 / 扫描 / 建议 / 恢复中断 / 全部忽略各走一次
+- [ ] 登记 / 异常中断 / 扫描 / 建议 / 中断恢复 / 全部忽略各走一次
 - [x] 卸载后配置树里的工具、入口、系统提示条目消失（`dsh plugin remove` 后 dump 为 0）
 - [x] 数据目录与卸载清理写入文档
 
 ### 质量
 
-- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（41 + 11）
-- [x] macOS 上同样 41 + 11 全过（DSH 0.2.2-rc.5 / Node 24.19.0，`node --check` 通过）
+- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（47 + 13）
+- [x] macOS 上 0.7.0 同样 41 + 11 全过（DSH 0.2.2-rc.5 / Node 24.19.0，`node --check` 通过）
 - [ ] CI（GitHub Actions 或等价）跑两套测试
 - [ ] 至少一张面板截图或 GIF（用于 README 和社区目录验证）
 - [x] 兼容性写清：DSH 版本、Node、仅 Web、iOS 客户端
-- [x] 已知限制、与自动续跑插件的冲突写入文档
+- [x] 已知限制、与自动续跑插件的兼容性说明写入文档
 
 ### 合规与安全
 
 - [x] LICENSE 与第三方许可核对（MIT；仓库只含自有代码，React 等运行时由 DSH 提供，不随包分发）
-- [x] 无外部网络请求、无凭据读取、无命令执行（宿主只读写 `~/.dsh/auto-resume` 与 DSH 会话接口；浏览器只请求本地 `/api/auto-resume/*`）
-- [ ] 系统提示注入可配置关闭（当前不可配置，建议发布前加）
+- [x] 无外部网络请求、无凭据读取、无命令执行（宿主只读写 `~/.dsh/planbox` 与 DSH 会话接口；浏览器只请求本地 `/api/planbox/*`）
+- [ ] 系统提示注入可配置关闭（当前不可配置，后续版本加）
 - [x] 数据文件权限与隐私说明（OPERATIONS「安全与隐私」+「数据」；文件按系统 umask 默认权限写入）
+
+## 0.8.3 Windows 验证记录
+
+- `node --check index.js/client.js` 通过；
+- 宿主 47 项、客户端 13 项全过；
+- tarball：6 个文件、30.0 kB，含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json`；
+- 隔离 `DSH_HOME` 的 verify profile 从 tarball 安装成功，`--dump-config` 显示 `planbox-dyb`，宿主模块 import 正常；
+- 隔离 DSH 实例（127.0.0.1:3097）API 冒烟：无 token 返回 401；带 token 后 `defer → pending → 同会话更新 → dismiss → 空列表` 全部符合预期；
+- 包内 README 只保留用户操作说明，无 API/工具/测试/版本号等内部信息。
+
+> macOS 0.8.3 和真实面板点击尚未验证，等 Mac 设备确认后再补这一项。
 
 ## 建议的 npm 元数据模板
 
 ```json
 {
   "name": "dsh-planbox-dyb",
-  "version": "0.7.0",
+  "version": "0.8.3",
   "description": "DSH 计划任务收件箱：重启前登记、重启后审核并恢复中断任务",
   "license": "MIT",
   "author": "ZhibinYU",
@@ -94,7 +104,7 @@ npm publish --access public
 
 发布后：
 
-1. 打 git tag（如 `v0.7.0`）并推送；
+1. 打 git tag（如 `v0.8.3`）并推送；
 2. 更新 CHANGELOG 的发布日期；
 3. 在 README/INSTALL 加 npm 安装方式；
 4. 提交社区目录（如 dshbase）并附运行截图/日志；
@@ -110,9 +120,9 @@ npm publish --access public
 ## 分支与发布
 
 - `main`：设计/安装/使用/发布文档，不含代码；
-- `publish`：发布分支，0.7.0 从这里打包（含侧栏入口靠右）；
+- `publish`：发布分支，0.8.3 从这里打包（含侧栏入口靠右）；
 - `snbc_win`：Windows 开发分支（0.6.0），功能成熟后合入 publish；
-- `mac`：macOS 设备分支，已同步到 `publish` 的 0.7.0（同一提交，不再单独偏离）；
+- `mac`：macOS 设备分支，仍为 0.7.0，待同步 0.8.3 改名；
 - 发布产物只从包含 `dsh-planbox-dyb/` 的 `publish` 分支生成。
 
 ## 明确不做

@@ -84,20 +84,20 @@ node dsh-planbox-dyb/apply-profile.mjs "$HOME/.dsh/profiles/web" "$PWD/dsh-planb
 
 ```powershell
 # 1) 配置树里能看到插件
-dsh --profile web --dump-config | Select-String auto-resume-dyb
+dsh --profile web --dump-config | Select-String planbox-dyb
 
-# 2) 宿主测试 41 项（publish 0.7.0；snbc_win 0.6.0 为 39 项）
+# 2) 宿主测试 47 项（publish 0.8.3；snbc_win 0.6.0 为 39 项）
 node dsh-planbox-dyb\test\host.test.mjs
 
 # 3) 客户端测试 11 项
 node dsh-planbox-dyb\test\client.test.mjs
 ```
 
-4）重启 DSH，浏览器 **F5**，确认：侧栏底部时钟图标、回答下方「加入计划任务」、面板分区（已登记 / 异常中断 / 扫描到），底部有「全部忽略」和「恢复中断」。
+4）重启 DSH，浏览器 **F5**，确认：侧栏底部时钟图标、回答下方「加入计划任务」、面板分区（已登记 / 异常中断 / 扫描到），底部有「全部忽略」和「中断恢复」。
 
 ## 7. 绝对不要做
 
-- ❌ 从旧设备拷 `~\.dsh\profiles`、`~\.dsh\auto-resume`、`~\.dsh\sessions` —— 路径和 session id 都不通用，拷过去只会得到点不开的计划项；
+- ❌ 从旧设备拷 `~\.dsh\profiles`、`~\.dsh\planbox`、`~\.dsh\sessions` —— 路径和 session id 都不通用，拷过去只会得到点不开的计划项；
 - ❌ 拷私钥文件 —— 每台设备自己生成、各自登记公钥；
 - ❌ 把 profile 的 `package.json` / `cordis.patch.yml` 提交进仓库 —— 里面是 `link:` 绝对路径和本机 `hmr.root`；
 - ❌ 把 `*.zip` 旧快照提交 —— `.gitignore` 已挡，别手动加回。
@@ -112,7 +112,7 @@ node dsh-planbox-dyb\test\client.test.mjs
 git add -A; git commit -m "..."; git push
 ```
 
-- 改完 bump `package.json` 的版本（发布分支当前 `0.7.0`），同步改 `client.js` 里的 `CLIENT_VERSION`；
+- 改完 bump `package.json` 的版本（发布分支当前 `0.8.3`），同步改 `client.js` 里的 `CLIENT_VERSION`；
 - 两台同时改时：`index.js` / `client.js` 是一人一块，别交叉改同一段；
 - 功能改动先提交到设备分支（Windows `snbc_win`），测试通过后合入 `publish`；`main` 只接收文档改动，再同步回 `publish` / 设备分支。
 
@@ -121,4 +121,4 @@ git add -A; git commit -m "..."; git push
 - `install-target.ps1` 是 UTF-8 **BOM**，用编辑器另存时别去掉，否则 PowerShell 5.1 可能解析失败；
 - Windows 上 DSH 偶发 `SetNamedSecurityInfoW ... grantWrite` ACL 授权失败，按 DSH 的 ACL 诊断脚本处理；
 - **任何 JS 改动（`index.js` / `client.js`）都要重启 DSH**：client bundle 在宿主启动时读入内存并按内容做 immutable 版本缓存，F5 拿不到新代码。只有给 `hmr.root` 配了源码路径且另起客户端 dev server 时才可能免重启（本机配置，不入库）；
-- 别再装自动续跑类插件，两边会在重启后各发一条消息。
+- 可以和自动续跑类插件共存；PlanBox 会跳过已被自动续跑的异常项，不会重复发消息。
