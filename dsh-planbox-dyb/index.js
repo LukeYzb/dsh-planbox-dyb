@@ -13,13 +13,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 
-export const name = 'auto-resume-dyb';
+export const name = 'planbox-dyb';
 export const inject = ['connection', 'tools', 'sessionController'];
 
 /** 续跑提示的固定前缀；扫描时跳过带此前缀的用户消息，避免自己续跑后又被自己发现。 */
 export const RESUME_PREFIX = '[自动继续] ';
 
-const DEFAULT_DATA_DIR = path.join(os.homedir(), '.dsh', 'auto-resume');
+const DEFAULT_DATA_DIR = path.join(os.homedir(), '.dsh', 'planbox');
+/** 旧版本的数据目录，用于首次启动时迁移。 */
+const LEGACY_DATA_DIR = path.join(os.homedir(), '.dsh', 'auto-resume');
 const SCAN_TTL_MS = 30_000;
 /** 单次扫描最多冷读多少个最近会话（按更新时间倒序）。 */
 const SCAN_MAX_SESSIONS = 80;
@@ -66,6 +68,26 @@ export function normalizeSnapshot(input = {}) {
     return null;
   }
   return { nextSteps, filesTouched, verifyCommand, lastFailedCommand };
+}
+
+/**
+ * 首次在新数据目录启动时，把旧目录（~/.dsh/auto-resume）的队列与忽略记录复制过来。
+ * 只复制不删除，失败时静默退回空队列。
+ * @param {string} dataDir - 当前数据目录。
+ */
+function migrateLegacyData(dataDir) {
+  try {
+    if (path.resolve(dataDir) !== path.resolve(DEFAULT_DATA_DIR)) return;
+    if (fs.existsSync(dataDir)) return;
+    if (!fs.existsSync(LEGACY_DATA_DIR)) return;
+    fs.mkdirSync(dataDir, { recursive: true });
+    for (const name of ['pending.json', 'dismissed.json']) {
+      const from = path.join(LEGACY_DATA_DIR, name);
+      if (fs.existsSync(from)) fs.copyFileSync(from, path.join(dataDir, name));
+    }
+  } catch (error) {
+    /* 迁移失败不影响启动 */
+  }
 }
 
 /** 是否是本插件自己投递的续跑提示。 */
@@ -160,6 +182,100 @@ export function tailTurnState(records) {
   return result;
 }
 
+/**
+ * 回合结束之后是否又出现了真实用户消息（说明会话已被继续，例如被自动续跑插件接管）。
+ * @param {readonly unknown[]} records - 事件页。
+ * @returns {boolean} 是否已继续。
+ */
+export function continuedAfterTurnEnd(records) {
+  if (!Array.isArray(records)) return false;
+  for (let index = records.length - 1; index >= 0; index -= 1) {
+    const record = records[index];
+    const event = record && typeof record === 'object' && record.type === 'event' ? record.event : null;
+    if (!event) continue;
+    if (event.type === 'turn/end') return false;
+    if (event.type === 'turn/start') return false;
+    if (event.type === 'user/message' && !isInjectedSource(event.data?.source)) return true;
+  }
+  return false;
+}
+
+/**
+ * 取会话尾部最近一次对话的锚点，用于面板显示「第 N 轮 · #消息号」。
+ * @param {readonly unknown[]} records - 事件页。
+ * @returns {{ turn: number, seq: number, at: number, messageId: string } | null} 锚点。
+ */
+export function anchorOf(records) {
+  if (!Array.isArray(records)) return null;
+  let turn = 0;
+  let seq = 0;
+  let at = 0;
+  let messageId = '';
+  for (const record of records) {
+    const event = record && typeof record === 'object' && record.type === 'event' ? record.event : null;
+    if (!event) continue;
+    if (event.type === 'turn/start') turn = Number(event.data?.turn ?? turn + 1) || turn + 1;
+    if (event.type === 'assistant/message') {
+      seq = Number(event.seq ?? 0) || seq;
+      at = Number(event.time ?? 0) || at;
+      const id = event.data?.message?.id ?? event.data?.messageId ?? '';
+      messageId = typeof id === 'string' ? id : messageId;
+    }
+  }
+  if (seq === 0) return null;
+  return { turn, seq, at, messageId };
+}
+
+/**
+ * 读一个会话尾部并算锚点；读不到返回 null。
+ * @param {object} ctx - 宿主上下文。
+ * @param {string} sessionId - 目标会话。
+ * @param {AbortSignal} [signal] - 取消信号。
+ * @returns {Promise<object | null>} 锚点。
+ */
+async function anchorForSession(ctx, sessionId, signal) {
+  if (typeof sessionId !== 'string' || sessionId === '') return null;
+  try {
+    const page = await ctx.sessionController.events(
+      { address: { kind: 'session', sessionId }, maxMessages: 30 },
+      withTimeout(signal, 8_000),
+    );
+    return anchorOf(page?.records);
+  } catch (error) {
+    return null;
+  }
+}
+
+/**
+ * 恢复前复核：会话是否已经在运行，或中断之后又出现了新的用户消息。
+ * @param {object} ctx - 宿主上下文。
+ * @param {string} sessionId - 目标会话。
+ * @param {AbortSignal} [signal] - 取消信号。
+ * @returns {Promise<{ running: boolean, continued: boolean }>} 复核结果。
+ */
+async function recheckInterrupted(ctx, sessionId, signal) {
+  const controller = withTimeout(signal, 10_000);
+  let running = false;
+  try {
+    const listed = await ctx.sessionController.list({}, controller);
+    const summary = (listed?.items ?? []).find((item) => item?.sessionId === sessionId);
+    running = summary?.running === true;
+  } catch (error) {
+    /* 取不到摘要时按未运行处理 */
+  }
+  let continued = false;
+  try {
+    const page = await ctx.sessionController.events(
+      { address: { kind: 'session', sessionId }, maxMessages: 80 },
+      controller,
+    );
+    continued = continuedAfterTurnEnd(page?.records);
+  } catch (error) {
+    /* 读不到尾部时不阻断恢复 */
+  }
+  return { running, continued };
+}
+
 /** 是否是异常中断（错误、崩溃补记，或未正常收尾的回合）。 */
 function isAbnormalTurn(turn) {
   return turn.open || turn.kind === 'error' || turn.kind === 'interrupted';
@@ -167,11 +283,11 @@ function isAbnormalTurn(turn) {
 
 /**
  * 异常中断的回溯窗口。
- * `DSH_AUTO_RESUME_ABNORMAL_DAYS` 可覆盖：正数为天数，`0` 表示不限制；非法值退回默认 7 天。
+ * `DSH_PLANBOX_ABNORMAL_DAYS` 可覆盖（兼容旧名 `DSH_AUTO_RESUME_ABNORMAL_DAYS`）：正数为天数，`0` 表示不限制；非法值退回默认 7 天。
  * @returns {number} 毫秒；`Infinity` 表示不限制。
  */
 export function abnormalWindowMs() {
-  const raw = process.env.DSH_AUTO_RESUME_ABNORMAL_DAYS;
+  const raw = process.env.DSH_PLANBOX_ABNORMAL_DAYS ?? process.env.DSH_AUTO_RESUME_ABNORMAL_DAYS;
   if (raw === undefined || raw.trim() === '') return DEFAULT_ABNORMAL_WINDOW_MS;
   const days = Number(raw);
   if (!Number.isFinite(days) || days < 0) return DEFAULT_ABNORMAL_WINDOW_MS;
@@ -222,6 +338,7 @@ function asQueue(value) {
  */
 export function createStore(options = {}) {
   const dataDir = options.dataDir ?? DEFAULT_DATA_DIR;
+  if (options.migrate !== false) migrateLegacyData(dataDir);
   const queueFile = path.join(dataDir, 'pending.json');
   const dismissedFile = path.join(dataDir, 'dismissed.json');
 
@@ -230,6 +347,8 @@ export function createStore(options = {}) {
     queueFile,
     dismissedFile,
     scanCache: null,
+    /** 扫描代际：每次扫描自增，旧扫描不会覆盖新缓存。 */
+    scanGen: 0,
 
     /** 当前登记队列。 */
     queue() {
@@ -238,9 +357,12 @@ export function createStore(options = {}) {
       );
     },
 
-    /** 新增（同一会话的旧登记会被替换，只保留最新一条）。 */
+    /** 新增（同一会话、同一来源类别只保留最新一条；手动与自动分开）。 */
     add(entry) {
-      const items = store.queue().filter((item) => item.sessionId !== entry.sessionId);
+      const categoryOf = (item) => (item.origin === 'model' ? 'auto' : 'manual');
+      const items = store.queue().filter(
+        (item) => item.sessionId !== entry.sessionId || categoryOf(item) !== categoryOf(entry),
+      );
       items.unshift(entry);
       writeJsonAtomic(queueFile, { version: 1, items });
       return entry;
@@ -272,6 +394,7 @@ export function createStore(options = {}) {
      */
     dismissMany(entries) {
       if (!Array.isArray(entries) || entries.length === 0) return;
+      store.scanGen = (store.scanGen ?? 0) + 1;
       const dismissed = store.dismissed();
       for (const entry of entries) {
         if (!entry || typeof entry.sessionId !== 'string') continue;
@@ -364,6 +487,7 @@ function queueItems(store) {
         origin: entry.origin === 'model' ? 'model' : 'manual',
         note: typeof entry.note === 'string' ? entry.note : '',
         snapshot: entry.snapshot && typeof entry.snapshot === 'object' ? entry.snapshot : null,
+        anchor: entry.anchor && typeof entry.anchor === 'object' ? entry.anchor : null,
         updatedAt: Number(entry.createdAt ?? Date.now()),
       };
     })
@@ -437,7 +561,7 @@ function detectCandidate(summary, tail, turn, options) {
   // 只有显式给出有限窗口时才按时间过滤；显式续跑单条（itemsForIds）不看窗口。
   const withinWindow = !Number.isFinite(window) || now - Number(summary.updatedAt ?? now) <= window;
 
-  if (summary.running !== true && withinWindow && isAbnormalTurn(turn)) {
+  if (summary.running !== true && withinWindow && !options.continued && isAbnormalTurn(turn)) {
     const detail =
       turn.message !== ''
         ? `异常中断：${turn.message}`
@@ -453,6 +577,7 @@ function detectCandidate(summary, tail, turn, options) {
       prompt: '',
       updatedAt: Number(summary.updatedAt ?? options.now),
       running: false,
+      anchor: options.anchor ?? null,
       cwd: typeof summary.cwd === 'string' ? summary.cwd : undefined,
     };
   }
@@ -469,6 +594,7 @@ function detectCandidate(summary, tail, turn, options) {
     prompt: '',
     updatedAt: Number(summary.updatedAt ?? options.now),
     running: summary.running === true,
+    anchor: options.anchor ?? null,
     cwd: typeof summary.cwd === 'string' ? summary.cwd : undefined,
   };
 }
@@ -488,6 +614,7 @@ export async function scanCandidates(ctx, store, options = {}) {
   }
 
   const controller = withTimeout(options.signal, 20_000);
+  const gen = (store.scanGen = (store.scanGen ?? 0) + 1);
   const items = [];
   let scanError;
 
@@ -517,16 +644,14 @@ export async function scanCandidates(ctx, store, options = {}) {
             { address: { kind: 'session', sessionId: summary.sessionId }, maxMessages: 80 },
             controller,
           );
-          settled[index] = detectCandidate(
-            summary,
-            tailMessages(page?.records),
-            tailTurnState(page?.records),
-            {
-              dismissed,
-              now,
-              abnormalWindowMs: options.abnormalWindowMs ?? abnormalWindowMs(),
-            },
-          );
+          const records = page?.records;
+          settled[index] = detectCandidate(summary, tailMessages(records), tailTurnState(records), {
+            dismissed,
+            now,
+            abnormalWindowMs: options.abnormalWindowMs ?? abnormalWindowMs(),
+            continued: continuedAfterTurnEnd(records),
+            anchor: anchorOf(records),
+          });
         } catch {
           settled[index] = null;
         }
@@ -541,8 +666,14 @@ export async function scanCandidates(ctx, store, options = {}) {
     scanError = String(error?.message ?? error);
   }
 
-  const value = { items, scannedAt: now, ...(scanError === undefined ? {} : { scanError }) };
-  store.scanCache = { at: now, value };
+  // 在途扫描期间被忽略的项不要写回缓存。
+  const dismissedNow = store.dismissed();
+  const kept = items.filter((item) => {
+    const at = Number(dismissedNow[item.sessionId] ?? 0);
+    return !(at > 0 && Number(item.updatedAt ?? 0) <= at);
+  });
+  const value = { items: kept, scannedAt: now, ...(scanError === undefined ? {} : { scanError }) };
+  if ((store.scanGen ?? 0) === gen) store.scanCache = { at: now, value };
   return value;
 }
 
@@ -554,9 +685,10 @@ export async function scanCandidates(ctx, store, options = {}) {
  * @returns {Promise<{ items: object[], queueCount: number, scanCount: number, scannedAt: number, scanError?: string }>} 汇总。
  */
 export async function collectPending(ctx, store, options = {}) {
-  const queue = await queueItemsWithDetails(ctx, store, options);
-
-  const scanned = await scanCandidates(ctx, store, options);
+  const [queue, scanned] = await Promise.all([
+    queueItemsWithDetails(ctx, store, options),
+    scanCandidates(ctx, store, options),
+  ]);
   const known = new Set(queue.map((item) => item.sessionId));
   const extra = scanned.items
     .filter((item) => !known.has(item.sessionId))
@@ -622,9 +754,12 @@ async function itemsForIds(ctx, store, ids, options = {}) {
         { address: { kind: 'session', sessionId: summary.sessionId }, maxMessages: 80 },
         controller,
       );
-      const item = detectCandidate(summary, tailMessages(page?.records), tailTurnState(page?.records), {
+      const records = page?.records;
+      // 这里不按 continued 过滤：面板里的旧 id 可能已过时，交给 resumeSelected 复核后跳过并消费。
+      const item = detectCandidate(summary, tailMessages(records), tailTurnState(records), {
         dismissed,
         now: Date.now(),
+        anchor: anchorOf(records),
       });
       if (item !== null) selected.push(item);
     } catch {
@@ -736,12 +871,24 @@ export async function resumeSelected(ctx, store, options = {}) {
       continue;
     }
 
+    // 0.8.1：异常项投递前复核，已继续/运行中的直接跳过并消费记录。
+    if (item.source === 'abnormal') {
+      const check = await recheckInterrupted(ctx, item.sessionId, options.signal);
+      if (check.running || check.continued) {
+        dismissedSessions.push({ sessionId: item.sessionId, at: item.updatedAt });
+        doneIds.add(item.id);
+        doneSessions.add(item.sessionId);
+        results.push({ id: item.id, source: item.source, ok: true, skipped: true });
+        continue;
+      }
+    }
+
     const controller = withTimeout(options.signal, 45_000);
     resumingSessions.add(item.sessionId);
     try {
       await ctx.sessionController.prompt(
         {
-          requestId: `auto-resume-${randomUUID()}`,
+          requestId: `planbox-${randomUUID()}`,
           sessionId: item.sessionId,
           mode: 'queue',
           content: [{ type: 'text', text: resumeText(item) }],
@@ -793,6 +940,7 @@ export function deferTask(store, input) {
     note: String(input.note ?? '').trim(),
     origin: input.origin === 'model' ? 'model' : 'manual',
     snapshot: normalizeSnapshot(input),
+    anchor: input.anchor && typeof input.anchor === 'object' ? input.anchor : null,
     createdAt: Date.now(),
   };
   return store.add(entry);
@@ -840,8 +988,10 @@ export async function deferFromSession(ctx, store, sessionId, overrides = {}, op
     }
   }
 
+  const anchor = await anchorForSession(ctx, target, options.signal);
   return deferTask(store, {
     sessionId: target,
+    anchor,
     title: title === '' ? '计划任务' : title,
     prompt: prompt === '' ? '继续完成此前未完成的任务。' : prompt,
     note: overrides.note,
@@ -868,12 +1018,32 @@ export function registerRoutes(ctx, store, connection) {
 
   disposers.push(
     connection.fetch.register({
-      path: '/api/auto-resume/pending',
+      path: '/api/planbox/pending',
       methods: ['GET'],
       requestBody: 'buffered',
       fetch: async (request) => {
         try {
           const refresh = new URL(request.url).searchParams.get('refresh') === '1';
+          const cached = store.scanCache;
+          if (!refresh && cached) {
+            // 缓存优先：先把手头的给出去，过期就在后台刷新。
+            if (Date.now() - cached.at >= SCAN_TTL_MS) {
+              void scanCandidates(ctx, store, { refresh: true }).catch(() => {});
+            }
+            const queue = await queueItemsWithDetails(ctx, store, {});
+            const known = new Set(queue.map((item) => item.sessionId));
+            const extra = cached.value.items
+              .filter((item) => !known.has(item.sessionId))
+              .sort((left, right) => right.updatedAt - left.updatedAt);
+            return json(200, {
+              ok: true,
+              items: [...queue, ...extra].map((item) => ({ ...item, suggestion: suggestionFor(item) })),
+              queueCount: queue.length,
+              scanCount: extra.length,
+              scannedAt: cached.at,
+              cached: true,
+            });
+          }
           const pending = await collectPending(ctx, store, { refresh });
           return json(200, { ok: true, ...pending });
         } catch (error) {
@@ -885,7 +1055,7 @@ export function registerRoutes(ctx, store, connection) {
 
   disposers.push(
     connection.fetch.register({
-      path: '/api/auto-resume/resume',
+      path: '/api/planbox/resume',
       methods: ['POST'],
       requestBody: 'buffered',
       fetch: async (request) => {
@@ -903,7 +1073,7 @@ export function registerRoutes(ctx, store, connection) {
 
   disposers.push(
     connection.fetch.register({
-      path: '/api/auto-resume/defer',
+      path: '/api/planbox/defer',
       methods: ['POST'],
       requestBody: 'buffered',
       fetch: async (request) => {
@@ -933,7 +1103,7 @@ export function registerRoutes(ctx, store, connection) {
 
   disposers.push(
     connection.fetch.register({
-      path: '/api/auto-resume/dismiss',
+      path: '/api/planbox/dismiss',
       methods: ['POST'],
       requestBody: 'buffered',
       fetch: async (request) => {
@@ -1000,7 +1170,7 @@ const OUTPUT_BASE = { type: 'object', additionalProperties: false };
  */
 export function createToolDefinitions(ctx, store) {
   const deferTool = {
-    name: 'defer_resume',
+    name: 'planbox_defer',
     description:
       '计划任务的主路径：凡是需要重启 DSH 才能生效、验证或继续的收尾，在结束本轮前调用本工具登记。' +
       '不要只在回复里说“请重启后继续”。登记标题与续跑说明（做到哪、重启后做什么）；' +
@@ -1058,8 +1228,11 @@ export function createToolDefinitions(ctx, store) {
       },
     },
     async execute(args, exec) {
+      const sessionId = sessionIdOf(exec);
+      const anchor = await anchorForSession(ctx, sessionId);
       const entry = deferTask(store, {
-        sessionId: sessionIdOf(exec),
+        sessionId,
+        anchor,
         title: args?.title,
         prompt: args?.prompt,
         nextSteps: args?.nextSteps,
@@ -1074,7 +1247,7 @@ export function createToolDefinitions(ctx, store) {
   };
 
   const listTool = {
-    name: 'list_pending_resumes',
+    name: 'planbox_list',
     description: '列出计划任务：已登记、异常中断、扫描到三类。',
     parameters: { type: 'object', additionalProperties: false, properties: {} },
     output: {
@@ -1168,7 +1341,7 @@ export function createToolDefinitions(ctx, store) {
   };
 
   const resumeTool = {
-    name: 'resume_pending_tasks',
+    name: 'planbox_resume',
     description:
       '恢复计划任务：向对应会话投递续跑提示，冷会话会被唤醒开始新一轮。不传 ids 时恢复全部；投递成功后对应记录会被删除。',
     timeoutMs: 180_000,
@@ -1199,6 +1372,7 @@ export function createToolDefinitions(ctx, store) {
                 id: { type: 'string' },
                 source: { type: 'string' },
                 ok: { type: 'boolean' },
+                skipped: { type: 'boolean' },
                 error: { type: 'string' },
               },
               required: ['id', 'source', 'ok'],
@@ -1231,13 +1405,13 @@ export function createToolDefinitions(ctx, store) {
  * @param {object} ctx - 宿主上下文。
  */
 export function apply(ctx) {
-  const store = createStore({ dataDir: process.env.DSH_AUTO_RESUME_DIR || undefined });
+  const store = createStore({ dataDir: process.env.DSH_PLANBOX_DIR || process.env.DSH_AUTO_RESUME_DIR || undefined });
   const connection = ctx.get?.('connection') ?? ctx.connection;
 
   if (connection?.fetch?.register) {
-    ctx.effect(() => registerRoutes(ctx, store, connection), 'auto-resume: routes');
+    ctx.effect(() => registerRoutes(ctx, store, connection), 'planbox: routes');
   } else {
-    (ctx.logger?.warn ?? console.warn)('[auto-resume-dyb] connection.fetch 不可用，浏览器接口未注册');
+    (ctx.logger?.warn ?? console.warn)('[planbox-dyb] connection.fetch 不可用，浏览器接口未注册');
   }
 
   if (ctx.tools?.register) {
@@ -1254,9 +1428,9 @@ export function apply(ctx) {
           }
         }
       };
-    }, 'auto-resume: tools');
+    }, 'planbox: tools');
   } else {
-    (ctx.logger?.warn ?? console.warn)('[auto-resume-dyb] tools 服务不可用，模型工具未注册');
+    (ctx.logger?.warn ?? console.warn)('[planbox-dyb] tools 服务不可用，模型工具未注册');
   }
 
   const systemPrompt = ctx.get?.('systemPrompt') ?? ctx.systemPrompt;
@@ -1264,7 +1438,7 @@ export function apply(ctx) {
     ctx.effect(
       () =>
         systemPrompt.section({
-          name: 'auto-resume-dyb:policy',
+          name: 'planbox-dyb:policy',
           order: 700,
           interpolate: false,
           text:
@@ -1273,11 +1447,11 @@ export function apply(ctx) {
             '并尽量填 nextSteps / filesTouched / verifyCommand，让重启后能直接接上；' +
             '不要只在回复里让用户“重启后继续”。',
         }),
-      'auto-resume: policy',
+      'planbox: policy',
     );
   }
 
-  console.log('[auto-resume-dyb] ready');
+  console.log('[planbox-dyb] ready');
 }
 
 // HMR: 本目录已加入 hmr.root，保存后自动热重载。

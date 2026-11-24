@@ -3,16 +3,32 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化：
 开发中的改动记在 `-dev` 下，两台设备以版本号判断对方装的是哪一份。
 
-## [待跟进] — 设计已更新到 0.8.3（mac 分支尚未实现）
+## [0.8.3-mac.1] — 2026-11-24
 
-`main` 上的设计文档已推进到 0.8.3，mac 分支代码停在「只改包名」的 0.8.1。待跟进的差异：
+mac 分支按 `main` 的 0.8.3 设计补齐实现（与 `snbc_win` 行为对齐，版本号带 `-mac` 区分）。
 
-- **0.8.0 运行时改名**：工具 `defer_resume` → `planbox_defer`（`planbox_list` / `planbox_resume`）、API `/api/auto-resume/*` → `/api/planbox/*`、数据目录 `~/.dsh/auto-resume` → `~/.dsh/planbox`（启动时自动复制旧数据）、环境变量 `DSH_PLANBOX_*`、客户端事件与 CSS 前缀 `dpb-*`；
-- **0.8.1 自动续跑共存**：异常中断忽略“中断后已有新用户消息”的会话；投递前复核运行状态与尾部，跳过已继续项；
-- **0.8.2 对话锚点**：条目带 `anchor`（turn / seq / at / messageId），面板显示「第 N 轮」；手动与自动分开登记；
-- **0.8.3 缓存优先面板**：「全部忽略」「中断恢复」不等刷新；旧加载结果不回填；扫描代际校验；按钮改名「中断恢复」。
+### 改名（破坏性）
 
-文档已同步（`git checkout origin/main -- *.md`），代码未动。
+- 工具：`defer_resume` / `list_pending_resumes` / `resume_pending_tasks` → **`planbox_defer` / `planbox_list` / `planbox_resume`**；
+- API：`/api/auto-resume/*` → **`/api/planbox/*`**；数据目录 `~/.dsh/auto-resume` → **`~/.dsh/planbox`**（首次启动自动复制旧 `pending.json` / `dismissed.json`）；
+- 环境变量 `DSH_PLANBOX_DIR` / `DSH_PLANBOX_ABNORMAL_DAYS`（旧 `DSH_AUTO_RESUME_*` 保留兼容）；
+- 系统提示 section `planbox-dyb:policy`；客户端事件 `dsh-planbox-dyb:changed`；CSS 前缀 `dpb-*`。
+
+### 新增
+
+- **对话锚点**：条目记录 `anchor`（turn / seq / at / messageId），面板显示「第 N 轮 · #seq」，「查看」时提示打开的是第几轮；
+- **手动与自动分开登记**：同会话同类来源只保留最新一条，手动与自动各一条；
+- **缓存优先面板**：打开面板先用手头缓存（过期则后台刷新），「全部忽略」「中断恢复」不再等整轮扫描；旧响应按代际丢弃；
+- **扫描代际校验**：在途扫描不会把已忽略项写回缓存；队列与扫描并行读取。
+
+### 兼容
+
+- 与自动续跑插件共存：中断后已出现新用户消息的会话不再列为「异常中断」；恢复前复核运行状态与尾部，已继续项跳过并消费记录；
+- 底部「恢复中断」改名**「中断恢复」**。
+
+### 测试
+
+- 宿主 47 项、客户端 13 项全过。
 
 ## [0.8.1] — 2026-11-24
 

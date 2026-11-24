@@ -232,7 +232,7 @@ test('Row renders both row actions without relying on missing props', () => {
   const pinnedTree = Row({ item, t, busy: false, pinned: true, onOpen() {}, onDismiss() {} });
   assert.equal(pinnedTree.props['data-pinned'], 'true');
   const actions = tree.children[1];
-  assert.equal(actions.props.className, 'dar-row-actions');
+  assert.equal(actions.props.className, 'dpb-row-actions');
   assert.deepEqual(
     actions.children.map((button) => button.children[0]),
     ['suggest', 'view', 'dismiss'],
@@ -299,8 +299,8 @@ test('apply registers the footer entry and the turn-tail entry', () => {
   assert.equal(appended.length, 1);
   assert.equal(appended[0].tag, 'style');
   assert.equal(appended[0].dataset.plugin, 'dsh-planbox-dyb');
-  assert.match(appended[0].textContent, /\.dar-panel/);
-  assert.match(appended[0].textContent, /\.dar-tail-btn/);
+  assert.match(appended[0].textContent, /\.dpb-panel/);
+  assert.match(appended[0].textContent, /\.dpb-tail-btn/);
 });
 
 test('clicking the row opens the session while row actions stay isolated', () => {
@@ -443,7 +443,7 @@ test('Row surfaces the first next step when a snapshot exists', () => {
 
   const row = Row({ item, t, onOpen() {}, onDismiss() {} });
   const nextNode = row.children[0].children.find(
-    (child) => child && child.props && child.props.className === 'dar-next',
+    (child) => child && child.props && child.props.className === 'dpb-next',
   );
   assert.ok(nextNode, 'next-step line is rendered');
   assert.equal(nextNode.props.title, next.full);
@@ -459,4 +459,43 @@ test('the sidebar entry and its panel render without throwing', () => {
 
   // AutoResumeAction 内部会渲染触发按钮 + 面板；任何未定义引用都会在这里抛。
   assert.doesNotThrow(() => renderTree(Action({ wide: true })));
+});
+
+test('anchorLabel renders the conversation turn and message seq', () => {
+  const { module } = loadClientModule();
+  const { anchorLabel } = module.__test;
+  const t = (key, params) =>
+    key === 'turnWithSeq' ? `第 ${params.n} 轮 · #${params.seq}` : `第 ${params.n} 轮`;
+
+  assert.equal(anchorLabel({ anchor: { turn: 2, seq: 12 } }, t), '第 2 轮 · #12');
+  assert.equal(anchorLabel({ anchor: { turn: 3, seq: 0 } }, t), '第 3 轮');
+  assert.equal(anchorLabel({ anchor: null }, t), '');
+  assert.equal(anchorLabel({}, t), '');
+});
+
+test('Row renders the anchor chip when the item has one', () => {
+  const { module } = loadClientModule();
+  const Row = module.__test.Row;
+  const t = (key) => (key === 'turnWithSeq' ? '第 2 轮 · #12' : key);
+  const item = {
+    id: 'queue:1',
+    source: 'queue',
+    origin: 'manual',
+    sessionId: 's1',
+    title: '标题',
+    prompt: '说明',
+    snippet: '详情',
+    updatedAt: 1,
+    anchor: { turn: 2, seq: 12, at: 1, messageId: 'm1' },
+  };
+  const tree = Row({ item, t, onOpen() {}, onDismiss() {} });
+  const meta = tree.children[0].children.find(
+    (child) => child && child.props && child.props.className === 'dpb-meta',
+  );
+  assert.ok(meta, 'meta row exists');
+  const chip = meta.children.find(
+    (child) => child && child.props && child.props.className === 'dpb-anchor',
+  );
+  assert.ok(chip, 'anchor chip rendered');
+  assert.equal(chip.children[0], '第 2 轮 · #12');
 });

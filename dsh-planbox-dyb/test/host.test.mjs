@@ -7,6 +7,7 @@ import test from 'node:test';
 import {
   abnormalWindowMs,
   collectPending,
+  continuedAfterTurnEnd,
   createStore,
   createToolDefinitions,
   deferTask,
@@ -387,11 +388,11 @@ test('a registered task shows the tail of its prompt as the detail', async () =>
   assert.equal(tailOf('短任务', 180), '短任务');
 });
 
-test('defer_resume tool records the acting session id', async () => {
+test('planbox_defer tool records the acting session id', async () => {
   const store = tempStore();
   const { ctx } = fakeHost();
   const tools = createToolDefinitions(ctx, store);
-  const defer = tools.find((tool) => tool.name === 'defer_resume');
+  const defer = tools.find((tool) => tool.name === 'planbox_defer');
   assert.ok(defer);
 
   const value = await defer.execute(
@@ -437,11 +438,11 @@ test('the defer route registers the current session for one click', async () => 
   };
   registerRoutes(ctx, store, connection);
 
-  const handler = routes.get('/api/auto-resume/defer');
+  const handler = routes.get('/api/planbox/defer');
   assert.ok(handler, 'defer route registered');
 
   const response = await handler.fetch(
-    new Request('http://localhost/api/auto-resume/defer', {
+    new Request('http://localhost/api/planbox/defer', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ sessionId: 's1' }),
@@ -456,7 +457,7 @@ test('the defer route registers the current session for one click', async () => 
   assert.match(store.queue()[0].prompt, /等重启后继续/);
 
   const bad = await handler.fetch(
-    new Request('http://localhost/api/auto-resume/defer', {
+    new Request('http://localhost/api/planbox/defer', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({}),
@@ -465,11 +466,11 @@ test('the defer route registers the current session for one click', async () => 
   assert.equal(bad.status, 400);
 });
 
-test('resume_pending_tasks tool reports canonical counts', async () => {
+test('planbox_resume tool reports canonical counts', async () => {
   const { ctx } = fakeHost();
   const store = tempStore();
   const tools = createToolDefinitions(ctx, store);
-  const resume = tools.find((tool) => tool.name === 'resume_pending_tasks');
+  const resume = tools.find((tool) => tool.name === 'planbox_resume');
   assert.ok(resume);
 
   const value = await resume.execute({});
@@ -624,10 +625,10 @@ test('the dismiss route accepts abnormal ids', async () => {
   };
   registerRoutes({}, store, connection);
 
-  const handler = routes.get('/api/auto-resume/dismiss');
+  const handler = routes.get('/api/planbox/dismiss');
   assert.ok(handler, 'dismiss route registered');
   const response = await handler.fetch(
-    new Request('http://localhost/api/auto-resume/dismiss', {
+    new Request('http://localhost/api/planbox/dismiss', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ ids: ['abnormal:s1'] }),
@@ -874,7 +875,7 @@ test('abnormalWindowMs defaults to 7 days and honours DSH_AUTO_RESUME_ABNORMAL_D
   }
 });
 
-test('list_pending_resumes lists model-registered tasks under 扫描到', async () => {
+test('planbox_list lists model-registered tasks under 扫描到', async () => {
   const { ctx } = fakeHost({
     sessions: [
       {
@@ -891,7 +892,7 @@ test('list_pending_resumes lists model-registered tasks under 扫描到', async 
   deferTask(store, { sessionId: 'm1', title: '模型登记的任务', prompt: '从第二步继续', origin: 'model' });
 
   const tools = createToolDefinitions(ctx, store);
-  const list = tools.find((tool) => tool.name === 'list_pending_resumes');
+  const list = tools.find((tool) => tool.name === 'planbox_list');
   const value = await list.execute({});
   assert.equal(value.count, 1);
 
@@ -925,11 +926,11 @@ test('normalizeSnapshot trims, limits and returns null when empty', () => {
   assert.equal(many.nextSteps.length, 12);
 });
 
-test('defer_resume stores the snapshot and the resume prompt carries it', async () => {
+test('planbox_defer stores the snapshot and the resume prompt carries it', async () => {
   const { ctx, prompts } = fakeHost();
   const store = tempStore();
   const tools = createToolDefinitions(ctx, store);
-  const defer = tools.find((tool) => tool.name === 'defer_resume');
+  const defer = tools.find((tool) => tool.name === 'planbox_defer');
 
   const value = await defer.execute(
     {
@@ -1048,4 +1049,108 @@ test('resume consumes both kinds of records in batch', async () => {
 
   assert.equal(store.queue().length, 0); // 登记项被删除
   assert.ok(store.dismissed().e1 > 0); // 异常项写入忽略记录
+});
+
+test('continuedAfterTurnEnd spots a new user message after the interruption', () => {
+  assert.equal(continuedAfterTurnEnd([userEvent('干活'), turnEndEvent('error')]), false);
+  assert.equal(
+    continuedAfterTurnEnd([userEvent('干活'), turnEndEvent('error'), userEvent('继续')]),
+    true,
+  );
+  // 注入的上下文不算
+  assert.equal(
+    continuedAfterTurnEnd([
+      userEvent('干活'),
+      turnEndEvent('error'),
+      userEvent('runtime context', { kind: 'runtime-context' }),
+    ]),
+    false,
+  );
+  // 新回合已经开始
+  assert.equal(
+    continuedAfterTurnEnd([userEvent('干活'), turnEndEvent('error'), turnStartEvent()]),
+    false,
+  );
+});
+
+test('an interrupted session that was already continued is not listed', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'k1', updatedAt: 20_000, running: false, projections: { values: { title: '已继续' } } },
+      { sessionId: 'k2', updatedAt: 21_000, running: false, projections: { values: { title: '仍中断' } } },
+    ],
+    events: {
+      k1: [userEvent('干活'), turnEndEvent('error'), userEvent('继续')],
+      k2: [userEvent('干活'), turnEndEvent('error')],
+    },
+  });
+  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 22_000 });
+  assert.deepEqual(
+    scanned.items.map((item) => item.sessionId),
+    ['k2'],
+  );
+});
+
+test('restoring an already-continued interrupted item is skipped', async () => {
+  const { ctx, prompts } = fakeHost({
+    sessions: [
+      { sessionId: 'k3', updatedAt: 20_000, running: false, projections: { values: { title: '已继续' } } },
+    ],
+    events: { k3: [userEvent('干活'), turnEndEvent('error'), userEvent('继续')] },
+  });
+  const store = tempStore();
+  const result = await resumeSelected(ctx, store, { ids: ['abnormal:k3'] });
+  assert.equal(result.resumed, 1);
+  assert.equal(result.results[0].skipped, true);
+  assert.equal(prompts.length, 0); // 没有重复投递
+  assert.ok(store.dismissed().k3 > 0);
+});
+
+test('manual and model registrations coexist for the same session', () => {
+  const store = tempStore();
+  deferTask(store, { sessionId: 's1', title: '手动', prompt: 'a' });
+  deferTask(store, { sessionId: 's1', title: '模型', prompt: 'b', origin: 'model' });
+  assert.equal(store.queue().length, 2);
+  deferTask(store, { sessionId: 's1', title: '模型2', prompt: 'c', origin: 'model' });
+  assert.equal(store.queue().length, 2); // 同类只留最新
+  assert.ok(store.queue().some((item) => item.title === '模型2'));
+});
+
+test('deferring records the conversation anchor', async () => {
+  const { ctx } = fakeHost({
+    sessions: [{ sessionId: 's1', updatedAt: 5_000, running: false, projections: { values: { title: '锚点' } } }],
+    events: { s1: [userEvent('做一半'), turnStartEvent(), assistantEvent('继续做第二步')] },
+  });
+  const store = tempStore();
+  const tools = createToolDefinitions(ctx, store);
+  const defer = tools.find((tool) => tool.name === 'planbox_defer');
+  const value = await defer.execute({ title: '锚点任务', prompt: '继续' }, { agent: { id: 's1' } });
+  assert.equal(value.ok, true);
+
+  const entry = store.queue().find((item) => item.id === value.id);
+  assert.ok(entry.anchor, 'anchor recorded');
+  assert.equal(entry.anchor.turn, 2);
+  assert.ok(entry.anchor.seq > 0);
+});
+
+test('the pending route serves the cached scan first', async () => {
+  const { ctx } = fakeHost();
+  const store = tempStore();
+  const routes = new Map();
+  registerRoutes(ctx, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  const handler = routes.get('/api/planbox/pending');
+  const request = (query) => new Request(`http://localhost/api/planbox/pending${query}`);
+
+  const warm = await (await handler.fetch(request('?refresh=1'))).json();
+  assert.equal(warm.cached, undefined);
+  const cached = await (await handler.fetch(request(''))).json();
+  assert.equal(cached.cached, true);
+  assert.equal(cached.scannedAt, warm.scannedAt);
 });
