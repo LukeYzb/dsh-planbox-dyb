@@ -3,6 +3,40 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化：
 开发中的改动记在 `-dev` 下，两台设备以版本号判断对方装的是哪一份。
 
+## [0.7.0] — 2026-11-24
+
+### 发布准备
+
+- `package.json` 去掉 `private`，补齐 `license`（MIT）、`author`、`repository`（含 `directory`）、`keywords`、`engines`（Node ≥ 20）、`scripts.test`；
+- 新增 `LICENSE`（MIT）并纳入 `files`；tarball 只含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE`；
+- 文档明确平台支持：宿主 Windows / macOS / Linux，客户端任意现代浏览器（含 iOS / iPadOS Safari）。
+
+### 兼容（iOS / 触屏）
+
+- 面板底部改用 `calc(62px + env(safe-area-inset-bottom))`，避开 iPhone 底部安全区/工具栏；
+- 高度改用 `min(70dvh, 560px)`（保留 `vh` 回退），iOS 地址栏收起时不跳变；
+- 列表加 `-webkit-overflow-scrolling: touch`；
+- `@media (pointer: coarse)` 下放大点击目标：入口 34px、行内按钮 30px、尾部按钮加大内边距。
+
+### 未发版调整
+
+- `publish` 侧栏底部「计划任务」入口靠右（`margin-left:auto`，提交 `d9ff13d`）；版本号仍为 0.7.0。
+
+### 测试
+
+- 宿主 41 项、客户端 11 项全过；`npm pack --dry-run` 校验包内容。
+
+## [0.6.1] — 2026-11-23
+
+### 修复
+
+- mac 分支 0.6.0 重构时残留了一行 `onResume: resume`（同名变量已改名为 `restore`），点开面板即抛 `ReferenceError`，React 卸载整棵子树，表现是「侧栏入口点了就消失」。
+- 新增客户端渲染冒烟测试：用带 hooks 的假 React 真正执行侧栏组件与面板，专门覆盖「未定义引用」这类只在渲染时才暴露的错误（此前的测试从不渲染组件，所以漏掉了）。
+
+### 测试
+
+- 客户端 10 → 11 项。
+
 ## [0.6.0] — 2026-11-23
 
 ### 文档

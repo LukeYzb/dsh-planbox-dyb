@@ -62,7 +62,7 @@
 
 ## 日志与排查
 
-- 浏览器控制台：`[auto-resume-dyb] client v0.6.0`；
+- 浏览器控制台：`[auto-resume-dyb] client v0.7.0`；
 - 宿主日志：DSH 启动终端或启动器保存的 host 日志；
 - 工具：`list_pending_resumes` 看当前列表；`resume_pending_tasks` 显式继续。
 

@@ -3,7 +3,7 @@
 > 从上到下照着做。默认那台是 **Windows / PowerShell**，macOS、Linux 的差异单独标出。
 > 仓库：`git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git`
 >
-> `main` 只放设计文档；代码在 `snbc_win`（Windows）和 `mac` 分支。新设备按本文第 4 节克隆对应分支。
+> `main` 只放设计文档；发布代码在 `publish`，设备分支为 `snbc_win`（Windows）和 `mac`。新设备按本文第 4 节克隆对应分支。
 
 ## 0. 前置检查
 
@@ -54,11 +54,11 @@ Host codehub.devcloud.cn-north-4.huaweicloud.com
 
 ```powershell
 cd F:\dev
-git clone --branch snbc_win git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git
+git clone --branch publish git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-auto-resume-dyb.git
 cd dsh-auto-resume-dyb
 ```
 
-> Windows 用 `snbc_win`；macOS 设备把 `--branch snbc_win` 换成 `--branch mac`（或按该分支 README 操作）。
+> 普通安装/发布用 `publish`；Windows 开发用 `snbc_win`；macOS 开发用 `mac`。
 > 只想要设计文档时克隆 `main`，它不含可运行的插件代码。
 
 首次连接问 `Are you sure you want to continue connecting?` 输 `yes`。
@@ -86,7 +86,7 @@ node dsh-auto-resume-dyb/apply-profile.mjs "$HOME/.dsh/profiles/web" "$PWD/dsh-a
 # 1) 配置树里能看到插件
 dsh --profile web --dump-config | Select-String auto-resume-dyb
 
-# 2) 宿主测试 39 项
+# 2) 宿主测试 41 项（publish 0.7.0；snbc_win 0.6.0 为 39 项）
 node dsh-auto-resume-dyb\test\host.test.mjs
 
 # 3) 客户端测试 11 项
@@ -112,9 +112,9 @@ node dsh-auto-resume-dyb\test\client.test.mjs
 git add -A; git commit -m "..."; git push
 ```
 
-- 改完 bump `package.json` 的版本（当前 `0.6.0`），同步改 `client.js` 里的 `CLIENT_VERSION`；
+- 改完 bump `package.json` 的版本（发布分支当前 `0.7.0`），同步改 `client.js` 里的 `CLIENT_VERSION`；
 - 两台同时改时：`index.js` / `client.js` 是一人一块，别交叉改同一段；
-- 功能改动先提交到设备分支（Windows `snbc_win`），测试通过后需要进 main 的只有文档；main 的文档改动再同步回设备分支。
+- 功能改动先提交到设备分支（Windows `snbc_win`），测试通过后合入 `publish`；`main` 只接收文档改动，再同步回 `publish` / 设备分支。
 
 ## 9. 本机特有的坑
 
