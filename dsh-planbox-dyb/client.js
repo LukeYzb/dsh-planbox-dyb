@@ -382,9 +382,10 @@ window.__ModuleLoader__.load({
 		}
 
 		/** 已渲染时滚到回合开头：从 turn-tail 往前找到上一回合边界后的第一个节点。 */
-		function scrollTurnStart(turn) {
-			const tail = document.querySelector(`[data-turn-tail="${turn}"]`);
-			if (tail === null) return false;
+		function scrollTurnStart(turn, root = document) {
+			const scope = root ?? document;
+			const tail = scope.querySelector?.(`[data-turn-tail="${turn}"]`);
+			if (tail === null || tail === undefined) return false;
 			let first = tail;
 			let node = tail;
 			while (node.previousElementSibling !== null) {
@@ -397,12 +398,26 @@ window.__ModuleLoader__.load({
 			return true;
 		}
 
-		/** 打开会话后尽量定位到锚点回合开头；DSH 没暴露跳转 API，优先用聊天自带的回合导航按钮。 */
-		function revealTurn(turn) {
+		/** 打开会话后尽量定位到锚点回合开头；只在新会话挂载后操作，避免误点旧会话的导航。 */
+		function revealTurn(turn, sessionId) {
 			if (!(turn > 0) || typeof document === "undefined") return;
 			let attempts = 0;
 			const tick = () => {
-				const buttons = document.querySelectorAll("button[data-index][aria-label]");
+				const matches = sessionId
+					? document.querySelectorAll(`[data-conversation-session="${sessionId}"]`)
+					: [];
+				const root = sessionId
+					? [...matches].find(
+							(element) =>
+								element.querySelector("[data-turn-tail], button[data-index]") !== null,
+						) ?? null
+					: document;
+				if (sessionId && root === null) {
+					attempts += 1;
+					if (attempts < 40) globalThis.setTimeout(tick, 120);
+					return;
+				}
+				const buttons = root.querySelectorAll("button[data-index][aria-label]");
 				for (const button of buttons) {
 					const label = button.getAttribute("aria-label") || "";
 					if (
@@ -413,11 +428,11 @@ window.__ModuleLoader__.load({
 						return;
 					}
 				}
-				if (scrollTurnStart(turn)) return;
+				if (scrollTurnStart(turn, root)) return;
 				attempts += 1;
-				if (attempts < 20) globalThis.setTimeout(tick, 120);
+				if (attempts < 40) globalThis.setTimeout(tick, 120);
 			};
-			globalThis.setTimeout(tick, 250);
+			globalThis.setTimeout(tick, 180);
 		}
 
 		function Row(props) {
@@ -943,7 +958,7 @@ window.__ModuleLoader__.load({
 					if (workspace !== null && typeof workspace.openSession === "function") {
 						try {
 							workspace.openSession(sessionId);
-							revealTurn(anchor?.turn);
+							revealTurn(anchor?.turn, sessionId);
 							return;
 						} catch (cause) {
 							/* 回退到 URL 跳转 */
