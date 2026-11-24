@@ -4,7 +4,7 @@
 
 ## 快照信息
 
-- 插件：`dsh-planbox-dyb` 0.8.3-mac.1（mac 实现；npm 已发布 0.8.0 来自 `snbc_win`）
+- 插件：`dsh-planbox-dyb` 0.8.4-mac.1（mac 实现；npm 已发布 0.8.0 来自 `snbc_win`）
 - 分支：`publish` = `mac`（0.7.0，含「侧栏入口靠右」）；`snbc_win` 仍为 0.6.0
 - 验证环境：DSH `0.2.2-rc.5`、Node 24.19.0、macOS 15.6；Windows 侧 0.8.3 同样跑过 47 + 13
 - 测试：`node test/host.test.mjs`（41 项）、`node test/client.test.mjs`（11 项）

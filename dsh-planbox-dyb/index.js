@@ -27,6 +27,53 @@ const SCAN_TTL_MS = 30_000;
 const SCAN_MAX_SESSIONS = 80;
 /** 扫描时并发读取会话尾部的路数。 */
 const SCAN_CONCURRENCY = 6;
+// 助手消息里「重启…需要」自动收为发现任务：间隔上限与时间窗。
+function restartGapChars() {
+  const value = Number(process.env.DSH_PLANBOX_RESTART_GAP ?? 5);
+  return Number.isFinite(value) && value >= 0 ? Math.floor(value) : 5;
+}
+
+function restartWindowMs() {
+  const hours = Number(process.env.DSH_PLANBOX_RESTART_HOURS ?? 24);
+  return (Number.isFinite(hours) && hours > 0 ? hours : 24) * 60 * 60 * 1000;
+}
+
+/**
+ * 助手消息里是否出现「重启…需要」（间隔不超过 gap 个字符，且不是「不需要」）。
+ * @param {unknown} text - 助手消息文本。
+ * @param {number} [gap] - 允许的最大间隔字符数。
+ * @returns {boolean} 是否命中。
+ */
+export function restartHintIn(text, gap = restartGapChars()) {
+  const value = String(text ?? '').replace(/\s+/g, ' ');
+  if (value === '') return false;
+  let index = value.indexOf('重启');
+  while (index >= 0) {
+    const after = value.slice(index + 2, index + 2 + gap + 2);
+    const needAfter = after.indexOf('需要');
+    if (needAfter >= 0 && value[index + 2 + needAfter - 1] !== '不') return true;
+    const before = value.slice(Math.max(0, index - gap - 2), index);
+    const needBefore = before.lastIndexOf('需要');
+    if (needBefore >= 0 && before[needBefore - 1] !== '不') return true;
+    index = value.indexOf('重启', index + 2);
+  }
+  return false;
+}
+
+/** 任务类别：手动登记 / 发现 / 中断。 */
+export function kindOf(item) {
+  if (!item) return 'discovered';
+  if (item.source === 'abnormal') return 'interrupted';
+  if (item.source === 'queue') return item.origin === 'model' ? 'discovered' : 'manual';
+  return 'discovered';
+}
+
+/** 任务所属回合（锚点里的 turn）。 */
+export function turnOf(item) {
+  const turn = Number(item?.anchor?.turn ?? 0);
+  return Number.isFinite(turn) && turn > 0 ? turn : 0;
+}
+
 /** 异常中断默认只回溯 7 天，避免历史 error/interrupted 会话永远堆在面板里。 */
 const DEFAULT_ABNORMAL_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const MARKER_PATTERNS = [
@@ -359,10 +406,19 @@ export function createStore(options = {}) {
 
     /** 新增（同一会话、同一来源类别只保留最新一条；手动与自动分开）。 */
     add(entry) {
-      const categoryOf = (item) => (item.origin === 'model' ? 'auto' : 'manual');
-      const items = store.queue().filter(
-        (item) => item.sessionId !== entry.sessionId || categoryOf(item) !== categoryOf(entry),
-      );
+      const kindOfEntry = (item) => (item.origin === 'model' ? 'discovered' : 'manual');
+      const turnOfEntry = (item) => Number(item.anchor?.turn ?? 0);
+      const entryKind = kindOfEntry(entry);
+      const entryTurn = turnOfEntry(entry);
+      const items = store.queue().filter((item) => {
+        if (kindOfEntry(item) !== entryKind) return true;
+        if (entryKind === 'manual') {
+          // 手动：同一会话同一回合只留最新，不同回合各保留一条
+          return !(item.sessionId === entry.sessionId && turnOfEntry(item) === entryTurn);
+        }
+        // 发现：同一会话只留最新
+        return item.sessionId !== entry.sessionId;
+      });
       items.unshift(entry);
       writeJsonAtomic(queueFile, { version: 1, items });
       return entry;
@@ -583,15 +639,24 @@ function detectCandidate(summary, tail, turn, options) {
   }
 
   const realUserText = tail.lastRealUserText ?? '';
-  if (realUserText === '' || isAutoPrompt(realUserText) || !markerIn(realUserText)) return null;
+  const userMarked = realUserText !== '' && !isAutoPrompt(realUserText) && markerIn(realUserText);
+  const restartHint =
+    !userMarked &&
+    restartHintIn(tail.lastAssistantText) &&
+    now - Number(options.anchor?.at ?? 0) <= restartWindowMs();
+
+  if (!userMarked && !restartHint) return null;
 
   return {
     id: `scan:${sessionId}`,
     source: 'scan',
     sessionId,
     title: summaryTitle(summary),
-    snippet: snippetAround(realUserText, MARKER_PATTERNS),
+    snippet: userMarked
+      ? snippetAround(realUserText, MARKER_PATTERNS)
+      : snippetAround(tail.lastAssistantText, [/重启[^。]{0,8}需要/]),
     prompt: '',
+    discovery: userMarked ? 'user' : 'restart',
     updatedAt: Number(summary.updatedAt ?? options.now),
     running: summary.running === true,
     anchor: options.anchor ?? null,
@@ -689,16 +754,43 @@ export async function collectPending(ctx, store, options = {}) {
     queueItemsWithDetails(ctx, store, options),
     scanCandidates(ctx, store, options),
   ]);
-  const known = new Set(queue.map((item) => item.sessionId));
-  const extra = scanned.items
-    .filter((item) => !known.has(item.sessionId))
-    .sort((left, right) => right.updatedAt - left.updatedAt);
+  const rank = { manual: 3, interrupted: 2, discovered: 1 };
+  const merged = new Map();
+  const offer = (item) => {
+    const key = `${item.sessionId}:${turnOf(item)}`;
+    const previous = merged.get(key);
+    const better =
+      previous === undefined ||
+      rank[kindOf(item)] > rank[kindOf(previous)] ||
+      (kindOf(item) === kindOf(previous) && Number(item.updatedAt ?? 0) > Number(previous.updatedAt ?? 0));
+    if (better) merged.set(key, item);
+  };
+  for (const item of queue) offer(item);
+  for (const item of scanned.items) offer(item);
 
-  const items = [...queue, ...extra].map((item) => ({ ...item, suggestion: suggestionFor(item) }));
+  // 发现类按会话只留最新一条（不同回合也不重复展示）。
+  const latestDiscovered = new Map();
+  for (const item of merged.values()) {
+    if (kindOf(item) !== 'discovered') continue;
+    const previous = latestDiscovered.get(item.sessionId);
+    if (previous === undefined || Number(item.updatedAt ?? 0) > Number(previous.updatedAt ?? 0)) {
+      latestDiscovered.set(item.sessionId, item);
+    }
+  }
+
+  const items = [...merged.values()]
+    .filter((item) => kindOf(item) !== 'discovered' || latestDiscovered.get(item.sessionId) === item)
+    .sort((left, right) => Number(right.updatedAt ?? 0) - Number(left.updatedAt ?? 0))
+    .map((item) => ({
+      ...item,
+      kind: kindOf(item),
+      turn: turnOf(item),
+      suggestion: suggestionFor(item),
+    }));
   return {
     items,
     queueCount: queue.length,
-    scanCount: extra.length,
+    scanCount: scanned.items.length,
     scannedAt: scanned.scannedAt,
     ...(scanned.scanError === undefined ? {} : { scanError: scanned.scanError }),
   };
@@ -988,7 +1080,14 @@ export async function deferFromSession(ctx, store, sessionId, overrides = {}, op
     }
   }
 
-  const anchor = await anchorForSession(ctx, target, options.signal);
+  const measured = await anchorForSession(ctx, target, options.signal);
+  const anchor = overrides.turn
+    ? {
+        ...(measured ?? {}),
+        turn: Number(overrides.turn) || 0,
+        seq: Number(overrides.seq ?? measured?.seq ?? 0) || 0,
+      }
+    : measured;
   return deferTask(store, {
     sessionId: target,
     anchor,
@@ -1087,6 +1186,8 @@ export function registerRoutes(ctx, store, connection) {
               title: typeof body?.title === 'string' ? body.title : undefined,
               prompt: typeof body?.prompt === 'string' ? body.prompt : undefined,
               note: typeof body?.note === 'string' ? body.note : undefined,
+              turn: Number(body?.turn) || undefined,
+              seq: Number(body?.seq) || undefined,
               origin: 'manual',
             },
           );
@@ -1264,6 +1365,8 @@ export function createToolDefinitions(ctx, store) {
               properties: {
                 id: { type: 'string' },
                 source: { type: 'string' },
+                kind: { type: 'string' },
+                turn: { type: 'integer' },
                 origin: { type: 'string' },
                 sessionId: { type: 'string' },
                 title: { type: 'string' },
@@ -1291,31 +1394,22 @@ export function createToolDefinitions(ctx, store) {
       render(_args, value) {
         if (value.count === 0) return [{ type: 'text', text: '当前没有计划任务。' }];
         const line = (item) => {
-          const tag =
-            item.source === 'abnormal'
-              ? '异常中断'
-              : item.source === 'queue' && item.origin !== 'model'
-                ? '已登记'
-                : '扫描到';
+          const tag = item.kind === 'manual' ? '手动' : item.kind === 'interrupted' ? '中断' : '发现';
           const detail = item.snippet ? `\n  ${item.snippet}` : '';
           return `- [${tag}] ${item.title}（${item.sessionId}）${detail}`;
         };
-        const registered = value.items.filter(
-          (item) => item.source === 'queue' && item.origin !== 'model',
-        );
-        const abnormal = value.items.filter((item) => item.source === 'abnormal');
-        const scanned = value.items.filter((item) =>
-          item.source === 'queue' ? item.origin === 'model' : item.source !== 'abnormal',
-        );
+        const manual = value.items.filter((item) => item.kind === 'manual');
+        const interrupted = value.items.filter((item) => item.kind === 'interrupted');
+        const discovered = value.items.filter((item) => item.kind === 'discovered');
         const sections = [];
-        if (registered.length > 0) {
-          sections.push(`【已登记】\n${registered.map(line).join('\n')}`);
+        if (manual.length > 0) {
+          sections.push(`【手动】\n${manual.map(line).join('\n')}`);
         }
-        if (abnormal.length > 0) {
-          sections.push(`【异常中断】\n${abnormal.map(line).join('\n')}`);
+        if (interrupted.length > 0) {
+          sections.push(`【中断】\n${interrupted.map(line).join('\n')}`);
         }
-        if (scanned.length > 0) {
-          sections.push(`【扫描到】\n${scanned.map(line).join('\n')}`);
+        if (discovered.length > 0) {
+          sections.push(`【发现】\n${discovered.map(line).join('\n')}`);
         }
         return [{ type: 'text', text: `计划任务共 ${value.count} 条：\n\n${sections.join('\n\n')}` }];
       },
@@ -1328,6 +1422,8 @@ export function createToolDefinitions(ctx, store) {
         items: pending.items.map((item) => ({
           id: item.id,
           source: item.source,
+          kind: item.kind ?? 'discovered',
+          turn: item.turn ?? 0,
           origin: item.origin ?? 'manual',
           sessionId: item.sessionId,
           title: item.title,

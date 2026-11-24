@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({
 		const NS = "planbox";
 		const API = "/api/planbox";
 		const POLL_MS = 60_000;
-		const CLIENT_VERSION = "0.8.3-mac.1";
+		const CLIENT_VERSION = "0.8.4-mac.1";
 
 		const FALLBACK = {
 			open: "计划任务",
@@ -33,13 +33,20 @@ window.__ModuleLoader__.load({
 			scannedSection: "扫描到（{n}）",
 			running: "运行中",
 			resume: "继续",
-			view: "查看",
+			view: "详情",
 			resumeAll: "中断恢复",
 			ignoreAll: "全部忽略",
 			ignoreAllConfirm: "确定忽略全部 {n} 项？扫描/中断项会写入忽略记录。",
 			ignoreAllOk: "确定",
 			noInterrupted: "没有可恢复的异常中断项",
 			turnLabel: "第 {n} 轮",
+			jumping: "跳转中…",
+			detailPrompt: "说明",
+			detailSteps: "下一步",
+			detailFiles: "文件",
+			detailVerify: "验证",
+			detailFailed: "上次失败",
+			detailSnippet: "详情",
 			turnWithSeq: "第 {n} 轮 · #{seq}",
 			openedAt: "已打开第 {n} 轮对话",
 			resuming: "正在继续…",
@@ -88,13 +95,20 @@ window.__ModuleLoader__.load({
 			scannedSection: "Scanned ({n})",
 			running: "Running",
 			resume: "Resume",
-			view: "View",
+			view: "Details",
 			resumeAll: "Restore interrupted",
 			ignoreAll: "Ignore all",
 			ignoreAllConfirm: "Ignore all {n}? Scanned and interrupted items will be hidden.",
 			ignoreAllOk: "Confirm",
 			noInterrupted: "No interrupted sessions to restore",
 			turnLabel: "Turn {n}",
+			jumping: "Jumping…",
+			detailPrompt: "Prompt",
+			detailSteps: "Next steps",
+			detailFiles: "Files",
+			detailVerify: "Verify",
+			detailFailed: "Last failure",
+			detailSnippet: "Details",
 			turnWithSeq: "Turn {n} · #{seq}",
 			openedAt: "Opened turn {n}",
 			resuming: "Resuming…",
@@ -262,6 +276,12 @@ window.__ModuleLoader__.load({
 			".dpb-snippet{font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-secondary,#b6bac0);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}",
 			".dpb-meta{display:flex;align-items:center;gap:5px;font-size:10.5px;line-height:15px;color:var(--dsw-alias-label-tertiary,#8b8f95);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
 			".dpb-dot{opacity:.6}",
+			".dpb-group{padding:10px 9px 3px;font-size:11px;line-height:16px;font-weight:600;letter-spacing:.02em;color:var(--dsw-alias-label-secondary,#b6bac0);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+			".dpb-jumping{margin-left:6px;font-size:10px;color:var(--dsw-alias-state-business-primary,#4c8dff)}",
+			".dpb-detail{margin-top:6px;padding:7px 8px;border-radius:8px;background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.05));display:flex;flex-direction:column;gap:5px}",
+			".dpb-detail-line{display:flex;gap:6px;font-size:11.5px;line-height:17px}",
+			".dpb-detail-label{flex:none;color:var(--dsw-alias-label-tertiary,#8b8f95)}",
+			".dpb-detail-value{flex:1 1 auto;min-width:0;color:var(--dsw-alias-label-secondary,#b6bac0);white-space:pre-wrap;overflow-wrap:anywhere}",
 			".dpb-anchor{margin-left:6px;padding:0 5px;border-radius:5px;background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.08));color:var(--dsw-alias-label-secondary,#b6bac0);font-size:10px;line-height:15px}",
 			".dpb-row-actions{flex:none;display:flex;align-items:center;gap:2px}",
 			".dpb-mini{padding:0 7px;height:24px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary,#9aa0a6);font:inherit;font-size:11px;cursor:pointer}",
@@ -294,6 +314,77 @@ window.__ModuleLoader__.load({
 			return () => {
 				if (tag.parentNode !== null) tag.parentNode.removeChild(tag);
 			};
+		}
+
+		// 最近从计划任务点开过的会话，面板据此优先排序。
+		const recentSessions = [];
+
+		function rememberSession(sessionId) {
+			const index = recentSessions.indexOf(sessionId);
+			if (index !== -1) recentSessions.splice(index, 1);
+			recentSessions.unshift(sessionId);
+		}
+
+		function turnLabels(turn) {
+			return [
+				`跳转到第 ${turn} 轮`,
+				`加载并跳转到第 ${turn} 轮`,
+				`Jump to turn ${turn}`,
+				`Load and jump to turn ${turn}`,
+			];
+		}
+
+		function findTurnButton(turn) {
+			if (typeof document === "undefined") return null;
+			for (const label of turnLabels(turn)) {
+				const element = document.querySelector(`button[aria-label="${label}"]`);
+				if (element !== null) return element;
+			}
+			return null;
+		}
+
+		/** 兜底：从目标回合尾部回溯到本回合第一个节点并滚动过去。 */
+		function scrollToTurnStart(turn) {
+			if (typeof document === "undefined") return false;
+			const tails = [...document.querySelectorAll("[data-turn-tail]")];
+			const tail = tails.find((element) => element.getAttribute("data-turn-tail") === String(turn));
+			if (tail === undefined) return false;
+			let first = tail;
+			while (
+				first.previousElementSibling !== null &&
+				!first.previousElementSibling.hasAttribute("data-turn-tail")
+			) {
+				first = first.previousElementSibling;
+			}
+			first.scrollIntoView({ block: "start", behavior: "smooth" });
+			return true;
+		}
+
+		/** 定位到某一回合：优先点 DSH 自带的轮次导航按钮，最多重试约 2.4 秒。 */
+		async function jumpToTurn(turn, done) {
+			const deadline = Date.now() + 2400;
+			try {
+				while (Date.now() < deadline) {
+					const button = findTurnButton(turn);
+					if (button !== null) {
+						button.click();
+						return;
+					}
+					const nav = document.querySelector('nav[aria-label="轮次导航"]')
+						?? document.querySelector('nav[aria-label="Turn navigation"]');
+					if (nav !== null) {
+						nav.scrollTop = nav.scrollHeight;
+						nav.scrollTop = 0;
+					}
+					if (scrollToTurnStart(turn)) return;
+					await new Promise((resolve) => window.setTimeout(resolve, 120));
+				}
+				scrollToTurnStart(turn);
+			} catch (cause) {
+				/* 定位失败不影响跳转 */
+			} finally {
+				if (typeof done === "function") done();
+			}
 		}
 
 		let pluginCtx = null;
@@ -376,20 +467,81 @@ window.__ModuleLoader__.load({
 			};
 		}
 
+		/** 会话分组：最近点开过的会话优先，其余按最近任务更新时间。 */
+		function groupBySession(items, recentSessions) {
+			const groups = new Map();
+			for (const item of items) {
+				const key = item.sessionId;
+				if (!groups.has(key)) groups.set(key, { sessionId: key, title: item.title, items: [] });
+				groups.get(key).items.push(item);
+			}
+			const list = [...groups.values()];
+			for (const group of list) {
+				group.items.sort(
+					(left, right) =>
+						Number(left.turn ?? 0) - Number(right.turn ?? 0) ||
+						Number(left.updatedAt ?? 0) - Number(right.updatedAt ?? 0),
+				);
+			}
+			const recentIndex = (sessionId) => {
+				const index = recentSessions.indexOf(sessionId);
+				return index === -1 ? Number.MAX_SAFE_INTEGER : index;
+			};
+			list.sort((left, right) => {
+				const byRecent = recentIndex(left.sessionId) - recentIndex(right.sessionId);
+				if (byRecent !== 0) return byRecent;
+				const leftAt = Math.max(...left.items.map((item) => Number(item.updatedAt ?? 0)));
+				const rightAt = Math.max(...right.items.map((item) => Number(item.updatedAt ?? 0)));
+				return rightAt - leftAt;
+			});
+			return list;
+		}
+
+		/** 行内展开的完整信息。 */
+		function detailLines(item, t) {
+			const snapshot = item.snapshot ?? null;
+			const lines = [];
+			if (typeof item.prompt === "string" && item.prompt !== "") {
+				lines.push({ key: "prompt", label: t("detailPrompt"), value: item.prompt });
+			}
+			if (snapshot && Array.isArray(snapshot.nextSteps) && snapshot.nextSteps.length > 0) {
+				lines.push({
+					key: "steps",
+					label: t("detailSteps"),
+					value: snapshot.nextSteps.map((step, index) => `${index + 1}. ${step}`).join("\n"),
+				});
+			}
+			if (snapshot && Array.isArray(snapshot.filesTouched) && snapshot.filesTouched.length > 0) {
+				lines.push({ key: "files", label: t("detailFiles"), value: snapshot.filesTouched.join("、") });
+			}
+			if (snapshot && snapshot.verifyCommand) {
+				lines.push({ key: "verify", label: t("detailVerify"), value: snapshot.verifyCommand });
+			}
+			if (snapshot && snapshot.lastFailedCommand) {
+				lines.push({ key: "failed", label: t("detailFailed"), value: snapshot.lastFailedCommand });
+			}
+			if (lines.length === 0) {
+				lines.push({ key: "snippet", label: t("detailSnippet"), value: item.snippet ?? "" });
+			}
+			return lines;
+		}
+
 		function Row(props) {
-			const { item, t, busy, pinned, onOpen, onDismiss, onSuggest } = props;
+			const { item, t, busy, expanded, jumping, onOpen, onDismiss, onSuggest, onToggleDetail } = props;
 			const queue = item.source === "queue";
 			const tag = tagFor(item);
 			const detail = queue ? item.snippet || item.prompt : item.snippet;
-			const full = queue ? item.prompt : item.snippet;
-			// 整行可点：和「查看」同一条路径（跳转 + 置顶），行内按钮自己 stopPropagation。
 			const open = () => onOpen(item.sessionId, item.id);
 			const next = nextStep(item);
+			const toggleDetail = (event) => {
+				if (event) event.stopPropagation();
+				if (typeof onToggleDetail === "function") onToggleDetail(item.id);
+			};
 			return h(
 				"div",
 				{
 					className: "dpb-row",
-					"data-pinned": pinned ? "true" : undefined,
+					"data-expanded": expanded ? "true" : undefined,
 					role: "button",
 					tabIndex: 0,
 					"aria-label": t("view"),
@@ -406,12 +558,11 @@ window.__ModuleLoader__.load({
 					h(
 						"div",
 						{ className: "dpb-row-head" },
-						h("span", { className: "dpb-title", title: item.title }, item.title),
+						h("span", { className: "dpb-title" }, item.title),
 						h("span", { className: "dpb-tag " + tag.className }, t(tag.key)),
+						jumping ? h("span", { className: "dpb-jumping" }, t("jumping")) : null,
 					),
-					detail
-						? h("div", { className: "dpb-snippet", title: full || detail }, detail)
-						: null,
+					detail ? h("div", { className: "dpb-snippet" }, detail) : null,
 					next ? h("div", { className: "dpb-next", title: next.full }, next.text) : null,
 					h(
 						"div",
@@ -423,6 +574,20 @@ window.__ModuleLoader__.load({
 						item.running ? h("span", { className: "dpb-dot" }, "·") : null,
 						item.running ? h("span", null, t("running")) : null,
 					),
+					expanded
+						? h(
+								"div",
+								{ className: "dpb-detail", onClick: (event) => event.stopPropagation() },
+								detailLines(item, t).map((line) =>
+									h(
+										"div",
+										{ className: "dpb-detail-line", key: line.key },
+										h("span", { className: "dpb-detail-label" }, line.label),
+										h("span", { className: "dpb-detail-value" }, line.value),
+									),
+								),
+							)
+						: null,
 				),
 				h(
 					"div",
@@ -447,12 +612,10 @@ window.__ModuleLoader__.load({
 						{
 							type: "button",
 							className: "dpb-mini",
+							"aria-expanded": expanded ? "true" : "false",
 							title: t("view"),
 							"aria-label": t("view"),
-							onClick: (event) => {
-								event.stopPropagation();
-								onOpen(item.sessionId, item.id);
-							},
+							onClick: toggleDetail,
 						},
 						t("view"),
 					),
@@ -475,32 +638,34 @@ window.__ModuleLoader__.load({
 			);
 		}
 
-		/** 「恢复中断」只处理异常中断项。 */
+		/** 「中断恢复」只处理异常中断项。 */
 		function restorableItems(items) {
 			return items.filter((item) => item.source === "abnormal");
 		}
 
-		function groupPending(items) {
-			return {
-				registered: items.filter((item) => item.source === "queue" && item.origin !== "model"),
-				abnormal: items.filter((item) => item.source === "abnormal"),
-				scanned: items.filter((item) =>
-					item.source === "queue" ? item.origin === "model" : item.source !== "abnormal",
-				),
-			};
-		}
-
-		/** 把正在查看的任务单独置顶，其余仍按已登记/异常中断/扫描到分区。 */
-		function orderPending(items, pinnedId) {
-			const pinned = items.find((item) => item.id === pinnedId) ?? null;
-			const rest = pinned === null ? items : items.filter((item) => item.id !== pinnedId);
-			return { pinned, ...groupPending(rest) };
-		}
-
 		function Panel(props) {
-			const { t, items, loading, busy, busyAction, error, result, pinnedId, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll } = props;
+			const {
+				t,
+				items,
+				loading,
+				busy,
+				busyAction,
+				error,
+				result,
+				recentSessions,
+				jumpingId,
+				expandedId,
+				onClose,
+				onRefresh,
+				onResume,
+				onOpen,
+				onDismiss,
+				onSuggest,
+				onDismissAll,
+				onToggleDetail,
+			} = props;
 			const [confirmDismiss, setConfirmDismiss] = React.useState(false);
-			// 「恢复中断」只处理异常中断项，其余任务由用户自己审核。
+			// 「中断恢复」只处理异常中断项，其余任务由用户自己审核。
 			const interrupted = restorableItems(items);
 
 			React.useEffect(() => {
@@ -520,59 +685,27 @@ window.__ModuleLoader__.load({
 			} else if (items.length === 0) {
 				body = h("div", { className: "dpb-hint" }, t("empty"));
 			} else {
-				const { pinned, registered, abnormal, scanned } = orderPending(items, pinnedId);
+				// 按会话分组：同一会话内手动、发现、中断混排，按回合由旧到新。
+				const groups = groupBySession(items, recentSessions ?? []);
 				const nodes = [];
-				if (pinned !== null) {
+				for (const group of groups) {
 					nodes.push(
-						h(
-							"div",
-							{ className: "dpb-section dpb-section-pinned", key: "section-pinned" },
-							t("pinnedSection"),
-						),
+						h("div", { className: "dpb-group", key: "group-" + group.sessionId }, group.title),
 					);
-					nodes.push(
-						h(Row, { key: pinned.id, item: pinned, t, busy, pinned: true, onOpen, onDismiss, onSuggest }),
-					);
-				}
-				if (registered.length > 0) {
-					nodes.push(
-						h(
-							"div",
-							{ className: "dpb-section", key: "section-registered" },
-							t("registeredSection", { n: registered.length }),
-						),
-					);
-					for (const item of registered) {
+					for (const item of group.items) {
 						nodes.push(
-							h(Row, { key: item.id, item, t, busy, onOpen, onDismiss, onSuggest }),
-						);
-					}
-				}
-				if (abnormal.length > 0) {
-					nodes.push(
-						h(
-							"div",
-							{ className: "dpb-section dpb-section-abnormal", key: "section-abnormal" },
-							t("abnormalSection", { n: abnormal.length }),
-						),
-					);
-					for (const item of abnormal) {
-						nodes.push(
-							h(Row, { key: item.id, item, t, busy, onOpen, onDismiss, onSuggest }),
-						);
-					}
-				}
-				if (scanned.length > 0) {
-					nodes.push(
-						h(
-							"div",
-							{ className: "dpb-section", key: "section-scanned" },
-							t("scannedSection", { n: scanned.length }),
-						),
-					);
-					for (const item of scanned) {
-						nodes.push(
-							h(Row, { key: item.id, item, t, busy, onOpen, onDismiss, onSuggest }),
+							h(Row, {
+								key: item.id,
+								item,
+								t,
+								busy,
+								expanded: expandedId === item.id,
+								jumping: jumpingId === item.id,
+								onOpen,
+								onDismiss,
+								onSuggest,
+								onToggleDetail,
+							}),
 						);
 					}
 				}
@@ -588,6 +721,9 @@ window.__ModuleLoader__.load({
 					{
 						className: "dpb-panel",
 						role: "dialog",
+						onClick: () => {
+							if (confirmDismiss) setConfirmDismiss(false);
+						},
 						"aria-modal": "false",
 						"aria-label": t("title"),
 					},
@@ -704,9 +840,10 @@ window.__ModuleLoader__.load({
 			const [error, setError] = React.useState(null);
 			const [result, setResult] = React.useState(null);
 			const [pinnedId, setPinnedId] = React.useState(panelState.pinnedId);
-			// 「建议」：pendingFill 非空时弹确认框；fillNotice 是短暂的操作反馈。
+			const [expandedId, setExpandedId] = React.useState(null);
+			const [jumpingId, setJumpingId] = React.useState(null);
+			// 「建议」：pendingFill 非空时弹确认框。
 			const [pendingFill, setPendingFill] = React.useState(null);
-			const [fillNotice, setFillNotice] = React.useState(null);
 
 			React.useEffect(() => {
 				panelState.open = open;
@@ -869,42 +1006,47 @@ window.__ModuleLoader__.load({
 				[busy, items, t],
 			);
 
-			const openSession = React.useCallback((sessionId, itemId) => {
-				const target = items.find((entry) => entry.id === itemId);
-				if (target && target.anchor && target.anchor.turn) {
-					setFillNotice({ bad: false, text: t("openedAt", { n: target.anchor.turn }) });
-				}
-				// 会话切换可能让组件重挂载，先把“面板开着 + 看的是哪条”同步写进模块状态。
-				panelState.open = true;
-				panelState.pinnedId = itemId ?? null;
-				setPinnedId(itemId ?? null);
-				let workspace = null;
-				try {
-					workspace = pluginCtx?.get?.("uiWorkspace") ?? null;
-				} catch (cause) {
-					workspace = null;
-				}
-				if (workspace !== null && typeof workspace.openSession === "function") {
+			const openSession = React.useCallback(
+				(sessionId, itemId) => {
+					const target = items.find((entry) => entry.id === itemId) ?? null;
+					const turn = Number(target?.anchor?.turn ?? 0);
+					// 会话切换可能让组件重挂载，先把“面板开着 + 看的是哪条”同步写进模块状态。
+					panelState.open = true;
+					panelState.pinnedId = itemId ?? null;
+					setPinnedId(itemId ?? null);
+					rememberSession(sessionId);
+
+					let workspace = null;
 					try {
-						workspace.openSession(sessionId);
-						return;
+						workspace = pluginCtx?.get?.("uiWorkspace") ?? null;
 					} catch (cause) {
-						/* 回退到 URL 跳转 */
+						workspace = null;
 					}
-				}
-				window.location.assign(`/?session=${encodeURIComponent(sessionId)}`);
-			}, [items, t]);
+					if (workspace !== null && typeof workspace.openSession === "function") {
+						try {
+							workspace.openSession(sessionId);
+						} catch (cause) {
+							window.location.assign(`/?session=${encodeURIComponent(sessionId)}`);
+							return;
+						}
+					} else {
+						window.location.assign(`/?session=${encodeURIComponent(sessionId)}`);
+						return;
+					}
+					if (turn > 0) {
+						setJumpingId(itemId ?? null);
+						void jumpToTurn(turn, () => setJumpingId(null));
+					}
+				},
+				[items],
+			);
 
 			const copySuggestion = React.useCallback(
 				async (text) => {
 					try {
 						await navigator.clipboard.writeText(text);
-						setFillNotice({ bad: false, text: t("fillCopied") });
 					} catch (cause) {
-						setFillNotice({
-							bad: true,
-							text: t("fillFailed", { message: String(cause?.message ?? cause) }),
-						});
+						setError(t("fillFailed", { message: String(cause?.message ?? cause) }));
 					}
 				},
 				[t],
@@ -947,10 +1089,7 @@ window.__ModuleLoader__.load({
 							prompt: text,
 							whenDraftExists: "keep",
 						});
-						if (first === "applied") {
-							setFillNotice({ bad: false, text: t("fillDone") });
-							return;
-						}
+						if (first === "applied") return;
 						if (first !== "preserved") throw new Error(String(first));
 						setPendingFill({
 							apply: () =>
@@ -971,22 +1110,11 @@ window.__ModuleLoader__.load({
 				setPendingFill(null);
 				if (pending === null) return;
 				try {
-					const result = pending.apply();
-					if (result === "applied") setFillNotice({ bad: false, text: t("fillDone") });
-					else setFillNotice({ bad: true, text: t("fillFailed", { message: String(result) }) });
+					pending.apply();
 				} catch (cause) {
-					setFillNotice({
-						bad: true,
-						text: t("fillFailed", { message: String(cause?.message ?? cause) }),
-					});
+					setError(t("fillFailed", { message: String(cause?.message ?? cause) }));
 				}
 			}, [pendingFill, t]);
-
-			React.useEffect(() => {
-				if (fillNotice === null) return undefined;
-				const timer = window.setTimeout(() => setFillNotice(null), 2600);
-				return () => window.clearTimeout(timer);
-			}, [fillNotice]);
 
 			const label = t("open");
 			const badge = items.length;
@@ -1021,16 +1149,6 @@ window.__ModuleLoader__.load({
 						: h("span", { className: "dpb-trigger-label" }, label),
 					badge > 0 ? h("span", { className: "dpb-badge" }, badge > 99 ? "99+" : badge) : null,
 				),
-				fillNotice === null
-					? null
-					: ReactDOM.createPortal(
-							h(
-								"div",
-								{ className: "dpb-toast " + (fillNotice.bad ? "bad" : "ok") },
-								fillNotice.text,
-							),
-							document.body,
-						),
 				pendingFill === null
 					? null
 					: ReactDOM.createPortal(
@@ -1091,6 +1209,10 @@ window.__ModuleLoader__.load({
 								onRefresh: () => load(true),
 								onOpen: openSession,
 								onDismiss: dismiss,
+								recentSessions,
+								jumpingId,
+								expandedId,
+								onToggleDetail: (id) => setExpandedId((current) => (current === id ? null : id)),
 								onSuggest: suggest,
 								onResume: restore,
 								onDismissAll: dismissAll,
@@ -1123,7 +1245,11 @@ window.__ModuleLoader__.load({
 					await request(`${API}/defer`, {
 						method: "POST",
 						headers: { "content-type": "application/json" },
-						body: JSON.stringify({ sessionId }),
+						body: JSON.stringify({
+							sessionId,
+							turn: typeof props.turn === "number" ? props.turn : undefined,
+							seq: typeof props.seq === "number" ? props.seq : undefined,
+						}),
 					});
 					setState("done");
 					window.dispatchEvent(new CustomEvent("dsh-planbox-dyb:changed"));
@@ -1220,8 +1346,9 @@ window.__ModuleLoader__.load({
 				anchorLabel,
 				Row,
 				Panel,
-				groupPending,
-				orderPending,
+				groupBySession,
+				detailLines,
+				turnLabels,
 				tagFor,
 				restorableItems,
 				nextStep,

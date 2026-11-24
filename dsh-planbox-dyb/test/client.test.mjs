@@ -150,64 +150,46 @@ test('tagFor shows only manual registration as 已登记', () => {
   });
 });
 
-test('groupPending keeps manual registrations above everything automatic', () => {
+test('groupBySession groups by session, orders by turn and recent visits', () => {
   const { module } = loadClientModule();
-  const groupPending = module.__test?.groupPending;
-  assert.equal(typeof groupPending, 'function');
-
-  const groups = groupPending([
-    { id: 'scan:1', source: 'scan' },
-    { id: 'queue:manual', source: 'queue', origin: 'manual' },
-    { id: 'queue:model', source: 'queue', origin: 'model' },
-    { id: 'abnormal:1', source: 'abnormal' },
-    { id: 'scan:2', source: 'scan' },
-  ]);
-  assert.deepEqual(
-    groups.registered.map((item) => item.id),
-    ['queue:manual'],
-  );
-  assert.deepEqual(
-    groups.abnormal.map((item) => item.id),
-    ['abnormal:1'],
-  );
-  assert.deepEqual(
-    groups.scanned.map((item) => item.id),
-    ['scan:1', 'queue:model', 'scan:2'],
-  );
-});
-
-test('orderPending pins the viewed item above both sections', () => {
-  const { module } = loadClientModule();
-  const orderPending = module.__test?.orderPending;
-  assert.equal(typeof orderPending, 'function');
+  const { groupBySession } = module.__test;
 
   const items = [
-    { id: 'queue:manual', source: 'queue', origin: 'manual' },
-    { id: 'queue:model', source: 'queue', origin: 'model' },
-    { id: 'scan:1', source: 'scan' },
-    { id: 'abnormal:1', source: 'abnormal' },
+    { id: 'a', sessionId: 's1', turn: 3, updatedAt: 3, title: '会话一' },
+    { id: 'b', sessionId: 's2', turn: 1, updatedAt: 5, title: '会话二' },
+    { id: 'c', sessionId: 's1', turn: 1, updatedAt: 1, title: '会话一' },
   ];
-  const ordered = orderPending(items, 'scan:1');
-  assert.equal(ordered.pinned.id, 'scan:1');
-  assert.deepEqual(
-    ordered.registered.map((item) => item.id),
-    ['queue:manual'],
-  );
-  assert.deepEqual(
-    ordered.abnormal.map((item) => item.id),
-    ['abnormal:1'],
-  );
-  assert.deepEqual(
-    ordered.scanned.map((item) => item.id),
-    ['queue:model'],
-  );
+  const groups = groupBySession(items, []);
+  assert.deepEqual(groups.map((group) => group.sessionId), ['s2', 's1']);
+  assert.deepEqual(groups[1].items.map((item) => item.id), ['c', 'a']);
 
-  const none = orderPending(items, null);
-  assert.equal(none.pinned, null);
-  assert.equal(
-    none.registered.length + none.abnormal.length + none.scanned.length,
-    items.length,
-  );
+  const recent = groupBySession(items, ['s1']);
+  assert.equal(recent[0].sessionId, 's1'); // 最近点开的会话优先
+});
+
+test('detailLines renders prompt and snapshot fields', () => {
+  const { module } = loadClientModule();
+  const { detailLines } = module.__test;
+  const t = (key) => key;
+  const item = {
+    id: 'queue:1',
+    source: 'queue',
+    prompt: '把样式补完',
+    snippet: '摘要',
+    snapshot: {
+      nextSteps: ['第一步', '第二步'],
+      filesTouched: ['client.js'],
+      verifyCommand: 'npm test',
+      lastFailedCommand: 'node x.mjs',
+    },
+  };
+  const lines = detailLines(item, t);
+  const byKey = Object.fromEntries(lines.map((line) => [line.key, line.value]));
+  assert.equal(byKey.prompt, '把样式补完');
+  assert.match(byKey.steps, /1\. 第一步/);
+  assert.equal(byKey.files, 'client.js');
+  assert.equal(byKey.verify, 'npm test');
+  assert.equal(byKey.failed, 'node x.mjs');
 });
 
 test('Row renders both row actions without relying on missing props', () => {
@@ -228,9 +210,9 @@ test('Row renders both row actions without relying on missing props', () => {
 
   const tree = Row({ item, t, busy: true, onOpen() {}, onDismiss() {} });
   assert.equal(tree.type, 'div');
-  assert.equal(tree.props['data-pinned'], undefined);
-  const pinnedTree = Row({ item, t, busy: false, pinned: true, onOpen() {}, onDismiss() {} });
-  assert.equal(pinnedTree.props['data-pinned'], 'true');
+  assert.equal(tree.props['data-expanded'], undefined);
+  const expandedTree = Row({ item, t, busy: false, expanded: true, onOpen() {}, onDismiss() {} });
+  assert.equal(expandedTree.props['data-expanded'], 'true');
   const actions = tree.children[1];
   assert.equal(actions.props.className, 'dpb-row-actions');
   assert.deepEqual(
@@ -360,12 +342,22 @@ test('clicking the row opens the session while row actions stay isolated', () =>
   withSuggest.children[0].props.onClick({ stopPropagation: () => stopped.push('suggest') });
   assert.deepEqual(suggested, ['queue:1']);
 
-  actions.children[1].props.onClick({ stopPropagation: () => stopped.push('view') });
+  const toggled = [];
+  const withDetail = Row({
+    item,
+    t,
+    onOpen: (sessionId, id) => opened.push([sessionId, id]),
+    onDismiss: (id) => dismissed.push(id),
+    onSuggest: (target) => suggested.push(target.id),
+    onToggleDetail: (id) => toggled.push(id),
+  }).children[1];
+  withDetail.children[1].props.onClick({ stopPropagation: () => stopped.push('detail') });
   actions.children[2].props.onClick({ stopPropagation: () => stopped.push('dismiss') });
 
-  assert.deepEqual(stopped, ['suggest', 'view', 'dismiss']);
+  assert.deepEqual(stopped, ['suggest', 'detail', 'dismiss']);
+  assert.deepEqual(toggled, ['queue:1']); // 「详情」只展开，不跳转
   assert.deepEqual(dismissed, ['queue:1']);
-  assert.equal(opened.length, 4); // 行内三个按钮都不会误触发整行跳转
+  assert.equal(opened.length, 3); // 行内按钮都不会误触发整行跳转
 });
 
 test('restorableItems only picks abnormally interrupted sessions', () => {
@@ -498,4 +490,36 @@ test('Row renders the anchor chip when the item has one', () => {
   );
   assert.ok(chip, 'anchor chip rendered');
   assert.equal(chip.children[0], '第 2 轮 · #12');
+});
+
+test('turnLabels covers Chinese and English turn navigation labels', () => {
+  const { module } = loadClientModule();
+  const labels = module.__test.turnLabels(7);
+  assert.ok(labels.includes('跳转到第 7 轮'));
+  assert.ok(labels.includes('加载并跳转到第 7 轮'));
+  assert.ok(labels.some((label) => /turn 7/i.test(label)));
+});
+
+test('Row shows the jumping indicator while navigating', () => {
+  const { module } = loadClientModule();
+  const Row = module.__test.Row;
+  const t = (key) => key;
+  const item = {
+    id: 'queue:1',
+    source: 'queue',
+    origin: 'manual',
+    sessionId: 's1',
+    title: '标题',
+    prompt: '说明',
+    snippet: '详情',
+    updatedAt: 1,
+    anchor: { turn: 2, seq: 5 },
+  };
+  const tree = Row({ item, t, jumping: true, onOpen() {}, onDismiss() {} });
+  const head = tree.children[0].children[0];
+  const chip = head.children.find(
+    (child) => child && child.props && child.props.className === 'dpb-jumping',
+  );
+  assert.ok(chip, 'jumping chip rendered');
+  assert.equal(chip.children[0], 'jumping');
 });

@@ -13,6 +13,9 @@ import {
   deferTask,
   deferFromSession,
   isAutoPrompt,
+  kindOf,
+  restartHintIn,
+  turnOf,
   normalizeSnapshot,
   lastUserText,
   markerIn,
@@ -494,7 +497,7 @@ test('tailMessages returns the newest user and assistant messages', () => {
   assert.equal(tail.lastType, 'assistant/message');
 });
 
-test('restart-like assistant text alone is not a scan candidate', async () => {
+test('restart-like assistant text becomes a discovered task', async () => {
   const { ctx } = fakeHost({
     sessions: [
       {
@@ -515,7 +518,8 @@ test('restart-like assistant text alone is not a scan candidate', async () => {
   const store = tempStore();
 
   const scanned = await scanCandidates(ctx, store, { refresh: true, now: 10_000 });
-  assert.equal(scanned.items.length, 0);
+  assert.equal(scanned.items.length, 1);
+  assert.equal(scanned.items[0].discovery, 'restart');
 });
 
 test('scan ignores sessions this plugin already resumed', async () => {
@@ -875,7 +879,7 @@ test('abnormalWindowMs defaults to 7 days and honours DSH_AUTO_RESUME_ABNORMAL_D
   }
 });
 
-test('planbox_list lists model-registered tasks under 扫描到', async () => {
+test('planbox_list lists model-registered tasks under 发现', async () => {
   const { ctx } = fakeHost({
     sessions: [
       {
@@ -897,9 +901,9 @@ test('planbox_list lists model-registered tasks under 扫描到', async () => {
   assert.equal(value.count, 1);
 
   const text = list.output.render({}, value)[0].text;
-  assert.match(text, /【扫描到】/);
+  assert.match(text, /【发现】/);
   assert.match(text, /模型登记会话/);
-  assert.doesNotMatch(text, /【已登记】/);
+  assert.doesNotMatch(text, /【手动】/);
 });
 
 
@@ -1153,4 +1157,41 @@ test('the pending route serves the cached scan first', async () => {
   const cached = await (await handler.fetch(request(''))).json();
   assert.equal(cached.cached, true);
   assert.equal(cached.scannedAt, warm.scannedAt);
+});
+
+test('restartHintIn matches either order and skips 不需要', () => {
+  assert.equal(restartHintIn('宿主半需要重启 DSH 才生效'), true);
+  assert.equal(restartHintIn('重启 DSH 需要重新加载客户端'), true);
+  assert.equal(restartHintIn('这里不需要重启'), false);
+  assert.equal(restartHintIn('重启之后再说，不需要等待'), false);
+  assert.equal(restartHintIn(`重启${'x'.repeat(10)}需要`), false);
+  assert.equal(restartHintIn(`重启${'x'.repeat(10)}需要`, 10), true);
+});
+
+test('manual registrations keep one row per turn, discovered one per session', () => {
+  const store = tempStore();
+  const turnAnchor = (turn) => ({ turn, seq: turn * 10, at: 1, messageId: `m${turn}` });
+
+  deferTask(store, { sessionId: 's1', title: '第2轮', prompt: 'a', anchor: turnAnchor(2) });
+  deferTask(store, { sessionId: 's1', title: '第3轮', prompt: 'b', anchor: turnAnchor(3) });
+  assert.equal(store.queue().length, 2); // 不同回合各保留一条
+
+  deferTask(store, { sessionId: 's1', title: '第3轮-新', prompt: 'c', anchor: turnAnchor(3) });
+  assert.equal(store.queue().length, 2); // 同回合只留最新
+  assert.ok(store.queue().some((item) => item.title === '第3轮-新'));
+
+  deferTask(store, { sessionId: 's2', title: '发现1', prompt: 'd', origin: 'model', anchor: turnAnchor(1) });
+  deferTask(store, { sessionId: 's2', title: '发现2', prompt: 'e', origin: 'model', anchor: turnAnchor(5) });
+  assert.equal(store.queue().filter((item) => item.sessionId === 's2').length, 1);
+  assert.equal(store.queue().find((item) => item.sessionId === 's2').title, '发现2');
+});
+
+test('kindOf and turnOf classify task records', () => {
+  assert.equal(kindOf({ source: 'queue', origin: 'manual' }), 'manual');
+  assert.equal(kindOf({ source: 'queue', origin: 'model' }), 'discovered');
+  assert.equal(kindOf({ source: 'scan' }), 'discovered');
+  assert.equal(kindOf({ source: 'abnormal' }), 'interrupted');
+  assert.equal(turnOf({ anchor: { turn: 4 } }), 4);
+  assert.equal(turnOf({ anchor: null }), 0);
+  assert.equal(turnOf({}), 0);
 });
