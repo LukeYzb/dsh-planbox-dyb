@@ -180,12 +180,12 @@ test('anchorOf points at the last real user message and turn', () => {
   assert.equal(anchor.kind, 'user');
 });
 
-test('manual and auto registrations for one session are separate records', () => {
+test('manual registrations are separate per turn; automatic stays per session', () => {
   const store = tempStore();
   const manual = deferTask(store, {
     sessionId: 's1',
-    title: '手动',
-    prompt: '手动任务',
+    title: '手动第一轮',
+    prompt: '手动任务一',
     anchor: { turn: 1, seq: 1, at: 1_000, kind: 'user' },
   });
   const auto = deferTask(store, {
@@ -199,15 +199,33 @@ test('manual and auto registrations for one session are separate records', () =>
 
   const manual2 = deferTask(store, {
     sessionId: 's1',
-    title: '手动新',
-    prompt: '手动新任务',
+    title: '手动第二轮',
+    prompt: '手动任务二',
     anchor: { turn: 2, seq: 5, at: 2_000, kind: 'user' },
   });
-  assert.equal(store.queue().length, 2);
-  assert.equal(manual2.id, store.queue().find((item) => item.id === manual2.id).id);
+  assert.equal(store.queue().length, 3);
+  assert.equal(store.queue().find((item) => item.id === manual.id).anchor.turn, 1);
   assert.equal(store.queue().find((item) => item.id === manual2.id).anchor.turn, 2);
   assert.equal(store.queue().find((item) => item.id === auto.id).title, '自动');
-  assert.equal(store.queue().find((item) => item.id === manual.id), undefined);
+
+  const manual2Updated = deferTask(store, {
+    sessionId: 's1',
+    title: '手动第二轮（更新）',
+    prompt: '手动任务二更新',
+    anchor: { turn: 2, seq: 9, at: 3_000, kind: 'user' },
+  });
+  assert.equal(store.queue().length, 3);
+  assert.equal(store.queue().find((item) => item.id === manual2.id), undefined);
+  assert.equal(store.queue().find((item) => item.id === manual2Updated.id).anchor.seq, 9);
+
+  const manual3 = deferTask(store, {
+    sessionId: 's1',
+    title: '手动第三轮',
+    prompt: '手动任务三',
+    anchor: { turn: 3, seq: 12, at: 4_000, kind: 'user' },
+  });
+  assert.equal(store.queue().length, 4);
+  assert.equal(store.queue().find((item) => item.id === manual3.id).anchor.turn, 3);
 });
 
 test('scan finds only sessions whose latest user message still asks to continue', async () => {
