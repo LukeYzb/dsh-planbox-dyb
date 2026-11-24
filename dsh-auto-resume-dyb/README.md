@@ -19,7 +19,8 @@
 ## 发布状态
 
 - npm 元数据已就绪（`license` / `repository` / `keywords` / `engines`），包内只含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE`；
-- 版本 `0.7.0`，`npm pack --dry-run` 可验证 tarball；
+- 版本 `0.7.0`（`publish` / `mac` 同源），`npm pack --dry-run` 可验证 tarball；
+- 干净 Web profile 用 0.7.0 tarball 完成安装、`--dump-config` 与卸载验证（macOS，DSH 0.2.2-rc.5）；
 - 安装既支持源码 `link:`（见 [../INSTALL.md](../INSTALL.md)），发布后也支持 `dsh plugin --profile web add dsh-auto-resume-dyb`。
 
 ## 用法
@@ -90,7 +91,7 @@
 ## 已验证 / 未验证
 
 - `node test/host.test.mjs`：41 项全过（登记、扫描并发、异常窗口、去重、忽略批量、恢复消费记录、快照、路由与工具）；
-- `node test/client.test.mjs`：10 项全过（分组、置顶、三按钮、整行点击、建议快照行、恢复中断过滤、插槽注册）；
+- `node test/client.test.mjs`：11 项全过（分组、置顶、三按钮、整行点击、建议快照行、恢复中断过滤、插槽注册、侧栏与面板渲染冒烟）；
 - 真实链路：0.2.0 时代验证过状态机闭环，0.6.0 移除状态机后**尚未在真机走一遍**（恢复中断 → 记录消失）。
 
 ## 已知边界
