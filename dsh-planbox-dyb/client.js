@@ -31,6 +31,7 @@ window.__ModuleLoader__.load({
 			abnormalSection: "中断（{n}）",
 			pinnedSection: "正在查看",
 			scannedSection: "自动（{n}）",
+			sessionCount: "{n} 条",
 			running: "运行中",
 			anchorTurn: "第 {turn} 轮",
 			anchorTurnSeq: "第 {turn} 轮 · #{seq}",
@@ -87,6 +88,7 @@ window.__ModuleLoader__.load({
 			abnormalSection: "Interrupted ({n})",
 			pinnedSection: "Viewing",
 			scannedSection: "Automatic ({n})",
+			sessionCount: "{n} items",
 			running: "Running",
 			anchorTurn: "Turn {turn}",
 			anchorTurnSeq: "Turn {turn} · #{seq}",
@@ -258,6 +260,10 @@ window.__ModuleLoader__.load({
 			".dpb-tag.abnormal{background:rgba(229,72,77,.16);color:#ff9a9d}",
 			".dpb-tag.scan{background:rgba(255,196,0,.16);color:#e7c063}",
 			".dpb-section{padding:9px 9px 3px;font-size:10.5px;line-height:15px;letter-spacing:.03em;color:var(--dsw-alias-label-tertiary,#8b8f95)}",
+			".dpb-session{margin:0 0 6px;padding:0 4px 4px;border-left:2px solid var(--dsw-alias-border-secondary,rgba(255,255,255,.08))}",
+			".dpb-session-head{display:flex;align-items:center;gap:6px;padding:5px 5px 3px;font-size:10.5px;line-height:15px;color:var(--dsw-alias-label-secondary,#b6bac0)}",
+			".dpb-session-title{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}",
+			".dpb-session-count{flex:none;color:var(--dsw-alias-label-tertiary,#8b8f95);font-variant-numeric:tabular-nums}",
 			".dpb-section-pinned{color:var(--dsw-alias-state-business-primary,#4c8dff);font-weight:600}",
 			".dpb-section-abnormal{color:#ff9a9d}",
 			".dpb-next{font-size:11px;line-height:16px;color:#9dbcff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
@@ -436,7 +442,7 @@ window.__ModuleLoader__.load({
 		}
 
 		function Row(props) {
-			const { item, t, busy, pinned, onOpen, onDismiss, onSuggest } = props;
+			const { item, t, busy, pinned, hideTitle, onOpen, onDismiss, onSuggest } = props;
 			const queue = item.source === "queue";
 			const tag = tagFor(item);
 			const detail = queue ? item.snippet || item.prompt : item.snippet;
@@ -470,7 +476,9 @@ window.__ModuleLoader__.load({
 					h(
 						"div",
 						{ className: "dpb-row-head" },
-						h("span", { className: "dpb-title", title: item.title }, item.title),
+						hideTitle
+							? null
+							: h("span", { className: "dpb-title", title: item.title }, item.title),
 						h("span", { className: "dpb-tag " + tag.className }, t(tag.key)),
 					),
 					detail
@@ -544,8 +552,8 @@ window.__ModuleLoader__.load({
 			return items.filter((item) => item.source === "abnormal");
 		}
 
-		/** 同一会话的条目排在一起；会话间按最近更新排序，会话内按回合倒序。 */
-		function groupBySession(items) {
+		/** 按会话聚合，手动/自动/中断混排；会话间按最近更新倒序，会话内按回合从旧到新。 */
+		function groupSessions(items) {
 			const groups = new Map();
 			for (const item of items) {
 				const key = item.sessionId ?? "";
@@ -554,38 +562,26 @@ window.__ModuleLoader__.load({
 				else group.push(item);
 			}
 			const latest = (group) => Math.max(...group.map((item) => Number(item.updatedAt ?? 0)));
-			return [...groups.values()]
-				.sort((left, right) => latest(right) - latest(left))
-				.flatMap((group) =>
-					group.sort(
+			return [...groups.entries()]
+				.map(([sessionId, group]) => ({
+					sessionId,
+					title: String(group[0]?.title ?? ""),
+					items: group.sort(
 						(left, right) =>
-							Number(right.anchor?.turn ?? 0) - Number(left.anchor?.turn ?? 0) ||
-							Number(right.updatedAt ?? 0) - Number(left.updatedAt ?? 0),
+							Number(left.anchor?.turn ?? 0) - Number(right.anchor?.turn ?? 0) ||
+							Number(left.anchor?.at ?? left.updatedAt ?? 0) -
+								Number(right.anchor?.at ?? right.updatedAt ?? 0) ||
+							Number(left.updatedAt ?? 0) - Number(right.updatedAt ?? 0),
 					),
-				);
+				}))
+				.sort((left, right) => latest(right.items) - latest(left.items));
 		}
 
-		function groupPending(items) {
-			return {
-				manual: groupBySession(
-					items.filter((item) => item.source === "queue" && item.origin !== "model"),
-				),
-				auto: groupBySession(
-					items.filter((item) =>
-						item.source === "queue" ? item.origin === "model" : item.source === "scan",
-					),
-				),
-				interrupted: groupBySession(
-					items.filter((item) => item.source === "abnormal"),
-				),
-			};
-		}
-
-		/** 把正在查看的任务单独置顶，其余按手动/自动/中断分区。 */
+		/** 把正在查看的任务单独置顶，其余按会话聚合。 */
 		function orderPending(items, pinnedId) {
 			const pinned = items.find((item) => item.id === pinnedId) ?? null;
 			const rest = pinned === null ? items : items.filter((item) => item.id !== pinnedId);
-			return { pinned, ...groupPending(rest) };
+			return { pinned, sessions: groupSessions(rest) };
 		}
 
 		function Panel(props) {
@@ -611,7 +607,7 @@ window.__ModuleLoader__.load({
 			} else if (items.length === 0) {
 				body = h("div", { className: "dpb-hint" }, t("empty"));
 			} else {
-				const { pinned, manual, auto, interrupted: interruptedGroup } = orderPending(items, pinnedId);
+				const { pinned, sessions } = orderPending(items, pinnedId);
 				const nodes = [];
 				if (pinned !== null) {
 					nodes.push(
@@ -625,47 +621,41 @@ window.__ModuleLoader__.load({
 						h(Row, { key: pinned.id, item: pinned, t, busy, pinned: true, onOpen, onDismiss, onSuggest }),
 					);
 				}
-				if (manual.length > 0) {
+				for (let index = 0; index < sessions.length; index += 1) {
+					const group = sessions[index];
+					const groupNodes = [
+						h(
+							"div",
+							{ className: "dpb-session-head", key: "head" },
+							h(
+								"span",
+								{ className: "dpb-session-title", title: group.title },
+								group.title === "" ? t("title") : group.title,
+							),
+							h("span", { className: "dpb-session-count" }, t("sessionCount", { n: group.items.length })),
+						),
+					];
+					for (const item of group.items) {
+						groupNodes.push(
+							h(Row, {
+								key: item.id,
+								item,
+								t,
+								busy,
+								hideTitle: true,
+								onOpen,
+								onDismiss,
+								onSuggest,
+							}),
+						);
+					}
 					nodes.push(
 						h(
 							"div",
-							{ className: "dpb-section", key: "section-manual" },
-							t("registeredSection", { n: manual.length }),
+							{ className: "dpb-session", key: `session-${index}` },
+							groupNodes,
 						),
 					);
-					for (const item of manual) {
-						nodes.push(
-							h(Row, { key: item.id, item, t, busy, onOpen, onDismiss, onSuggest }),
-						);
-					}
-				}
-				if (auto.length > 0) {
-					nodes.push(
-						h(
-							"div",
-							{ className: "dpb-section", key: "section-auto" },
-							t("scannedSection", { n: auto.length }),
-						),
-					);
-					for (const item of auto) {
-						nodes.push(
-							h(Row, { key: item.id, item, t, busy, onOpen, onDismiss, onSuggest }),
-						);
-					}
-				}
-				if (interruptedGroup.length > 0) {
-					nodes.push(
-						h(
-							"div",
-							{ className: "dpb-section dpb-section-abnormal", key: "section-interrupted" },
-							t("abnormalSection", { n: interruptedGroup.length }),
-						),
-					);
-					for (const item of interruptedGroup) {
-						nodes.push(
-							h(Row, { key: item.id, item, t, busy, onOpen, onDismiss, onSuggest }),
-						);
-					}
 				}
 				body = nodes;
 			}
@@ -1324,7 +1314,7 @@ window.__ModuleLoader__.load({
 				AutoResumeAction,
 				Row,
 				Panel,
-				groupPending,
+				groupSessions,
 				orderPending,
 				tagFor,
 				restorableItems,
