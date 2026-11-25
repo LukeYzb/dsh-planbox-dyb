@@ -56,15 +56,15 @@ const SCAN_CONCURRENCY = 6;
 const DEFAULT_ABNORMAL_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 /** 助手结尾的“需要重启”只自动收最近 24 小时的会话，避免历史会话全部堆进来。 */
 const DEFAULT_RESTART_WINDOW_MS = 24 * 60 * 60 * 1000;
-const DEFAULT_RESTART_GAP = 5;
-const RESTART_NEEDED_PATTERN = (gap) => [
-  new RegExp(`(?<!不)重启[\\s\\S]{0,${gap}}(?<!不)需要`),
-  new RegExp(`(?<!不)需要[\\s\\S]{0,${gap}}(?<!不)重启`),
-];
+const DEFAULT_RESTART_GAP = 10;
+/** 「重启…需要」里不该被当成待续的反向说法。 */
+const RESTART_SKIP_PATTERN = /(?:之前|以前|可能|不用|无需)/;
+const RESTART_HINT_PATTERNS = [/重启/, /需要/];
 const MARKER_PATTERNS = [
-  /等?重启后(?:继续|接着)/,
-  /等?重启再(?:继续|接着)?/,
-  /重启(?:完成|好|之后)后?(?:继续|接着)/,
+  // 重启 / 重启完 / 重启好 / 重启之后 / 重启以后再继续……
+  /等?重启(?:完成|完|好)?(?:之后|以后|后|再)?\s*(?:继续|接着)/,
+  // 重启 DSH 后继续……
+  /重启\s*(?:DSH|dsh)\s*(?:之后|以后|后)\s*(?:再)?\s*(?:继续|接着)/i,
   /resume after (?:a )?restart/i,
   /continue after (?:a )?restart/i,
 ];
@@ -299,10 +299,23 @@ function withTimeout(signal, milliseconds) {
 }
 
 function readJson(file, fallback) {
+  let raw;
   try {
-    const raw = fs.readFileSync(file, 'utf8');
+    raw = fs.readFileSync(file, 'utf8');
+  } catch (error) {
+    return fallback;
+  }
+  try {
     return JSON.parse(raw);
   } catch (error) {
+    // 文件存在但解析失败：备份成 .corrupt-<时间戳> 再按空数据继续，避免被后续写入静默覆盖。
+    try {
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      fs.renameSync(file, `${file}.corrupt-${stamp}`);
+      console.warn(`[planbox-dyb] ${path.basename(file)} 解析失败，已备份为 .corrupt-* 并按空数据处理`);
+    } catch (renameError) {
+      /* 备份失败也不阻断 */
+    }
     return fallback;
   }
 }
@@ -565,7 +578,7 @@ function detectCandidate(summary, tail, turn, options) {
   // 中断回合之后又出现了用户消息：说明已被自动续跑插件或用户手动继续，
   // 不再作为「异常中断」重复列出。
   const promptedAfter =
-    turn.at > 0 && tail.lastUserAt > turn.at;
+    !turn.open && turn.at > 0 && tail.lastUserAt > turn.at;
 
   if (summary.running !== true && !promptedAfter && withinWindow && isAbnormalTurn(turn)) {
     const detail =
@@ -599,7 +612,7 @@ function detectCandidate(summary, tail, turn, options) {
       kind: 'auto',
       sessionId,
       title: summaryTitle(summary),
-      snippet: snippetAround(tail.lastAssistantText, RESTART_NEEDED_PATTERN(restartGapChars())),
+      snippet: snippetAround(tail.lastAssistantText, RESTART_HINT_PATTERNS),
       prompt: tailOf(tail.lastAssistantText, 240),
       anchor: normalizeAnchor(options.anchor),
       updatedAt: Number(summary.updatedAt ?? options.now),
@@ -641,10 +654,31 @@ export function restartWindowMs() {
   return hours === 0 ? Number.POSITIVE_INFINITY : hours * 60 * 60 * 1000;
 }
 
-/** 助手最后一条消息是否同时提到“重启”和“需要”（间隔内，且需要/重启前都不是“不”）。 */
-export function restartNeededIn(text) {
-  const value = typeof text === 'string' ? text : '';
-  return RESTART_NEEDED_PATTERN(restartGapChars()).some((pattern) => pattern.test(value));
+/** 助手最后一条消息是否同时提到“重启”和“需要”（间隔内，排除反向说法）。 */
+export function restartNeededIn(text, gap = restartGapChars()) {
+  const value = String(text ?? '').replace(/\s+/g, ' ');
+  if (value === '') return false;
+  let index = value.indexOf('重启');
+  while (index >= 0) {
+    if (value[index - 1] === '不') {
+      index = value.indexOf('重启', index + 2);
+      continue;
+    }
+    const after = value.slice(index + 2, index + 2 + gap + 2);
+    const needAfter = after.indexOf('需要');
+    if (needAfter >= 0 && value[index + 2 + needAfter - 1] !== '不') {
+      const between = after.slice(0, needAfter);
+      if (!RESTART_SKIP_PATTERN.test(between)) return true;
+    }
+    const before = value.slice(Math.max(0, index - gap - 2), index);
+    const needBefore = before.lastIndexOf('需要');
+    if (needBefore >= 0 && before[needBefore - 1] !== '不') {
+      const between = before.slice(needBefore + 2);
+      if (!RESTART_SKIP_PATTERN.test(between)) return true;
+    }
+    index = value.indexOf('重启', index + 2);
+  }
+  return false;
 }
 
 /**
@@ -995,6 +1029,9 @@ const resumingSessions = new Set();
  */
 export async function resumeSelected(ctx, store, options = {}) {
   const ids = Array.isArray(options.ids) && options.ids.length > 0 ? options.ids : null;
+  if (ids === null && options.all !== true) {
+    throw new Error('未指定任务：请先用 planbox_list 取 id，或显式传 all: true 恢复全部任务。');
+  }
   const selected = ids
     ? await itemsForIds(ctx, store, ids, options)
     : (await collectPending(ctx, store, { refresh: true, signal: options.signal })).items;
@@ -1201,7 +1238,8 @@ export function registerRoutes(ctx, store, connection) {
         try {
           const body = await request.json().catch(() => ({}));
           const ids = Array.isArray(body?.ids) ? body.ids.filter((id) => typeof id === 'string') : [];
-          const result = await resumeSelected(ctx, store, { ids });
+          const all = body?.all === true;
+          const result = await resumeSelected(ctx, store, { ids, all });
           return json(200, { ok: true, ...result });
         } catch (error) {
           return json(500, { ok: false, message: String(error?.message ?? error) });
@@ -1506,7 +1544,7 @@ export function createToolDefinitions(ctx, store) {
   const resumeTool = {
     name: 'planbox_resume',
     description:
-      '恢复计划任务：向对应会话投递续跑提示，冷会话会被唤醒开始新一轮。不传 ids 时恢复全部；投递成功后对应记录会被删除。',
+      '恢复计划任务：向对应会话投递续跑提示，冷会话会被唤醒开始新一轮。传 ids 恢复指定任务；恢复全部必须显式传 all: true。投递成功后对应记录会被删除。',
     timeoutMs: 180_000,
     parameters: {
       type: 'object',
@@ -1515,7 +1553,11 @@ export function createToolDefinitions(ctx, store) {
         ids: {
           type: 'array',
           items: { type: 'string' },
-          description: '要恢复的任务 id；省略则恢复全部',
+          description: '要恢复的任务 id；与 all 二选一',
+        },
+        all: {
+          type: 'boolean',
+          description: '显式恢复全部任务；不传 ids 且不传 all=true 时工具会报错，避免误恢复',
         },
       },
     },
@@ -1554,7 +1596,8 @@ export function createToolDefinitions(ctx, store) {
     },
     async execute(args) {
       const ids = Array.isArray(args?.ids) ? args.ids : undefined;
-      const result = await resumeSelected(ctx, store, { ids });
+      const all = args?.all === true;
+      const result = await resumeSelected(ctx, store, { ids, all });
       return { ok: true, ...result };
     },
   };

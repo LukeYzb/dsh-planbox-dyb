@@ -142,14 +142,17 @@ test('markerIn recognizes deferral phrases and ignores unrelated text', () => {
   assert.equal(markerIn(''), false);
 });
 
-test('restartNeededIn detects 重启/需要 within five characters unless negated', () => {
+test('restartNeededIn detects 重启/需要 within ten characters and skips reverse wording', () => {
   assert.equal(restartNeededIn('**DSH 重启：需要** —— 改了 client.js'), true);
-  assert.equal(restartNeededIn('重启12345需要'), true);
-  assert.equal(restartNeededIn('重启123456需要'), false);
+  assert.equal(restartNeededIn(`重启${'x'.repeat(10)}需要`), true);
+  assert.equal(restartNeededIn(`重启${'x'.repeat(11)}需要`), false);
   assert.equal(restartNeededIn('需要重启'), true);
   assert.equal(restartNeededIn('DSH 重启：不需要'), false);
   assert.equal(restartNeededIn('不需要重启 DSH'), false);
   assert.equal(restartNeededIn('不重启，但需要刷新页面'), false);
+  assert.equal(restartNeededIn('重启之前需要先备份'), false);
+  assert.equal(restartNeededIn('重启以后可能需要重新登录'), false);
+  assert.equal(restartNeededIn('重启之后需要重新加载'), true);
   assert.equal(restartNeededIn('这里需要重启 DSH 才生效'), true);
 });
 
@@ -177,6 +180,39 @@ test('scan auto-adds a conversation whose assistant says DSH restart is needed',
   assert.equal(scanned.items[0].source, 'scan');
   assert.equal(scanned.items[0].anchor.turn, 1);
   assert.match(scanned.items[0].prompt, /DSH 重启：需要/);
+});
+
+test('an unfinished turn with a user message after turn/start is still abnormal', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'u1', updatedAt: 30_000, running: false, projections: { values: { title: '未收尾' } } },
+    ],
+    events: {
+      u1: [turnStartEvent(), userEvent('干活', { kind: 'user' }, 1_000), assistantEvent('做到一半', 2_000)],
+    },
+  });
+  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 31_000 });
+  assert.equal(scanned.items.length, 1);
+  assert.equal(scanned.items[0].source, 'abnormal');
+});
+
+test('a corrupt data file is backed up instead of silently overwritten', () => {
+  const store = tempStore();
+  fs.writeFileSync(store.queueFile, '{ this is not json', 'utf8');
+  assert.deepEqual(store.queue(), []);
+  const files = fs.readdirSync(path.dirname(store.queueFile));
+  assert.ok(files.some((name) => name.includes('.corrupt-')), files.join(','));
+  assert.equal(fs.existsSync(store.queueFile), false);
+});
+
+test('bulk resume requires an explicit all flag', async () => {
+  const { ctx } = fakeHost();
+  const store = tempStore();
+  await assert.rejects(() => resumeSelected(ctx, store, {}), /planbox_list|all: true/);
+
+  const tools = createToolDefinitions(ctx, store);
+  const resume = tools.find((tool) => tool.name === 'planbox_resume');
+  await assert.rejects(() => resume.execute({}), /planbox_list|all: true/);
 });
 
 test('isAutoPrompt excludes our own prompts', () => {
@@ -410,7 +446,7 @@ test('resumeSelected prompts every task, removes queue entries and dismisses sca
   deferTask(store, { sessionId: 'queue-1', title: '队列任务', prompt: '从第二步继续' });
   store.scanCache = null;
 
-  const result = await resumeSelected(ctx, store, {});
+  const result = await resumeSelected(ctx, store, { all: true });
   assert.equal(result.resumed, 2);
   assert.equal(result.failed, 0);
   assert.equal(prompts.length, 2);
@@ -432,7 +468,7 @@ test('resumeSelected keeps failed entries and reports the error', async () => {
   const { ctx } = fakeHost({ failSessionId: 's1' });
   const store = tempStore();
 
-  const result = await resumeSelected(ctx, store, {});
+  const result = await resumeSelected(ctx, store, { all: true });
   assert.equal(result.resumed, 0);
   assert.equal(result.failed, 1);
   assert.match(result.results[0].error, /会话不可用/);
@@ -705,7 +741,7 @@ test('planbox_resume tool reports canonical counts', async () => {
   const resume = tools.find((tool) => tool.name === 'planbox_resume');
   assert.ok(resume);
 
-  const value = await resume.execute({});
+  const value = await resume.execute({ all: true });
   assert.equal(value.ok, true);
   assert.equal(value.resumed, 1); // 只有 s1 可续
   assert.equal(value.failed, 0);
