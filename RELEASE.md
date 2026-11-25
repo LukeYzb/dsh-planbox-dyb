@@ -2,13 +2,13 @@
 
 ## 当前状态
 
-**源码 `0.8.5` 候选（未发布，等 Mac 验证后发布）；npm latest `0.8.4`。** `publish` 是 0.8.5 候选；`mac` 仍是 0.7.0（本次 Mac 验证使用 npm 0.8.4）；`snbc_win` 仍是 0.6.0 开发分支。
+**已发布 npm `0.8.5`（latest，2026-11-25）；Windows 自动化测试与 macOS 实机验证均完成。** `publish` 是 0.8.5；`mac` 分支仍是 0.7.0（本次 Mac 验证使用 npm 0.8.5）；`snbc_win` 仍是 0.6.0 开发分支。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`、`keywords`、`engines` 已补齐；
-- registry 上 `latest = 0.8.4`，tarball 6 个文件、34.3 kB，只含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json`；
-- 0.8.5 候选在 Windows 上测试 **55 + 18** 全过；0.8.4 在 Windows/macOS 验证 52 + 18；0.8.3 发布版为 47 + 13；
+- registry 上 `latest = 0.8.5`，tarball 6 个文件、35.0 kB，只含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json`；
+- 0.8.5 在 Windows 上测试 **55 + 18** 全过，macOS 实机已验证；0.8.4 发布版为 52 + 18；0.8.3 发布版为 47 + 13；
 - 干净 Web profile 用 tarball 安装、`--dump-config`、宿主模块 import、卸载均验证通过；
-- 本机隔离 `DSH_HOME` 的空 profile 从 npm registry 安装 `0.8.4`，`--dump-config` 能看到 `planbox-dyb`；
+- 本机隔离 `DSH_HOME` 的空 profile 从 npm registry 安装 `0.8.5`，`--dump-config` 能看到 `planbox-dyb`；
 - 平台支持：宿主 Windows / macOS / Linux，客户端任意现代浏览器（含 iOS / iPadOS Safari）。
 
 ## 剩余待办
@@ -37,7 +37,7 @@
 
 - [x] npm publish `0.8.3`（已发布，2026-11-24）
 - [x] npm publish `0.8.4`（latest，2026-11-24；macOS 验证后发布）
-- [ ] npm publish `0.8.5`（待 Mac 验证后发布）
+- [x] npm publish `0.8.5`（latest，2026-11-25；Windows/macOS 验证后发布）
 - [x] 在**空 profile** 里安装 tarball（从内置 Web 模板新建空 profile，`dsh plugin add <tgz>`）
 - [x] `dsh --profile <name> --dump-config` 能看到 `planbox-dyb`
 - [ ] 重启 DSH 后侧栏入口、工具、系统提示都在
@@ -82,12 +82,12 @@
 
 > macOS 实机验证已完成，0.8.4 已发布 npm latest。
 
-## 0.8.5 候选验证记录
+## 0.8.5 验证记录（已发布）
 
 - 宿主 55 项、客户端 18 项全过；
 - tarball：6 个文件、35.0 kB；
 - 新增断言：重启结论间隔 10 字符与反向说法、未收尾回合、损坏数据备份、批量恢复必须显式 `all: true`；
-- 0.8.5 tarball 安装与宿主导入已验证；Mac 面板验证待完成。
+- 0.8.5 tarball 安装、宿主导入与 npm 安装均已验证；macOS 实机面板验证完成。
 
 ## 建议的 npm 元数据模板
 

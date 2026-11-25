@@ -3,7 +3,11 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化：
 开发中的改动记在 `-dev` 下，两台设备以版本号判断对方装的是哪一份。
 
-## [0.8.5] — 2026-11-25（待发布）
+## [0.8.5] — 2026-11-25
+
+### 发布
+
+- 已发布 npm `dsh-planbox-dyb@0.8.5`（latest）；Windows/macOS 验证通过。
 
 ### 修复
 
