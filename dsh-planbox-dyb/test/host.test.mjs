@@ -237,7 +237,7 @@ test('resumeSelected prompts every task, removes queue entries and dismisses sca
   deferTask(store, { sessionId: 'queue-1', title: '队列任务', prompt: '从第二步继续' });
   store.scanCache = null;
 
-  const result = await resumeSelected(ctx, store, {});
+  const result = await resumeSelected(ctx, store, { all: true });
   assert.equal(result.resumed, 2);
   assert.equal(result.failed, 0);
   assert.equal(prompts.length, 2);
@@ -259,7 +259,7 @@ test('resumeSelected keeps failed entries and reports the error', async () => {
   const { ctx } = fakeHost({ failSessionId: 's1' });
   const store = tempStore();
 
-  const result = await resumeSelected(ctx, store, {});
+  const result = await resumeSelected(ctx, store, { all: true });
   assert.equal(result.resumed, 0);
   assert.equal(result.failed, 1);
   assert.match(result.results[0].error, /会话不可用/);
@@ -477,7 +477,7 @@ test('planbox_resume tool reports canonical counts', async () => {
   const resume = tools.find((tool) => tool.name === 'planbox_resume');
   assert.ok(resume);
 
-  const value = await resume.execute({});
+  const value = await resume.execute({ all: true });
   assert.equal(value.ok, true);
   assert.equal(value.resumed, 1); // 只有 s1 可续
   assert.equal(value.failed, 0);
@@ -1165,8 +1165,9 @@ test('restartHintIn matches either order and skips 不需要', () => {
   assert.equal(restartHintIn('重启 DSH 需要重新加载客户端'), true);
   assert.equal(restartHintIn('这里不需要重启'), false);
   assert.equal(restartHintIn('重启之后再说，不需要等待'), false);
-  assert.equal(restartHintIn(`重启${'x'.repeat(10)}需要`), false);
-  assert.equal(restartHintIn(`重启${'x'.repeat(10)}需要`, 10), true);
+  assert.equal(restartHintIn(`重启${'x'.repeat(10)}需要`), true); // 默认间隔 10
+  assert.equal(restartHintIn(`重启${'x'.repeat(12)}需要`), false);
+  assert.equal(restartHintIn(`重启${'x'.repeat(12)}需要`, 12), true);
 });
 
 test('manual registrations keep one row per turn, discovered one per session', () => {
@@ -1209,4 +1210,51 @@ test('anchorOf takes the turn from step events when turn/start is outside the wi
   const anchor = anchorOf(records);
   assert.equal(anchor.turn, 12);
   assert.ok(anchor.seq > 0);
+});
+
+test('restart hints skip backwards-looking wording', () => {
+  assert.equal(restartHintIn('重启之前需要先备份'), false);
+  assert.equal(restartHintIn('重启以后可能需要重新登录'), false);
+  assert.equal(restartHintIn('重启之后需要重新加载'), true);
+  assert.equal(restartHintIn('重启完继续做下一步'), false); // 不是「需要」句式
+});
+
+test('an unfinished turn is not treated as continued', () => {
+  // 真实顺序：turn/start 之后才是这条用户消息
+  const records = [turnStartEvent(), userEvent('干活'), assistantEvent('做到一半')];
+  assert.equal(continuedAfterTurnEnd(records), false);
+});
+
+test('an unfinished turn still shows up as abnormally interrupted', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'u1', updatedAt: 30_000, running: false, projections: { values: { title: '未收尾' } } },
+    ],
+    events: { u1: [turnStartEvent(), userEvent('干活'), assistantEvent('做到一半')] },
+  });
+  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 31_000 });
+  assert.deepEqual(
+    scanned.items.map((item) => item.sessionId),
+    ['u1'],
+  );
+  assert.equal(scanned.items[0].source, 'abnormal');
+});
+
+test('a corrupt data file is backed up instead of silently overwritten', () => {
+  const store = tempStore();
+  fs.writeFileSync(store.queueFile, '{ this is not json', 'utf8');
+  assert.deepEqual(store.queue(), []);
+  const files = fs.readdirSync(path.dirname(store.queueFile));
+  assert.ok(files.some((name) => name.includes('.corrupt-')), files.join(','));
+  assert.equal(fs.existsSync(store.queueFile), false);
+});
+
+test('bulk resume requires an explicit all flag', async () => {
+  const { ctx } = fakeHost();
+  const store = tempStore();
+  await assert.rejects(() => resumeSelected(ctx, store, {}), /planbox_list|all: true/);
+
+  const tools = createToolDefinitions(ctx, store);
+  const resume = tools.find((tool) => tool.name === 'planbox_resume');
+  await assert.rejects(() => resume.execute({}), /planbox_list|all: true/);
 });
