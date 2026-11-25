@@ -29,7 +29,7 @@ const SCAN_MAX_SESSIONS = 80;
 const SCAN_CONCURRENCY = 6;
 // 助手消息里「重启…需要」自动收为发现任务：间隔上限与时间窗。
 function restartGapChars() {
-  const value = Number(process.env.DSH_PLANBOX_RESTART_GAP ?? 5);
+  const value = Number(process.env.DSH_PLANBOX_RESTART_GAP ?? 10);
   return Number.isFinite(value) && value >= 0 ? Math.floor(value) : 5;
 }
 
@@ -51,10 +51,16 @@ export function restartHintIn(text, gap = restartGapChars()) {
   while (index >= 0) {
     const after = value.slice(index + 2, index + 2 + gap + 2);
     const needAfter = after.indexOf('需要');
-    if (needAfter >= 0 && value[index + 2 + needAfter - 1] !== '不') return true;
+    if (needAfter >= 0 && value[index + 2 + needAfter - 1] !== '不') {
+      const between = after.slice(0, needAfter);
+      if (!RESTART_SKIP_PATTERN.test(between)) return true;
+    }
     const before = value.slice(Math.max(0, index - gap - 2), index);
     const needBefore = before.lastIndexOf('需要');
-    if (needBefore >= 0 && before[needBefore - 1] !== '不') return true;
+    if (needBefore >= 0 && before[needBefore - 1] !== '不') {
+      const between = before.slice(needBefore + 2);
+      if (!RESTART_SKIP_PATTERN.test(between)) return true;
+    }
     index = value.indexOf('重启', index + 2);
   }
   return false;
@@ -77,12 +83,16 @@ export function turnOf(item) {
 /** 异常中断默认只回溯 7 天，避免历史 error/interrupted 会话永远堆在面板里。 */
 const DEFAULT_ABNORMAL_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const MARKER_PATTERNS = [
-  /等?重启后(?:继续|接着)/,
-  /等?重启再(?:继续|接着)?/,
-  /重启(?:完成|好|之后)后?(?:继续|接着)/,
+  // 重启 / 重启完 / 重启好 / 重启之后 / 重启以后再继续……
+  /等?重启(?:完成|完|好)?(?:之后|以后|后|再)?\s*(?:继续|接着)/,
+  // 重启 DSH 后继续……
+  /重启\s*(?:DSH|dsh)\s*(?:之后|以后|后)\s*(?:再)?\s*(?:继续|接着)/i,
   /resume after (?:a )?restart/i,
   /continue after (?:a )?restart/i,
 ];
+
+/** 「重启…需要」里不该被当成待续的反向说法。 */
+const RESTART_SKIP_PATTERN = /(?:之前|以前|可能|不用|无需)/;
 
 /**
  * 这条文本是否表达了“等重启后继续”。
@@ -236,11 +246,21 @@ export function tailTurnState(records) {
  */
 export function continuedAfterTurnEnd(records) {
   if (!Array.isArray(records)) return false;
-  for (let index = records.length - 1; index >= 0; index -= 1) {
-    const record = records[index];
-    const event = record && typeof record === 'object' && record.type === 'event' ? record.event : null;
+  const eventOf = (record) =>
+    record && typeof record === 'object' && record.type === 'event' ? record.event : null;
+
+  // 先找最后一个回合结束；没有结束就谈不上“中断后又被继续”。
+  let endIndex = -1;
+  for (let index = 0; index < records.length; index += 1) {
+    const event = eventOf(records[index]);
+    if (event && event.type === 'turn/end') endIndex = index;
+  }
+  if (endIndex === -1) return false;
+
+  // 再看这个结束之后有没有真实用户消息（遇到新回合开始就不算）。
+  for (let index = endIndex + 1; index < records.length; index += 1) {
+    const event = eventOf(records[index]);
     if (!event) continue;
-    if (event.type === 'turn/end') return false;
     if (event.type === 'turn/start') return false;
     if (event.type === 'user/message' && !isInjectedSource(event.data?.source)) return true;
   }
@@ -361,10 +381,23 @@ function withTimeout(signal, milliseconds) {
 }
 
 function readJson(file, fallback) {
+  let raw;
   try {
-    const raw = fs.readFileSync(file, 'utf8');
+    raw = fs.readFileSync(file, 'utf8');
+  } catch (error) {
+    return fallback;
+  }
+  try {
     return JSON.parse(raw);
   } catch (error) {
+    // 文件存在但解析失败：备份成 .corrupt-<时间戳> 再按空数据继续，避免被后续写入静默覆盖。
+    try {
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      fs.renameSync(file, `${file}.corrupt-${stamp}`);
+      console.warn(`[planbox-dyb] ${path.basename(file)} 解析失败，已备份为 .corrupt-* 并按空数据处理`);
+    } catch (renameError) {
+      /* 备份失败也不阻断 */
+    }
     return fallback;
   }
 }
@@ -945,6 +978,9 @@ const resumingSessions = new Set();
  */
 export async function resumeSelected(ctx, store, options = {}) {
   const ids = Array.isArray(options.ids) && options.ids.length > 0 ? options.ids : null;
+  if (ids === null && options.all !== true) {
+    throw new Error('未指定任务：请先用 planbox_list 取 id，或显式传 all: true 恢复全部任务。');
+  }
   const selected = ids
     ? await itemsForIds(ctx, store, ids, options)
     : (await collectPending(ctx, store, { refresh: true, signal: options.signal })).items;
@@ -1164,7 +1200,8 @@ export function registerRoutes(ctx, store, connection) {
         try {
           const body = await request.json().catch(() => ({}));
           const ids = Array.isArray(body?.ids) ? body.ids.filter((id) => typeof id === 'string') : [];
-          const result = await resumeSelected(ctx, store, { ids });
+          const all = body?.all === true;
+          const result = await resumeSelected(ctx, store, { ids, all });
           return json(200, { ok: true, ...result });
         } catch (error) {
           return json(500, { ok: false, message: String(error?.message ?? error) });
@@ -1451,7 +1488,11 @@ export function createToolDefinitions(ctx, store) {
         ids: {
           type: 'array',
           items: { type: 'string' },
-          description: '要恢复的任务 id；省略则恢复全部',
+          description: '要恢复的任务 id；与 all 二选一',
+        },
+        all: {
+          type: 'boolean',
+          description: '显式恢复全部任务；不传 ids 且不传 all=true 时工具会报错，避免误恢复',
         },
       },
     },
@@ -1491,7 +1532,8 @@ export function createToolDefinitions(ctx, store) {
     },
     async execute(args) {
       const ids = Array.isArray(args?.ids) ? args.ids : undefined;
-      const result = await resumeSelected(ctx, store, { ids });
+      const all = args?.all === true;
+      const result = await resumeSelected(ctx, store, { ids, all });
       return { ok: true, ...result };
     },
   };
