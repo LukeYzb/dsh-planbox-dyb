@@ -4,17 +4,17 @@
 
 ## 快照信息
 
-- 插件：`dsh-planbox-dyb` 0.8.5 候选（未发布；npm latest 0.8.4，MIT）
-- 分支：`publish` 是 0.8.5 候选；`mac` 仍为 0.7.0；`snbc_win` 仍为 0.6.0
-- 验证环境：Windows 侧 0.8.5 跑过 55 + 18；macOS 侧 0.8.4 已完成实机验证（0.7.0 为 41 + 11）
+- 插件：`dsh-planbox-dyb` 0.8.5（已发布 npm latest，MIT）
+- 分支：`publish` 是 0.8.5；`mac` 仍为 0.7.0；`snbc_win` 仍为 0.6.0
+- 验证环境：Windows 侧 0.8.5 跑过 55 + 18；macOS 侧 0.8.5 已完成实机验证（0.7.0 为 41 + 11）
 - 测试：`node test/host.test.mjs`（55 项）、`node test/client.test.mjs`（18 项）
-- 干净 profile：0.8.5 候选 tarball 待验证；0.8.4 tarball 与 npm 安装已验；0.7.0 tarball 安装/卸载也已验证
+- 干净 profile：0.8.5 tarball 与 npm 安装均已验证；0.8.4 tarball 与 npm 安装已验；0.7.0 tarball 安装/卸载也已验证
 - 未包含：`node_modules`、`~/.dsh/profiles`、`~/.dsh/planbox` 数据、会话日志
 
 ## 仓库与分支
 
 - CodeArts（IPD 项目 `dsh-planbox-dyb`）：`git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git`
-- `main` 只放文档；`publish` 是 0.8.5 候选；`mac` 是 0.7.0；`snbc_win` 是 0.6.0 Windows 分支
+- `main` 只放文档；`publish` 是 0.8.5；`mac` 是 0.7.0；`snbc_win` 是 0.6.0 Windows 分支
 - 文档改动先落 `main`，再同步 `publish` / 设备分支；发布打包从 `publish` 的 `dsh-planbox-dyb/` 目录进行
 - 新设备普通使用 / 发布取 `publish`，macOS 开发取 `mac`，Windows 开发取 `snbc_win`
 
