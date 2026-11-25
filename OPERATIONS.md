@@ -49,7 +49,7 @@
 | `DSH_PLANBOX_DIR` | `~/.dsh/planbox` | 数据目录；测试或多实例时覆盖 |
 | `DSH_PLANBOX_ABNORMAL_DAYS` | `7` | 异常中断回溯天数；`0` 不限；非法值退回 7 |
 | `DSH_PLANBOX_RESTART_HOURS` | `24` | 助手“重启+需要”结论自动收集窗口；`0` 不限 |
-| `DSH_PLANBOX_RESTART_GAP` | `5` | 「重启」「需要」最大间隔字符数（0–20） |
+| `DSH_PLANBOX_RESTART_GAP` | `10` | 「重启」「需要」最大间隔字符数（0–20） |
 
 ## 扫描与性能
 
@@ -64,7 +64,7 @@
 
 ## 日志与排查
 
-- 浏览器控制台：`[planbox-dyb] client v0.8.4`；
+- 浏览器控制台：`[planbox-dyb] client v0.8.5`；
 - 宿主日志：DSH 启动终端或启动器保存的 host 日志；
 - 工具：`planbox_list` 看当前列表；`planbox_resume` 显式继续。
 
@@ -90,7 +90,7 @@
 
 ## 兼容性
 
-- 0.8.4 在 Windows 上测试 **52 + 18** 全过，macOS 已完成实机验证；0.8.3 发布版为 47 + 13；0.7.0 在 macOS 上 41 + 11；
+- 0.8.5 候选在 Windows 上测试 **55 + 18** 全过；0.8.4 发布版为 52 + 18；0.8.3 发布版为 47 + 13；0.7.0 在 macOS 上 41 + 11；
 - DSH 仍是 developer preview，`sessionController`、slots、`uiWorkspace` 都可能变化；升级 DSH 后先跑两套测试；
 - 仅 Web profile；headless 没有侧栏/面板；
 - 与自动续跑插件可以共存；自动续跑过的会话不再列为异常中断，恢复前也会复核并跳过已继续的会话。
