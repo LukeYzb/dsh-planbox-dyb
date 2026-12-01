@@ -24,6 +24,9 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 | [RELEASE.md](./RELEASE.md) | 发布状态、验证记录、剩余检查清单、打包流程 |
 | [CHANGELOG.md](./CHANGELOG.md) | 版本变更 |
 | [NEW-DEVICE.md](./NEW-DEVICE.md) | 新设备接入（SSH、clone、安装、验证） |
+| [ORIGIN.md](./ORIGIN.md) | 来源、公开时间线、原创性与权属说明 |
+| [CONTRIBUTING.md](./CONTRIBUTING.md) | 贡献许可、DCO、测试要求 |
+| [CITATION.cff](./CITATION.cff) | 引用信息 |
 
 ## 分支模型
 
@@ -36,7 +39,8 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 
 - 文档改动先落 `main`，再同步到 `publish` / 设备分支；
 - 功能改动先进设备分支，测试通过后再决定是否合入发布分支；
-- 发布打包从 `publish` 的 `dsh-planbox-dyb/` 目录进行，不要从 main 打。
+- 发布打包从 `publish` 的 `dsh-planbox-dyb/` 目录进行，不要从 main 打；
+- GitHub 镜像的 `main` 直接对应发布代码；CodeArts 的 `main` 只放文档。
 
 ## 取代码
 
