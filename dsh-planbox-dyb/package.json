@@ -6,9 +6,10 @@
   "author": "ZhibinYU",
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git",
+    "url": "git+https://github.com/LukeYzb/dsh-planbox-dyb.git",
     "directory": "dsh-planbox-dyb"
   },
+  "homepage": "https://github.com/LukeYzb/dsh-planbox-dyb#readme",
   "keywords": [
     "dsh",
     "dsh-plugin",

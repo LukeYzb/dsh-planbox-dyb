@@ -20,7 +20,11 @@
         "en": "Register work before a DSH restart, then review and restore it after: structured snapshots, interrupted-turn detection, turn anchors and one-click suggestion fill."
       },
       "author": "ZhibinYU",
-      "homepage": "https://devcloud.cn-north-4.huaweicloud.com/codehub/3122764/code",
+      "homepage": "https://github.com/LukeYzb/dsh-planbox-dyb",
+      "repository": {
+        "url": "https://github.com/LukeYzb/dsh-planbox-dyb",
+        "directory": "dsh-planbox-dyb"
+      },
       "metadata": {
         "category": "workflow",
         "keywords": [
