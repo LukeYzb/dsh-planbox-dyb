@@ -9,7 +9,7 @@
 | npm 包 | ✅ 已发布 `0.8.5`；本文对应 `0.8.6` | 需要 `npm login` 才能发新版 |
 | `engines.dsh` | ✅ 已声明 `>=0.2.2-rc.1 <0.3.0` | 市场卡片据此显示兼容性 |
 | 平台适配 | ✅ 无需额外处理 | 见文末「平台兼容」 |
-| GitHub 仓库 | ❌ **缺** | dsh-market 的目录 CI 只接受 `https://github.com/owner/repo` |
+| GitHub 仓库 | ✅ `https://github.com/LukeYzb/dsh-planbox-dyb` | dsh-market 目录 CI 需要公开 GitHub 仓库 |
 
 ## 1. 发 npm
 
@@ -30,7 +30,7 @@ dsh-market 自己不维护条目，目录来自 **awesome-dsh-plugin** 仓库（
 - `description.en` 必填、单行、以句号结尾；
 - `icon` 可选，必须是 GitHub 托管的位图（png/jpg/webp）。
 
-**因此需要先有一个公开的 GitHub 仓库**（镜像即可，内容为 `dsh-planbox-dyb/` 目录或整仓）。建好后提交一个文件：
+公开 GitHub 仓库已建立：`https://github.com/LukeYzb/dsh-planbox-dyb`。提交一个文件：
 
 `data/plugins/<owner>__<repo>.yml`
 
