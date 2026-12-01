@@ -1,0 +1,17 @@
+PlanBox (dsh-planbox-dyb)
+Copyright (c) 2026 ZhibinYU
+
+This project is licensed under the MIT License. See LICENSE.
+
+Trademarks
+----------
+DeepSeek, DeepSeek Harness and DSH are names of their respective owners.
+PlanBox is an independent community plugin and is not an official DeepSeek
+product, nor is it endorsed by DeepSeek.
+
+Third-party code
+----------------
+The published package does not bundle third-party runtime libraries.
+The client module uses the React runtime provided by the DSH host, and the
+host module uses only Node.js built-in modules. See package.json for the
+authoritative dependency list of a given release.

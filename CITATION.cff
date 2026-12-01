@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use PlanBox in your work, please cite this repository."
+title: "PlanBox: a task inbox for DeepSeek Harness"
+abstract: "PlanBox catches restart-required and interrupted tasks in DeepSeek Harness, anchors them to their session turn, shows decision-ready details, and offers one-click continuation suggestions."
+type: software
+authors:
+  - family-names: "Yu"
+    given-names: "Zhibin"
+version: 0.8.6
+date-released: 2026-12-01
+license: MIT
+url: "https://github.com/LukeYzb/dsh-planbox-dyb"
+repository-code: "https://github.com/LukeYzb/dsh-planbox-dyb"
+keywords:
+  - dsh
+  - dsh-plugin
+  - deepseek-harness
+  - task-inbox
+  - restart-recovery
