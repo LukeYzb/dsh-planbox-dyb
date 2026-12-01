@@ -3,6 +3,23 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化：
 开发中的改动记在 `-dev` 下，两台设备以版本号判断对方装的是哪一份。
 
+## [0.8.6] — 2026-12-01
+
+### 发布
+
+- 已发布 npm `dsh-planbox-dyb@0.8.6`（latest）；Windows 测试通过，0.8.6 无功能代码变化。
+
+### 发布准备（市场分发）
+
+- `package.json` 新增 `engines.dsh`（`>=0.2.2-rc.1 <0.3.0`），市场据此显示兼容性；
+- 包内新增 `market/index.json`（format-1 索引，已用官方 `parseMarketIndex` 校验），可通过 jsDelivr 直接作为 Discover 索引源；
+- 版本号与客户端日志版本同步到 0.8.6。
+
+### 兼容性
+
+- 插件是纯 JS 宿主半 + Web 客户端半，无按操作系统分支：Windows / macOS / Linux 宿主与任意现代浏览器（含 iOS/iPadOS Safari）使用同一份包；
+- 安装脚本仅用于源码方式（Windows 用 `install-target.ps1`，其余用 `apply-profile.mjs`）；npm 安装不经过脚本。
+
 ## [0.8.5] — 2026-11-25
 
 ### 发布
