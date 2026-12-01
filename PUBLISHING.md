@@ -6,7 +6,7 @@
 
 | 项 | 状态 | 说明 |
 |---|---|---|
-| npm 包 | ✅ 已发布 `0.8.5`；本文对应 `0.8.6` | 需要 `npm login` 才能发新版 |
+| npm 包 | ✅ 已发布 `0.8.6` | 需要 `npm login` 才能发新版 |
 | `engines.dsh` | ✅ 已声明 `>=0.2.2-rc.1 <0.3.0` | 市场卡片据此显示兼容性 |
 | 平台适配 | ✅ 无需额外处理 | 见文末「平台兼容」 |
 | GitHub 仓库 | ✅ `https://github.com/LukeYzb/dsh-planbox-dyb` | dsh-market 目录 CI 需要公开 GitHub 仓库 |
