@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "title": {
+    "zh": "PlanBox 计划任务",
+    "en": "PlanBox"
+  },
+  "description": {
+    "zh": "PlanBox 计划任务收件箱的插件索引，可直接加入 Discover 的索引源。",
+    "en": "Plugin index for the PlanBox plan-task inbox; add it as a Discover index source."
+  },
+  "plugins": [
+    {
+      "name": "dsh-planbox-dyb",
+      "title": {
+        "zh": "PlanBox：计划任务收件箱",
+        "en": "PlanBox — plan-task inbox"
+      },
+      "description": {
+        "zh": "重启前登记、重启后审核并恢复中断任务：结构化快照、异常中断检测、回合定位与建议填充。",
+        "en": "Register work before a DSH restart, then review and restore it after: structured snapshots, interrupted-turn detection, turn anchors and one-click suggestion fill."
+      },
+      "author": "ZhibinYU",
+      "homepage": "https://devcloud.cn-north-4.huaweicloud.com/codehub/3122764/code",
+      "metadata": {
+        "category": "workflow",
+        "keywords": [
+          "dsh",
+          "dsh-plugin",
+          "plan",
+          "resume",
+          "inbox"
+        ],
+        "labels": [],
+        "sortKeys": {}
+      },
+      "versions": [
+        {
+          "version": "0.8.6",
+          "publishTimestamp": 1796000000,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": ">=0.2.2-rc.1 <0.3.0"
+          }
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "categories": {
+      "workflow": {
+        "title": {
+          "zh": "工作流",
+          "en": "Workflow"
+        }
+      }
+    },
+    "labels": {},
+    "sortKeys": {}
+  }
+}

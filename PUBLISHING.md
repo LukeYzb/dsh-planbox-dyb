@@ -1,0 +1,90 @@
+# 发布到 dsh-market（及官方 Discover）
+
+本文是操作手册。当前 `publish` 分支已含合并版实现与市场元数据，版本 **0.8.6**。
+
+## 0. 先决条件
+
+| 项 | 状态 | 说明 |
+|---|---|---|
+| npm 包 | ✅ 已发布 `0.8.5`；本文对应 `0.8.6` | 需要 `npm login` 才能发新版 |
+| `engines.dsh` | ✅ 已声明 `>=0.2.2-rc.1 <0.3.0` | 市场卡片据此显示兼容性 |
+| 平台适配 | ✅ 无需额外处理 | 见文末「平台兼容」 |
+| GitHub 仓库 | ❌ **缺** | dsh-market 的目录 CI 只接受 `https://github.com/owner/repo` |
+
+## 1. 发 npm
+
+```bash
+cd dsh-planbox-dyb
+npm login
+npm publish --access public
+npm view dsh-planbox-dyb version   # 应为 0.8.6
+```
+
+## 2. 进 dsh-market（社区目录）
+
+dsh-market 自己不维护条目，目录来自 **awesome-dsh-plugin** 仓库（`data/plugins/`，一个插件一个 YAML）。规则见该仓库 `contributing.md`：
+
+- `url` **必须是** `https://github.com/owner/repo`（CI 直接校验，CodeArts / 其他 Git 主机过不了）；
+- 文件名 = `<owner>__<repo>.yml`；
+- `category` 必须在允许列表里，本插件用 `workflow`；
+- `description.en` 必填、单行、以句号结尾；
+- `icon` 可选，必须是 GitHub 托管的位图（png/jpg/webp）。
+
+**因此需要先有一个公开的 GitHub 仓库**（镜像即可，内容为 `dsh-planbox-dyb/` 目录或整仓）。建好后提交一个文件：
+
+`data/plugins/<owner>__<repo>.yml`
+
+```yaml
+url: https://github.com/<owner>/<repo>
+name: <owner>/<repo>
+category: workflow
+description:
+  en: 'Plan-task inbox for DSH: register work before a restart, then review and restore it after.'
+  zh: 'DSH 计划任务收件箱：重启前登记、重启后审核并恢复中断任务。'
+```
+
+> 描述里含 `: `（冒号+空格）必须加引号，否则 YAML 解析失败。
+> 若要图标：`icon: https://raw.githubusercontent.com/<owner>/<repo>/main/assets/icon-180.png`。
+
+PR 合并后，`awesome-dsh-plugin.com` 与 dsh-market 通常一天内自动收录。
+
+## 3. 官方 Discover 索引（不需要 GitHub）
+
+`market/index.json` 已随包发布，可直接用 jsDelivr 的地址当索引源：
+
+```
+https://cdn.jsdelivr.net/npm/dsh-planbox-dyb@0.8.6/market/index.json
+```
+
+用户操作：开启实验性 **Custom plugin indexes** → **Plugins → Discover → Index sources** → 粘贴上面的 URL。
+
+自托管也可以：把 `market/index.json` 放到任意静态主机（UTF-8、2xx、无重定向）。
+
+本地校验索引（格式 1）：
+
+```bash
+node --input-type=module -e "
+import { parseMarketIndex } from '<dsh>/node_modules/@deepseek-ai/dsh-plugin-market-index/lib/index.js';
+import { readFileSync } from 'node:fs';
+parseMarketIndex(JSON.parse(readFileSync('market/index.json','utf8')), 'https://example.com/index.json');
+console.log('ok');
+"
+```
+
+## 4. 平台兼容
+
+插件没有按操作系统分支的代码：宿主半只用 `os.homedir()`、`path` 等可移植 API，客户端半是普通 Web 组件。
+
+- **Windows / macOS / Linux 宿主**：同一份 npm 包；源码安装时 Windows 用 `install-target.ps1`，其余用 `apply-profile.mjs`；
+- **客户端**：任意现代浏览器；iOS/iPadOS Safari 已适配底部安全区、`dvh` 高度与触屏点击目标；
+- **DSH 版本**：`engines.dsh` 已声明；低版本缺失的接口有降级（composer 接口不可用时「建议」退化为复制到剪贴板）。
+
+## 5. 发布后检查
+
+```bash
+npm view dsh-planbox-dyb version dist.unpackedSize
+dsh plugin --profile web add dsh-planbox-dyb@0.8.6   # 空 profile 冒烟
+dsh --profile web --dump-config | grep planbox-dyb
+```
+
+清单见 [RELEASE.md](./RELEASE.md)。
