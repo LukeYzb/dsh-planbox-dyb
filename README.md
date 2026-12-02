@@ -1,5 +1,7 @@
 # dsh-planbox-dyb · 计划任务
 
+[English](#english) | 中文
+
 DSH 插件：把“重启前没做完的活”变成可审核的计划任务。模型主动登记 + 兜底扫描 + 异常中断检测，用户在侧栏面板里查看详情、填建议、恢复或忽略。
 
 **状态：已发布 npm `0.8.6`（latest，2026-12-01）；0.8.5 已在 Windows/macOS 验证。** 代码与文档按分支管理：插件目录为 `dsh-planbox-dyb/`，发布分支为 `publish`。
@@ -12,6 +14,23 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 - 不做：DSH 启动时自动发消息、任务状态跟踪、子代理/后台任务/goal 恢复、跨工具会话导入。
 
 **中断恢复**只对异常中断项发一句「继续」，投递成功后删除记录；不跟踪任务是否完成，进度由用户自己审核。这是与自动续跑插件最大的区别。
+
+## English
+
+**PlanBox** is a DSH plugin that turns unfinished work from before a restart into reviewable plan tasks. It combines model registration, fallback scanning, and interrupted-turn detection; you review the details, fill a continuation suggestion, resume, or dismiss from the sidebar.
+
+**Status:** npm `0.8.6` is the latest release (2026-12-01); `0.8.5` was verified on Windows and macOS. The plugin lives in `dsh-planbox-dyb/`; releases are built from the `publish` branch.
+
+**Platform:** host on Windows, macOS, or Linux; client in any modern browser, including iOS/iPadOS Safari (safe-area insets, dynamic viewport height, touch targets).
+
+### What it does / does not do
+
+- **Does:** pre-restart reminders, a plan queue, interrupted-turn detection, continuation suggestions, manual resume and dismiss.
+- **Does not:** send messages automatically when DSH starts, track task completion, recover subagents/background tasks/goals, or import sessions from other tools.
+
+**Resume interrupted** sends one "continue" message per interrupted item and deletes the record after delivery. It does not track completion; that is the main difference from auto-resume plugins.
+
+The other documents in this repository are currently in Chinese.
 
 ## 文档
 
