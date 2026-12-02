@@ -16,13 +16,16 @@ dsh plugin --profile web add dsh-planbox-dyb
 
 重启 DSH，刷新页面。
 
-## 使用
+## 操作
 
-1. 模型会在需要重启时主动登记；你也可以点每轮回答下方的「加入计划任务」。
-2. 重启后打开侧栏底部的「计划任务」（右上角红点是数量）。
-3. 先点「建议」看模型打算怎么继续，再决定「中断恢复」或「忽略」。
+1. **加入计划任务**：在任意一轮回答下方点「加入计划任务」，按你点的那一轮登记；模型需要重启时也会主动登记。
+2. **打开面板**：重启 DSH 后，打开侧栏底部的「计划任务」。面板按会话分组，手动、发现、中断任务按回合从旧到新排列；最近点开过的会话排在最前。
+3. **查看详情**：点行内「详情」，详情会在当前行展开，不会跳走。展开后显示完整说明、「第 N 轮」锚点与更新时间；带结构化快照的任务还会显示下一步、涉及文件、验证命令和上次失败命令。点整行仍然是跳转到对应会话。
+4. **使用建议**：点「建议」，插件会自动生成续跑建议并填入输入框，但不会发送。输入框已有内容时，会先确认是否从下一行追加；拿不到输入框接口时，会退化为复制到剪贴板。
+5. **中断恢复**：点「中断恢复」后，插件会给当前面板里**所有异常中断的任务**逐条发送一句「继续」，让对应会话接着往下走。投递成功的记录会删除；不跟踪任务是否完成。
+6. **忽略**：点「忽略」删除单条；点「全部忽略」并确认后清空当前列表，点确认框以外的位置会取消确认。
 
-## 面板
+面板里的三类任务：
 
 - **手动**：你点「加入计划任务」手动登记的任务。
 - **发现**：模型登记、助手结尾出现「重启」和「需要」（间隔不超过 10 个字符，且间隔词不含「之前/以前/可能/不用/无需」），或从会话消息里扫到的任务。
@@ -64,7 +67,9 @@ Restart DSH and refresh the page.
 
 1. The model registers a task when a restart is needed, or you click **Add plan task** under any reply.
 2. After restarting, open **Plan tasks** at the bottom of the sidebar (the badge shows the count).
-3. Click **Fill** to see how the model plans to continue, then choose **Restore interrupted** or **Dismiss**.
+3. Click **Details** to expand the task in place: full brief, turn anchor, next steps, touched files and verification when a snapshot exists. Clicking the row itself still jumps to the session.
+4. Click **Fill** to put a continuation suggestion into the composer without sending it. If the composer already has content, PlanBox asks before appending.
+5. Click **Restore interrupted** to send `继续` to **every interrupted task currently listed**; delivered records are removed, and completion is not tracked. **Dismiss** removes a single task.
 
 ### Panel
 
