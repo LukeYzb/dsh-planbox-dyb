@@ -1,5 +1,7 @@
 # dsh-planbox-dyb
 
+[English](#english) | 中文
+
 DSH 计划任务收件箱。
 
 重启 DSH 前没做完的活，用「计划任务」接住。重启后你在侧栏面板里审核，再决定继续或忽略。
@@ -43,3 +45,37 @@ dsh plugin --profile web add dsh-planbox-dyb
 - 只支持 DSH Web；headless 没有面板。
 - 不自动续跑、不跟踪任务是否完成，进度需要你自己看会话。
 - 可以和自动续跑插件共存；已被自动续跑的会话会从「中断」消失，「中断恢复」投递前也会复核，不会重复发。
+
+## English
+
+PlanBox is a plan-task inbox for DeepSeek Harness (DSH). It catches unfinished work before a restart, lets you review it in the sidebar after the restart, and lets you decide whether to continue or dismiss it.
+
+**It never resumes automatically and never sends a message on startup.**
+
+### Install
+
+```bash
+dsh plugin --profile web add dsh-planbox-dyb
+```
+
+Restart DSH and refresh the page.
+
+### Use
+
+1. The model registers a task when a restart is needed, or you click **Add plan task** under any reply.
+2. After restarting, open **Plan tasks** at the bottom of the sidebar (the badge shows the count).
+3. Click **Fill** to see how the model plans to continue, then choose **Restore interrupted** or **Dismiss**.
+
+### Panel
+
+- **Manual**: tasks you added with **Add plan task**.
+- **Found**: model-registered tasks, assistant messages that say a restart is needed, or tasks found by scanning sessions.
+- **Interrupted**: sessions whose previous turn errored or was interrupted.
+
+Tasks from the same session are grouped by turn, oldest to newest. Manual tasks, found tasks, and interrupted tasks are mixed in that order. Recently opened sessions come first.
+
+### Notes
+
+- DSH Web only; no panel in headless mode.
+- No automatic resume and no task-completion tracking; review progress in the session.
+- Coexists with auto-resume plugins; sessions already resumed automatically are skipped before delivery.
