@@ -65,8 +65,7 @@ git merge --no-ff mac
 | `33489d8` | fix(0.9.0): show save confirmation beside button without layout shift |
 | `7a8132c` | fix(0.9.0): keep custom keyword list and avoid ignore layout jump |
 | `95e65b2` | feat(0.9.0): fuzzy keywords and restart-followup detection |
-| `7a8132c` | fix(0.9.0): keep custom keyword list and avoid ignore layout jump |
-| `95e65b2` | feat(0.9.0): fuzzy keywords and restart-followup detection |
+| `cf49378` | fix(0.9.0): migrate old keyword defaults to fuzzy defaults |
 
 ## 当前验证
 
