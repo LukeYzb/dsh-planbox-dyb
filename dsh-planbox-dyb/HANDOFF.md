@@ -6,7 +6,7 @@
 
 - 插件：`dsh-planbox-dyb` 0.9.0 开发中（npm latest 仍为 0.8.7；MIT）
 - 分支：`feat/0.9.0` 是本轮功能分支；`publish` 是 0.8.7；`mac` 仍为 0.7.0；`snbc_win` 仍为 0.6.0
-- 验证环境：Windows 侧 0.9.0 跑过 66 + 22；macOS 侧 0.8.5 已完成 0.7.0 实机验证（41 + 11），0.9.0 待验证
+- 验证环境：Windows 侧 0.9.0 跑过 67 + 22；macOS 侧 0.8.5 已完成 0.7.0 实机验证（41 + 11），0.9.0 待验证
 - 测试：`node test/host.test.mjs`（65 项）、`node test/client.test.mjs`（20 项）
 - 干净 profile：0.8.7 npm 安装与截图资源已验证；0.9.0 待发布后验证
 - 未包含：`node_modules`、`~/.dsh/profiles`、`~/.dsh/planbox` 数据、会话日志

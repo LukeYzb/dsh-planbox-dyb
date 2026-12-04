@@ -62,7 +62,7 @@
 
 ### 质量
 
-- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0：66 + 22；0.8.7：55 + 18；0.8.5 同为 55 + 18）
+- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0：67 + 22；0.8.7：55 + 18；0.8.5 同为 55 + 18）
 - [x] macOS 上 0.7.0 同样 41 + 11 全过（DSH 0.2.2-rc.5 / Node 24.19.0，`node --check` 通过）
 - [ ] CI（GitHub Actions 或等价）跑两套测试
 - [x] 至少一张面板截图或 GIF（用于 README 和社区目录验证；当前中英各三张，含「加入计划任务」、设置齿轮与撤回忽略）
@@ -126,7 +126,7 @@
 ## 0.9.0 开发验证记录（未发布）
 
 - 功能：关键词配置 + 面板齿轮设置、100 步持久化撤回栈、按会话持久化扫描缓存、`/locate` 跳转预检、详情元信息去重；
-- Windows 宿主 66 / 客户端 22 通过；两种 `node --check` 通过；
+- Windows 宿主 67 / 客户端 22 通过；两种 `node --check` 通过；
 - tarball dry-run：14 个文件、574.2 kB；
 - 专家评审：5 位专家已给出 NO-GO，主要阻断为 `/locate` 假缺失、撤回空步、真实 UI 未走查、macOS 未验证、文档/截图仍停在 0.8.7；
 - 已修复 `/locate` 未知状态、撤回空步、恢复 missing id、缓存刷新和权限；Windows 单测已复跑，真实 UI 仍待走查；

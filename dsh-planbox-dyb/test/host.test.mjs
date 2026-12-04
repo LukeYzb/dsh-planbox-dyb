@@ -319,6 +319,23 @@ test('anchorOf points at the last real user message and turn', () => {
   assert.equal(anchor.kind, 'user');
 });
 
+test('a queue task anchored past the session latest turn is marked missing', async () => {
+  const { ctx } = fakeHost({
+    sessions: [{ sessionId: 's1', updatedAt: 3_000, running: false, projections: { values: { title: '短会话' } } }],
+    events: { s1: [userEvent('你好', { kind: 'user' }, 1_000), turnEndEvent('completed', {}, 2_000)] },
+  });
+  const store = tempStore();
+  deferTask(store, {
+    sessionId: 's1',
+    title: '旧锚点',
+    prompt: '继续',
+    anchor: { turn: 29, seq: 100, at: 1_000, kind: 'user' },
+  });
+  const pending = await collectPending(ctx, store, { now: 10_000 });
+  assert.equal(pending.items.length, 1);
+  assert.equal(pending.items[0].missing, true);
+});
+
 test('a queue task whose session disappeared is marked missing', async () => {
   const { ctx } = fakeHost({ sessions: [] });
   const store = tempStore();
