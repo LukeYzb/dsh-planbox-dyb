@@ -2251,6 +2251,14 @@ test('auto config defaults, clamps and merges field by field', () => {
   assert.deepEqual(afterKeywords.keywords, ['另一个']);
 });
 
+test('PROCESS_BOOT_ID stays stable across module reloads', async () => {
+  const first = await import('../index.js?boot=1');
+  const second = await import('../index.js?boot=2');
+  const base = await import('../index.js');
+  assert.equal(first.PROCESS_BOOT_ID, second.PROCESS_BOOT_ID);
+  assert.equal(first.PROCESS_BOOT_ID, base.PROCESS_BOOT_ID);
+});
+
 test('boot auto-resume runs once per process', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
