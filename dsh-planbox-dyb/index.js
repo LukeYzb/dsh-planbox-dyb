@@ -113,16 +113,21 @@ export const DEFAULT_CONFIG = Object.freeze({
     'resume after restart',
     'continue after restart',
   ]),
-  excludeKeywords: Object.freeze(['不用重启', '无需重启', '不需要重启']),
+  excludeKeywords: Object.freeze([]),
 });
 
 const FUZZY_GAP = 10;
 
 const CONFIG_LIMIT = 40;
 const CONFIG_WORD_LIMIT = 80;
-const CONFIG_VERSION = 3;
-/** 0.9.0 早期版本里过宽的默认排除词；「不重启」模糊匹配会误伤“不要紧，重启后继续”。 */
-const LEGACY_DEFAULT_EXCLUDES = Object.freeze(['不重启']);
+const CONFIG_VERSION = 4;
+/** 旧版本里过宽的默认排除词；模糊匹配会误伤“不用担心，重启后继续”。 */
+const LEGACY_DEFAULT_EXCLUDES = Object.freeze([
+  '不重启',
+  '不用重启',
+  '无需重启',
+  '不需要重启',
+]);
 /** 0.9.0 之前的默认词；只用于把旧默认值迁移到新默认值，不覆盖用户自定义词。 */
 const LEGACY_DEFAULT_KEYWORDS = Object.freeze([
   '重启后继续',
@@ -230,7 +235,7 @@ const NEGATED_BEFORE_RESTART =
 // 裸「别/勿」是否定，但「特别/分别/个别/区别/级别/类别/性别/识别/告别/派别」里的「别」不是。
 const ACTION_PATTERN = /(?:继续|接着|复验|验证|检查|测试|核对)/g;
 const NEGATED_ACTION_PREFIX =
-  /(?:不需要|不用|无需|无须|不必|没必要|用不着|先别|别再|不要|(?<![特分个区级类性识告派])别(?!处|人)|勿)[^。；;！!？?\n，,]{0,10}$/;
+  /(?:不需要|不用|无需|无须|不必|没必要|用不着|先别|别再|不要|不再|没有|未|(?<![特分个区级类性识告派])别(?!处|人)|勿)[^。；;！!？?\n，,]{0,10}$/;
 
 // 「别忘了 / 别忘记 / 勿忘」是正向提醒，不是否定。
 const POSITIVE_REMINDER_PATTERN = /(?:千万)?(?:别|勿|不要)忘(?:记|了)?/g;
@@ -244,8 +249,15 @@ function hasPositiveActionAfter(text) {
   while ((match = ACTION_PATTERN.exec(value)) !== null) {
     found = true;
     const prefix = value.slice(0, match.index);
-    const clause = prefix.split(/[。；;！!？?\n，,]/).pop() ?? '';
-    if (!NEGATED_ACTION_PREFIX.test(clause)) return true;
+    const priorActions = [
+      ...prefix.matchAll(/(?:继续|接着|复验|验证|检查|测试|核对)/g),
+    ];
+    const last = priorActions[priorActions.length - 1];
+    const local = last
+      ? prefix.slice(last.index + last[0].length)
+      : (prefix.split(/[。；;！!？?\n，,]/).pop() ?? '');
+    // 裸「不」只认紧贴动作的写法，避免“不着急继续”被误判为否定。
+    if (!NEGATED_ACTION_PREFIX.test(local) && !/不\s*$/.test(local)) return true;
   }
   return !found;
 }
