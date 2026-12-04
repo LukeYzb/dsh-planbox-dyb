@@ -2,7 +2,7 @@
 
 ## 当前发布状态
 
-**`0.8.7` 已发布（npm latest，2026-12-04）。** 推荐直接 `dsh plugin add dsh-planbox-dyb`；也支持从 `publish` 分支源码 `link:` 安装（开发/离线）。
+**`0.8.7` 已发布（npm latest，2026-12-04）。** 推荐直接 `dsh plugin add dsh-planbox-dyb`；也支持从 `main` 分支源码 `link:` 安装（开发/离线）。
 
 发布进展见 [RELEASE.md](./RELEASE.md)。
 
@@ -31,7 +31,7 @@ dsh plugin --profile web add dsh-planbox-dyb
 > 开发或 registry 不可达时用这一节；普通安装用上面的 npm 方式。
 
 ```powershell
-git clone --branch publish git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
+git clone --branch main git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
 cd dsh-planbox-dyb
 powershell -ExecutionPolicy Bypass -File .\dsh-planbox-dyb\install-target.ps1 -ProfileName web
 ```
@@ -48,12 +48,12 @@ powershell -ExecutionPolicy Bypass -File .\dsh-planbox-dyb\install-target.ps1 -P
 ## 源码安装（macOS）
 
 ```bash
-git clone --branch publish git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
+git clone --branch main git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
 cd dsh-planbox-dyb
 node dsh-planbox-dyb/apply-profile.mjs "$HOME/.dsh/profiles/web" "$PWD/dsh-planbox-dyb"
 ```
 
-> Windows 开发分支用 `--branch snbc_win`；发布版本用 `publish`。
+> Windows 开发分支用 `--branch snbc_win`；发布版本用 `main`。
 
 ## 生效
 
