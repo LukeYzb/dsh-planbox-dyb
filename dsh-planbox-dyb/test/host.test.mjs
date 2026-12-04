@@ -2145,3 +2145,12 @@ test('bare 别/勿 negations are detected without breaking 特别/分别', () =>
   assert.equal(restartFollowupIn('重启后特别验证一下'), true);
   assert.equal(restartFollowupIn('重启后分别验证前后端'), true);
 });
+
+test('pre-restart 别/勿 negations and 别处/别人 compounds', () => {
+  assert.equal(restartFollowupIn('先别重启后继续'), false);
+  assert.equal(restartFollowupIn('千万别重启后继续'), false);
+  assert.equal(restartFollowupIn('请勿重启后继续'), false);
+  assert.equal(restartFollowupIn('千万别忘了重启后验证'), true);
+  assert.equal(restartFollowupIn('重启后到别处验证一下'), true);
+  assert.equal(restartFollowupIn('重启后让别人验证'), true);
+});
