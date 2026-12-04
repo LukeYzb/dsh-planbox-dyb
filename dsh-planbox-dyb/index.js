@@ -1811,7 +1811,7 @@ export function pendingFingerprint(items) {
 
 /** 等会话服务就绪；不写死超时，成功拿到列表就返回。 */
 async function waitForSessions(ctx, options = {}) {
-  const timeout = Number(options.timeoutMs ?? 30_000);
+  const timeout = Number(options.timeoutMs ?? 120_000);
   const interval = Number(options.intervalMs ?? 200);
   const started = Date.now();
   while (Date.now() - started <= timeout) {
@@ -1844,7 +1844,11 @@ export async function autoResumeOnBoot(ctx, store, options = {}) {
   if (state.bootId === bootId) return { skipped: 'already-ran' };
 
   const listed = Object.hasOwn(options, 'listed') ? options.listed : await waitForSessions(ctx, options);
-  if (listed === null || listed === undefined) return { skipped: 'no-sessions' };
+  if (listed === null || listed === undefined) {
+    // 不写 bootId：留给下一次空闲巡检重试，避免启动慢时永久错过自动续跑。
+    writeAutoRun(store, { bootId: '', ranAt: Date.now(), status: 'no-sessions' });
+    return { skipped: 'no-sessions' };
+  }
 
   writeAutoRun(store, { bootId, ranAt: Date.now(), status: 'running' });
   try {
@@ -1974,6 +1978,11 @@ export async function autoRestartTick(ctx, store, options = {}) {
   const state = readAutoRun(store);
   if (typeof state.pendingFingerprint === 'string' && state.pendingFingerprint !== '') {
     return { action: 'pending' };
+  }
+  // 启动时没等到会话（大 profile 启动慢）：这里补一次自动续跑。
+  if (state.status === 'no-sessions') {
+    await autoResumeOnBoot(ctx, store, options);
+    return { action: 'boot-retry' };
   }
   // 续跑后的静默期：避免助手回复里的“重启后继续”立刻再触发一轮重启。
   const lastResumedAt = Number(state.lastResumedAt ?? 0);

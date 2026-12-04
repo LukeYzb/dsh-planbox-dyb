@@ -2613,3 +2613,28 @@ test('pending exposes the last auto restart result with a timestamp', async () =
   assert.ok(Number(data.lastAuto.at) > 0);
   assert.equal(typeof data.lastAuto.status, 'string');
 });
+
+test('boot auto-resume retries when sessions are not ready yet', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const first = await autoResumeOnBoot({}, store, { bootId: 'boot-slow', listed: null });
+  assert.equal(first.skipped, 'no-sessions');
+  const state = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
+  assert.equal(state.status, 'no-sessions');
+  assert.equal(state.bootId, '', 'no-sessions 不能记 bootId，否则再也没机会重试');
+
+  const items = [{ id: 'scan:x', sessionId: 'x', updatedAt: 1 }];
+  const result = await autoRestartTick({}, store, {
+    now: 10_000_000,
+    bootId: 'boot-slow',
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    resume: async () => ({ resumed: 1, failed: 0, results: [{ id: 'scan:x', ok: true }] }),
+  });
+  assert.equal(result.action, 'boot-retry');
+  const retried = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
+  assert.equal(retried.bootId, 'boot-slow');
+  assert.equal(retried.status, 'done');
+  assert.equal(retried.resumed, 1);
+});
