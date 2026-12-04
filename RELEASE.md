@@ -29,7 +29,7 @@
 任何功能代码改动，发布前按顺序执行：
 
 1. **专家验收**：先让对应专家审查实现、边界和测试，不以“本机测试过了”替代；
-2. **Windows 本机验证**：跑 `node test/host.test.mjs`（当前 86 项）和 `node test/client.test.mjs`（当前 26 项）；
+2. **Windows 本机验证**：跑 `node test/host.test.mjs`（当前 87 项）和 `node test/client.test.mjs`（当前 26 项）；
 3. **提醒用户做 macOS 实机验证**：Windows 通过后明确提醒，不默认 macOS 已覆盖；
 4. macOS 验证结果记录到本文件；未完成前不发布正式版本。
 
@@ -59,13 +59,13 @@
 - [x] 重启 DSH 后侧栏入口、工具、系统提示都在（0.9.0 Windows，2026-12-04）
 - [x] 登记 / 异常中断 / 扫描 / 建议 / 中断恢复 / 全部忽略各走一次；设置保存、单条/全部忽略撤回、缺失徽标均已走查
 - [x] 0.9.0-mac.1 macOS：**已验证**（工具门禁、权限 0700/0600、面板/详情/回合定位/忽略）
-- [ ] 0.9.0-mac.4 macOS：**待验证**（N1 回归修复后需再走一次实机）
+- [ ] 0.9.0-mac.5 macOS：**待验证**（N1 残留修复后需再走一次实机）
 - [x] 卸载后配置树里的工具、入口、系统提示条目消失（`dsh plugin remove` 后 dump 为 0）
 - [x] 数据目录与卸载清理写入文档
 
 ### 质量
 
-- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0：86 + 26；0.8.7：55 + 18；0.8.5 同为 55 + 18）
+- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0：87 + 26；0.8.7：55 + 18；0.8.5 同为 55 + 18）
 - [x] macOS 上 0.7.0 同样 41 + 11 全过（DSH 0.2.2-rc.5 / Node 24.19.0，`node --check` 通过）
 - [ ] CI（GitHub Actions 或等价）跑两套测试
 - [x] 至少一张面板截图或 GIF（用于 README 和社区目录验证；当前中英各三张，含「加入计划任务」、设置齿轮与撤回忽略）
