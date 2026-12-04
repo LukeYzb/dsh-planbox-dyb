@@ -1277,6 +1277,14 @@ window.__ModuleLoader__.load({
 				setMissingIds((previous) => (previous.has(id) ? previous : new Set(panelState.missingIds)));
 			}, []);
 
+			const clearMissing = React.useCallback((id) => {
+				if (id === null || id === undefined || !panelState.missingIds.has(id)) return;
+				const next = new Set(panelState.missingIds);
+				next.delete(id);
+				panelState.missingIds = next;
+				setMissingIds(new Set(next));
+			}, []);
+
 			const clearJumping = React.useCallback((id) => {
 				finishJump(id);
 			}, []);
@@ -1480,6 +1488,7 @@ window.__ModuleLoader__.load({
 					panelState.notice = null;
 					if (itemId !== null && itemId !== undefined) markJumping(itemId);
 					let targetTurn = Number(anchor?.turn ?? 0) || 0;
+					let turnWasMissing = false;
 					try {
 						const query = new URLSearchParams({ sessionId });
 						if (targetTurn > 0) query.set("turn", String(targetTurn));
@@ -1489,18 +1498,23 @@ window.__ModuleLoader__.load({
 							if (itemId !== null && itemId !== undefined) clearJumping(itemId);
 							return;
 						}
+						// 会话恢复后先清掉旧的缺失标记；如果回合仍缺，下面会重新标记。
+						if (located?.sessionExists === true) clearMissing(itemId);
 						if (located?.turnCheckUnavailable === true) {
+							if (targetTurn > 0) markMissing(itemId);
 							const message = t("turnCheckUnavailable");
 							panelState.notice = message;
 							setNotice(message);
 						} else if (targetTurn > 0 && located?.turnExists === null) {
-							// 尾部窗口无法证明回合存在时，行内先标缺失；若实际还能定位，用户仍可继续操作。
+							// 尾部窗口无法证明回合存在时，行内先标缺失；若实际还能定位，下面会清除。
 							markMissing(itemId);
 						} else if (targetTurn > 0 && located?.turnExists === false) {
+							turnWasMissing = true;
 							markMissing(itemId);
 							targetTurn = Number(located?.latestTurn ?? 0) || 0;
 						}
 					} catch (cause) {
+						if (targetTurn > 0) markMissing(itemId);
 						/* 预检不可用时继续按原回合打开，避免因接口失败阻断跳转 */
 					}
 					// 最近点开过的会话排到最前；切换可能导致组件重挂载，顺序也写进模块级缓存。
@@ -1516,7 +1530,11 @@ window.__ModuleLoader__.load({
 						try {
 							workspace.openSession(sessionId);
 							revealTurn(targetTurn, sessionId, (found) => {
-								if (!found && targetTurn > 0) markMissing(itemId);
+								if (found) {
+									if (!turnWasMissing) clearMissing(itemId);
+								} else if (targetTurn > 0) {
+									markMissing(itemId);
+								}
 								if (itemId !== null && itemId !== undefined) clearJumping(itemId);
 							});
 							return;
@@ -1527,7 +1545,7 @@ window.__ModuleLoader__.load({
 					if (itemId !== null && itemId !== undefined) clearJumping(itemId);
 					window.location.assign(`/?session=${encodeURIComponent(sessionId)}`);
 				},
-				[t, markJumping, markMissing, clearJumping],
+				[t, markJumping, markMissing, clearMissing, clearJumping],
 			);
 			const copySuggestion = React.useCallback(
 				async (text) => {
