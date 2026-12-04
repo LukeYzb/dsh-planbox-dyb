@@ -1159,6 +1159,20 @@ window.__ModuleLoader__.load({
 								h(
 									"div",
 									{ className: "dpb-foot-actions" },
+									busyAction === "undo"
+										? h(
+												"span",
+												{ className: "dpb-jumping dpb-undoing", "aria-live": "polite" },
+												t("undoing"),
+												h(
+													"span",
+													{ className: "dpb-dots", "aria-hidden": "true" },
+													h("i", null),
+													h("i", null),
+													h("i", null),
+												),
+											)
+										: null,
 									h(
 										"button",
 										{
@@ -1445,11 +1459,13 @@ window.__ModuleLoader__.load({
 						restored = true;
 					} catch (cause) {
 						setError(t("undoFailed", { message: String(cause?.message ?? cause) }));
+					}
+					busyRef.current = false;
+					try {
+						if (restored) await load(true);
 					} finally {
-						busyRef.current = false;
 						setBusyAction(null);
 					}
-					if (restored) void load(true);
 				},
 				[busy, load, t, undoCount],
 			);
