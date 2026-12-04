@@ -40,7 +40,7 @@
 
 `dismissed.json`：`{ "<sessionId>": <timestamp> }`。会话 `updatedAt` 超过该时间后忽略自动失效。
 
-`config.json`：`{ "keywords": [...], "excludeKeywords": [...] }`，由面板齿轮设置写入；空关键词回退默认触发词。
+`config.json`：`{ "version": 3, "keywords": [...], "excludeKeywords": [...] }`，由面板齿轮设置写入；空关键词回退默认触发词；触发/排除词支持最多 10 字间隔的模糊匹配。
 
 `undo.json`：最近 100 步忽略记录，每步保存被删除的登记项和忽略前状态；「全部忽略」不再二次确认，和单条忽略一样可撤回。
 

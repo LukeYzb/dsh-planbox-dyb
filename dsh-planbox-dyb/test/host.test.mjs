@@ -196,7 +196,48 @@ test('legacy keyword defaults migrate to the new fuzzy defaults', () => {
   assert.equal(config.keywords.includes('重启好以后继续'), false);
   assert.equal(config.keywords.includes('我的自定义词'), true);
   const persisted = JSON.parse(fs.readFileSync(store.configFile, 'utf8'));
-  assert.equal(persisted.version, 2);
+  assert.equal(persisted.version, 3);
+});
+
+test('v2 config keeps custom keywords while dropping the broad 不重启 default', () => {
+  const store = tempStore();
+  fs.writeFileSync(
+    store.configFile,
+    JSON.stringify({
+      version: 2,
+      keywords: ['我的自定义词'],
+      excludeKeywords: ['不重启', '我的排除词'],
+    }),
+    'utf8',
+  );
+  const config = store.config();
+  assert.deepEqual(config.keywords, ['我的自定义词']);
+  assert.deepEqual(config.excludeKeywords, ['我的排除词']);
+  assert.equal(JSON.parse(fs.readFileSync(store.configFile, 'utf8')).version, 3);
+});
+
+test('positive restart after 不要紧 is not hidden by broad exclusions', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'p0', updatedAt: 5_000, running: false, projections: { values: { title: '不要紧' } } },
+    ],
+    events: {
+      p0: [
+        userEvent('不要紧，重启后继续', { kind: 'user' }, 1_000),
+        turnEndEvent('completed', {}, 2_000),
+      ],
+    },
+  });
+  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 6_000 });
+  assert.equal(scanned.items.length, 1);
+  assert.equal(scanned.items[0].sessionId, 'p0');
+});
+
+test('negation after a positive action does not suppress the restart task', () => {
+  assert.equal(positiveMarkerIn('重启后继续，不用再验证'), true);
+  assert.equal(positiveMarkerIn('重启后不用验证，直接继续做第三步'), true);
+  assert.equal(positiveMarkerIn('重启后先别验证'), false);
+  assert.equal(positiveMarkerIn('重启后先别继续'), false);
 });
 
 test('config routes read, save and return defaults', async () => {

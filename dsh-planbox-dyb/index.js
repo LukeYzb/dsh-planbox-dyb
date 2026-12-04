@@ -113,14 +113,16 @@ export const DEFAULT_CONFIG = Object.freeze({
     'resume after restart',
     'continue after restart',
   ]),
-  excludeKeywords: Object.freeze(['不用重启', '无需重启', '不需要重启', '不重启']),
+  excludeKeywords: Object.freeze(['不用重启', '无需重启', '不需要重启']),
 });
 
 const FUZZY_GAP = 10;
 
 const CONFIG_LIMIT = 40;
 const CONFIG_WORD_LIMIT = 80;
-const CONFIG_VERSION = 2;
+const CONFIG_VERSION = 3;
+/** 0.9.0 早期版本里过宽的默认排除词；「不重启」模糊匹配会误伤“不要紧，重启后继续”。 */
+const LEGACY_DEFAULT_EXCLUDES = Object.freeze(['不重启']);
 /** 0.9.0 之前的默认词；只用于把旧默认值迁移到新默认值，不覆盖用户自定义词。 */
 const LEGACY_DEFAULT_KEYWORDS = Object.freeze([
   '重启后继续',
@@ -226,11 +228,28 @@ function keywordPatterns(keywords) {
 const NEGATED_BEFORE_RESTART =
   /(?:不需要|无需|无须|不用|不必|不|(?<![特分个区级类性识告派])[别勿](?!处|人))$/;
 // 裸「别/勿」是否定，但「特别/分别/个别/区别/级别/类别/性别/识别/告别/派别」里的「别」不是。
-const NEGATED_AFTER_RESTART =
-  /(?:不需要|不用|无需|无须|不必|没必要|用不着|先别|别再|不要|(?<![特分个区级类性识告派])别(?!处|人)|勿)[^。；;！!？?\n，,]{0,10}(?:继续|接着|复验|验证|检查|测试|核对)/;
+const ACTION_PATTERN = /(?:继续|接着|复验|验证|检查|测试|核对)/g;
+const NEGATED_ACTION_PREFIX =
+  /(?:不需要|不用|无需|无须|不必|没必要|用不着|先别|别再|不要|(?<![特分个区级类性识告派])别(?!处|人)|勿)[^。；;！!？?\n，,]{0,10}$/;
 
 // 「别忘了 / 别忘记 / 勿忘」是正向提醒，不是否定。
 const POSITIVE_REMINDER_PATTERN = /(?:千万)?(?:别|勿|不要)忘(?:记|了)?/g;
+
+/** 只压制“第一个正向动作”被否定的情况；前一个动作已肯定时，不受后文否定影响。 */
+function hasPositiveActionAfter(text) {
+  const value = withoutPositiveReminders(String(text ?? ''));
+  let found = false;
+  ACTION_PATTERN.lastIndex = 0;
+  let match;
+  while ((match = ACTION_PATTERN.exec(value)) !== null) {
+    found = true;
+    const prefix = value.slice(0, match.index);
+    const clause = prefix.split(/[。；;！!？?\n，,]/).pop() ?? '';
+    if (!NEGATED_ACTION_PREFIX.test(clause)) return true;
+  }
+  return !found;
+}
+
 
 /** 去掉正向提醒措辞，避免把「重启后别忘了验证」判成否定。 */
 function withoutPositiveReminders(text) {
@@ -267,8 +286,8 @@ export function restartMentionedPositively(text) {
   let index = value.indexOf('重启');
   while (index >= 0) {
     const before = value.slice(Math.max(0, index - 4), index);
-    const after = withoutPositiveReminders(value.slice(index + 2, index + 2 + 18));
-    if (!NEGATED_BEFORE_RESTART.test(before) && !NEGATED_AFTER_RESTART.test(after)) return true;
+    const after = value.slice(index + 2, index + 2 + 80);
+    if (!NEGATED_BEFORE_RESTART.test(before) && hasPositiveActionAfter(after)) return true;
     index = value.indexOf('重启', index + 2);
   }
   return false;
@@ -655,13 +674,19 @@ export function createStore(options = {}) {
       const raw = readJson(configFile, null);
       if (raw === null) return normalizeConfig(DEFAULT_CONFIG);
       const normalized = normalizeConfig(raw);
-      if (Number(raw?.version ?? 0) >= CONFIG_VERSION) return normalized;
-      const legacy = new Set(LEGACY_DEFAULT_KEYWORDS.map((word) => word.toLowerCase()));
-      const custom = normalized.keywords.filter((word) => !legacy.has(word.toLowerCase()));
-      const migrated = normalizeConfig({
-        keywords: [...DEFAULT_CONFIG.keywords, ...custom],
-        excludeKeywords: normalized.excludeKeywords,
-      });
+      const version = Number(raw?.version ?? 0);
+      if (version >= CONFIG_VERSION) return normalized;
+      let keywords = normalized.keywords;
+      if (version < 2) {
+        const legacy = new Set(LEGACY_DEFAULT_KEYWORDS.map((word) => word.toLowerCase()));
+        const custom = normalized.keywords.filter((word) => !legacy.has(word.toLowerCase()));
+        keywords = [...DEFAULT_CONFIG.keywords, ...custom];
+      }
+      const legacyExcludes = new Set(LEGACY_DEFAULT_EXCLUDES.map((word) => word.toLowerCase()));
+      const excludeKeywords = normalized.excludeKeywords.filter(
+        (word) => !legacyExcludes.has(word.toLowerCase()),
+      );
+      const migrated = normalizeConfig({ keywords, excludeKeywords });
       writeJsonAtomic(configFile, { version: CONFIG_VERSION, ...migrated });
       return migrated;
     },

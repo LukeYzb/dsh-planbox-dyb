@@ -56,6 +56,8 @@ PR 合并后，`awesome-dsh-plugin.com` 与 dsh-market 通常一天内自动收�
 https://cdn.jsdelivr.net/npm/dsh-planbox-dyb@0.9.0/market/index.json
 ```
 
+> 该 URL 在 0.9.0 发布后可用；当前 npm latest 仍是 0.8.7。
+
 用户操作：开启实验性 **Custom plugin indexes** → **Plugins → Discover → Index sources** → 粘贴上面的 URL。
 
 自托管也可以：把 `market/index.json` 放到任意静态主机（UTF-8、2xx、无重定向）。
