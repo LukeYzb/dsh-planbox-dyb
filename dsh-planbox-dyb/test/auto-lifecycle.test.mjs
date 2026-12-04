@@ -1,0 +1,825 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+
+import {
+  autoResumeOnBoot,
+  autoRestartTick,
+  createStore,
+  DEFAULT_CONFIG,
+  filterUnchangedAnchors,
+  normalizeConfig,
+  pendingFingerprint,
+  registerRoutes,
+} from '../index.js';
+
+// auto-run.json 是自动继续的唯一持久状态；测试直接读文件核对，避免依赖内部函数。
+const AUTO_RUN_FILE = 'auto-run.json';
+const AUTO_SILENCE_MS = 5 * 60 * 1000;
+
+function tempStore() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-planbox-auto-'));
+  return createStore({ dataDir: dir });
+}
+
+function autoPath(store) {
+  return path.join(store.dataDir, AUTO_RUN_FILE);
+}
+
+function readAuto(store) {
+  if (!fs.existsSync(autoPath(store))) return null;
+  return JSON.parse(fs.readFileSync(autoPath(store), 'utf8'));
+}
+
+function seedAuto(store, value) {
+  fs.writeFileSync(autoPath(store), JSON.stringify(value), 'utf8');
+}
+
+function fakeCtx(sessions = []) {
+  return {
+    sessionController: {
+      async list() {
+        return { items: sessions };
+      },
+      async search() {
+        return { items: [], hasMore: false };
+      },
+      async events() {
+        return { records: [], hasMore: false };
+      },
+      async prompt() {
+        return { accepted: true };
+      },
+    },
+  };
+}
+
+function testRoutes(ctx, store) {
+  const routes = new Map();
+  registerRoutes(ctx, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  return routes;
+}
+
+async function pendingPayload(ctx, store) {
+  const routes = testRoutes(ctx, store);
+  const handler = routes.get('/api/planbox/pending');
+  const response = await handler.fetch(new Request('http://localhost/api/planbox/pending'));
+  return response.json();
+}
+
+async function postJson(routes, routePath, body) {
+  const handler = routes.get(routePath);
+  const response = await handler.fetch(
+    new Request(`http://localhost${routePath}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  );
+  return response.json();
+}
+
+async function withSupervisor(enabled, fn) {
+  const previous = process.env.DSH_PLANBOX_SUPERVISOR;
+  if (enabled) process.env.DSH_PLANBOX_SUPERVISOR = '1';
+  else delete process.env.DSH_PLANBOX_SUPERVISOR;
+  try {
+    return await fn();
+  } finally {
+    if (previous === undefined) delete process.env.DSH_PLANBOX_SUPERVISOR;
+    else process.env.DSH_PLANBOX_SUPERVISOR = previous;
+  }
+}
+
+function restartOptions(items, extra = {}) {
+  return {
+    now: 10_000_000,
+    listed: { items: [{ sessionId: 'idle', running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    exit: () => {},
+    ...extra,
+  };
+}
+
+function okResume() {
+  return async (_ctx, _store, options) => ({
+    resumed: options.ids.length,
+    failed: 0,
+    results: options.ids.map((id) => ({ id, ok: true })),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 1. 启动自动续跑
+// ---------------------------------------------------------------------------
+
+test('boot auto-resume runs once per bootId and again for a new boot', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [{ id: 'scan:one', sessionId: 'one', source: 'scan', updatedAt: 1 }];
+  let calls = 0;
+  const resume = async () => {
+    calls += 1;
+    return { resumed: 1, failed: 0, results: [{ id: 'scan:one', ok: true }] };
+  };
+  const options = {
+    listed: { items: [] },
+    pending: { items },
+    resumable: items,
+    resume,
+  };
+
+  const first = await autoResumeOnBoot({}, store, { ...options, bootId: 'boot-A' });
+  assert.deepEqual(first, { resumed: 1, failed: 0, items: 1 });
+  assert.equal(readAuto(store).bootId, 'boot-A');
+  assert.equal(calls, 1);
+
+  const sameBoot = await autoResumeOnBoot({}, store, { ...options, bootId: 'boot-A' });
+  assert.equal(sameBoot.skipped, 'already-ran');
+  assert.equal(calls, 1, '同一 bootId 不能再次续跑');
+
+  const nextBoot = await autoResumeOnBoot({}, store, { ...options, bootId: 'boot-B' });
+  assert.deepEqual(nextBoot, { resumed: 1, failed: 0, items: 1 });
+  assert.equal(calls, 2);
+  assert.equal(readAuto(store).bootId, 'boot-B');
+});
+
+test('boot auto-resume skips disabled and conflicting setups without writing state', async () => {
+  const disabledStore = tempStore();
+  const wouldResume = async () => {
+    throw new Error('disabled 时不应续跑');
+  };
+  const disabled = await autoResumeOnBoot({}, disabledStore, {
+    bootId: 'boot-off',
+    listed: { items: [] },
+    pending: { items: [{ id: 'scan:a', updatedAt: 1 }] },
+    resume: wouldResume,
+  });
+  assert.equal(disabled.skipped, 'disabled');
+  assert.equal(fs.existsSync(autoPath(disabledStore)), false);
+
+  const disabledTick = await autoRestartTick({}, disabledStore, { now: 10_000_000 });
+  assert.equal(disabledTick.action, 'disabled');
+  assert.equal(fs.existsSync(autoPath(disabledStore)), false);
+
+  const conflictStore = tempStore();
+  conflictStore.saveConfig({ autoResume: true });
+  conflictStore.conflictPlugins = ['dsh-auto-resume'];
+  const conflict = await autoResumeOnBoot({}, conflictStore, {
+    bootId: 'boot-conflict',
+    listed: { items: [] },
+    pending: { items: [{ id: 'scan:a', updatedAt: 1 }] },
+    resume: wouldResume,
+  });
+  assert.equal(conflict.skipped, 'conflict');
+  assert.deepEqual(conflict.plugins, ['dsh-auto-resume']);
+  assert.equal(fs.existsSync(autoPath(conflictStore)), false);
+});
+
+test('a boot with no sessions stays retryable for the same bootId', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [{ id: 'scan:late', sessionId: 'late', source: 'scan', updatedAt: 4 }];
+  let resumed = 0;
+
+  const first = await autoResumeOnBoot({}, store, {
+    bootId: 'boot-slow',
+    listed: null,
+    pending: { items },
+    resume: async () => {
+      throw new Error('找不到会话时不应续跑');
+    },
+  });
+  assert.equal(first.skipped, 'no-sessions');
+  const waiting = readAuto(store);
+  assert.equal(waiting.status, 'no-sessions');
+  assert.equal(waiting.bootId, '', '未拿到会话时不能写 bootId，否则同一进程再也不会重试');
+  assert.ok(Number(waiting.ranAt) > 0);
+
+  const retry = await autoResumeOnBoot({}, store, {
+    bootId: 'boot-slow',
+    listed: { items: [] },
+    pending: { items },
+    resumable: items,
+    resume: async () => {
+      resumed += 1;
+      return { resumed: 1, failed: 0, results: [{ id: 'scan:late', ok: true }] };
+    },
+  });
+  assert.deepEqual(retry, { resumed: 1, failed: 0, items: 1 });
+  assert.equal(resumed, 1);
+  assert.equal(readAuto(store).bootId, 'boot-slow');
+  assert.equal(readAuto(store).status, 'done');
+});
+
+test('boot auto-resume treats an empty pending list as done without resuming', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const result = await autoResumeOnBoot({}, store, {
+    bootId: 'boot-empty',
+    listed: { items: [] },
+    pending: { items: [] },
+    resume: async () => {
+      throw new Error('空列表不应调用续跑');
+    },
+  });
+  assert.deepEqual(result, { resumed: 0, failed: 0, items: 0 });
+  const state = readAuto(store);
+  assert.equal(state.bootId, 'boot-empty');
+  assert.equal(state.status, 'empty');
+  assert.equal(state.fingerprint, '');
+});
+
+// ---------------------------------------------------------------------------
+// 2. 空闲重启决策
+// ---------------------------------------------------------------------------
+
+test('idle restart requires resumable tasks and settles advanced siblings', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const safe = { id: 'scan:safe', sessionId: 'safe', source: 'scan', updatedAt: 5 };
+  const advanced = { id: 'scan:advanced', sessionId: 'advanced', source: 'scan', updatedAt: 6 };
+  const exits = [];
+
+  const result = await withSupervisor(true, () =>
+    autoRestartTick({}, store, {
+      now: 10_000_000,
+      listed: { items: [{ sessionId: 'idle', running: false, updatedAt: 1 }] },
+      pending: { items: [safe, advanced] },
+      resumable: [safe],
+      exit: (code) => exits.push(code),
+    }),
+  );
+
+  assert.equal(result.action, 'restart-supervisor');
+  assert.deepEqual(exits, [75]);
+  assert.equal(store.dismissed().advanced, 6);
+  assert.equal(store.dismissed().safe, undefined);
+  const state = readAuto(store);
+  assert.equal(state.pendingFingerprint, pendingFingerprint([safe]));
+  assert.equal(state.restartBlocked, undefined);
+});
+
+test('idle restart honours the exact five-minute silence window before listing sessions', async () => {
+  const now = 10_000_000;
+  const items = [{ id: 'scan:silent', sessionId: 'silent', source: 'scan', updatedAt: 5 }];
+
+  const quietStore = tempStore();
+  quietStore.saveConfig({ autoResume: true });
+  seedAuto(quietStore, { lastResumedAt: now - AUTO_SILENCE_MS + 1 });
+  let listCalls = 0;
+  const quiet = await autoRestartTick(
+    {
+      sessionController: {
+        async list() {
+          listCalls += 1;
+          return { items: [] };
+        },
+      },
+    },
+    quietStore,
+    { now, exit: () => {} },
+  );
+  assert.equal(quiet.action, 'silence');
+  assert.equal(listCalls, 0, '静默期内不应读取会话列表');
+
+  const elapsedStore = tempStore();
+  elapsedStore.saveConfig({ autoResume: true });
+  seedAuto(elapsedStore, { lastResumedAt: now - AUTO_SILENCE_MS });
+  const exits = [];
+  const elapsed = await withSupervisor(true, () =>
+    autoRestartTick(
+      {},
+      elapsedStore,
+      restartOptions(items, { now, exit: (code) => exits.push(code) }),
+    ),
+  );
+  assert.equal(elapsed.action, 'restart-supervisor', '刚好满 5 分钟应允许重启');
+  assert.deepEqual(exits, [75]);
+});
+
+test('the failure attempt cap blocks only a matching failed batch', async () => {
+  const now = 10_000_000;
+  const items = [{ id: 'scan:capped', sessionId: 'capped', source: 'scan', updatedAt: 5 }];
+  const fingerprint = pendingFingerprint(items);
+
+  async function decide(seed, extra = {}) {
+    const store = tempStore();
+    store.saveConfig({ autoResume: true });
+    seedAuto(store, seed);
+    const exits = [];
+    const result = await withSupervisor(true, () =>
+      autoRestartTick(
+        {},
+        store,
+        restartOptions(items, { now, exit: (code) => exits.push(code), ...extra }),
+      ),
+    );
+    return { result, exits, state: readAuto(store) };
+  }
+
+  const firstAttempt = await decide({
+    attempts: 1,
+    lastFailure: { at: 1, fingerprint, items: [{ id: 'scan:capped', error: 'boom' }] },
+  });
+  assert.equal(firstAttempt.result.action, 'restart-supervisor');
+  assert.deepEqual(firstAttempt.exits, [75]);
+
+  const capped = await decide({
+    attempts: 2,
+    lastFailure: { at: 1, fingerprint, items: [{ id: 'scan:capped', error: 'boom' }] },
+  });
+  assert.equal(capped.result.action, 'failed-limit');
+  assert.deepEqual(capped.exits, []);
+  assert.equal(capped.state.attempts, 2);
+  assert.equal(capped.state.pendingFingerprint, undefined);
+
+  const otherBatch = await decide({
+    attempts: 2,
+    lastFailure: { at: 1, fingerprint: 'another-batch', items: [] },
+  });
+  assert.equal(otherBatch.result.action, 'restart-supervisor', '失败次数按批次记录，不能跨批次封顶');
+  assert.deepEqual(otherBatch.exits, [75]);
+});
+
+test('supervisor mode exits 75 without spawning while builtin mode spawns and exits 0', async () => {
+  const items = [{ id: 'scan:path', sessionId: 'path', source: 'scan', updatedAt: 7 }];
+  let spawnCalls = 0;
+
+  const supervisorStore = tempStore();
+  supervisorStore.saveConfig({ autoResume: true });
+  const supervisorExits = [];
+  const supervisor = await withSupervisor(true, () =>
+    autoRestartTick({}, supervisorStore, {
+      ...restartOptions(items, { exit: (code) => supervisorExits.push(code) }),
+      spawnRelaunch: () => {
+        spawnCalls += 1;
+        throw new Error('supervisor 模式不应拉内置重启器');
+      },
+    }),
+  );
+  assert.equal(supervisor.action, 'restart-supervisor');
+  assert.deepEqual(supervisorExits, [75]);
+  assert.equal(spawnCalls, 0);
+
+  const builtinStore = tempStore();
+  builtinStore.saveConfig({ autoResume: true });
+  const builtinExits = [];
+  const builtin = await withSupervisor(false, () =>
+    autoRestartTick({}, builtinStore, {
+      ...restartOptions(items, { exit: (code) => builtinExits.push(code) }),
+      spawnRelaunch: () => {
+        spawnCalls += 1;
+        return true;
+      },
+    }),
+  );
+  assert.equal(builtin.action, 'restart-builtin');
+  assert.deepEqual(builtinExits, [0]);
+  assert.equal(spawnCalls, 1);
+  const state = readAuto(builtinStore);
+  assert.equal(state.pendingFingerprint, pendingFingerprint(items));
+  assert.equal(state.attemptFingerprint, pendingFingerprint(items));
+});
+
+test('the builtin path blocks when no relauncher is available and never queues a restart', async () => {
+  const items = [{ id: 'scan:blocked', sessionId: 'blocked', source: 'scan', updatedAt: 3 }];
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const exits = [];
+  let spawnCalls = 0;
+
+  const result = await withSupervisor(false, () =>
+    autoRestartTick({}, store, {
+      ...restartOptions(items, { exit: (code) => exits.push(code) }),
+      spawnRelaunch: () => {
+        spawnCalls += 1;
+        return false;
+      },
+    }),
+  );
+  assert.equal(result.action, 'no-restart-path');
+  assert.equal(spawnCalls, 1);
+  assert.deepEqual(exits, []);
+  const state = readAuto(store);
+  assert.equal(state.restartBlocked, true);
+  assert.equal(state.pendingFingerprint, undefined, '没有重启器时不能留下待重启指纹');
+  assert.equal(state.attemptFingerprint, undefined);
+});
+
+test('a missing appExit stops before the relauncher and writes no state', async () => {
+  const items = [{ id: 'scan:no-exit', sessionId: 'no-exit', source: 'scan', updatedAt: 3 }];
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  let spawnCalls = 0;
+
+  const result = await autoRestartTick({}, store, {
+    now: 10_000_000,
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    spawnRelaunch: () => {
+      spawnCalls += 1;
+      return true;
+    },
+  });
+  assert.equal(result.action, 'no-exit');
+  assert.equal(spawnCalls, 0);
+  assert.equal(fs.existsSync(autoPath(store)), false);
+});
+
+// ---------------------------------------------------------------------------
+// 3. 失败记录与确认
+// ---------------------------------------------------------------------------
+
+test('boot failures accumulate attempts and a later success resets the failure record', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [
+    { id: 'scan:a', sessionId: 'a', source: 'scan', updatedAt: 5 },
+    { id: 'scan:b', sessionId: 'b', source: 'scan', updatedAt: 6 },
+  ];
+  const failedResume = async () => ({
+    resumed: 0,
+    failed: 2,
+    results: [
+      { id: 'scan:a', source: 'scan', ok: false, error: 'A 失败' },
+      { id: 'scan:b', source: 'scan', ok: false, error: 'B 失败' },
+    ],
+  });
+
+  const first = await autoResumeOnBoot({}, store, {
+    bootId: 'boot-fail-1',
+    listed: { items: [] },
+    pending: { items },
+    resumable: items,
+    resume: failedResume,
+  });
+  assert.deepEqual(first, { resumed: 0, failed: 2, items: 2 });
+  const afterFirst = readAuto(store);
+  assert.equal(afterFirst.status, 'done');
+  assert.equal(afterFirst.attempts, 1);
+  assert.equal(afterFirst.failed, 2);
+  assert.equal(afterFirst.lastFailure.fingerprint, pendingFingerprint(items));
+  assert.deepEqual(
+    afterFirst.lastFailure.items.map((entry) => ({ id: entry.id, error: entry.error })),
+    [
+      { id: 'scan:a', error: 'A 失败' },
+      { id: 'scan:b', error: 'B 失败' },
+    ],
+  );
+  assert.equal(afterFirst.pendingFingerprint, '');
+
+  await autoResumeOnBoot({}, store, {
+    bootId: 'boot-fail-2',
+    listed: { items: [] },
+    pending: { items },
+    resumable: items,
+    resume: failedResume,
+  });
+  const afterSecond = readAuto(store);
+  assert.equal(afterSecond.attempts, 2);
+  assert.ok(afterSecond.lastFailure.at >= afterFirst.lastFailure.at);
+
+  const success = await autoResumeOnBoot({}, store, {
+    bootId: 'boot-success',
+    listed: { items: [] },
+    pending: { items },
+    resumable: items,
+    resume: okResume(),
+  });
+  assert.deepEqual(success, { resumed: 2, failed: 0, items: 2 });
+  const afterSuccess = readAuto(store);
+  assert.equal(afterSuccess.attempts, 0);
+  assert.equal(afterSuccess.lastFailure, null);
+  assert.ok(Number(afterSuccess.lastResumedAt) > 0);
+  assert.equal(afterSuccess.status, 'done');
+});
+
+test('a thrown resume is recorded as an error and exposed through lastAuto', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [{ id: 'scan:error', sessionId: 'error', source: 'scan', updatedAt: 5 }];
+  const result = await autoResumeOnBoot({}, store, {
+    bootId: 'boot-error',
+    listed: { items: [] },
+    pending: { items },
+    resumable: items,
+    resume: async () => {
+      throw new Error('会话服务不可用');
+    },
+  });
+  assert.deepEqual(result, { error: '会话服务不可用' });
+  const state = readAuto(store);
+  assert.equal(state.status, 'error');
+  assert.equal(state.message, '会话服务不可用');
+  assert.equal(state.bootId, 'boot-error');
+
+  const data = await pendingPayload(fakeCtx(), store);
+  assert.deepEqual(data.lastAuto, {
+    at: state.ranAt,
+    status: 'error',
+    resumed: 0,
+    failed: 0,
+    message: '会话服务不可用',
+  });
+  assert.deepEqual(data.autoFailures, []);
+});
+
+test('lastAuto success payload has the documented shape and auto-ack hides the banner', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [
+    { id: 'scan:a', sessionId: 'a', source: 'scan', updatedAt: 5 },
+    { id: 'scan:b', sessionId: 'b', source: 'scan', updatedAt: 6 },
+  ];
+  await autoResumeOnBoot({}, store, {
+    bootId: 'boot-banner',
+    listed: { items: [] },
+    pending: { items },
+    resumable: items,
+    resume: okResume(),
+  });
+  const state = readAuto(store);
+
+  const routes = testRoutes(fakeCtx(), store);
+  const handler = routes.get('/api/planbox/pending');
+  const before = await (await handler.fetch(new Request('http://localhost/api/planbox/pending'))).json();
+  assert.deepEqual(before.lastAuto, {
+    at: state.ranAt,
+    status: 'done',
+    resumed: 2,
+    failed: 0,
+    message: '',
+  });
+  assert.deepEqual(Object.keys(before.lastAuto).sort(), ['at', 'failed', 'message', 'resumed', 'status']);
+
+  const ack = await postJson(routes, '/api/planbox/auto-ack', { auto: true });
+  assert.deepEqual(ack, { ok: true, autoFailures: [], lastAuto: null });
+  const cleared = readAuto(store);
+  assert.ok(Number(cleared.lastAutoAckAt) > 0);
+  assert.equal(cleared.lastFailure, null);
+  assert.equal(cleared.attempts, 0);
+
+  const after = await (await handler.fetch(new Request('http://localhost/api/planbox/pending'))).json();
+  assert.equal(after.lastAuto, null);
+  assert.deepEqual(after.autoFailures, []);
+});
+
+test('the auto-ack route clears acknowledged failures and keeps the retry budget until the list is empty', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [
+    { id: 'scan:a', sessionId: 'a', source: 'scan', updatedAt: 5 },
+    { id: 'scan:b', sessionId: 'b', source: 'scan', updatedAt: 6 },
+  ];
+  await autoResumeOnBoot({}, store, {
+    bootId: 'boot-ack',
+    listed: { items: [] },
+    pending: { items },
+    resumable: items,
+    resume: async () => ({
+      resumed: 0,
+      failed: 2,
+      results: [
+        { id: 'scan:a', source: 'scan', ok: false, error: 'A 失败' },
+        { id: 'scan:b', source: 'scan', ok: false, error: 'B 失败' },
+      ],
+    }),
+  });
+
+  const routes = testRoutes(fakeCtx(), store);
+  const handler = routes.get('/api/planbox/pending');
+  const before = await (await handler.fetch(new Request('http://localhost/api/planbox/pending'))).json();
+  assert.deepEqual(before.autoFailures, [
+    { id: 'scan:a', error: 'A 失败' },
+    { id: 'scan:b', error: 'B 失败' },
+  ]);
+  assert.equal(before.lastAuto.failed, 2);
+  assert.equal(before.lastAuto.message, '2 条续跑失败');
+
+  const unknown = await postJson(routes, '/api/planbox/auto-ack', { ids: ['scan:unknown'] });
+  assert.deepEqual(unknown.autoFailures, before.autoFailures, '未知 id 不应清掉已有失败');
+  assert.equal(readAuto(store).attempts, 1);
+
+  const first = await postJson(routes, '/api/planbox/auto-ack', { ids: ['scan:a'] });
+  assert.deepEqual(first.autoFailures, [{ id: 'scan:b', error: 'B 失败' }]);
+  let state = readAuto(store);
+  assert.equal(state.attempts, 1, '还有失败项时保留重试次数');
+  assert.deepEqual(state.lastFailure.items, [{ id: 'scan:b', error: 'B 失败' }]);
+
+  const second = await postJson(routes, '/api/planbox/auto-ack', { ids: ['scan:b'] });
+  assert.deepEqual(second.autoFailures, []);
+  state = readAuto(store);
+  assert.equal(state.attempts, 0);
+  assert.equal(state.lastFailure, null);
+
+  const ackAuto = await postJson(routes, '/api/planbox/auto-ack', { auto: true });
+  assert.deepEqual(ackAuto, { ok: true, autoFailures: [], lastAuto: null });
+  assert.ok(Number(readAuto(store).lastAutoAckAt) > 0);
+});
+
+// ---------------------------------------------------------------------------
+// 4. 锚点守卫
+// ---------------------------------------------------------------------------
+
+test('anchor guard ignores assistant follow-ups but skips later user messages', async () => {
+  const items = [
+    { id: 'scan:a', sessionId: 'a', anchor: { seq: 5 } },
+    { id: 'scan:b', sessionId: 'b', anchor: { seq: 5 } },
+    { id: 'scan:c', sessionId: 'c', anchor: { seq: 5 } },
+    { id: 'scan:d', sessionId: 'd', anchor: { seq: 5 } },
+    { id: 'scan:e', sessionId: 'e' },
+    { id: 'scan:f1', sessionId: 'f', anchor: { seq: 5 } },
+    { id: 'scan:f2', sessionId: 'f', anchor: { seq: 10 } },
+  ];
+  const events = async (sessionId) => {
+    if (sessionId === 'a') {
+      return {
+        records: [
+          { event: { seq: 5, type: 'user/message' } },
+          { event: { seq: 9, type: 'assistant/message' } },
+        ],
+      };
+    }
+    if (sessionId === 'b') {
+      return {
+        records: [
+          { event: { seq: 5, type: 'user/message' } },
+          { event: { seq: 9, type: 'user/message' } },
+        ],
+      };
+    }
+    if (sessionId === 'c') {
+      // 直接 event 记录也要支持；turn/end 不是用户消息。
+      return { records: [{ seq: 5, type: 'user/message' }, { seq: 9, type: 'turn/end' }] };
+    }
+    if (sessionId === 'd') return { records: null };
+    if (sessionId === 'e') return { records: [] };
+    if (sessionId === 'f') return { records: [{ event: { seq: 9, type: 'user/message' } }] };
+    throw new Error(`unexpected session ${sessionId}`);
+  };
+
+  const kept = await filterUnchangedAnchors({}, items, { events });
+  assert.deepEqual(kept.map((item) => item.id), ['scan:a', 'scan:c', 'scan:d', 'scan:e', 'scan:f2']);
+});
+
+test('anchor guard conservatively skips unreadable sessions but keeps readable siblings', async () => {
+  const items = [
+    { id: 'scan:x', sessionId: 'x', anchor: { seq: 3 } },
+    { id: 'scan:y', sessionId: 'y', anchor: { seq: 3 } },
+    { id: 'scan:z', sessionId: 'z', anchor: { seq: 3 } },
+  ];
+  const kept = await filterUnchangedAnchors({}, items, {
+    events: async (sessionId) => {
+      if (sessionId === 'x') throw new Error('会话读取失败');
+      if (sessionId === 'y') return { records: [] };
+      return { records: 'broken' };
+    },
+  });
+  assert.deepEqual(kept.map((item) => item.id), ['scan:y', 'scan:z']);
+});
+
+test('boot auto-resume resumes only unchanged anchors and skips advanced entries', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const queueItem = {
+    id: 'queue:q1',
+    sessionId: 'q1',
+    source: 'queue',
+    updatedAt: 2,
+    title: '手动任务',
+    anchor: { seq: 5 },
+  };
+  const advanced = {
+    id: 'scan:advanced',
+    sessionId: 'advanced',
+    source: 'scan',
+    updatedAt: 3,
+    title: '已推进',
+    anchor: { seq: 5 },
+  };
+  const items = [queueItem, advanced];
+  let resumedIds = null;
+
+  const result = await autoResumeOnBoot({}, store, {
+    bootId: 'boot-mixed',
+    listed: { items: [] },
+    pending: { items },
+    events: async (sessionId) => ({
+      records:
+        sessionId === 'q1'
+          ? [
+              { event: { seq: 5, type: 'user/message' } },
+              { event: { seq: 9, type: 'assistant/message' } },
+            ]
+          : [
+              { event: { seq: 5, type: 'user/message' } },
+              { event: { seq: 9, type: 'user/message' } },
+            ],
+    }),
+    resume: async (_ctx, _store, options) => {
+      resumedIds = options.ids;
+      return { resumed: options.ids.length, failed: 0, results: options.ids.map((id) => ({ id, ok: true })) };
+    },
+  });
+
+  assert.deepEqual(result, { resumed: 1, failed: 0, items: 2 });
+  assert.deepEqual(resumedIds, ['queue:q1'], '助手回复不阻塞；锚点之后的新用户消息必须跳过');
+  const state = readAuto(store);
+  assert.equal(state.status, 'done');
+  assert.equal(state.resumed, 1);
+  assert.equal(state.fingerprint, pendingFingerprint(items));
+});
+
+test('boot auto-resume marks an all-advanced batch as skipped and consumes it', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const queueItem = {
+    id: 'queue:q1',
+    sessionId: 'q1',
+    source: 'queue',
+    updatedAt: 2,
+    title: '已推进的手动任务',
+    anchor: { seq: 5 },
+  };
+  const scanItem = {
+    id: 'scan:s1',
+    sessionId: 's1',
+    source: 'scan',
+    updatedAt: 3,
+    title: '已推进的扫描任务',
+    anchor: { seq: 5 },
+  };
+  const items = [queueItem, scanItem];
+
+  const result = await autoResumeOnBoot({}, store, {
+    bootId: 'boot-all-advanced',
+    listed: { items: [] },
+    pending: { items },
+    events: async () => ({
+      records: [
+        { event: { seq: 5, type: 'user/message' } },
+        { event: { seq: 9, type: 'user/message' } },
+      ],
+    }),
+    resume: async () => {
+      throw new Error('全部推进后不应续跑');
+    },
+  });
+
+  assert.deepEqual(result, { resumed: 0, failed: 0, items: 2, skipped: 'advanced' });
+  assert.equal(store.queue().length, 0);
+  assert.equal(store.dismissed().s1, 3);
+  const state = readAuto(store);
+  assert.equal(state.status, 'skipped-advanced');
+  assert.equal(state.fingerprint, pendingFingerprint(items));
+});
+
+// ---------------------------------------------------------------------------
+// 5. 关键词设置
+// ---------------------------------------------------------------------------
+
+test('keyword config falls back to defaults when empty and normalizes custom words', async () => {
+  assert.deepEqual(normalizeConfig({}).keywords, [...DEFAULT_CONFIG.keywords]);
+  assert.deepEqual(normalizeConfig({ keywords: [] }).keywords, [...DEFAULT_CONFIG.keywords]);
+  assert.deepEqual(normalizeConfig({ keywords: ['', '   '] }).keywords, [...DEFAULT_CONFIG.keywords]);
+  assert.deepEqual(
+    normalizeConfig({ excludeKeywords: [''] }).excludeKeywords,
+    [...DEFAULT_CONFIG.excludeKeywords],
+  );
+  assert.deepEqual(
+    normalizeConfig({ keywords: [' 自定义 ', '自定义', 'CUSTOM', 'custom'] }).keywords,
+    ['自定义', 'CUSTOM'],
+  );
+
+  const store = tempStore();
+  const routes = testRoutes({}, store);
+  const custom = await postJson(routes, '/api/planbox/config', {
+    keywords: [' 自定义 ', ' 自定义 ', 'CUSTOM'],
+  });
+  assert.equal(custom.ok, true);
+  assert.deepEqual(custom.config.keywords, ['自定义', 'CUSTOM']);
+
+  const switched = await postJson(routes, '/api/planbox/config', { autoResume: true });
+  assert.equal(switched.config.autoResume, true);
+  assert.deepEqual(switched.config.keywords, ['自定义', 'CUSTOM'], '只改开关不应覆盖关键词');
+
+  const emptied = await postJson(routes, '/api/planbox/config', {
+    keywords: [],
+    excludeKeywords: [],
+  });
+  assert.deepEqual(emptied.config.keywords, [...DEFAULT_CONFIG.keywords]);
+  assert.deepEqual(emptied.config.excludeKeywords, [...DEFAULT_CONFIG.excludeKeywords]);
+  assert.equal(emptied.config.autoResume, true);
+});

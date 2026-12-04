@@ -1886,7 +1886,9 @@ export async function autoResumeOnBoot(ctx, store, options = {}) {
         status: 'done',
         resumed: resumedCount,
         failed: failedItems.length,
-        fingerprint: pendingFingerprint(items),
+        // 失败后清空处理指纹，让巡检还能再尝试一次（受 attempts 上限约束）。
+        fingerprint: '',
+        attemptFingerprint: '',
         pendingFingerprint: '',
         attempts: Number(state.attempts ?? 0) + 1,
         lastFailure: {
