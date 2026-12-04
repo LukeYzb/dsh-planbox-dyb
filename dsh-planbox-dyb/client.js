@@ -428,7 +428,7 @@ window.__ModuleLoader__.load({
 			});
 		}
 		// 会话切换可能导致组件的宿主重新挂载；把面板开关和置顶项记在模块级，避免“查看”后面板消失。
-		const panelState = { open: false, pinnedId: null, jumpingId: null };
+		const panelState = { open: false, pinnedId: null, jumpingId: null, notice: null };
 		const RECENT_KEY = "dsh-planbox-dyb:recent-sessions";
 
 		function readRecentSessions() {
@@ -1167,7 +1167,7 @@ window.__ModuleLoader__.load({
 											title: undoCount === 0 ? t("nothingToUndo") : undefined,
 											onClick: () => onUndo(),
 										},
-										undoCount === 0 ? t("undo") : `${t("undo")}（${undoCount}）`,
+										t("undo"),
 									),
 									h(
 										"button",
@@ -1213,7 +1213,7 @@ window.__ModuleLoader__.load({
 			const busy = busyAction !== null;
 			const [error, setError] = React.useState(null);
 			const [result, setResult] = React.useState(null);
-			const [notice, setNotice] = React.useState(null);
+			const [notice, setNotice] = React.useState(panelState.notice);
 			const [pinnedId, setPinnedId] = React.useState(panelState.pinnedId);
 			const [undoCount, setUndoCount] = React.useState(0);
 			// 「建议」：pendingFill 非空时弹确认框。
@@ -1230,6 +1230,10 @@ window.__ModuleLoader__.load({
 			React.useEffect(() => {
 				panelState.pinnedId = pinnedId;
 			}, [pinnedId]);
+
+			React.useEffect(() => {
+				panelState.notice = notice;
+			}, [notice]);
 
 			React.useEffect(() => {
 				const syncJumping = () => setJumpingState(panelState.jumpingId);
@@ -1251,6 +1255,7 @@ window.__ModuleLoader__.load({
 				panelState.open = false;
 				panelState.pinnedId = null;
 				panelState.jumpingId = null;
+				panelState.notice = null;
 				setOpen(false);
 				setPinnedId(null);
 				setJumpingState(null);
@@ -1421,7 +1426,6 @@ window.__ModuleLoader__.load({
 					let restored = false;
 					try {
 						await request(`${API}/undo`, { method: "POST" });
-						setResult({ bad: false, text: t("undoDone") });
 						restored = true;
 					} catch (cause) {
 						setError(t("undoFailed", { message: String(cause?.message ?? cause) }));
@@ -1441,6 +1445,7 @@ window.__ModuleLoader__.load({
 					panelState.pinnedId = itemId ?? null;
 					setPinnedId(itemId ?? null);
 					setNotice(null);
+					panelState.notice = null;
 					if (itemId !== null && itemId !== undefined) markJumping(itemId);
 					let targetTurn = Number(anchor?.turn ?? 0) || 0;
 					try {
@@ -1448,16 +1453,22 @@ window.__ModuleLoader__.load({
 						if (targetTurn > 0) query.set("turn", String(targetTurn));
 						const located = await request(`${API}/locate?${query.toString()}`);
 						if (located?.sessionExists === false) {
-							setNotice(t("sessionMissing"));
+							const message = t("sessionMissing");
+							panelState.notice = message;
+							setNotice(message);
 							if (itemId !== null && itemId !== undefined) clearJumping(itemId);
 							return;
 						}
 						if (located?.turnCheckUnavailable === true) {
-							setNotice(t("turnCheckUnavailable"));
+							const message = t("turnCheckUnavailable");
+							panelState.notice = message;
+							setNotice(message);
 						} else if (targetTurn > 0 && located?.turnExists === false) {
 							const missingTurn = targetTurn;
 							targetTurn = Number(located?.latestTurn ?? 0) || 0;
-							setNotice(t("turnMissing", { turn: missingTurn }));
+							const message = t("turnMissing", { turn: missingTurn });
+							panelState.notice = message;
+							setNotice(message);
 						}
 					} catch (cause) {
 						/* 预检不可用时继续按原回合打开，避免因接口失败阻断跳转 */
