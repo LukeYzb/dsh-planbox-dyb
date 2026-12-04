@@ -18,6 +18,7 @@ import {
   isAutoPrompt,
   hardenDataDir,
   negatedRestart,
+  positiveMarkerIn,
   latestTurnOf,
   normalizeConfig,
   normalizeSnapshot,
@@ -2100,4 +2101,26 @@ test('dismiss falls back consistently when the session list fails', async () => 
   );
   assert.ok(store.dismissed().u1 > 0);
   assert.ok(store.dismissed().u2 > 0);
+});
+
+test('comma-separated restart markers are still detected', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'p1', updatedAt: 30_000, running: false, projections: { values: { title: '逗号' } } },
+    ],
+    events: { p1: [userEvent('重启后，继续第三步')] },
+  });
+  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 31_000 });
+  assert.equal(scanned.items.length, 1);
+
+  assert.equal(restartFollowupIn('重启 DSH 后，复验'), true);
+  assert.equal(positiveMarkerIn('部署后，复查一下', ['部署后复查']), true);
+});
+
+test('positive reminders containing negation words are not suppressed', () => {
+  assert.equal(restartFollowupIn('千万别忘了重启后验证'), true);
+  assert.equal(restartFollowupIn('千万别忘记重启后继续'), true);
+  assert.equal(restartFollowupIn('没必要担心重启后继续'), true);
+  assert.equal(restartFollowupIn('重启后先别验证'), false);
+  assert.equal(restartFollowupIn('重启后没必要复验'), false);
 });
