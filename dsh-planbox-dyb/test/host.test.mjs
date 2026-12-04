@@ -224,6 +224,13 @@ test('rewind ranges hide old turns from PlanBox visibility', () => {
   assert.deepEqual(rewindRanges(records), [{ start: 8, end: 12 }]);
   assert.equal(latestTurnOf(records), 3);
   assert.equal(anchorOf(records)?.turn, 3);
+
+  const wireRecords = records.map((record) => ({
+    type: 'event',
+    event: { ...record.event, ...(record.surfaceOp ? { surfaceOp: record.surfaceOp } : {}) },
+  }));
+  assert.deepEqual(rewindRanges(wireRecords), [{ start: 8, end: 12 }]);
+  assert.equal(latestTurnOf(wireRecords), 3);
 });
 
 test('an anchor hidden by dsh-rewind is marked missing', async () => {

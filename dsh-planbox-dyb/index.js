@@ -202,7 +202,9 @@ export function rewindRanges(records) {
   const ranges = [];
   for (const record of records) {
     if (!record || typeof record !== 'object') continue;
-    const op = record.surfaceOp;
+    // 原始 session 日志把 surfaceOp 放在记录上；sessionController.events()
+    // 的 wire 记录是 { type: "event", event }，此时它在 event 上。两种都支持。
+    const op = record.surfaceOp ?? record.event?.surfaceOp;
     if (!op || op.op !== 'replace') continue;
     const start = Number(op.startSeq ?? 0) || 0;
     const end = Number(op.endSeq ?? 0) || 0;
