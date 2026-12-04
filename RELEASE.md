@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-**已发布 npm `0.8.7`（latest，2026-12-04）；`0.9.0` 开发中（未发布）。** `publish` 是 0.8.7；`feat/0.9.0` 是本轮功能分支；`mac` 分支仍是 0.7.0；`snbc_win` 仍是 0.6.0 开发分支。
+**已发布 npm `0.8.7`（latest，2026-12-04）；`0.9.0` 在 `snbc_win` 开发中（未发布）。** `main` 是 0.8.7 发布分支；`snbc_win` 是 0.9.0 Windows 开发/验证分支；`mac` 仍是 0.7.0；`publish` 已删除。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`（GitHub）、`keywords`、`engines` 已补齐；
 - registry 上 `latest = 0.8.7`，tarball 11 个文件、313.2 kB，含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json` / `market/index.json` / `screenshots.json` / `assets/screenshots/`；
@@ -163,7 +163,7 @@
 
 ```powershell
 cd <repo>\dsh-planbox-dyb
-git switch publish
+git switch main
 node test/host.test.mjs
 node test/client.test.mjs
 npm pack --dry-run
@@ -172,7 +172,7 @@ npm publish --access public
 
 发布后：
 
-1. 打 git tag（如 `v0.8.6`）并推送；
+1. 打 git tag（如 `v0.9.0`）并推送；
 2. 更新 CHANGELOG 的发布日期；
 3. 在 README/INSTALL 加 npm 安装方式；
 4. 提交社区目录（如 dshbase）并附运行截图/日志；
@@ -183,15 +183,15 @@ npm publish --access public
 - 语义化版本；破坏性行为变更升 minor（0.x）或 major（1.x）；
 - 每次发布更新 `CHANGELOG.md`；
 - 不把未验证的 DSH 版本写进 `engines` 的宽范围；
-- 发布前确认 `main` 文档与 `publish` 代码一致。
+- 发布前确认 `main` 已合并 `snbc_win`，且两套测试在 main 上复跑通过。
 
 ## 分支与发布
 
-- `main`：设计/安装/使用/发布文档，不含代码；
-- `publish`：发布分支，0.8.6 从这里打包（含侧栏入口靠右）；
-- `snbc_win`：Windows 开发分支（0.6.0），功能成熟后合入 publish；
-- `mac`：macOS 设备分支，仍为 0.7.0，待同步 0.8.6；
-- 发布产物只从包含 `dsh-planbox-dyb/` 的 `publish` 分支生成。
+- `main`：发布分支，当前 0.8.7；macOS 验证通过后合并 `snbc_win`，从这里打包；
+- `snbc_win`：Windows 0.9.0 开发/验证分支；Windows 通过后交 macOS 验证；
+- `mac`：macOS 设备分支，仍为 0.7.0；
+- `publish`：已删除，历史保留在 `archive/*` 标签；
+- 发布产物只从合并后的 `main` 分支生成。
 
 ## 明确不做
 
