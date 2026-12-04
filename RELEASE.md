@@ -28,7 +28,7 @@
 任何功能代码改动，发布前按顺序执行：
 
 1. **专家验收**：先让对应专家审查实现、边界和测试，不以“本机测试过了”替代；
-2. **Windows 本机验证**：跑 `node test/host.test.mjs`（当前 65 项）和 `node test/client.test.mjs`（当前 20 项）；
+2. **Windows 本机验证**：跑 `node test/host.test.mjs`（当前 66 项）和 `node test/client.test.mjs`（当前 21 项）；
 3. **提醒用户做 macOS 实机验证**：Windows 通过后明确提醒，不默认 macOS 已覆盖；
 4. macOS 验证结果记录到本文件；未完成前不发布正式版本。
 
@@ -44,7 +44,7 @@
 - [x] 加 `keywords`：`dsh`, `dsh-plugin`, `deepseek-harness`, `plan`, `resume`
 - [x] 加 `engines`（Node ≥ 20）
 - [x] `files` 包含 `LICENSE` / `README.md`，不包含测试、临时文件
-- [x] `npm pack --dry-run` 检查 tarball 内容（0.9.0：11 个文件 / 319.5 kB；0.8.7：313.2 kB）
+- [x] `npm pack --dry-run` 检查 tarball 内容（0.9.0：11 个文件 / 319.7 kB；0.8.7：313.2 kB）
 
 ### 安装与运行
 
@@ -62,7 +62,7 @@
 
 ### 质量
 
-- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0：65 + 20；0.8.7：55 + 18；0.8.5 同为 55 + 18）
+- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0：66 + 21；0.8.7：55 + 18；0.8.5 同为 55 + 18）
 - [x] macOS 上 0.7.0 同样 41 + 11 全过（DSH 0.2.2-rc.5 / Node 24.19.0，`node --check` 通过）
 - [ ] CI（GitHub Actions 或等价）跑两套测试
 - [x] 至少一张面板截图或 GIF（用于 README 和社区目录验证；当前三张为 0.8.7 界面示意，0.9.0 设置/撤回待重拍）
@@ -126,8 +126,8 @@
 ## 0.9.0 开发验证记录（未发布）
 
 - 功能：关键词配置 + 面板齿轮设置、100 步持久化撤回栈、按会话持久化扫描缓存、`/locate` 跳转预检、详情元信息去重；
-- Windows 宿主 65 / 客户端 20 通过；两种 `node --check` 通过；
-- tarball dry-run：11 个文件、319.5 kB；
+- Windows 宿主 66 / 客户端 21 通过；两种 `node --check` 通过；
+- tarball dry-run：11 个文件、319.7 kB；
 - 专家评审：5 位专家已给出 NO-GO，主要阻断为 `/locate` 假缺失、撤回空步、真实 UI 未走查、macOS 未验证、文档/截图仍停在 0.8.7；
 - 已修复 `/locate` 未知状态、撤回空步、恢复 missing id、缓存刷新和权限；Windows 单测已复跑，真实 UI 仍待走查；
 - 当前截图仍是 0.8.7 界面示意，不能作为 0.9.0 市场证据。

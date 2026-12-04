@@ -319,6 +319,15 @@ test('anchorOf points at the last real user message and turn', () => {
   assert.equal(anchor.kind, 'user');
 });
 
+test('a queue task whose session disappeared is marked missing', async () => {
+  const { ctx } = fakeHost({ sessions: [] });
+  const store = tempStore();
+  deferTask(store, { sessionId: 'gone', title: '已删会话', prompt: '继续' });
+  const pending = await collectPending(ctx, store, { now: 10_000 });
+  assert.equal(pending.items.length, 1);
+  assert.equal(pending.items[0].missing, true);
+});
+
 test('manual registration wins over the same-turn automatic task in pending', async () => {
   const { ctx } = fakeHost({ sessions: [] });
   const store = tempStore();

@@ -726,11 +726,13 @@ async function queueItemsWithDetails(ctx, store, options = {}) {
 
   const controller = withTimeout(options.signal, 8_000);
   const summaries = new Map();
+  let summariesLoaded = false;
   try {
     const listed = await ctx.sessionController.list({}, controller);
     for (const summary of listed?.items ?? []) {
       if (summary && typeof summary.sessionId === 'string') summaries.set(summary.sessionId, summary);
     }
+    summariesLoaded = true;
   } catch {
     /* 取不到摘要时退回登记时的标题 */
   }
@@ -756,6 +758,7 @@ async function queueItemsWithDetails(ctx, store, options = {}) {
       snippet: tailOf(assistantText !== '' ? assistantText : item.prompt),
       detailSource: assistantText !== '' ? 'assistant' : 'prompt',
       anchor: item.anchor ?? normalizeAnchor(anchorOf(records)),
+      missing: item.missing === true || (summariesLoaded && summary === undefined),
     });
   }
   return detailed;
