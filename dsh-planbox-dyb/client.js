@@ -393,6 +393,7 @@ window.__ModuleLoader__.load({
 			".dpb-switch[aria-checked=\"true\"] .dpb-switch-knob{transform:translateX(13px)}",
 			".dpb-auto-fail{display:flex;align-items:center;gap:8px;margin-top:8px;padding:7px 9px;border-radius:8px;background:rgba(255,90,90,.12);color:var(--dsw-alias-label-secondary,#b6bac0);font-size:11.5px;line-height:17px}",
 			".dpb-auto-fail-text{flex:1;min-width:0}",
+			".dpb-banner{display:flex;align-items:center;gap:8px}.dpb-banner-text{flex:1;min-width:0}"+
 			".dpb-banner.bad{background:rgba(255,90,90,.14)}",
 			".dpb-banner.ok{background:rgba(80,200,120,.12)}",
 			".dpb-banner{margin:0 12px 8px;padding:7px 9px;border-radius:8px;background:rgba(255,170,0,.12);color:var(--dsw-alias-label-secondary,#b6bac0);font-size:11.5px;line-height:17px}",
@@ -1064,7 +1065,7 @@ window.__ModuleLoader__.load({
 		}
 
 		function Panel(props) {
-			const { t, items, loading, busy, busyAction, error, result, notice, missingIds, pinnedId, jumpingId, undoCount, auto, autoFailures, onToggleAutoResume, onAckAuto, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll, onUndo } = props;
+			const { t, items, loading, busy, busyAction, error, result, notice, missingIds, pinnedId, jumpingId, undoCount, auto, autoFailures, onToggleAutoResume, onAckAuto, onAckAutoBanner, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll, onUndo } = props;
 			const [confirmAuto, setConfirmAuto] = React.useState(false);
 			const [detailId, setDetailId] = React.useState(null);
 			const [settingsOpen, setSettingsOpen] = React.useState(false);
@@ -1388,7 +1389,18 @@ window.__ModuleLoader__.load({
 									? h(
 											"div",
 											{ className: "dpb-banner " + (lastAutoBad ? "bad" : "ok") },
-											lastAutoText,
+											h("span", { className: "dpb-banner-text" }, lastAutoText),
+											h(
+												"button",
+												{
+													type: "button",
+													className: "dpb-mini",
+													onClick: () => {
+														if (typeof onAckAutoBanner === "function") onAckAutoBanner();
+													},
+												},
+												t("autoFailureAck"),
+											),
 										)
 									: null,
 					confirmAuto
@@ -1854,6 +1866,19 @@ window.__ModuleLoader__.load({
 				[auto.autoResume, t],
 			);
 
+			const ackAutoBanner = React.useCallback(async () => {
+				try {
+					await request(`${API}/auto-ack`, {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify({ auto: true }),
+					});
+					await load(false);
+				} catch (cause) {
+					setError(t("autoResumeFailed", { message: String(cause?.message ?? cause) }));
+				}
+			}, [load, t]);
+
 			const ackAutoFailure = React.useCallback(
 				async (id) => {
 					try {
@@ -2138,6 +2163,7 @@ window.__ModuleLoader__.load({
 								autoFailures,
 								onToggleAutoResume: toggleAutoResume,
 								onAckAuto: ackAutoFailure,
+								onAckAutoBanner: ackAutoBanner,
 								onClose: closePanel,
 								onRefresh: () => load(true),
 								onOpen: openSession,

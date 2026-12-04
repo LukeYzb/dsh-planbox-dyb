@@ -1014,10 +1014,12 @@ test('restart result banner shows success and failure with last time', () => {
   const okTree = Panel({ ...base, auto: makeAuto({ at: 1796403338191, status: 'done', resumed: 2, failed: 0, message: '' }) });
   const okBanner = findBanner(okTree)[0];
   assert.ok(okBanner.props.className.includes('ok'));
-  assert.equal(okBanner.children[0], 'autoRestartDone');
+  assert.equal(okBanner.children[0].children[0], 'autoRestartDone');
+  assert.equal(okBanner.children[1].children[0], 'autoFailureAck');
 
   const badTree = Panel({ ...base, auto: makeAuto({ at: 1796403338191, status: 'error', resumed: 0, failed: 1, message: 'boom' }) });
   const badBanner = findBanner(badTree)[0];
   assert.ok(badBanner.props.className.includes('bad'));
-  assert.equal(badBanner.children[0], 'autoRestartFailed');
+  assert.equal(badBanner.children[0].children[0], 'autoRestartFailed');
+  assert.equal(badBanner.children[1].children[0], 'autoFailureAck');
 });
