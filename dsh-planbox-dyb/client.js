@@ -613,7 +613,7 @@ window.__ModuleLoader__.load({
 					: document;
 				if (sessionId && root === null) {
 					attempts += 1;
-					if (attempts < 50) globalThis.setTimeout(tick, 120);
+					if (attempts < 30) globalThis.setTimeout(tick, 120);
 					else done(false);
 					return;
 				}
@@ -642,7 +642,7 @@ window.__ModuleLoader__.load({
 					return;
 				}
 				attempts += 1;
-				if (attempts < 50) globalThis.setTimeout(tick, 120);
+				if (attempts < 30) globalThis.setTimeout(tick, 120);
 				else done(false);
 			};
 			globalThis.setTimeout(tick, 180);
