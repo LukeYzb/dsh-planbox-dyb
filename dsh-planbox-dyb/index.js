@@ -82,7 +82,7 @@ const DEFAULT_RESTART_WINDOW_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_RESTART_GAP = 10;
 /** 「重启…需要」里不该被当成待续的反向说法。 */
 const RESTART_SKIP_PATTERN = /(?:之前|以前|可能|不用|无需)/;
-const RESTART_HINT_PATTERNS = [/重启/, /需要/];
+const RESTART_HINT_PATTERNS = [/重启/, /需要/, /复验|验证|检查|测试|核对|继续/];
 const MARKER_PATTERNS = [
   // 重启 / 重启完 / 重启好 / 重启之后 / 重启以后再继续……
   /等?重启(?:完成|完|好)?(?:之后|以后|后|再)?\s*(?:继续|接着)/,
@@ -91,6 +91,10 @@ const MARKER_PATTERNS = [
   /resume after (?:a )?restart/i,
   /continue after (?:a )?restart/i,
 ];
+/** “重启……后……验证/复验/检查/测试”也视为需重启后续跑，不要求出现“需要”。 */
+const RESTART_FOLLOWUP_PATTERN =
+  /重启[^\n。！？]{0,20}(?:之后|以后|后)[^\n。！？]{0,20}(?:继续|复验|验证|检查|测试|核对|再试|接着)/;
+
 
 /**
  * 默认触发/排除词。触发词是固定正则的补充，不是替代：
@@ -99,18 +103,34 @@ const MARKER_PATTERNS = [
 export const DEFAULT_CONFIG = Object.freeze({
   keywords: Object.freeze([
     '重启后继续',
-    '重启之后再继续',
+    '重启后复验',
+    '重启后验证',
+    '重启后检查',
+    '重启后测试',
+    '重启后核对',
     '重启完继续',
-    '重启完成后继续',
-    '重启好以后继续',
+    '重启后再试',
     'resume after restart',
     'continue after restart',
   ]),
   excludeKeywords: Object.freeze(['不用重启', '无需重启', '不需要重启', '不重启']),
 });
 
+const FUZZY_GAP = 10;
+
 const CONFIG_LIMIT = 40;
 const CONFIG_WORD_LIMIT = 80;
+const CONFIG_VERSION = 2;
+/** 0.9.0 之前的默认词；只用于把旧默认值迁移到新默认值，不覆盖用户自定义词。 */
+const LEGACY_DEFAULT_KEYWORDS = Object.freeze([
+  '重启后继续',
+  '重启之后再继续',
+  '重启完继续',
+  '重启完成后继续',
+  '重启好以后继续',
+  'resume after restart',
+  'continue after restart',
+]);
 
 /**
  * 归一化用户关键词配置：去空、去重、限长、限条数。
@@ -139,13 +159,15 @@ export function normalizeConfig(input = {}) {
   const customKeywords = words(input?.keywords);
   const customExcludes = words(input?.excludeKeywords);
   return {
-    // 默认词始终保留：设置里的自定义词是“追加”，不是替换内置规则。
-    keywords: normalizeWords([...DEFAULT_CONFIG.keywords, ...customKeywords]).slice(0, CONFIG_LIMIT),
-    // 显式传空数组表示“不做排除”；只有字段缺省时才回退内置排除词。
+    // 用户保存的词表优先；留空才使用默认词，避免保存后又被默认词覆盖。
+    keywords:
+      customKeywords.length > 0
+        ? normalizeWords(customKeywords).slice(0, CONFIG_LIMIT)
+        : [...DEFAULT_CONFIG.keywords],
     excludeKeywords:
-      input?.excludeKeywords === undefined
-        ? [...DEFAULT_CONFIG.excludeKeywords]
-        : normalizeWords(customExcludes).slice(0, CONFIG_LIMIT),
+      customExcludes.length > 0
+        ? normalizeWords(customExcludes).slice(0, CONFIG_LIMIT)
+        : [...DEFAULT_CONFIG.excludeKeywords],
   };
 }
 
@@ -153,7 +175,37 @@ function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** 由用户触发词生成用于摘要定位的正则。 */
+/**
+ * 关键词模糊匹配：字符按顺序出现，相邻字符之间最多间隔 FUZZY_GAP 个字符。
+ * 例如“重启后复验”可匹配“请重启 DSH 后复验”；关键词中的空格会被忽略。
+ * @param {string} text - 被搜索文本。
+ * @param {string} keyword - 配置关键词。
+ * @param {number} [gap] - 相邻字符最大间隔。
+ * @returns {boolean} 是否命中。
+ */
+export function fuzzyKeywordIn(text, keyword, gap = FUZZY_GAP) {
+  if (typeof text !== 'string' || typeof keyword !== 'string') return false;
+  const needle = keyword.replace(/\s+/g, '').toLowerCase();
+  if (needle === '') return false;
+  const haystack = text.toLowerCase();
+  let cursor = 0;
+  for (const char of needle) {
+    const index = haystack.indexOf(char, cursor);
+    if (index < 0) return false;
+    if (cursor > 0 && index - cursor > gap) return false;
+    cursor = index + char.length;
+  }
+  return true;
+}
+
+/** 助手结尾是否明确说了“重启后再继续/复验/验证”等。 */
+export function restartFollowupIn(text) {
+  return typeof text === 'string' && RESTART_FOLLOWUP_PATTERN.test(text);
+}
+
+/**
+ * 由用户触发词生成用于摘要定位的正则。
+ */
 function keywordPatterns(keywords) {
   return (Array.isArray(keywords) ? keywords : [])
     .filter((entry) => typeof entry === 'string' && entry !== '')
@@ -170,10 +222,7 @@ export function markerIn(text, keywords = DEFAULT_CONFIG.keywords) {
   const value = typeof text === 'string' ? text : '';
   if (value === '') return false;
   if (MARKER_PATTERNS.some((pattern) => pattern.test(value))) return true;
-  const lower = value.toLowerCase();
-  return (Array.isArray(keywords) ? keywords : []).some(
-    (keyword) => typeof keyword === 'string' && keyword !== '' && lower.includes(keyword.toLowerCase()),
-  );
+  return (Array.isArray(keywords) ? keywords : []).some((keyword) => fuzzyKeywordIn(value, keyword));
 }
 
 /**
@@ -518,15 +567,26 @@ export function createStore(options = {}) {
     scanEpoch: 0,
     scanRefresh: null,
 
-    /** 当前关键词配置；文件不存在或损坏时回退默认值。 */
+    /** 当前关键词配置；旧版默认值自动迁移，文件不存在或损坏时回退默认值。 */
     config() {
-      return normalizeConfig(readJson(configFile, DEFAULT_CONFIG));
+      const raw = readJson(configFile, null);
+      if (raw === null) return normalizeConfig(DEFAULT_CONFIG);
+      const normalized = normalizeConfig(raw);
+      if (Number(raw?.version ?? 0) >= CONFIG_VERSION) return normalized;
+      const legacy = new Set(LEGACY_DEFAULT_KEYWORDS.map((word) => word.toLowerCase()));
+      const custom = normalized.keywords.filter((word) => !legacy.has(word.toLowerCase()));
+      const migrated = normalizeConfig({
+        keywords: [...DEFAULT_CONFIG.keywords, ...custom],
+        excludeKeywords: normalized.excludeKeywords,
+      });
+      writeJsonAtomic(configFile, { version: CONFIG_VERSION, ...migrated });
+      return migrated;
     },
 
     /** 保存关键词配置，并让下一次扫描丢弃旧结果。 */
     saveConfig(value) {
       const next = normalizeConfig(value);
-      writeJsonAtomic(configFile, next);
+      writeJsonAtomic(configFile, { version: CONFIG_VERSION, ...next });
       store.invalidateScan();
       return next;
     },
@@ -907,7 +967,11 @@ function detectCandidate(summary, tail, turn, options) {
   const restartWindow =
     Number(summary.updatedAt ?? 0) > 0 &&
     now - Number(summary.updatedAt ?? now) <= restartWindowMs();
-  if (summary.running !== true && restartWindow && restartNeededIn(tail.lastAssistantText)) {
+  if (
+    summary.running !== true &&
+    restartWindow &&
+    (restartNeededIn(tail.lastAssistantText) || restartFollowupIn(tail.lastAssistantText))
+  ) {
     return {
       id: `scan:${sessionId}`,
       source: 'scan',
@@ -929,7 +993,7 @@ function detectCandidate(summary, tail, turn, options) {
     realUserText === '' ||
     isAutoPrompt(realUserText) ||
     excludeKeywords.some(
-      (keyword) => keyword !== '' && realUserText.toLowerCase().includes(keyword.toLowerCase()),
+      (keyword) => keyword !== '' && fuzzyKeywordIn(realUserText, keyword),
     ) ||
     !markerIn(realUserText, options.keywords ?? DEFAULT_CONFIG.keywords)
   ) {
@@ -1742,8 +1806,6 @@ export function registerRoutes(ctx, store, connection) {
           const dismissedBefore = store.dismissed();
           const queueIds = [];
           const dismissals = [];
-          const doneIds = new Set();
-          const doneSessions = new Set();
           // 扫描/异常 id 必须能落到真实会话上，否则不写永久忽略记录。
           let knownSessions = null;
           const sessionKnown = async (sessionId) => {
@@ -1763,6 +1825,8 @@ export function registerRoutes(ctx, store, connection) {
             }
             return knownSessions.has(sessionId);
           };
+          const doneIds = new Set();
+          const doneSessions = new Set();
 
           for (const id of ids) {
             if (id.startsWith('queue:')) {

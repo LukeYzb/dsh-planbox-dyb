@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-**已发布 npm `0.8.7`（latest，2026-12-04）；`0.9.0` 在 `snbc_win` 开发中（未发布）。** `main` 是 0.8.7 发布分支；`snbc_win` 是 0.9.0 Windows 开发/验证分支；`mac` 仍是 0.7.0；`publish` 已删除。
+**已发布 npm `0.8.7`（latest，2026-12-04）；`0.9.0` 在 `snbc_win` 开发中（未发布）。** `main` 是 0.8.7 发布分支；`snbc_win` 是 0.9.0 Windows 开发/验证分支；`mac` 是 0.9.0-mac 验证分支；`publish` 已删除。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`（GitHub）、`keywords`、`engines` 已补齐；
 - registry 上 `latest = 0.8.7`，tarball 11 个文件、313.2 kB，含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json` / `market/index.json` / `screenshots.json` / `assets/screenshots/`；
@@ -29,20 +29,11 @@
 任何功能代码改动，发布前按顺序执行：
 
 1. **专家验收**：先让对应专家审查实现、边界和测试，不以“本机测试过了”替代；
-2. **Windows 本机验证**：跑 `node test/host.test.mjs`（当前 72 项）和 `node test/client.test.mjs`（当前 24 项）；
+2. **Windows 本机验证**：跑 `node test/host.test.mjs`（当前 73 项）和 `node test/client.test.mjs`（当前 23 项）；
 3. **提醒用户做 macOS 实机验证**：Windows 通过后明确提醒，不默认 macOS 已覆盖；
 4. macOS 验证结果记录到本文件；未完成前不发布正式版本。
 
 0.8.7 只有文档、截图和版本号变更，不触发此门禁；0.9.0 功能改动必须执行。
-
-### 0.9.0-mac 验证记录
-
-| 步骤 | 结果 |
-|---|---|
-| 专家验收 | 首轮不通过（D1–D4 阻断 + D5–D7）；修复后复跑测试 |
-| 测试 | 宿主 72/72、客户端 24/24 |
-| macOS 实机（2026-12-04） | 通过：`planbox_resume` 已从工具列表移除；`~/.dsh/planbox` 700、JSON 600；面板分组、详情不重复、回合定位、「缺失」徽标、忽略/恢复均正常 |
-| Windows 实机 | 由 `snbc_win` 分支负责记录 |
 
 ## 发布前检查清单
 
@@ -67,13 +58,13 @@
 - [x] `dsh --profile <name> --dump-config` 能看到 `planbox-dyb`
 - [x] 重启 DSH 后侧栏入口、工具、系统提示都在（0.9.0 Windows，2026-12-04）
 - [x] 登记 / 异常中断 / 扫描 / 建议 / 中断恢复 / 全部忽略各走一次；设置保存、单条/全部忽略撤回、缺失徽标均已走查
-- [ ] 0.9.0 macOS：**待验证**（70 + 22 与同一组 UI 走查未完成前不发布）
+- [ ] 0.9.0 macOS：**待验证**（73 + 23 与同一组 UI 走查未完成前不发布）
 - [x] 卸载后配置树里的工具、入口、系统提示条目消失（`dsh plugin remove` 后 dump 为 0）
 - [x] 数据目录与卸载清理写入文档
 
 ### 质量
 
-- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0：70 + 22；0.8.7：55 + 18；0.8.5 同为 55 + 18）
+- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0：73 + 23；0.8.7：55 + 18；0.8.5 同为 55 + 18）
 - [x] macOS 上 0.7.0 同样 41 + 11 全过（DSH 0.2.2-rc.5 / Node 24.19.0，`node --check` 通过）
 - [ ] CI（GitHub Actions 或等价）跑两套测试
 - [x] 至少一张面板截图或 GIF（用于 README 和社区目录验证；当前中英各三张，含「加入计划任务」、设置齿轮与撤回忽略）
@@ -138,13 +129,13 @@
 ## 0.9.0 开发验证记录（未发布）
 
 - 功能：关键词配置 + 面板齿轮设置、100 步持久化撤回栈、按会话持久化扫描缓存、`/locate` 跳转预检、详情元信息去重；
-- Windows 宿主 70 / 客户端 22 通过；两种 `node --check` 通过；
+- Windows 宿主 73 / 客户端 23 通过；两种 `node --check` 通过；
 - tarball dry-run：14 个文件、575.1 kB；
 - 专家评审：首轮 5 位专家 NO-GO；已修复 `/locate` 未知状态、撤回空步、恢复 missing id、缓存刷新、权限与截图缺口；最终代码仍待 macOS 验证和专家复核；
 - Windows UI 走查通过（2026-12-04）：设置保存、单条/全部忽略撤回、撤回中提示、会话/回合缺失徽标、缺口不再复现；
 - 2026-12-04 安全收口（c2ccd6a）：模型不再暴露 `planbox_resume`；启动/迁移时 best-effort 收紧目录与文件权限；缺失徽标只持久化确认缺失，并对账清理陈旧 id；
 - Windows 环境：Node v20.5.0、DSH 0.2.2-rc.5、`desktop` profile；tarball `575,052 B` / 14 文件，干净 npm 安装成功，6 张截图资源均存在；
-- **macOS 0.9.0 未验证**：需复跑 70 + 22 与同一组 UI 走查，完成前不发布；
+- **macOS 0.9.0 未验证**：需复跑 73 + 23 与同一组 UI 走查，完成前不发布；
 - 当前截图为 0.9.0 中英各三张示意图（含「加入计划任务」），仍不是真实 UI；市场发布前应替换或明确标注。
 
 ## 建议的 npm 元数据模板
@@ -196,9 +187,9 @@ npm publish --access public
 
 ## 分支与发布
 
-- `main`：发布分支，当前 0.8.7；macOS 验证通过后合并 `snbc_win`，从这里打包；
+- `main`：发布分支，当前 0.8.7；macOS 验证通过后合并 `mac`，从这里打包；
 - `snbc_win`：Windows 0.9.0 开发/验证分支；Windows 通过后交 macOS 验证；
-- `mac`：macOS 设备分支，仍为 0.7.0；
+- `mac`：0.9.0-mac 验证分支；Mac 拉 `snbc_win` 合并后修改/验证；
 - `publish`：已删除，历史保留在 `archive/*` 标签；
 - 发布产物只从合并后的 `main` 分支生成。
 

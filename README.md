@@ -23,7 +23,7 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 - **建议不发送**：自动生成续跑建议并填入输入框，发不发由你决定。
 - **中断一键继续**：给当前所有异常中断任务逐条发送「继续」。
 - **点行跳回合**：会话不存在时不跳转；回合不存在时跳到最新回合，并在行内标签旁标记红色「缺失」；dsh-rewind 隐藏的旧回合同样视为缺失。
-- **关键词可配置**：面板右上角设置里维护触发词/排除词，保存到本地 `config.json`。
+- **关键词可配置**：面板右上角设置里维护触发词/排除词，支持最多 10 字间隔的模糊匹配；保存到本地 `config.json`。
 - **撤回忽略**：单条/全部忽略都进入 100 步持久化撤回栈，底部「撤回」恢复上一步。
 
 ![PlanBox 面板总览](dsh-planbox-dyb/assets/screenshots/01-panel.zh.png)
@@ -60,6 +60,7 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 | [OPERATIONS.md](./OPERATIONS.md) | 运行组成、配置、日志排查、安全隐私、兼容性 |
 | [RELEASE.md](./RELEASE.md) | 发布状态、验证记录、剩余检查清单、打包流程 |
 | [CHANGELOG.md](./CHANGELOG.md) | 版本变更 |
+| [BRANCH-LOG.md](./BRANCH-LOG.md) | 0.9.0 分支逐次修改与同步命令 |
 | [NEW-DEVICE.md](./NEW-DEVICE.md) | 新设备接入（SSH、clone、安装、验证） |
 | [ORIGIN.md](./ORIGIN.md) | 来源、公开时间线、原创性与权属说明 |
 | [CONTRIBUTING.md](./CONTRIBUTING.md) | 贡献许可、DCO、测试要求 |
@@ -71,11 +72,12 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 |---|---|---|
 | `main` | 发布分支：合并后的稳定代码与文档；打包从这里进行 | 0.8.7 |
 | `snbc_win` | Windows 开发分支：0.9.0 功能开发与 Windows 验证 | 0.9.0（待 Mac） |
-| `mac` | macOS 设备验证分支 | 0.7.0 |
+| `mac` | macOS 验证分支：从 `snbc_win` 合并后修改/验证 | 0.9.0-mac |
 
-- 功能改动先落 `snbc_win`，Windows 测试通过后交给 macOS 实机验证；
-- macOS 验证通过后把 `snbc_win` 合并到 `main`，再从 `main` 的 `dsh-planbox-dyb/` 打包发布；
-- `publish` 分支已删除；`main`/`snbc_win` 的历史保留在 `archive/*` 标签中。
+- 功能改动先落 `snbc_win`，Windows 测试通过后交 macOS 实机验证；
+- Mac 设备先拉 `snbc_win`，合并到 `mac` 分支后修改/验证；
+- macOS 验证通过后把 `mac` 合并到 `main`，再从 `main` 的 `dsh-planbox-dyb/` 打包发布；
+- `publish` 分支已删除；`main`/`snbc_win`/`mac` 的历史保留在 `archive/*` 标签中。
 
 ## 取代码
 
