@@ -2,13 +2,13 @@
 
 ## 当前状态
 
-**已发布 npm `0.8.6`（latest，2026-12-01）；源码 `0.8.7` 候选（未发布）。** `publish` 是 0.8.7 候选；`mac` 分支仍是 0.7.0；`snbc_win` 仍是 0.6.0 开发分支。
+**已发布 npm `0.8.7`（latest，2026-12-04）。** `publish` 是 0.8.7；`mac` 分支仍是 0.7.0；`snbc_win` 仍是 0.6.0 开发分支。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`（GitHub）、`keywords`、`engines` 已补齐；
-- registry 上 `latest = 0.8.6`，tarball 7 个文件、35.0 kB，含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json` / `market/index.json`；
-- 0.8.7 候选在 Windows 上测试 **55 + 18** 全过；0.8.6 发布版为 55 + 18；0.8.4 发布版为 52 + 18；0.8.3 发布版为 47 + 13；
+- registry 上 `latest = 0.8.7`，tarball 11 个文件、313.2 kB，含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json` / `market/index.json` / `screenshots.json` / `assets/screenshots/`；
+- 0.8.7 在 Windows 上测试 **55 + 18** 全过；0.8.6 发布版为 55 + 18；0.8.4 发布版为 52 + 18；0.8.3 发布版为 47 + 13；
 - 干净 Web profile 用 tarball 安装、`--dump-config`、宿主模块 import、卸载均验证通过；
-- 本机隔离 `DSH_HOME` 的空 profile 从 npm registry 安装 `0.8.6`，`--dump-config` 能看到 `planbox-dyb`；
+- 本机隔离 `DSH_HOME` 的空 profile 从 npm registry 安装 `0.8.7`，`--dump-config` 能看到 `planbox-dyb`，并确认截图资源随包安装；
 - 平台支持：宿主 Windows / macOS；客户端 DSH Web。Linux 与 iOS/iPadOS 未实机验证，不作为承诺。
 
 ## 剩余待办
@@ -40,7 +40,7 @@
 - [x] npm publish `0.8.4`（latest，2026-11-24；macOS 验证后发布）
 - [x] npm publish `0.8.5`（2026-11-25；Windows/macOS 验证后发布）
 - [x] npm publish `0.8.6`（latest，2026-12-01；市场分发准备）
-- [ ] npm publish `0.8.7`（文档/平台文案候选；待新截图与 PR 文案确认）
+- [x] npm publish `0.8.7`（latest，2026-12-04；截图/界面示意与平台文案）
 - [x] 在**空 profile** 里安装 tarball（从内置 Web 模板新建空 profile，`dsh plugin add <tgz>`）
 - [x] `dsh --profile <name> --dump-config` 能看到 `planbox-dyb`
 - [ ] 重启 DSH 后侧栏入口、工具、系统提示都在
@@ -100,21 +100,22 @@
 - 空 profile 从 npm 安装 `0.8.6`、`--dump-config` 显示 `planbox-dyb`；
 - 0.8.6 无功能代码变化；macOS 实机验证沿用 0.8.5。
 
-## 0.8.7 候选验证记录
+## 0.8.7 发布验证记录
 
 - 宿主 55 项、客户端 18 项全过；
 - 仅改文档、平台承诺、版本号；无功能代码变化；
 - 平台承诺收敛为 Windows / macOS 宿主 + DSH Web 客户端；Linux / iOS 未验证，不再宣称；
 - 三张界面示意已加入 `assets/screenshots/` 与 `screenshots.json`；
 - tarball：11 个文件、313.2 kB；
-- npm publish 待截图和 dshmarket 文案确认后执行。
+- npm `0.8.7` 已发布为 `latest`（2026-12-04）；dist-tag 已确认；
+- 干净安装 `dsh-planbox-dyb@0.8.7` 成功，`screenshots.json` 与详情截图随包安装。
 
 ## 建议的 npm 元数据模板
 
 ```json
 {
   "name": "dsh-planbox-dyb",
-  "version": "0.8.6",
+  "version": "0.8.7",
   "description": "DSH 计划任务收件箱：重启前登记、重启后审核并恢复中断任务",
   "license": "MIT",
   "author": "ZhibinYU",

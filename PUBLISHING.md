@@ -1,12 +1,12 @@
 # 发布到 dsh-market（及官方 Discover）
 
-本文是操作手册。当前 `publish` 分支已含合并版实现与市场元数据，版本 **0.8.6**。
+本文是操作手册。当前 `publish` 分支已含合并版实现与市场元数据，版本 **0.8.7**。
 
 ## 0. 先决条件
 
 | 项 | 状态 | 说明 |
 |---|---|---|
-| npm 包 | ✅ 已发布 `0.8.6` | 需要 `npm login` 才能发新版 |
+| npm 包 | ✅ 已发布 `0.8.7` | 需要 `npm login` 才能发新版 |
 | `engines.dsh` | ✅ 已声明 `>=0.2.2-rc.1 <0.3.0` | 市场卡片据此显示兼容性 |
 | 平台适配 | ✅ 无需额外处理 | 见文末「平台兼容」 |
 | GitHub 仓库 | ✅ `https://github.com/LukeYzb/dsh-planbox-dyb` | dsh-market 目录 CI 需要公开 GitHub 仓库 |
@@ -17,7 +17,7 @@
 cd dsh-planbox-dyb
 npm login
 npm publish --access public
-npm view dsh-planbox-dyb version   # 应为 0.8.6
+npm view dsh-planbox-dyb version   # 应为 0.8.7
 ```
 
 ## 2. 进 dsh-market（社区目录）
@@ -53,7 +53,7 @@ PR 合并后，`awesome-dsh-plugin.com` 与 dsh-market 通常一天内自动收�
 `market/index.json` 已随包发布，可直接用 jsDelivr 的地址当索引源：
 
 ```
-https://cdn.jsdelivr.net/npm/dsh-planbox-dyb@0.8.6/market/index.json
+https://cdn.jsdelivr.net/npm/dsh-planbox-dyb@0.8.7/market/index.json
 ```
 
 用户操作：开启实验性 **Custom plugin indexes** → **Plugins → Discover → Index sources** → 粘贴上面的 URL。
@@ -83,7 +83,7 @@ console.log('ok');
 
 ```bash
 npm view dsh-planbox-dyb version dist.unpackedSize
-dsh plugin --profile web add dsh-planbox-dyb@0.8.6   # 空 profile 冒烟
+dsh plugin --profile web add dsh-planbox-dyb@0.8.7   # 空 profile 冒烟
 dsh --profile web --dump-config | grep planbox-dyb
 ```
 

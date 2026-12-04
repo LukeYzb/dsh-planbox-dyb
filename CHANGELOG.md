@@ -14,13 +14,13 @@
 - 行内与详情元信息去重：行内保留回合与相对时间，详情只保留精确时间；
 - 补误判/同义词测试集。
 
-## [0.8.7] — 2026-12-04（待发布）
+## [0.8.7] — 2026-12-04
 
 ### 文档与平台文案
 
 - 平台承诺收敛为宿主 Windows / macOS + 客户端 DSH Web；Linux 与 iOS/iPadOS 不再作为已验证承诺；
 - README 操作说明明确「中断恢复」会处理当前所有异常中断任务；
-- 加入三张界面示意图与 `screenshots.json`，接入 README / dshmarket；
+- 加入三张界面示意图与 `screenshots.json`，接入 README / dshmarket；已发布 npm `0.8.7`（latest）；
 - 修正 INSTALL / OPERATIONS / HANDOFF 中 npm 状态、助手消息扫描、鉴权相关表述；
 - 版本号与客户端日志版本同步到 0.8.7。
 

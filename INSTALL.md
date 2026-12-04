@@ -2,7 +2,7 @@
 
 ## 当前发布状态
 
-**源码 `0.8.7` 候选（未发布）；npm latest `0.8.6`。** 推荐直接 `dsh plugin add dsh-planbox-dyb`；也支持从 `publish` 分支源码 `link:` 安装（开发/离线）。
+**`0.8.7` 已发布（npm latest，2026-12-04）。** 推荐直接 `dsh plugin add dsh-planbox-dyb`；也支持从 `publish` 分支源码 `link:` 安装（开发/离线）。
 
 发布进展见 [RELEASE.md](./RELEASE.md)。
 
@@ -115,7 +115,7 @@ Remove-Item "$env:USERPROFILE\.dsh\planbox" -Recurse -Force
 ## 常见问题
 
 **`dsh plugin add` 报 registry 不可达**  
-先确认网络和 registry 配置；也可以按上面的源码方式安装。npm latest 为 `0.8.6`，`0.8.7` 待发布。
+先确认网络和 registry 配置；也可以按上面的源码方式安装。npm latest 为 `0.8.7`。
 
 **profile 里出现两个同名条目 / 链接指向旧目录**  
 检查 `dependencies` 和 `node_modules` 是否都指向当前仓库的 `dsh-planbox-dyb/`。旧版本可能指向仓库根目录，重跑安装脚本即可修正。
