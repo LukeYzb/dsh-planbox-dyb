@@ -17,7 +17,8 @@
 |---|---|---|
 | 干净 profile 的 UI 冒烟 | tarball/npm 安装、dump-config 已验证 | 启动 DSH 后的 UI 冒烟 |
 | CI | 无 | 用 `npm test`（已包含两套测试）接 GitHub Actions 或等价流水线 |
-| 截图 / GIF | 无 | README 与社区目录需要 |
+| 截图 / GIF | 三张界面示意已加入 | 正式上架前可换真实截图 |
+| 行内与详情元信息去重 | 详情仍重复显示回合号/消息号 | 0.9.0：行内保留回合与相对时间，详情只保留精确时间 |
 | 命名空间 | 数据目录 / API / 工具名较通用 | 后续版本建议加 `-dyb` 前缀并迁移 |
 | 系统提示开关 | 目前全局注入 | 后续版本可加配置关闭 |
 
@@ -31,7 +32,7 @@
 - [x] 加 `keywords`：`dsh`, `dsh-plugin`, `deepseek-harness`, `plan`, `resume`
 - [x] 加 `engines`（Node ≥ 20）
 - [x] `files` 包含 `LICENSE` / `README.md`，不包含测试、临时文件
-- [x] `npm pack --dry-run` 检查 tarball 内容（7 个文件 / 36.3 kB，含 `market/index.json`）
+- [x] `npm pack --dry-run` 检查 tarball 内容（11 个文件 / 313.2 kB，含截图与 `screenshots.json`）
 
 ### 安装与运行
 
@@ -52,7 +53,7 @@
 - [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（55 + 18；0.8.5 同为 55 + 18，0.8.4 为 52 + 18）
 - [x] macOS 上 0.7.0 同样 41 + 11 全过（DSH 0.2.2-rc.5 / Node 24.19.0，`node --check` 通过）
 - [ ] CI（GitHub Actions 或等价）跑两套测试
-- [ ] 至少一张面板截图或 GIF（用于 README 和社区目录验证）- [x] 兼容性写清：DSH 版本、Node、仅 Web、iOS 客户端
+- [x] 至少一张面板截图或 GIF（用于 README 和社区目录验证；当前为三张界面示意）- [x] 兼容性写清：DSH 版本、Node、仅 Web、iOS 客户端
 - [x] 已知限制、与自动续跑插件的兼容性说明写入文档
 
 ### 合规与安全
@@ -104,7 +105,8 @@
 - 宿主 55 项、客户端 18 项全过；
 - 仅改文档、平台承诺、版本号；无功能代码变化；
 - 平台承诺收敛为 Windows / macOS 宿主 + DSH Web 客户端；Linux / iOS 未验证，不再宣称；
-- 新截图待重拍，`screenshots.json` 暂移除，避免市场继续使用旧红框图；
+- 三张界面示意已加入 `assets/screenshots/` 与 `screenshots.json`；
+- tarball：11 个文件、313.2 kB；
 - npm publish 待截图和 dshmarket 文案确认后执行。
 
 ## 建议的 npm 元数据模板
