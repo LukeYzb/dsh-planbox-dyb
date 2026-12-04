@@ -13,12 +13,14 @@ import {
   DEFAULT_CONFIG,
   deferTask,
   deferFromSession,
+  fuzzyKeywordIn,
   isAutoPrompt,
   latestTurnOf,
   normalizeConfig,
   normalizeSnapshot,
   lastUserText,
   markerIn,
+  restartFollowupIn,
   restartNeededIn,
   registerRoutes,
   resumeSelected,
@@ -283,6 +285,35 @@ test('locate does not treat a rewound turn as visible', async () => {
   const data = await response.json();
   assert.equal(data.turnExists, false);
   assert.equal(data.latestTurn, 1);
+});
+
+test('keyword fuzzy matching allows up to ten intervening characters', () => {
+  assert.equal(markerIn('请重启 DSH 后复验'), true);
+  assert.equal(markerIn('请重启 DSH 后继续'), true);
+  assert.equal(fuzzyKeywordIn(`重启${'x'.repeat(10)}后复验`, '重启后复验'), true);
+  assert.equal(fuzzyKeywordIn(`重启${'x'.repeat(11)}后复验`, '重启后复验'), false);
+  assert.equal(fuzzyKeywordIn('重启  DSH\t后复验', '重启 后 复验'), true);
+  assert.equal(fuzzyKeywordIn('今天重启了服务', '重启后继续'), false);
+  assert.equal(restartFollowupIn('请重启 DSH 后复验'), true);
+  assert.equal(restartFollowupIn('重启之前需要先备份'), false);
+});
+
+test('scan detects an assistant restart-followup phrase without 需要', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'f1', updatedAt: 5_000, running: false, projections: { values: { title: '重启后复验' } } },
+    ],
+    events: {
+      f1: [
+        userEvent('改完给我结论', { kind: 'user' }, 1_000),
+        assistantEvent('请重启 DSH 后复验。', 4_000),
+        turnEndEvent('completed', {}, 4_500),
+      ],
+    },
+  });
+  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 6_000 });
+  assert.equal(scanned.items.length, 1);
+  assert.equal(scanned.items[0].sessionId, 'f1');
 });
 
 test('restartNeededIn detects 重启/需要 within ten characters and skips reverse wording', () => {
