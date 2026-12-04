@@ -31,6 +31,22 @@ function resolveDataDir() {
   );
 }
 
+/** 新旧数据目录都尽量收紧权限；Windows 由 ACL 管理，chmod 失败不阻塞。 */
+export function hardenDataDir(dir, files = []) {
+  try {
+    fs.chmodSync(dir, 0o700);
+  } catch {
+    /* 目录不存在或平台不支持 */
+  }
+  for (const file of files) {
+    try {
+      fs.chmodSync(path.join(dir, file), 0o600);
+    } catch {
+      /* 文件尚未创建或平台不支持 */
+    }
+  }
+}
+
 /** 新目录里没有数据时，从旧 auto-resume 目录复制队列与忽略记录。 */
 function migrateLegacyData(target) {
   if (target !== DEFAULT_DATA_DIR) return;
@@ -41,6 +57,11 @@ function migrateLegacyData(target) {
       const destination = path.join(target, file);
       if (fs.existsSync(source) && !fs.existsSync(destination)) {
         fs.copyFileSync(source, destination);
+        try {
+          fs.chmodSync(destination, 0o600);
+        } catch {
+          /* 平台不支持时忽略 */
+        }
       }
     }
   } catch {
@@ -48,6 +69,8 @@ function migrateLegacyData(target) {
   }
 }
 const SCAN_TTL_MS = 30_000;
+/** 按会话持久化缓存的复用窗口；会话 updatedAt 不变时直接复用，避免重启后重读全部会话。 */
+const SCAN_PERSIST_TTL_MS = 10 * 60 * 1000;
 /** 单次扫描最多冷读多少个最近会话（按更新时间倒序）。 */
 const SCAN_MAX_SESSIONS = 80;
 /** 扫描时并发读取会话尾部的路数。 */
@@ -59,7 +82,7 @@ const DEFAULT_RESTART_WINDOW_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_RESTART_GAP = 10;
 /** 「重启…需要」里不该被当成待续的反向说法。 */
 const RESTART_SKIP_PATTERN = /(?:之前|以前|可能|不用|无需)/;
-const RESTART_HINT_PATTERNS = [/重启/, /需要/];
+const RESTART_HINT_PATTERNS = [/重启/, /需要/, /复验|验证|检查|测试|核对|继续/];
 const MARKER_PATTERNS = [
   // 重启 / 重启完 / 重启好 / 重启之后 / 重启以后再继续……
   /等?重启(?:完成|完|好)?(?:之后|以后|后|再)?\s*(?:继续|接着)/,
@@ -68,16 +91,238 @@ const MARKER_PATTERNS = [
   /resume after (?:a )?restart/i,
   /continue after (?:a )?restart/i,
 ];
+/** “重启……后……验证/复验/检查/测试”也视为需重启后续跑，不要求出现“需要”。 */
+const RESTART_FOLLOWUP_PATTERN =
+  /重启[^\n。！？]{0,20}(?:之后|以后|后)[^\n。！？]{0,20}(?:继续|复验|验证|检查|测试|核对|再试|接着)/;
+
+
+/**
+ * 默认触发/排除词。触发词是固定正则的补充，不是替代：
+ * 老版本能识别的“等重启后继续”仍然保留，用户可再追加自己的说法。
+ */
+export const DEFAULT_CONFIG = Object.freeze({
+  keywords: Object.freeze([
+    '重启后继续',
+    '重启后复验',
+    '重启后验证',
+    '重启后检查',
+    '重启后测试',
+    '重启后核对',
+    '重启完继续',
+    '重启后再试',
+    'resume after restart',
+    'continue after restart',
+  ]),
+  excludeKeywords: Object.freeze(['不用重启', '无需重启', '不需要重启']),
+});
+
+const FUZZY_GAP = 10;
+
+const CONFIG_LIMIT = 40;
+const CONFIG_WORD_LIMIT = 80;
+const CONFIG_VERSION = 3;
+/** 0.9.0 早期版本里过宽的默认排除词；「不重启」模糊匹配会误伤“不要紧，重启后继续”。 */
+const LEGACY_DEFAULT_EXCLUDES = Object.freeze(['不重启']);
+/** 0.9.0 之前的默认词；只用于把旧默认值迁移到新默认值，不覆盖用户自定义词。 */
+const LEGACY_DEFAULT_KEYWORDS = Object.freeze([
+  '重启后继续',
+  '重启之后再继续',
+  '重启完继续',
+  '重启完成后继续',
+  '重启好以后继续',
+  'resume after restart',
+  'continue after restart',
+]);
+
+/**
+ * 归一化用户关键词配置：去空、去重、限长、限条数。
+ * @param {unknown} input - 原始配置。
+ * @returns {{ keywords: string[], excludeKeywords: string[] }} 归一化配置。
+ */
+export function normalizeConfig(input = {}) {
+  const words = (value) =>
+    (Array.isArray(value) ? value : [])
+      .map((entry) => String(entry ?? '').trim())
+      .filter((entry) => entry !== '')
+      .map((entry) => entry.slice(0, CONFIG_WORD_LIMIT))
+      .filter((entry, index, list) => list.findIndex((other) => other.toLowerCase() === entry.toLowerCase()) === index)
+      .slice(0, CONFIG_LIMIT);
+  const normalizeWords = (list) => {
+    const seen = new Set();
+    const result = [];
+    for (const entry of list) {
+      const key = entry.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      result.push(entry);
+    }
+    return result;
+  };
+  const customKeywords = words(input?.keywords);
+  const customExcludes = words(input?.excludeKeywords);
+  return {
+    // 用户保存的词表优先；留空才使用默认词，避免保存后又被默认词覆盖。
+    keywords:
+      customKeywords.length > 0
+        ? normalizeWords(customKeywords).slice(0, CONFIG_LIMIT)
+        : [...DEFAULT_CONFIG.keywords],
+    excludeKeywords:
+      customExcludes.length > 0
+        ? normalizeWords(customExcludes).slice(0, CONFIG_LIMIT)
+        : [...DEFAULT_CONFIG.excludeKeywords],
+  };
+}
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * 关键词模糊匹配：字符按顺序出现，相邻字符之间最多间隔 FUZZY_GAP 个字符。
+ * 例如“重启后复验”可匹配“请重启 DSH 后复验”；关键词中的空格会被忽略。
+ * @param {string} text - 被搜索文本。
+ * @param {string} keyword - 配置关键词。
+ * @param {number} [gap] - 相邻字符最大间隔。
+ * @returns {boolean} 是否命中。
+ */
+export function fuzzyKeywordIn(text, keyword, gap = FUZZY_GAP) {
+  if (typeof text !== 'string' || typeof keyword !== 'string') return false;
+  const needle = keyword.replace(/\s+/g, '').toLowerCase();
+  if (needle === '') return false;
+  const haystack = text.toLowerCase();
+  let cursor = 0;
+  for (const char of needle) {
+    const index = haystack.indexOf(char, cursor);
+    if (index < 0) return false;
+    if (cursor > 0 && index - cursor > gap) return false;
+    cursor = index + char.length;
+  }
+  return true;
+}
+
+/** 助手结尾是否明确说了“重启后再继续/复验/验证”等。 */
+export function restartFollowupIn(text) {
+  const value = String(text ?? '');
+  if (!RESTART_FOLLOWUP_PATTERN.test(value)) return false;
+  return restartMentionedPositively(value);
+}
+
+/**
+ * 由用户触发词生成用于摘要定位的正则。
+ */
+function keywordPatterns(keywords) {
+  return (Array.isArray(keywords) ? keywords : [])
+    .filter((entry) => typeof entry === 'string' && entry !== '')
+    .map((entry) => new RegExp(escapeRegExp(entry), 'i'));
+}
 
 /**
  * 这条文本是否表达了“等重启后继续”。
  * @param {unknown} text - 用户消息文本。
+ * @param {readonly string[]} [keywords] - 用户追加的触发词。
  * @returns {boolean} 是否命中。
  */
-export function markerIn(text) {
+// 否定表述：紧挨着「重启」的需求词（不需要重启/无需重启），或「重启」之后对动作的否定。
+// 注意不要整段匹配：`千万别忘了重启后验证` 是正向提醒，不能被 `千万别` 误伤。
+// 「先别重启」「请勿重启」也是否定；「千万别忘了重启后验证」的窗口以「了」结尾，不受影响。
+const NEGATED_BEFORE_RESTART =
+  /(?:不需要|无需|无须|不用|不必|不|(?<![特分个区级类性识告派])[别勿](?!处|人))$/;
+// 裸「别/勿」是否定，但「特别/分别/个别/区别/级别/类别/性别/识别/告别/派别」里的「别」不是。
+const ACTION_PATTERN = /(?:继续|接着|复验|验证|检查|测试|核对)/g;
+const NEGATED_ACTION_PREFIX =
+  /(?:不需要|不用|无需|无须|不必|没必要|用不着|先别|别再|不要|(?<![特分个区级类性识告派])别(?!处|人)|勿)[^。；;！!？?\n，,]{0,10}$/;
+
+// 「别忘了 / 别忘记 / 勿忘」是正向提醒，不是否定。
+const POSITIVE_REMINDER_PATTERN = /(?:千万)?(?:别|勿|不要)忘(?:记|了)?/g;
+
+/** 只压制“第一个正向动作”被否定的情况；前一个动作已肯定时，不受后文否定影响。 */
+function hasPositiveActionAfter(text) {
+  const value = withoutPositiveReminders(String(text ?? ''));
+  let found = false;
+  ACTION_PATTERN.lastIndex = 0;
+  let match;
+  while ((match = ACTION_PATTERN.exec(value)) !== null) {
+    found = true;
+    const prefix = value.slice(0, match.index);
+    const clause = prefix.split(/[。；;！!？?\n，,]/).pop() ?? '';
+    if (!NEGATED_ACTION_PREFIX.test(clause)) return true;
+  }
+  return !found;
+}
+
+
+/** 去掉正向提醒措辞，避免把「重启后别忘了验证」判成否定。 */
+function withoutPositiveReminders(text) {
+  return String(text ?? '').replace(POSITIVE_REMINDER_PATTERN, '');
+}
+
+/** 按标点把一句话切成子句（保留给调用方做展示，不再用于否定判断）。 */
+export function clausesOf(text) {
+  return String(text ?? '').split(/[。；;！!？?\n,，]/);
+}
+
+/**
+ * 文本是否只有否定表述（如「重启后不需要复验」）。
+ * @param {unknown} text - 待判断文本。
+ * @returns {boolean} 是否命中否定表述。
+ */
+export function negatedRestart(text) {
+  const value = String(text ?? '');
+  if (!value.includes('重启')) return false;
+  return !restartMentionedPositively(value);
+}
+
+/**
+ * 是否存在“未被否定的”重启表述。
+ *
+ * 逐次检查「重启」：只有紧挨着的需求否定，或重启之后对动作的否定，才算否定；
+ * 逗号不切断正向标记（`重启后，继续`），前面较远的否定词也不误伤
+ * （`千万别忘了重启后验证`）。
+ * @param {unknown} text - 待判断文本。
+ * @returns {boolean} 是否命中。
+ */
+export function restartMentionedPositively(text) {
+  const value = String(text ?? '');
+  let index = value.indexOf('重启');
+  while (index >= 0) {
+    const before = value.slice(Math.max(0, index - 4), index);
+    const after = value.slice(index + 2, index + 2 + 80);
+    if (!NEGATED_BEFORE_RESTART.test(before) && hasPositiveActionAfter(after)) return true;
+    index = value.indexOf('重启', index + 2);
+  }
+  return false;
+}
+
+/**
+ * 是否存在“未被否定的”待续表述：命中标记，且没有被局部否定。
+ * @param {unknown} text - 待判断文本。
+ * @param {readonly string[]} [keywords] - 触发词。
+ * @returns {boolean} 是否命中。
+ */
+export function positiveMarkerIn(text, keywords = DEFAULT_CONFIG.keywords) {
+  const value = String(text ?? '');
+  if (!markerIn(value, keywords)) return false;
+  const list = Array.isArray(keywords) ? keywords : [];
+  // 只有“重启类”标记才走重启否定逻辑；自定义词不受文本里无关的「重启」影响。
+  const restartMarker =
+    MARKER_PATTERNS.some((pattern) => pattern.test(value)) ||
+    list.some((keyword) => keyword.includes('重启') && fuzzyKeywordIn(value, keyword));
+  if (restartMarker) return restartMentionedPositively(value);
+  // 自定义词只拦紧邻该词的否定（逗号视为边界）。
+  return !list.some((keyword) =>
+    keyword === '' || keyword.includes('重启')
+      ? false
+      : new RegExp(
+          `(?:不需要|不用|无需|无须|不必|没必要|用不着|先别|别再|不要)[^。；;！!？?\\n，,]{0,8}${escapeRegExp(keyword)}`,
+        ).test(value),
+  );
+}
+
+export function markerIn(text, keywords = DEFAULT_CONFIG.keywords) {
   const value = typeof text === 'string' ? text : '';
   if (value === '') return false;
-  return MARKER_PATTERNS.some((pattern) => pattern.test(value));
+  if (MARKER_PATTERNS.some((pattern) => pattern.test(value))) return true;
+  return (Array.isArray(keywords) ? keywords : []).some((keyword) => fuzzyKeywordIn(value, keyword));
 }
 
 /**
@@ -116,6 +361,36 @@ function textOf(content) {
     .trim();
 }
 
+/**
+ * 读取 rewind 插件写入的 replace 区间。rewind 不删除历史，只追加一个
+ * `source.kind === "dsh-rewind"` 的 marker，并在记录上带 surfaceOp；PlanBox
+ * 必须按这些区间过滤，否则会把已被回退隐藏的旧回合当成仍可定位。
+ * @param {readonly unknown[]} records - sessionController.events() 返回的记录。
+ * @returns {{ start: number, end: number }[]} 隐藏的 seq 区间。
+ */
+export function rewindRanges(records) {
+  if (!Array.isArray(records)) return [];
+  const ranges = [];
+  for (const record of records) {
+    if (!record || typeof record !== 'object') continue;
+    // 原始 session 日志把 surfaceOp 放在记录上；sessionController.events()
+    // 的 wire 记录是 { type: "event", event }，此时它在 event 上。两种都支持。
+    const op = record.surfaceOp ?? record.event?.surfaceOp;
+    if (!op || op.op !== 'replace') continue;
+    const start = Number(op.startSeq ?? 0) || 0;
+    const end = Number(op.endSeq ?? 0) || 0;
+    if (start > 0 && end >= start) ranges.push({ start, end });
+  }
+  return ranges;
+}
+
+/** 记录是否被某次 rewind 隐藏。 */
+function isHiddenSeq(seq, ranges) {
+  const value = Number(seq) || 0;
+  if (value <= 0) return false;
+  return ranges.some((range) => value >= range.start && value <= range.end);
+}
+
 /** DSH 在回合开始时会注入 runtime-context / time-context 等“假用户消息”。 */
 function isInjectedSource(source) {
   const kind = source?.kind;
@@ -138,11 +413,14 @@ export function tailMessages(records) {
     lastAssistantAt: 0,
   };
   if (!Array.isArray(records)) return result;
+  const ranges = rewindRanges(records);
   for (let index = records.length - 1; index >= 0; index -= 1) {
     const record = records[index];
     const event = record && typeof record === 'object' && record.type === 'event' ? record.event : null;
     if (!event) continue;
+    if (isHiddenSeq(Number(event.seq ?? record.seq ?? 0), ranges)) continue;
     if (event.type !== 'user/message' && event.type !== 'assistant/message') continue;
+    if (event.data?.source?.kind === 'dsh-rewind') continue;
     const at = Number(event.time ?? record.time ?? 0) || 0;
     if (result.lastType === '') result.lastType = event.type;
     if (event.type === 'user/message') {
@@ -178,10 +456,12 @@ export function tailMessages(records) {
 export function tailTurnState(records) {
   const result = { kind: 'none', open: false, message: '', at: 0 };
   if (!Array.isArray(records)) return result;
+  const ranges = rewindRanges(records);
   for (let index = records.length - 1; index >= 0; index -= 1) {
     const record = records[index];
     const event = record && typeof record === 'object' && record.type === 'event' ? record.event : null;
     if (!event) continue;
+    if (isHiddenSeq(Number(event.seq ?? record.seq ?? 0), ranges)) continue;
     if (event.type === 'turn/end') {
       const reason = event.data?.reason ?? {};
       result.kind = typeof reason.kind === 'string' ? reason.kind : 'unknown';
@@ -201,6 +481,25 @@ export function tailTurnState(records) {
 }
 
 /**
+ * 读事件页里出现过的最大回合号。
+ * 用于判断“登记锚点比会话最新回合还新”——这是可以确定的缺失。
+ * @param {readonly unknown[]} records - sessionController.events() 返回的记录。
+ * @returns {number} 最大回合号；没有回合事件时为 0。
+ */
+export function latestTurnOf(records) {
+  if (!Array.isArray(records)) return 0;
+  const ranges = rewindRanges(records);
+  let latest = 0;
+  for (const record of records) {
+    const event = record && record.type === 'event' ? record.event : null;
+    if (!event || (event.type !== 'turn/start' && event.type !== 'turn/end')) continue;
+    if (isHiddenSeq(Number(event.seq ?? record.seq ?? 0), ranges)) continue;
+    latest = Math.max(latest, Number(event.data?.turn ?? 0) || 0);
+  }
+  return latest;
+}
+
+/**
  * 取任务对应的“最近一次对话”锚点：优先最后一条真实用户消息，退化为最近回合。
  * 用于面板显示和「查看」时说明是哪一轮对话。
  * @param {readonly unknown[]} records - sessionController.events() 返回的记录。
@@ -208,6 +507,7 @@ export function tailTurnState(records) {
  */
 export function anchorOf(records) {
   if (!Array.isArray(records)) return null;
+  const ranges = rewindRanges(records);
   let user = null;
   let turn = null;
   for (let index = records.length - 1; index >= 0; index -= 1) {
@@ -215,6 +515,8 @@ export function anchorOf(records) {
     const event = record && typeof record === 'object' && record.type === 'event' ? record.event : null;
     if (!event) continue;
     const seq = Number(event.seq ?? record.seq ?? 0) || 0;
+    if (isHiddenSeq(seq, ranges)) continue;
+    if (event.data?.source?.kind === 'dsh-rewind') continue;
     const at = Number(event.time ?? record.time ?? 0) || 0;
     if (
       user === null &&
@@ -321,10 +623,15 @@ function readJson(file, fallback) {
 }
 
 function writeJsonAtomic(file, value) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const temporary = `${file}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, 'utf8');
+  fs.writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
   fs.renameSync(temporary, file);
+  try {
+    fs.chmodSync(file, 0o600);
+  } catch {
+    /* Windows ACL 由系统管理；chmod 失败不阻塞写入 */
+  }
 }
 
 function asQueue(value) {
@@ -342,16 +649,96 @@ export function createStore(options = {}) {
   if (options.dataDir === undefined && dataDir === DEFAULT_DATA_DIR) {
     migrateLegacyData(dataDir);
   }
+  hardenDataDir(dataDir, ['pending.json', 'dismissed.json', 'config.json', 'undo.json', 'scan-cache.json']);
+  // 旧目录（~/.dsh/auto-resume）不再写入，但一并收紧权限，避免留下全局可读的历史数据。
+  hardenDataDir(LEGACY_DATA_DIR, ['pending.json', 'dismissed.json']);
   const queueFile = path.join(dataDir, 'pending.json');
   const dismissedFile = path.join(dataDir, 'dismissed.json');
+  const configFile = path.join(dataDir, 'config.json');
+  const undoFile = path.join(dataDir, 'undo.json');
+  const scanFile = path.join(dataDir, 'scan-cache.json');
 
   const store = {
     dataDir,
     queueFile,
     dismissedFile,
+    configFile,
+    undoFile,
+    scanFile,
     scanCache: null,
     scanEpoch: 0,
     scanRefresh: null,
+
+    /** 当前关键词配置；旧版默认值自动迁移，文件不存在或损坏时回退默认值。 */
+    config() {
+      const raw = readJson(configFile, null);
+      if (raw === null) return normalizeConfig(DEFAULT_CONFIG);
+      const normalized = normalizeConfig(raw);
+      const version = Number(raw?.version ?? 0);
+      if (version >= CONFIG_VERSION) return normalized;
+      let keywords = normalized.keywords;
+      if (version < 2) {
+        const legacy = new Set(LEGACY_DEFAULT_KEYWORDS.map((word) => word.toLowerCase()));
+        const custom = normalized.keywords.filter((word) => !legacy.has(word.toLowerCase()));
+        keywords = [...DEFAULT_CONFIG.keywords, ...custom];
+      }
+      const legacyExcludes = new Set(LEGACY_DEFAULT_EXCLUDES.map((word) => word.toLowerCase()));
+      const excludeKeywords = normalized.excludeKeywords.filter(
+        (word) => !legacyExcludes.has(word.toLowerCase()),
+      );
+      const migrated = normalizeConfig({ keywords, excludeKeywords });
+      writeJsonAtomic(configFile, { version: CONFIG_VERSION, ...migrated });
+      return migrated;
+    },
+
+    /** 保存关键词配置，并让下一次扫描丢弃旧结果。 */
+    saveConfig(value) {
+      const next = normalizeConfig(value);
+      writeJsonAtomic(configFile, { version: CONFIG_VERSION, ...next });
+      store.invalidateScan();
+      return next;
+    },
+
+    /** 配置或忽略记录变化后，强制下一次扫描重新读会话。 */
+    invalidateScan() {
+      store.scanEpoch = (store.scanEpoch ?? 0) + 1;
+      store.scanCache = null;
+      store.scanRefresh = null;
+      try {
+        fs.rmSync(store.scanFile, { force: true });
+      } catch {
+        /* 缓存删除失败不阻塞主流程 */
+      }
+    },
+
+    /** 读取按会话持久化的扫描缓存；文件损坏时 readJson 会先备份再回退。 */
+    scanSessions() {
+      const value = readJson(store.scanFile, { version: 1, sessions: {} });
+      const sessions = value && typeof value.sessions === 'object' ? value.sessions : {};
+      const result = {};
+      for (const [sessionId, entry] of Object.entries(sessions)) {
+        if (typeof sessionId !== 'string' || entry === null || typeof entry !== 'object') continue;
+        if (!Number.isFinite(Number(entry.updatedAt))) continue;
+        result[sessionId] = {
+          updatedAt: Number(entry.updatedAt),
+          at: Number(entry.at) || 0,
+          item: entry.item ?? null,
+        };
+      }
+      return result;
+    },
+
+    /** 批量保存扫描缓存，最多保留最近 200 个会话。 */
+    saveScanSessions(sessions) {
+      const entries = Object.entries(sessions ?? {})
+        .filter(([sessionId, entry]) => typeof sessionId === 'string' && entry && typeof entry === 'object')
+        .sort((left, right) => Number(right[1].at ?? 0) - Number(left[1].at ?? 0))
+        .slice(0, 200);
+      writeJsonAtomic(store.scanFile, {
+        version: 1,
+        sessions: Object.fromEntries(entries),
+      });
+    },
 
     /** 当前登记队列。 */
     queue() {
@@ -385,6 +772,75 @@ export function createStore(options = {}) {
       const after = before.filter((item) => !wanted.has(item.id));
       if (after.length !== before.length) writeJsonAtomic(queueFile, { version: 1, items: after });
       return before.length - after.length;
+    },
+
+    /** 撤回历史：最多保留 100 步。 */
+    undoHistory() {
+      const value = readJson(undoFile, { version: 1, items: [] });
+      return value && Array.isArray(value.items) ? value.items : [];
+    },
+
+    /** 当前可撤回步数。 */
+    undoCount() {
+      return store.undoHistory().length;
+    },
+
+    /** 记录一次忽略操作；单条与全部忽略各占一步。 */
+    pushUndo(record) {
+      const items = store.undoHistory();
+      items.push({
+        at: Date.now(),
+        queue: Array.isArray(record?.queue) ? record.queue : [],
+        dismissed: Array.isArray(record?.dismissed) ? record.dismissed : [],
+      });
+      while (items.length > 100) items.shift();
+      writeJsonAtomic(undoFile, { version: 1, items });
+      return items.length;
+    },
+
+    /** 取出最近一步撤回记录；没有时返回 null。 */
+    popUndo() {
+      const items = store.undoHistory();
+      const record = items.pop();
+      if (record === undefined) return null;
+      writeJsonAtomic(undoFile, { version: 1, items });
+      return record;
+    },
+
+    /** 把被删除的登记项按 id 去重后放回队列。 */
+    restoreQueue(entries) {
+      const wanted = (Array.isArray(entries) ? entries : []).filter(
+        (entry) => entry && typeof entry.id === 'string' && typeof entry.sessionId === 'string',
+      );
+      if (wanted.length === 0) return 0;
+      const current = store.queue();
+      const ids = new Set(current.map((entry) => entry.id));
+      const restored = wanted.filter((entry) => !ids.has(entry.id));
+      if (restored.length === 0) return 0;
+      writeJsonAtomic(queueFile, { version: 1, items: [...restored, ...current] });
+      return restored.length;
+    },
+
+    /** 恢复忽略记录：previous 为空表示这次之前没有忽略记录。 */
+    restoreDismissed(entries) {
+      const list = Array.isArray(entries) ? entries : [];
+      if (list.length === 0) return 0;
+      const dismissed = store.dismissed();
+      let changed = 0;
+      for (const entry of list) {
+        if (!entry || typeof entry.sessionId !== 'string') continue;
+        if (entry.previous === null || entry.previous === undefined) {
+          if (entry.sessionId in dismissed) {
+            delete dismissed[entry.sessionId];
+            changed += 1;
+          }
+        } else {
+          dismissed[entry.sessionId] = Number(entry.previous) || 0;
+          changed += 1;
+        }
+      }
+      if (changed > 0) writeJsonAtomic(dismissedFile, dismissed);
+      return changed;
     },
 
     /** 会话 id -> 忽略时间。 */
@@ -518,11 +974,13 @@ async function queueItemsWithDetails(ctx, store, options = {}) {
 
   const controller = withTimeout(options.signal, 8_000);
   const summaries = new Map();
+  let summariesLoaded = false;
   try {
     const listed = await ctx.sessionController.list({}, controller);
     for (const summary of listed?.items ?? []) {
       if (summary && typeof summary.sessionId === 'string') summaries.set(summary.sessionId, summary);
     }
+    summariesLoaded = true;
   } catch {
     /* 取不到摘要时退回登记时的标题 */
   }
@@ -542,12 +1000,24 @@ async function queueItemsWithDetails(ctx, store, options = {}) {
       /* 读不到就用续跑说明兜底 */
     }
     const summary = summaries.get(item.sessionId);
+    const anchor = item.anchor ?? normalizeAnchor(anchorOf(records));
+    const latestTurn = latestTurnOf(records);
+    const hiddenAnchor =
+      anchor !== null &&
+      anchor !== undefined &&
+      Number(anchor.seq ?? 0) > 0 &&
+      isHiddenSeq(anchor.seq, rewindRanges(records));
     detailed.push({
       ...item,
       title: summary ? summaryTitle(summary) : item.title,
       snippet: tailOf(assistantText !== '' ? assistantText : item.prompt),
       detailSource: assistantText !== '' ? 'assistant' : 'prompt',
-      anchor: item.anchor ?? normalizeAnchor(anchorOf(records)),
+      anchor,
+      missing:
+        item.missing === true ||
+        hiddenAnchor ||
+        (summariesLoaded && summary === undefined) ||
+        (latestTurn > 0 && Number(anchor?.turn ?? 0) > latestTurn),
     });
   }
   return detailed;
@@ -605,7 +1075,11 @@ function detectCandidate(summary, tail, turn, options) {
   const restartWindow =
     Number(summary.updatedAt ?? 0) > 0 &&
     now - Number(summary.updatedAt ?? now) <= restartWindowMs();
-  if (summary.running !== true && restartWindow && restartNeededIn(tail.lastAssistantText)) {
+  if (
+    summary.running !== true &&
+    restartWindow &&
+    (restartNeededIn(tail.lastAssistantText) || restartFollowupIn(tail.lastAssistantText))
+  ) {
     return {
       id: `scan:${sessionId}`,
       source: 'scan',
@@ -622,14 +1096,27 @@ function detectCandidate(summary, tail, turn, options) {
   }
 
   const realUserText = tail.lastRealUserText ?? '';
-  if (realUserText === '' || isAutoPrompt(realUserText) || !markerIn(realUserText)) return null;
+  const excludeKeywords = Array.isArray(options.excludeKeywords) ? options.excludeKeywords : [];
+  if (
+    realUserText === '' ||
+    isAutoPrompt(realUserText) ||
+    excludeKeywords.some(
+      (keyword) => keyword !== '' && fuzzyKeywordIn(realUserText, keyword),
+    ) ||
+    !positiveMarkerIn(realUserText, options.keywords ?? DEFAULT_CONFIG.keywords)
+  ) {
+    return null;
+  }
 
   return {
     id: `scan:${sessionId}`,
     source: 'scan',
     sessionId,
     title: summaryTitle(summary),
-    snippet: snippetAround(realUserText, MARKER_PATTERNS),
+    snippet: snippetAround(realUserText, [
+      ...MARKER_PATTERNS,
+      ...keywordPatterns(options.keywords ?? DEFAULT_CONFIG.keywords),
+    ]),
     prompt: '',
     anchor: normalizeAnchor(options.anchor),
     updatedAt: Number(summary.updatedAt ?? options.now),
@@ -638,7 +1125,7 @@ function detectCandidate(summary, tail, turn, options) {
   };
 }
 
-/** 判断文本里“重启”和“需要”的间隔，可由 DSH_PLANBOX_RESTART_GAP 覆盖（0–20，默认 5）。 */
+/** 判断文本里“重启”和“需要”的间隔，可由 DSH_PLANBOX_RESTART_GAP 覆盖（0–20，默认 10）。 */
 export function restartGapChars() {
   const raw = Number(process.env.DSH_PLANBOX_RESTART_GAP ?? DEFAULT_RESTART_GAP);
   if (!Number.isFinite(raw) || raw < 0 || raw > 20) return DEFAULT_RESTART_GAP;
@@ -660,7 +1147,8 @@ export function restartNeededIn(text, gap = restartGapChars()) {
   if (value === '') return false;
   let index = value.indexOf('重启');
   while (index >= 0) {
-    if (value[index - 1] === '不') {
+    const beforeRestart = value.slice(Math.max(0, index - 4), index);
+    if (/(?:不|不需要|无需|无须|不用|不必)$/.test(beforeRestart)) {
       index = value.indexOf('重启', index + 2);
       continue;
     }
@@ -691,6 +1179,7 @@ export function restartNeededIn(text, gap = restartGapChars()) {
  */
 export async function scanCandidates(ctx, store, options = {}) {
   const now = typeof options.now === 'number' ? options.now : Date.now();
+  const keywordConfig = store.config();
   if (!options.refresh && store.scanCache) {
     if (now - store.scanCache.at < SCAN_TTL_MS) {
       return store.scanCache.value;
@@ -712,6 +1201,8 @@ export async function scanCandidates(ctx, store, options = {}) {
 
   const epoch = store.scanEpoch ?? 0;
   const controller = withTimeout(options.signal, 20_000);
+  const persisted = store.scanSessions();
+  const nextSessions = { ...persisted };
   const items = [];
   let scanError;
 
@@ -736,13 +1227,25 @@ export async function scanCandidates(ctx, store, options = {}) {
         const index = cursor;
         cursor += 1;
         const summary = ordered[index];
+        const cached = persisted[summary.sessionId];
+        const updatedAt = Number(summary.updatedAt ?? 0);
+        if (
+          options.refresh !== true &&
+          updatedAt > 0 &&
+          cached &&
+          cached.updatedAt === updatedAt &&
+          now - cached.at <= SCAN_PERSIST_TTL_MS
+        ) {
+          settled[index] = cached.item;
+          continue;
+        }
         try {
           const page = await ctx.sessionController.events(
             { address: { kind: 'session', sessionId: summary.sessionId }, maxMessages: 80 },
             controller,
           );
           const records = page?.records;
-          settled[index] = detectCandidate(
+          const item = detectCandidate(
             summary,
             tailMessages(records),
             tailTurnState(records),
@@ -751,8 +1254,14 @@ export async function scanCandidates(ctx, store, options = {}) {
               now,
               anchor: anchorOf(records),
               abnormalWindowMs: options.abnormalWindowMs ?? abnormalWindowMs(),
+              keywords: keywordConfig.keywords,
+              excludeKeywords: keywordConfig.excludeKeywords,
             },
           );
+          settled[index] = item;
+          if (updatedAt > 0) {
+            nextSessions[summary.sessionId] = { updatedAt, at: now, item: item ?? null };
+          }
         } catch {
           settled[index] = null;
         }
@@ -779,6 +1288,13 @@ export async function scanCandidates(ctx, store, options = {}) {
   };
   if ((store.scanEpoch ?? 0) === epoch) {
     store.scanCache = { at: now, value };
+    if (scanError === undefined) {
+      try {
+        store.saveScanSessions(nextSessions);
+      } catch {
+        /* 缓存写入失败不影响本次结果 */
+      }
+    }
   }
   return value;
 }
@@ -892,6 +1408,8 @@ async function itemsForIds(ctx, store, ids, options = {}) {
   }
 
   const dismissed = store.dismissed();
+  // 与扫描路径使用同一份关键词配置，避免“扫描能找到、按 id 找不到”或排除词失效。
+  const keywordConfig = store.config();
   for (const id of missing) {
     const summary = summaries.get(id.slice(id.indexOf(':') + 1));
     if (!summary || summary.origin === 'subagent') continue;
@@ -905,8 +1423,11 @@ async function itemsForIds(ctx, store, ids, options = {}) {
         dismissed,
         now: Date.now(),
         anchor: anchorOf(records),
+        keywords: keywordConfig.keywords,
+        excludeKeywords: keywordConfig.excludeKeywords,
       });
-      if (item !== null) selected.push(item);
+      // 只接受与请求 id 完全一致的条目：避免请求 abnormal:x 却恢复了 scan:x。
+      if (item !== null && item.id === id) selected.push(item);
     } catch {
       /* 单个会话读失败就跳过 */
     }
@@ -922,9 +1443,7 @@ function forgetFromCache(store, doneIds, doneSessions) {
   if (!cache) return;
   cache.value = {
     ...cache.value,
-    items: cache.value.items.filter(
-      (item) => !doneIds.has(item.id) && !doneSessions.has(item.sessionId),
-    ),
+    items: cache.value.items.filter((item) => !doneIds.has(item.id)),
   };
 }
 
@@ -1042,6 +1561,19 @@ export async function resumeSelected(ctx, store, options = {}) {
   const dismissedSessions = [];
   const results = [];
   const summaries = new Map();
+
+  if (ids !== null) {
+    const selectedIds = new Set(selected.map((item) => item.id));
+    for (const id of new Set(ids)) {
+      if (selectedIds.has(id)) continue;
+      results.push({
+        id,
+        source: 'unknown',
+        ok: false,
+        error: '任务不存在或已处理，请刷新面板。',
+      });
+    }
+  }
 
   if (selected.some((item) => item.source === 'abnormal')) {
     try {
@@ -1214,14 +1746,103 @@ export function registerRoutes(ctx, store, connection) {
 
   disposers.push(
     connection.fetch.register({
+      path: '/api/planbox/config',
+      methods: ['GET', 'POST'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        try {
+          if (request.method === 'GET') {
+            return json(200, {
+              ok: true,
+              config: store.config(),
+              defaults: DEFAULT_CONFIG,
+            });
+          }
+          const body = await request.json().catch(() => ({}));
+          const config = store.saveConfig({
+            keywords: body?.keywords,
+            excludeKeywords: body?.excludeKeywords,
+          });
+          return json(200, { ok: true, config });
+        } catch (error) {
+          return json(400, { ok: false, message: String(error?.message ?? error) });
+        }
+      },
+    }),
+  );
+
+  disposers.push(
+    connection.fetch.register({
+      path: '/api/planbox/locate',
+      methods: ['GET'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        try {
+          const params = new URL(request.url).searchParams;
+          const sessionId = params.get('sessionId') ?? '';
+          const requested = Number(params.get('turn') ?? 0) || 0;
+          if (sessionId === '') return json(400, { ok: false, message: '缺少 sessionId' });
+          const controller = withTimeout(undefined, 8_000);
+          const listed = await ctx.sessionController.list({}, controller);
+          const exists = (listed?.items ?? []).some((summary) => summary?.sessionId === sessionId);
+          if (!exists) return json(200, { ok: true, sessionExists: false, turnExists: false, latestTurn: 0 });
+          let latestTurn = 0;
+          let turnExists = requested === 0 ? true : null;
+          let turnCheckUnavailable = false;
+          try {
+            const page = await ctx.sessionController.events(
+              { address: { kind: 'session', sessionId }, maxMessages: 200 },
+              controller,
+            );
+            const ranges = rewindRanges(page?.records);
+            let targetHidden = false;
+            for (const record of page?.records ?? []) {
+              const event = record && record.type === 'event' ? record.event : null;
+              const turn = Number(event?.data?.turn ?? 0) || 0;
+              if (turn > 0 && isHiddenSeq(Number(event.seq ?? record.seq ?? 0), ranges)) {
+                if (turn === requested) targetHidden = true;
+                continue;
+              }
+              if (turn > 0) {
+                latestTurn = Math.max(latestTurn, turn);
+                if (turn === requested) turnExists = true;
+              }
+            }
+            if (latestTurn === 0) latestTurn = Number(anchorOf(page?.records)?.turn ?? 0) || 0;
+            if (requested > 0 && turnExists !== true && targetHidden) turnExists = false;
+            // 只看尾部窗口无法证明“较旧回合不存在”。只有目标回合晚于已知最新回合时
+            // 才能确定它不存在；其余未知情况返回 null，让客户端按原锚点尝试。
+            if (requested > 0 && turnExists !== true && latestTurn > 0 && requested > latestTurn) {
+              turnExists = false;
+            }
+          } catch {
+            // 读取失败不是“回合不存在”；明确告知客户端预检不可用。
+            turnCheckUnavailable = true;
+          }
+          return json(200, {
+            ok: true,
+            sessionExists: true,
+            turnExists,
+            ...(turnCheckUnavailable ? { turnCheckUnavailable: true } : {}),
+            latestTurn,
+          });
+        } catch (error) {
+          return json(500, { ok: false, message: String(error?.message ?? error) });
+        }
+      },
+    }),
+  );
+
+  disposers.push(
+    connection.fetch.register({
       path: '/api/planbox/pending',
       methods: ['GET'],
       requestBody: 'buffered',
       fetch: async (request) => {
         try {
-          const refresh = new URL(request.url).searchParams.get('refresh') === '1';
-          const pending = await collectPending(ctx, store, { refresh });
-          return json(200, { ok: true, ...pending });
+          const refreshing = new URL(request.url).searchParams.get('refresh') === '1';
+          const pending = await collectPending(ctx, store, { refresh: refreshing });
+          return json(200, { ok: true, ...pending, undoCount: store.undoCount() });
         } catch (error) {
           return json(500, { ok: false, message: String(error?.message ?? error) });
         }
@@ -1290,31 +1911,95 @@ export function registerRoutes(ctx, store, connection) {
           const ids = Array.isArray(body?.ids) ? body.ids.filter((id) => typeof id === 'string') : [];
           const cacheItems = store.scanCache?.value?.items ?? [];
           const byId = new Map(cacheItems.map((item) => [item.id, item]));
-          const sessionByQueueId = new Map(store.queue().map((entry) => [entry.id, entry.sessionId]));
+          const queueById = new Map(store.queue().map((entry) => [entry.id, entry]));
+          const dismissedBefore = store.dismissed();
           const queueIds = [];
           const dismissals = [];
+          // 扫描/异常 id 必须能落到真实会话上，否则不写永久忽略记录。
+          // 不信任扫描缓存（可能是已删除会话的残留）；列表失败时统一放行，避免半放行。
+          let knownSessions = null;
+          let validationUnavailable = false;
+          const sessionKnown = async (sessionId) => {
+            if (validationUnavailable) return true;
+            if (knownSessions === null) {
+              knownSessions = new Set();
+              try {
+                const controller = withTimeout(undefined, 8_000);
+                const listed = await ctx.sessionController.list({}, controller);
+                for (const summary of listed?.items ?? []) {
+                  if (summary && typeof summary.sessionId === 'string') knownSessions.add(summary.sessionId);
+                }
+              } catch (error) {
+                validationUnavailable = true;
+                return true;
+              }
+            }
+            return knownSessions.has(sessionId);
+          };
           const doneIds = new Set();
           const doneSessions = new Set();
 
           for (const id of ids) {
             if (id.startsWith('queue:')) {
+              if (!queueById.has(id)) continue;
               queueIds.push(id);
               doneIds.add(id);
-              const sessionId = sessionByQueueId.get(id);
+              const sessionId = queueById.get(id)?.sessionId;
               if (sessionId !== undefined) doneSessions.add(sessionId);
             } else if (id.startsWith('scan:') || id.startsWith('abnormal:')) {
               const item = byId.get(id);
               const sessionId = item?.sessionId ?? id.slice(id.indexOf(':') + 1);
-              dismissals.push({ sessionId, at: item?.updatedAt });
+              if (sessionId === '') continue;
+              if (!(await sessionKnown(sessionId))) continue;
+              dismissals.push({
+                sessionId,
+                at: item?.updatedAt,
+                previous: dismissedBefore[sessionId] ?? null,
+              });
               doneIds.add(id);
               doneSessions.add(sessionId);
             }
           }
-          // 批量一次落盘：删除登记 + 写忽略记录。
+          // 批量一次落盘：删除登记 + 写忽略记录，并把这一步放入撤回栈。
+          if (doneIds.size > 0) {
+            store.pushUndo({
+              queue: queueIds.map((id) => queueById.get(id)).filter(Boolean),
+              dismissed: dismissals.map(({ sessionId, previous }) => ({ sessionId, previous })),
+            });
+          }
           if (queueIds.length > 0) store.remove(queueIds);
-          if (dismissals.length > 0) store.dismissMany(dismissals);
+          if (dismissals.length > 0) {
+            store.dismissMany(dismissals.map(({ sessionId, at }) => ({ sessionId, at })));
+          }
           forgetFromCache(store, doneIds, doneSessions);
-          return json(200, { ok: true });
+          return json(200, { ok: true, changed: doneIds.size, undoCount: store.undoCount() });
+        } catch (error) {
+          return json(500, { ok: false, message: String(error?.message ?? error) });
+        }
+      },
+    }),
+  );
+
+  disposers.push(
+    connection.fetch.register({
+      path: '/api/planbox/undo',
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: async () => {
+        try {
+          const record = store.popUndo();
+          if (record === null) {
+            return json(409, { ok: false, message: '没有可撤回的忽略操作' });
+          }
+          const queueRestored = store.restoreQueue(record.queue);
+          const dismissedRestored = store.restoreDismissed(record.dismissed);
+          store.invalidateScan();
+          return json(200, {
+            ok: true,
+            queueRestored,
+            dismissedRestored,
+            undoCount: store.undoCount(),
+          });
         } catch (error) {
           return json(500, { ok: false, message: String(error?.message ?? error) });
         }
@@ -1341,7 +2026,7 @@ function sessionIdOf(exec) {
 const OUTPUT_BASE = { type: 'object', additionalProperties: false };
 
 /**
- * 模型可调用的三个工具。
+ * 模型可调用的两个工具：登记与查看。恢复只走侧栏 UI。
  * @param {object} ctx - 宿主上下文。
  * @param {ReturnType<typeof createStore>} store - 持久存储。
  * @returns {object[]} 工具定义。
@@ -1541,68 +2226,9 @@ export function createToolDefinitions(ctx, store) {
     },
   };
 
-  const resumeTool = {
-    name: 'planbox_resume',
-    description:
-      '恢复计划任务：向对应会话投递续跑提示，冷会话会被唤醒开始新一轮。传 ids 恢复指定任务；恢复全部必须显式传 all: true。投递成功后对应记录会被删除。',
-    timeoutMs: 180_000,
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        ids: {
-          type: 'array',
-          items: { type: 'string' },
-          description: '要恢复的任务 id；与 all 二选一',
-        },
-        all: {
-          type: 'boolean',
-          description: '显式恢复全部任务；不传 ids 且不传 all=true 时工具会报错，避免误恢复',
-        },
-      },
-    },
-    output: {
-      schema: {
-        ...OUTPUT_BASE,
-        properties: {
-          ok: { type: 'boolean' },
-          resumed: { type: 'integer' },
-          failed: { type: 'integer' },
-          results: {
-            type: 'array',
-            items: {
-              type: 'object',
-              additionalProperties: false,
-              properties: {
-                id: { type: 'string' },
-                source: { type: 'string' },
-                ok: { type: 'boolean' },
-                error: { type: 'string' },
-              },
-              required: ['id', 'source', 'ok'],
-            },
-          },
-        },
-        required: ['ok', 'resumed', 'failed', 'results'],
-      },
-      render(_args, value) {
-        const failed = value.results.filter((result) => !result.ok);
-        const tail =
-          failed.length === 0
-            ? ''
-            : `\n失败：${failed.map((result) => `${result.id}（${result.error ?? '未知原因'}）`).join('、')}`;
-        return [{ type: 'text', text: `已继续 ${value.resumed} 个任务，失败 ${value.failed} 个。${tail}` }];
-      },
-    },
-    async execute(args) {
-      const ids = Array.isArray(args?.ids) ? args.ids : undefined;
-      const all = args?.all === true;
-      const result = await resumeSelected(ctx, store, { ids, all });
-      return { ok: true, ...result };
-    },
-  };
-
-  return [deferTool, listTool, resumeTool];
+  // 只向模型暴露登记与查看；恢复必须由用户在侧栏面板审核后触发。
+  // resumeSelected 仍由 /api/planbox/resume 使用，但不再注册模型工具。
+  return [deferTool, listTool];
 }
 
 /**

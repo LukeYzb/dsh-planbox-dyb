@@ -1,6 +1,6 @@
 # 发布到 dsh-market（及官方 Discover）
 
-本文是操作手册。当前 `publish` 分支已含合并版实现与市场元数据，版本 **0.8.7**。
+本文是操作手册。当前 `main` 是 0.8.7 发布分支；`0.9.0` 在 `release/0.9.0` 候选分支，等待 Mac UI 确认后合并到 `main` 并发布。
 
 ## 0. 先决条件
 
@@ -17,7 +17,7 @@
 cd dsh-planbox-dyb
 npm login
 npm publish --access public
-npm view dsh-planbox-dyb version   # 应为 0.8.7
+npm view dsh-planbox-dyb version   # 发布后应为 0.9.0
 ```
 
 ## 2. 进 dsh-market（社区目录）
@@ -40,7 +40,7 @@ name: <owner>/<repo>
 category: workflow
 description:
   en: 'Plan-task inbox for DSH: register work before a restart, then review and restore it after.'
-  zh: 'DSH 计划任务收件箱：重启前登记、重启后审核并恢复中断任务。'
+  zh: 'DSH 计划任务收件箱：重启前登记、重启后人工审核并人工恢复中断任务；不自动续跑。'
 ```
 
 > 描述里含 `: `（冒号+空格）必须加引号，否则 YAML 解析失败。
@@ -53,8 +53,10 @@ PR 合并后，`awesome-dsh-plugin.com` 与 dsh-market 通常一天内自动收�
 `market/index.json` 已随包发布，可直接用 jsDelivr 的地址当索引源：
 
 ```
-https://cdn.jsdelivr.net/npm/dsh-planbox-dyb@0.8.7/market/index.json
+https://cdn.jsdelivr.net/npm/dsh-planbox-dyb@0.9.0/market/index.json
 ```
+
+> 该 URL 在 0.9.0 发布后可用；当前 npm latest 仍是 0.8.7。
 
 用户操作：开启实验性 **Custom plugin indexes** → **Plugins → Discover → Index sources** → 粘贴上面的 URL。
 
@@ -75,15 +77,15 @@ console.log('ok');
 
 插件没有按操作系统分支的代码：宿主半只用 `os.homedir()`、`path` 等可移植 API，客户端半是普通 Web 组件。
 
-- **Windows / macOS / Linux 宿主**：同一份 npm 包；源码安装时 Windows 用 `install-target.ps1`，其余用 `apply-profile.mjs`；
-- **客户端**：任意现代浏览器；iOS/iPadOS Safari 已适配底部安全区、`dvh` 高度与触屏点击目标；
+- **Windows / macOS 宿主**：同一份 npm 包；Linux 未实机验证，不作兼容承诺；源码安装时 Windows 用 `install-target.ps1`，其余用 `apply-profile.mjs`；
+- **客户端**：DSH Web；iOS/iPadOS 未实机验证，不作兼容承诺；
 - **DSH 版本**：`engines.dsh` 已声明；低版本缺失的接口有降级（composer 接口不可用时「建议」退化为复制到剪贴板）。
 
 ## 5. 发布后检查
 
 ```bash
 npm view dsh-planbox-dyb version dist.unpackedSize
-dsh plugin --profile web add dsh-planbox-dyb@0.8.7   # 空 profile 冒烟
+dsh plugin --profile web add dsh-planbox-dyb@0.9.0   # 空 profile 冒烟
 dsh --profile web --dump-config | grep planbox-dyb
 ```
 

@@ -15,13 +15,25 @@ window.__ModuleLoader__.load({
 		const NS = "planbox";
 		const API = "/api/planbox";
 		const POLL_MS = 60_000;
-		const CLIENT_VERSION = "0.8.7";
+		const CLIENT_VERSION = "0.9.0";
 
 		const FALLBACK = {
 			open: "计划任务",
 			title: "计划任务",
 			close: "关闭",
 			refresh: "重新扫描",
+			settings: "设置",
+			settingsTitle: "关键词设置",
+			keywords: "触发词",
+			excludeKeywords: "排除词",
+			keywordsHint: "每行一个；保存自定义词表，留空使用默认触发词。匹配允许中间最多 10 个字。",
+			excludeHint: "每行一个；命中这些词的扫描结果不登记；手动/模型登记不受影响。",
+			settingsLoadFailed: "读取关键词失败：{message}",
+			settingsSaveFailed: "保存关键词失败：{message}",
+			save: "保存",
+			saved: "已保存",
+			resetKeywords: "恢复默认",
+			back: "返回",
 			empty: "没有发现计划任务。在会话里说“重启后继续”，或点回答下方的「加入计划任务」登记。",
 			hint: "扫描会话中…",
 			queueTag: "手动",
@@ -37,10 +49,16 @@ window.__ModuleLoader__.load({
 			anchorTurnSeq: "第 {turn} 轮 · #{seq}",
 			anchorSeq: "消息 #{seq}",
 			jumping: "跳转中",
+			missing: "缺失",
+			turnCheckUnavailable: "无法预检回合，按原锚点打开",
 			resume: "继续",
 			view: "详情",
 			detailEmpty: "无更多详情",
 			resumeAll: "中断恢复",
+			undo: "撤回忽略",
+			undoing: "撤回中",
+			undoFailed: "撤回失败：{message}",
+			nothingToUndo: "没有可撤回的忽略操作",
 			ignoreAll: "全部忽略",
 			ignoreAllConfirm: "确定忽略全部 {n} 项？扫描/中断项会写入忽略记录。",
 			ignoreAllOk: "确定",
@@ -77,6 +95,18 @@ window.__ModuleLoader__.load({
 			title: "Plan tasks",
 			close: "Close",
 			refresh: "Rescan",
+			settings: "Settings",
+			settingsTitle: "Keyword settings",
+			keywords: "Trigger words",
+			excludeKeywords: "Exclude words",
+			keywordsHint: "One per line; saves a custom list. Leave empty for defaults. Up to 10 characters may sit between matched characters.",
+			excludeHint: "One per line; matching scan results are skipped. Manual/model registrations are not affected.",
+			settingsLoadFailed: "Could not load keywords: {message}",
+			settingsSaveFailed: "Could not save keywords: {message}",
+			save: "Save",
+			saved: "Saved",
+			resetKeywords: "Reset defaults",
+			back: "Back",
 			empty:
 				"No pending tasks found. Say “continue after restart” in a session, or use “Add to pending” under a reply.",
 			hint: "Scanning sessions…",
@@ -93,10 +123,16 @@ window.__ModuleLoader__.load({
 			anchorTurnSeq: "Turn {turn} · #{seq}",
 			anchorSeq: "Message #{seq}",
 			jumping: "Jumping",
+			missing: "Missing",
+			turnCheckUnavailable: "Could not preflight the turn; opening the original anchor",
 			resume: "Resume",
 			view: "Details",
 			detailEmpty: "No more details",
 			resumeAll: "Restore interrupted",
+			undo: "Undo ignore",
+			undoing: "Undoing",
+			undoFailed: "Undo failed: {message}",
+			nothingToUndo: "No ignore operation to undo",
 			ignoreAll: "Ignore all",
 			ignoreAllConfirm: "Ignore all {n}? Scanned and interrupted items will be hidden.",
 			ignoreAllOk: "Confirm",
@@ -169,6 +205,25 @@ window.__ModuleLoader__.load({
 			return t("daysAgo", { n: Math.round(hours / 24) });
 		}
 
+		function splitKeywordLines(value) {
+			return String(value ?? "")
+				.split(/\r?\n/)
+				.map((entry) => entry.trim())
+				.filter((entry) => entry !== "");
+		}
+
+		function joinKeywordLines(value) {
+			return (Array.isArray(value) ? value : [])
+				.map((entry) => String(entry ?? "").trim())
+				.filter((entry) => entry !== "")
+				.join("\n");
+		}
+
+		function resumeButtonLabel(t, busy, busyAction, count) {
+			if (busy && busyAction === "resume") return t("resuming");
+			return `${t("resumeAll")}${count > 0 ? `（${count}）` : ""}`;
+		}
+
 		const ICON = h(
 			"svg",
 			{ viewBox: "0 0 16 16", width: 16, height: 16, fill: "none", "aria-hidden": true },
@@ -202,6 +257,18 @@ window.__ModuleLoader__.load({
 				stroke: "currentColor",
 				strokeWidth: 1.5,
 				strokeLinecap: "round",
+			}),
+		);
+
+		const GEAR_ICON = h(
+			"svg",
+			{ viewBox: "0 0 16 16", width: 13, height: 13, fill: "none", "aria-hidden": true },
+			h("circle", { cx: 8, cy: 8, r: 2.1, stroke: "currentColor", strokeWidth: 1.3 }),
+			h("path", {
+				d: "M6.8 1.9h2.4l.4 1.5 1.3.8 1.5-.4.9 2.1-1.1 1.1v1.4l1.1 1.1-.9 2.1-1.5-.4-1.3.8-.4 1.5H6.8l-.4-1.5-1.3-.8-1.5.4-.9-2.1L3.8 8V6.6L2.7 5.5l.9-2.1 1.5.4 1.3-.8.4-1.1z",
+				stroke: "currentColor",
+				strokeWidth: 1.1,
+				strokeLinejoin: "round",
 			}),
 		);
 
@@ -239,9 +306,22 @@ window.__ModuleLoader__.load({
 			".dpb-iconbtn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary,#9aa0a6);cursor:pointer}",
 			".dpb-iconbtn:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.08));color:var(--dsw-alias-label-primary,#e8eaed)}",
 			".dpb-iconbtn:disabled{opacity:.4;cursor:default}",
+			'.dpb-iconbtn[data-active="true"]{background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.08));color:var(--dsw-alias-label-primary,#e8eaed)}',
+			".dpb-settings{display:flex;flex-direction:column;gap:12px;padding:6px 4px 8px}",
+			".dpb-field{display:flex;flex-direction:column;gap:5px}",
+			".dpb-field-label{font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary,#e8eaed)}",
+			".dpb-field textarea{width:100%;min-height:86px;resize:vertical;box-sizing:border-box;padding:8px 9px;border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.16));border-radius:8px;background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.04));color:var(--dsw-alias-label-primary,#e8eaed);font:inherit;font-size:12px;line-height:18px}",
+			".dpb-field textarea:focus{outline:2px solid var(--dsw-alias-state-business-primary,#4c8dff);outline-offset:0;border-color:transparent}",
+			".dpb-field-hint{font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary,#8b8f95)}",
+			".dpb-settings-actions{display:flex;align-items:center;gap:8px;padding-top:2px}",
+			".dpb-settings-actions .dpb-spacer{flex:1}",
+			".dpb-save{min-width:64px}",
+			".dpb-settings-ok{min-width:38px;color:#8fd18f;font-size:11px;line-height:16px;white-space:nowrap}",
+			".dpb-settings .dpb-error{margin:0}",
 			".dpb-body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:6px}",
 			".dpb-hint{padding:22px 12px;font-size:12px;line-height:19px;color:var(--dsw-alias-label-tertiary,#8b8f95);text-align:center}",
 			".dpb-error{margin:6px 6px 0;padding:7px 9px;border-radius:8px;background:rgba(229,72,77,.14);color:#ff9a9d;font-size:12px;line-height:18px;word-break:break-word}",
+			".dpb-notice{margin:6px 6px 0;padding:7px 9px;border-radius:8px;background:rgba(245,166,35,.12);color:#e8c67a;font-size:12px;line-height:18px}",
 			".dpb-row{display:flex;align-items:flex-start;gap:8px;padding:8px;border-radius:9px;cursor:pointer}",
 			".dpb-row:hover{background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.05))}",
 			"@media (pointer:coarse){.dpb-trigger{height:34px;min-width:34px;padding:0 10px}.dpb-mini{height:30px;padding:0 10px;font-size:12px}.dpb-tail-btn{padding:5px 12px;font-size:12.5px}}",
@@ -255,6 +335,7 @@ window.__ModuleLoader__.load({
 			".dpb-tag.abnormal{background:rgba(229,72,77,.16);color:#ff9a9d}",
 			".dpb-tag.scan{background:rgba(255,196,0,.16);color:#e7c063}",
 			".dpb-jumping{flex:none;display:inline-flex;align-items:center;gap:3px;font-size:10px;line-height:15px;color:var(--dsw-alias-state-business-primary,#4c8dff)}",
+			".dpb-missing{flex:none;padding:1px 5px;border-radius:4px;background:rgba(229,72,77,.16);color:#ff9a9d;font-size:10px;line-height:15px}",
 			".dpb-dots{display:inline-flex;gap:1px}",
 			".dpb-dots i{width:2px;height:2px;border-radius:50%;background:currentColor;animation:dpb-jumping-dot 1.1s infinite ease-in-out}",
 			".dpb-dots i:nth-child(2){animation-delay:.18s}",
@@ -349,7 +430,84 @@ window.__ModuleLoader__.load({
 			});
 		}
 		// 会话切换可能导致组件的宿主重新挂载；把面板开关和置顶项记在模块级，避免“查看”后面板消失。
-		const panelState = { open: false, pinnedId: null, jumpingId: null };
+		const panelState = {
+			open: false,
+			pinnedId: null,
+			jumpingId: null,
+			notice: null,
+			missingIds: new Set(),
+			missingAt: new Map(),
+			missingItemAt: new Map(),
+		};
+		const MISSING_KEY = "dsh-planbox-dyb:missing";
+		// 缺失标记 10 分钟过期；列表变化时也会清理，避免挂到同会话的新条目上。
+		const MISSING_TTL_MS = 10 * 60 * 1000;
+
+		function readStoredMissing() {
+			const now = Date.now();
+			try {
+				const raw = window.localStorage?.getItem(MISSING_KEY);
+				const values = raw === null || raw === undefined ? [] : JSON.parse(raw);
+				const ids = new Set();
+				const at = new Map();
+				for (const entry of Array.isArray(values) ? values : []) {
+					const id = typeof entry === "string" ? entry : entry?.id;
+					if (typeof id !== "string") continue;
+					const stamp = typeof entry === "string" ? now : Number(entry.at ?? 0) || now;
+					if (now - stamp > MISSING_TTL_MS) continue;
+					ids.add(id);
+					at.set(id, stamp);
+				}
+				panelState.missingAt = at;
+				return ids;
+			} catch {
+				return new Set();
+			}
+		}
+
+		/**
+		 * 计算清理后的缺失标记：条目消失、条目已刷新（updatedAt 变化）、或超过 TTL 都移除。
+		 * @param {Set<string>} ids - 当前标记。
+		 * @param {Map<string, number>} at - 标记时间。
+		 * @param {Map<string, number>} itemAt - 标记时条目的 updatedAt。
+		 * @param {object[]} items - 当前列表。
+		 * @param {number} now - 当前时间。
+		 * @param {number} [ttl] - 过期毫秒数。
+		 * @returns {{ ids: Set<string>, at: Map<string, number>, itemAt: Map<string, number>, changed: boolean }} 清理结果。
+		 */
+		function pruneMissingState(ids, at, itemAt, items, now, ttl = MISSING_TTL_MS) {
+			const live = new Map(
+				(Array.isArray(items) ? items : []).map((item) => [item.id, Number(item.updatedAt ?? 0)]),
+			);
+			const nextIds = new Set();
+			const nextAt = new Map();
+			const nextItemAt = new Map();
+			for (const id of ids) {
+				if (!live.has(id)) continue; // 条目已消失
+				const stamp = Number(at.get(id) ?? 0);
+				if (stamp > 0 && now - stamp > ttl) continue; // 会话内过期
+				const recorded = itemAt.get(id);
+				if (recorded !== undefined && Number(recorded) !== live.get(id)) continue; // 条目已刷新
+				nextIds.add(id);
+				nextAt.set(id, stamp);
+				nextItemAt.set(id, live.get(id));
+			}
+			return { ids: nextIds, at: nextAt, itemAt: nextItemAt, changed: nextIds.size !== ids.size };
+		}
+
+		function writeStoredMissing(ids) {
+			try {
+				const now = Date.now();
+				const rows = [...ids]
+					.slice(-100)
+					.map((id) => ({ id, at: panelState.missingAt?.get(id) ?? now }));
+				window.localStorage?.setItem(MISSING_KEY, JSON.stringify(rows));
+			} catch {
+				/* localStorage 不可用时只保留本次面板状态 */
+			}
+		}
+
+		panelState.missingIds = readStoredMissing();
 		const RECENT_KEY = "dsh-planbox-dyb:recent-sessions";
 
 		function readRecentSessions() {
@@ -435,6 +593,7 @@ window.__ModuleLoader__.load({
 			const failed = snapshot.lastFailedCommand ? `\n上次失败：${snapshot.lastFailedCommand}` : '';
 			return {
 				text: `下一步：${snapshot.nextSteps[0]}${more > 0 ? `（+${more}）` : ''}`,
+				steps: snapshot.nextSteps.map((step, index) => `${index + 1}. ${step}`).join('\n'),
 				full: snapshot.nextSteps.map((step, index) => `${index + 1}. ${step}`).join('\n') + files + verify + failed,
 			};
 		}
@@ -513,13 +672,13 @@ window.__ModuleLoader__.load({
 		/** 打开会话后尽量定位到锚点回合开头；只在新会话挂载后操作，避免误点旧会话的导航。 */
 		function revealTurn(turn, sessionId, onDone) {
 			let settled = false;
-			const done = () => {
+			const done = (found) => {
 				if (settled) return;
 				settled = true;
-				if (typeof onDone === "function") onDone();
+				if (typeof onDone === "function") onDone(found === true);
 			};
 			if (!(turn > 0) || typeof document === "undefined") {
-				done();
+				done(true);
 				return;
 			}
 			let attempts = 0;
@@ -537,8 +696,8 @@ window.__ModuleLoader__.load({
 					: document;
 				if (sessionId && root === null) {
 					attempts += 1;
-					if (attempts < 200) globalThis.setTimeout(tick, 120);
-					else done();
+					if (attempts < 30) globalThis.setTimeout(tick, 120);
+					else done(false);
 					return;
 				}
 				const buttons = root.querySelectorAll("button[data-index][aria-label]");
@@ -551,7 +710,7 @@ window.__ModuleLoader__.load({
 					) {
 						button.click();
 						// 按钮触发的是 DSH 自己的加载/滚动，留一点时间让指示器覆盖这段等待。
-						globalThis.setTimeout(done, 1_200);
+						globalThis.setTimeout(() => done(true), 1_200);
 						return;
 					}
 				}
@@ -562,12 +721,12 @@ window.__ModuleLoader__.load({
 					return;
 				}
 				if (scrollTurnStart(turn, root)) {
-					done();
+					done(true);
 					return;
 				}
 				attempts += 1;
-				if (attempts < 200) globalThis.setTimeout(tick, 120);
-				else done();
+				if (attempts < 30) globalThis.setTimeout(tick, 120);
+				else done(false);
 			};
 			globalThis.setTimeout(tick, 180);
 		}
@@ -580,6 +739,7 @@ window.__ModuleLoader__.load({
 				pinned,
 				hideTitle,
 				jumping,
+				missing,
 				expanded = false,
 				onOpen,
 				onDismiss,
@@ -591,14 +751,11 @@ window.__ModuleLoader__.load({
 			const detail = queue ? item.snippet || item.prompt : item.snippet;
 			const full = queue ? item.prompt : item.snippet;
 			const anchor = anchorText(t, item);
-			const anchorTitle =
-				anchor === "" || !item.anchor?.at
-					? anchor
-					: `${anchor} · ${new Date(item.anchor.at).toLocaleString()}`;
+			const detailTime = item.anchor?.at ? new Date(item.anchor.at).toLocaleString() : "";
 			const next = nextStep(item);
 			const detailParts = [];
 			if (full !== "") detailParts.push(full);
-			if (next !== null) detailParts.push(next.full);
+			if (next !== null) detailParts.push(next.steps);
 			if (item.snapshot?.filesTouched?.length) {
 				detailParts.push(`涉及文件：\n${item.snapshot.filesTouched.join("\n")}`);
 			}
@@ -634,6 +791,7 @@ window.__ModuleLoader__.load({
 						{ className: "dpb-row-head" },
 						hideTitle ? null : h("span", { className: "dpb-title" }, item.title),
 						h("span", { className: "dpb-tag " + tag.className }, t(tag.key)),
+						missing ? h("span", { className: "dpb-missing", title: t("missing") }, t("missing")) : null,
 						jumping
 							? h(
 									"span",
@@ -667,8 +825,8 @@ window.__ModuleLoader__.load({
 									onClick: (event) => event.stopPropagation(),
 								},
 								h("div", { className: "dpb-detail-text" }, detailText === "" ? t("detailEmpty") : detailText),
-								anchorTitle !== ""
-									? h("div", { className: "dpb-detail-anchor" }, anchorTitle)
+								detailTime !== ""
+									? h("div", { className: "dpb-detail-anchor" }, detailTime)
 									: null,
 							)
 						: null,
@@ -766,11 +924,23 @@ window.__ModuleLoader__.load({
 		}
 
 		function Panel(props) {
-			const { t, items, loading, busy, busyAction, error, result, pinnedId, jumpingId, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll } = props;
-			const [confirmDismiss, setConfirmDismiss] = React.useState(false);
+			const { t, items, loading, busy, busyAction, error, result, notice, missingIds, pinnedId, jumpingId, undoCount, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll, onUndo } = props;
 			const [detailId, setDetailId] = React.useState(null);
-			const confirmRef = React.useRef(null);
-			const ignoreAllRef = React.useRef(null);
+			const [settingsOpen, setSettingsOpen] = React.useState(false);
+			const [settingsBusy, setSettingsBusy] = React.useState(false);
+			const [settingsLoaded, setSettingsLoaded] = React.useState(false);
+			const [settingsSaved, setSettingsSaved] = React.useState(false);
+			const settingsSavedTimer = React.useRef(0);
+			const [settingsError, setSettingsError] = React.useState(null);
+			const [settingsDraft, setSettingsDraft] = React.useState({ keywords: "", excludeKeywords: "" });
+			const [settingsDefaults, setSettingsDefaults] = React.useState({ keywords: "", excludeKeywords: "" });
+
+			React.useEffect(
+				() => () => {
+					window.clearTimeout(settingsSavedTimer.current);
+				},
+				[],
+			);
 			// 「中断恢复」只处理异常中断项，其余任务由用户自己审核。
 			const interrupted = restorableItems(items);
 
@@ -784,17 +954,64 @@ window.__ModuleLoader__.load({
 				setDetailId((current) => (current === item.id ? null : item.id));
 			}, []);
 
-			React.useEffect(() => {
-				if (!confirmDismiss) return undefined;
-				const onPointerDown = (event) => {
-					const target = event.target;
-					if (confirmRef.current?.contains(target)) return;
-					if (ignoreAllRef.current?.contains(target)) return;
-					setConfirmDismiss(false);
-				};
-				document.addEventListener("pointerdown", onPointerDown, true);
-				return () => document.removeEventListener("pointerdown", onPointerDown, true);
-			}, [confirmDismiss]);
+			const linesOf = (value) => joinKeywordLines(value);
+
+			const openSettings = React.useCallback(async () => {
+				setSettingsOpen(true);
+				setSettingsError(null);
+				setSettingsSaved(false);
+				window.clearTimeout(settingsSavedTimer.current);
+				setSettingsBusy(true);
+				setSettingsLoaded(false);
+				try {
+					const data = await request(`${API}/config`);
+					const config = data?.config ?? {};
+					const defaults = data?.defaults ?? {};
+					setSettingsDraft({
+						keywords: linesOf(config.keywords),
+						excludeKeywords: linesOf(config.excludeKeywords),
+					});
+					setSettingsDefaults({
+						keywords: linesOf(defaults.keywords),
+						excludeKeywords: linesOf(defaults.excludeKeywords),
+					});
+					setSettingsLoaded(true);
+				} catch (cause) {
+					setSettingsError(t("settingsLoadFailed", { message: String(cause?.message ?? cause) }));
+				} finally {
+					setSettingsBusy(false);
+				}
+			}, [t]);
+
+			const saveSettings = React.useCallback(async () => {
+				if (settingsBusy || !settingsLoaded) return;
+				setSettingsBusy(true);
+				setSettingsError(null);
+				const parseLines = (value) => splitKeywordLines(value);
+				try {
+					const data = await request(`${API}/config`, {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify({
+							keywords: parseLines(settingsDraft.keywords),
+							excludeKeywords: parseLines(settingsDraft.excludeKeywords),
+						}),
+					});
+					const config = data?.config ?? {};
+					setSettingsDraft({
+						keywords: linesOf(config.keywords),
+						excludeKeywords: linesOf(config.excludeKeywords),
+					});
+					setSettingsSaved(true);
+					window.clearTimeout(settingsSavedTimer.current);
+					settingsSavedTimer.current = window.setTimeout(() => setSettingsSaved(false), 2000);
+					onRefresh();
+				} catch (cause) {
+					setSettingsError(t("settingsSaveFailed", { message: String(cause?.message ?? cause) }));
+				} finally {
+					setSettingsBusy(false);
+				}
+			}, [onRefresh, settingsBusy, settingsDraft.excludeKeywords, settingsDraft.keywords, settingsLoaded, t]);
 
 			React.useEffect(() => {
 				const onKeyDown = (event) => {
@@ -830,6 +1047,7 @@ window.__ModuleLoader__.load({
 							t,
 							busy,
 							pinned: true,
+							missing: pinned.missing === true || missingIds.has(pinned.id),
 							jumping: jumpingId === pinned.id,
 							expanded: detailId === pinned.id,
 							onOpen,
@@ -857,6 +1075,7 @@ window.__ModuleLoader__.load({
 								t,
 								busy,
 								hideTitle: true,
+								missing: item.missing === true || missingIds.has(item.id),
 								jumping: jumpingId === item.id,
 								expanded: detailId === item.id,
 								onOpen,
@@ -877,6 +1096,46 @@ window.__ModuleLoader__.load({
 				body = nodes;
 			}
 
+			const settingsBody = h(
+				"div",
+				{ className: "dpb-settings" },
+				h(
+					"div",
+					{ className: "dpb-field" },
+					h("label", { className: "dpb-field-label", htmlFor: "dpb-keywords" }, t("keywords")),
+					h("textarea", {
+						id: "dpb-keywords",
+						value: settingsDraft.keywords,
+						disabled: settingsBusy,
+						rows: 5,
+						placeholder: "重启后继续\n重启完再继续",
+						onChange: (event) =>
+							setSettingsDraft((current) => ({ ...current, keywords: event.target.value })),
+					}),
+					h("div", { className: "dpb-field-hint" }, t("keywordsHint")),
+				),
+				h(
+					"div",
+					{ className: "dpb-field" },
+					h(
+						"label",
+						{ className: "dpb-field-label", htmlFor: "dpb-exclude-keywords" },
+						t("excludeKeywords"),
+					),
+					h("textarea", {
+						id: "dpb-exclude-keywords",
+						value: settingsDraft.excludeKeywords,
+						disabled: settingsBusy,
+						rows: 4,
+						placeholder: "不用重启\n无需重启",
+						onChange: (event) =>
+							setSettingsDraft((current) => ({ ...current, excludeKeywords: event.target.value })),
+					}),
+					h("div", { className: "dpb-field-hint" }, t("excludeHint")),
+				),
+				settingsError === null ? null : h("div", { className: "dpb-error" }, settingsError),
+			);
+
 			return h(
 				React.Fragment,
 				null,
@@ -893,8 +1152,23 @@ window.__ModuleLoader__.load({
 						"div",
 						{ className: "dpb-head" },
 						h("span", { className: "dpb-head-icon" }, ICON),
-						h("span", { className: "dpb-head-title" }, t("title")),
-						h("span", { className: "dpb-count" }, items.length),
+						h("span", { className: "dpb-head-title" }, settingsOpen ? t("settingsTitle") : t("title")),
+						settingsOpen ? null : h("span", { className: "dpb-count" }, items.length),
+						h(
+							"button",
+							{
+								type: "button",
+								className: "dpb-iconbtn",
+								title: t("settings"),
+								"aria-label": t("settings"),
+								"data-active": settingsOpen ? "true" : undefined,
+								onClick: () => {
+									if (settingsOpen) setSettingsOpen(false);
+									else void openSettings();
+								},
+							},
+							GEAR_ICON,
+						),
 						h(
 							"button",
 							{
@@ -902,7 +1176,7 @@ window.__ModuleLoader__.load({
 								className: "dpb-iconbtn",
 								title: t("refresh"),
 								"aria-label": t("refresh"),
-								disabled: loading || busy,
+								disabled: settingsOpen || loading || busy,
 								onClick: onRefresh,
 							},
 							REFRESH_ICON,
@@ -919,76 +1193,116 @@ window.__ModuleLoader__.load({
 							CLOSE_ICON,
 						),
 					),
-					result === null
+					result === null || settingsOpen
 						? null
 						: h(
 								"div",
 								{ className: "dpb-result " + (result.bad ? "bad" : "ok") },
 								result.text,
 							),
-					error === null ? null : h("div", { className: "dpb-error" }, error),
-					h("div", { className: "dpb-body" }, body),
-					confirmDismiss
+					error === null || settingsOpen ? null : h("div", { className: "dpb-error" }, error),
+					notice === null || settingsOpen ? null : h("div", { className: "dpb-notice" }, notice),
+					h("div", { className: "dpb-body" }, settingsOpen ? settingsBody : body),
+					settingsOpen
 						? h(
 								"div",
-								{ className: "dpb-confirm", ref: confirmRef },
-								h("span", { className: "dpb-confirm-text" }, t("ignoreAllConfirm", { n: items.length })),
+								{ className: "dpb-foot" },
 								h(
-									"button",
-									{
-										type: "button",
-										className: "dpb-mini",
-										onClick: () => setConfirmDismiss(false),
-									},
-									t("fillCancel"),
-								),
-								h(
-									"button",
-									{
-										type: "button",
-										className: "dpb-mini danger",
-										onClick: () => {
-											setConfirmDismiss(false);
-											onDismissAll(items.map((item) => item.id));
+									"div",
+									{ className: "dpb-foot-actions" },
+									h(
+										"button",
+										{
+											type: "button",
+											className: "dpb-secondary",
+											disabled: settingsBusy,
+											onClick: () => setSettingsOpen(false),
 										},
-									},
-									t("ignoreAllOk"),
+										t("back"),
+									),
+									h(
+										"button",
+										{
+											type: "button",
+											className: "dpb-secondary",
+											disabled: settingsBusy || !settingsLoaded,
+											onClick: () => setSettingsDraft({ ...settingsDefaults }),
+										},
+										t("resetKeywords"),
+									),
+									h(
+										"button",
+										{
+											type: "button",
+											className: "dpb-primary dpb-save",
+											disabled: settingsBusy || !settingsLoaded,
+											"aria-busy": settingsBusy ? "true" : undefined,
+											onClick: () => void saveSettings(),
+										},
+										t("save"),
+									),
+									h(
+										"span",
+										{ className: "dpb-settings-ok", "aria-live": "polite" },
+										settingsSaved ? t("saved") : "",
+									),
 								),
 							)
-						: null,
-					h(
-						"div",
-						{ className: "dpb-foot" },
-						h("span", { className: "dpb-summary" }, t("selected", { n: items.length })),
-						h(
-							"div",
-							{ className: "dpb-foot-actions" },
-							h(
-								"button",
-								{
-									type: "button",
-									className: "dpb-secondary",
-									ref: ignoreAllRef,
-									disabled: busy || items.length === 0,
-									onClick: () => setConfirmDismiss(true),
-								},
-								t("ignoreAll"),
+						: h(
+								"div",
+								{ className: "dpb-foot" },
+								h("span", { className: "dpb-summary" }, t("selected", { n: items.length })),
+								h(
+									"div",
+									{ className: "dpb-foot-actions" },
+									busyAction === "undo"
+										? h(
+												"span",
+												{ className: "dpb-jumping dpb-undoing", "aria-live": "polite" },
+												t("undoing"),
+												h(
+													"span",
+													{ className: "dpb-dots", "aria-hidden": "true" },
+													h("i", null),
+													h("i", null),
+													h("i", null),
+												),
+											)
+										: null,
+									h(
+										"button",
+										{
+											type: "button",
+											className: "dpb-secondary",
+											disabled: busy || undoCount === 0,
+											title: undoCount === 0 ? t("nothingToUndo") : undefined,
+											onClick: () => onUndo(),
+										},
+										t("undo"),
+									),
+									h(
+										"button",
+										{
+											type: "button",
+											className: "dpb-secondary",
+											disabled: busy || items.length === 0,
+											onClick: () => onDismissAll(items.map((item) => item.id)),
+										},
+										t("ignoreAll"),
+									),
+									h(
+										"button",
+										{
+											type: "button",
+											className: "dpb-primary",
+											disabled: busy || interrupted.length === 0,
+											title: interrupted.length === 0 ? t("noInterrupted") : undefined,
+											onClick: () => onResume(interrupted.map((item) => item.id)),
+										},
+										resumeButtonLabel(t, busy, busyAction, interrupted.length),
+									),
+								),
 							),
-							h(
-								"button",
-								{
-									type: "button",
-									className: "dpb-primary",
-									disabled: busy || interrupted.length === 0,
-									title: interrupted.length === 0 ? t("noInterrupted") : undefined,
-									onClick: () => onResume(interrupted.map((item) => item.id)),
-								},
-								busy
-									? t(busyAction === "dismiss" ? "processing" : "resuming")
-									: `${t("resumeAll")}${interrupted.length === 0 ? "" : `（${interrupted.length}）`}`,
-							),
-						),
-					),
 				),
 			);
 		}
@@ -1002,7 +1316,10 @@ window.__ModuleLoader__.load({
 			const busy = busyAction !== null;
 			const [error, setError] = React.useState(null);
 			const [result, setResult] = React.useState(null);
+			const [notice, setNotice] = React.useState(panelState.notice);
+			const [missingIds, setMissingIds] = React.useState(() => new Set(panelState.missingIds));
 			const [pinnedId, setPinnedId] = React.useState(panelState.pinnedId);
+			const [undoCount, setUndoCount] = React.useState(0);
 			// 「建议」：pendingFill 非空时弹确认框。
 			const [pendingFill, setPendingFill] = React.useState(null);
 			const [jumpingId, setJumpingState] = React.useState(panelState.jumpingId);
@@ -1019,6 +1336,40 @@ window.__ModuleLoader__.load({
 			}, [pinnedId]);
 
 			React.useEffect(() => {
+				panelState.notice = notice;
+			}, [notice]);
+
+			const itemsRef = React.useRef(items);
+			itemsRef.current = items;
+
+			const pruneMissing = React.useCallback(() => {
+				const result = pruneMissingState(
+					panelState.missingIds,
+					panelState.missingAt,
+					panelState.missingItemAt,
+					itemsRef.current,
+					Date.now(),
+				);
+				if (!result.changed) return;
+				panelState.missingIds = result.ids;
+				panelState.missingAt = result.at;
+				panelState.missingItemAt = result.itemAt;
+				writeStoredMissing(result.ids);
+				setMissingIds(new Set(result.ids));
+			}, []);
+
+			React.useEffect(() => {
+				panelState.missingIds = missingIds;
+			}, [missingIds]);
+
+			// 条目变化时清理，并每分钟按 TTL 主动过期一次（面板常开也能掉徽标）。
+			React.useEffect(() => {
+				pruneMissing();
+				const timer = window.setInterval(pruneMissing, 60_000);
+				return () => window.clearInterval(timer);
+			}, [items, pruneMissing]);
+
+			React.useEffect(() => {
 				const syncJumping = () => setJumpingState(panelState.jumpingId);
 				window.addEventListener("dsh-planbox-dyb:jumping", syncJumping);
 				return () => window.removeEventListener("dsh-planbox-dyb:jumping", syncJumping);
@@ -1030,6 +1381,32 @@ window.__ModuleLoader__.load({
 				emitJumping();
 			}, []);
 
+			const markMissing = React.useCallback((id, persist = true) => {
+				if (id === null || id === undefined) return;
+				const current = itemsRef.current.find((item) => item.id === id);
+				panelState.missingAt.set(id, Date.now());
+				panelState.missingItemAt.set(id, Number(current?.updatedAt ?? 0));
+				if (!panelState.missingIds.has(id)) {
+					const next = new Set(panelState.missingIds);
+					next.add(id);
+					panelState.missingIds = next;
+					if (persist) writeStoredMissing(next);
+				} else if (persist) {
+					writeStoredMissing(panelState.missingIds);
+				}
+				setMissingIds((previous) => (previous.has(id) ? previous : new Set(panelState.missingIds)));
+			}, []);
+
+			const clearMissing = React.useCallback((id) => {
+				if (id === null || id === undefined || !panelState.missingIds.has(id)) return;
+				const next = new Set(panelState.missingIds);
+				next.delete(id);
+				panelState.missingIds = next;
+				panelState.missingAt.delete(id);
+				writeStoredMissing(next);
+				setMissingIds(new Set(next));
+			}, []);
+
 			const clearJumping = React.useCallback((id) => {
 				finishJump(id);
 			}, []);
@@ -1038,9 +1415,11 @@ window.__ModuleLoader__.load({
 				panelState.open = false;
 				panelState.pinnedId = null;
 				panelState.jumpingId = null;
+				panelState.notice = null;
 				setOpen(false);
 				setPinnedId(null);
 				setJumpingState(null);
+				setNotice(null);
 			}, []);
 
 			const muted = React.useRef(false);
@@ -1055,6 +1434,7 @@ window.__ModuleLoader__.load({
 						const data = await request(`${API}/pending${refresh ? "?refresh=1" : ""}`);
 						if (seq !== loadSeq.current || muted.current) return;
 						setItems(Array.isArray(data.items) ? data.items : []);
+						setUndoCount(Number(data.undoCount) || 0);
 						setError(data.scanError ? t("scanFailed", { message: data.scanError }) : null);
 					} catch (cause) {
 						if (seq === loadSeq.current && !muted.current) {
@@ -1108,9 +1488,7 @@ window.__ModuleLoader__.load({
 						const failed = Array.isArray(data.results)
 							? data.results.filter((item) => item && item.ok === false)
 							: [];
-						if (failed.length === 0) {
-							setResult({ bad: false, text: t("done", { ok: data.resumed, extra: "" }) });
-						} else {
+						if (failed.length > 0) {
 							setResult({
 								bad: true,
 								text: t("partial", {
@@ -1147,11 +1525,12 @@ window.__ModuleLoader__.load({
 					setItems((previous) => previous.filter((item) => item.id !== id));
 					setPinnedId((current) => (current === id ? null : current));
 					try {
-						await request(`${API}/dismiss`, {
+						const data = await request(`${API}/dismiss`, {
 							method: "POST",
 							headers: { "content-type": "application/json" },
 							body: JSON.stringify({ ids: [id] }),
 						});
+						setUndoCount(Number(data.undoCount) || 0);
 					} catch (cause) {
 						setItems(snapshot);
 						setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
@@ -1174,14 +1553,15 @@ window.__ModuleLoader__.load({
 					loadSeq.current += 1;
 					setBusyAction("dismiss");
 					setResult(null);
-					setItems([]);
-					setPinnedId(null);
 					try {
-						await request(`${API}/dismiss`, {
+						const data = await request(`${API}/dismiss`, {
 							method: "POST",
 							headers: { "content-type": "application/json" },
 							body: JSON.stringify({ ids: wanted }),
 						});
+						setItems([]);
+						setPinnedId(null);
+						setUndoCount(Number(data.undoCount) || 0);
 					} catch (cause) {
 						setItems(snapshot);
 						setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
@@ -1193,16 +1573,70 @@ window.__ModuleLoader__.load({
 				[busy, items, t],
 			);
 
+			const undo = React.useCallback(
+				async () => {
+					if (busy || undoCount === 0) return;
+					busyRef.current = true;
+					loadSeq.current += 1;
+					setBusyAction("undo");
+					setResult(null);
+					let restored = false;
+					try {
+						await request(`${API}/undo`, { method: "POST" });
+						restored = true;
+					} catch (cause) {
+						setError(t("undoFailed", { message: String(cause?.message ?? cause) }));
+					}
+					busyRef.current = false;
+					try {
+						if (restored) await load(true);
+					} finally {
+						setBusyAction(null);
+					}
+				},
+				[busy, load, t, undoCount],
+			);
+
 			const openSession = React.useCallback(
-				(sessionId, itemId, anchor) => {
-					// 最近点开过的会话排到最前；切换可能导致组件重挂载，顺序也写进模块级缓存。
-					markSessionOpened(sessionId);
-					bumpRecent((value) => value + 1);
+				async (sessionId, itemId, anchor) => {
 					// 会话切换可能让组件重挂载，先把“面板开着 + 看的是哪条”同步写进模块状态。
 					panelState.open = true;
 					panelState.pinnedId = itemId ?? null;
 					setPinnedId(itemId ?? null);
+					setNotice(null);
+					panelState.notice = null;
 					if (itemId !== null && itemId !== undefined) markJumping(itemId);
+					let targetTurn = Number(anchor?.turn ?? 0) || 0;
+					let turnWasMissing = false;
+					try {
+						const query = new URLSearchParams({ sessionId });
+						if (targetTurn > 0) query.set("turn", String(targetTurn));
+						const located = await request(`${API}/locate?${query.toString()}`);
+						if (located?.sessionExists === false) {
+							markMissing(itemId);
+							if (itemId !== null && itemId !== undefined) clearJumping(itemId);
+							return;
+						}
+						// 会话恢复后先清掉旧的缺失标记；如果回合仍缺，下面会重新标记。
+						if (located?.sessionExists === true) clearMissing(itemId);
+						if (located?.turnCheckUnavailable === true) {
+							// 预检不可用只提示，不据此判定缺失。
+							const message = t("turnCheckUnavailable");
+							panelState.notice = message;
+							setNotice(message);
+						} else if (targetTurn > 0 && located?.turnExists === null) {
+							// 尾部窗口证明不了，交给下面按原回合尝试定位；不提前标缺失。
+						} else if (targetTurn > 0 && located?.turnExists === false) {
+							turnWasMissing = true;
+							markMissing(itemId);
+							targetTurn = Number(located?.latestTurn ?? 0) || 0;
+						}
+					} catch (cause) {
+						/* 预检失败不代表缺失：继续按原回合打开 */
+					}
+					// 最近点开过的会话排到最前；切换可能导致组件重挂载，顺序也写进模块级缓存。
+					markSessionOpened(sessionId);
+					bumpRecent((value) => value + 1);
 					let workspace = null;
 					try {
 						workspace = pluginCtx?.get?.("uiWorkspace") ?? null;
@@ -1212,7 +1646,13 @@ window.__ModuleLoader__.load({
 					if (workspace !== null && typeof workspace.openSession === "function") {
 						try {
 							workspace.openSession(sessionId);
-							revealTurn(anchor?.turn, sessionId, () => {
+							revealTurn(targetTurn, sessionId, (found) => {
+								if (found) {
+									if (!turnWasMissing) clearMissing(itemId);
+								} else if (targetTurn > 0 && turnWasMissing) {
+									// 预检已确认缺失才落标记；定位超时可能只是加载慢。
+									markMissing(itemId);
+								}
 								if (itemId !== null && itemId !== undefined) clearJumping(itemId);
 							});
 							return;
@@ -1223,7 +1663,7 @@ window.__ModuleLoader__.load({
 					if (itemId !== null && itemId !== undefined) clearJumping(itemId);
 					window.location.assign(`/?session=${encodeURIComponent(sessionId)}`);
 				},
-				[t, markJumping, clearJumping],
+				[t, markJumping, markMissing, clearMissing, clearJumping],
 			);
 			const copySuggestion = React.useCallback(
 				async (text) => {
@@ -1392,8 +1832,11 @@ window.__ModuleLoader__.load({
 								busyAction,
 								error,
 								result,
+								notice,
+								missingIds,
 								pinnedId,
 								jumpingId,
+								undoCount,
 								onClose: closePanel,
 								onRefresh: () => load(true),
 								onOpen: openSession,
@@ -1401,6 +1844,7 @@ window.__ModuleLoader__.load({
 								onSuggest: suggest,
 								onResume: restore,
 								onDismissAll: dismissAll,
+								onUndo: undo,
 							}),
 							document.body,
 						)
@@ -1439,8 +1883,9 @@ window.__ModuleLoader__.load({
 								: {}),
 						}),
 					});
-					setState("done");
 					window.dispatchEvent(new CustomEvent("dsh-planbox-dyb:changed"));
+					setState("idle");
+					return;
 				} catch (cause) {
 					setState("error");
 				}
@@ -1451,11 +1896,9 @@ window.__ModuleLoader__.load({
 			const label =
 				state === "busy"
 					? t("adding")
-					: state === "done"
-						? t("added")
-						: state === "error"
-							? t("addFailed")
-							: t("addPending");
+					: state === "error"
+						? t("addFailed")
+						: t("addPending");
 
 			return h(
 				"div",
@@ -1542,6 +1985,12 @@ window.__ModuleLoader__.load({
 				scrollTurnStart,
 				nudgeTurnRail,
 				nextStep,
+				splitKeywordLines,
+				joinKeywordLines,
+				readStoredMissing,
+				writeStoredMissing,
+				pruneMissingState,
+				resumeButtonLabel,
 			},
 		};
 	},
