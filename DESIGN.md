@@ -96,7 +96,7 @@ section `planbox-dyb:policy`（order 700）：要求模型在必须重启才能�
 4. 同一会话并发继续会被拒绝（“该会话正在继续中”），不同会话可并行；
 5. 不判断任务是否完成、不维护 `pending/resuming/done/failed`，进度由用户自己审核。
 
-## 6.1 自动继续（0.9.1）
+## 6.1 自动继续（0.9.0）
 
 `~/.dsh/planbox/auto-run.json` 保存自动继续状态：
 

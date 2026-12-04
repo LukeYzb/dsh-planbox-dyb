@@ -76,7 +76,7 @@
 
 - [x] LICENSE 与第三方许可核对（MIT；仓库只含自有代码，React 等运行时由 DSH 提供，不随包分发）
 - [x] 无外部网络请求、无凭据读取、无命令执行（宿主只读写 `~/.dsh/planbox` 与 DSH 会话接口；浏览器只请求本地 `/api/planbox/*`）
-- [ ] 0.9.1 自动继续：开关、启动续跑、空闲重启、supervisor/内置重启器实机验证
+- [ ] 0.9.0 自动继续：开关、启动续跑、空闲重启、supervisor/内置重启器实机验证
 - [ ] 系统提示注入可配置关闭（当前不可配置，后续版本加）
 - [x] 数据文件权限与隐私说明（OPERATIONS「安全与隐私」+「数据」；目录 0700、文件 0600，升级/迁移时 best-effort chmod）
 - [x] 模型工具不暴露恢复入口：只注册 `planbox_defer` / `planbox_list`，`planbox_resume` 仅由侧栏 UI 调用
