@@ -4,7 +4,7 @@
 
 DSH 插件：把“重启前没做完的活”变成可审核的计划任务。模型主动登记 + 兜底扫描 + 异常中断检测，用户在侧栏面板里查看详情、填建议、恢复或忽略。
 
-**状态：`0.8.7` 已发布；`0.9.0` 开发中（未发布）。** 代码与文档按分支管理：插件目录为 `dsh-planbox-dyb/`，发布分支为 `publish`。
+**状态：`0.8.7` 已发布；`0.9.0` 在 `snbc_win` 开发中（未发布）。** 插件目录为 `dsh-planbox-dyb/`；最终发布从合并后的 `main` 打包。
 
 **平台**：宿主 Windows / macOS；客户端为 DSH Web。Linux 与 iOS/iPadOS 未实机验证，不再作为兼容承诺。
 
@@ -69,24 +69,26 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 
 | 分支 | 用途 | 当前版本 |
 |---|---|---|
-| `main` | 设计/安装/使用/发布文档，不放代码 | — |
-| `publish` | 发布分支：0.8.7（含侧栏入口靠右） | 0.8.7 |
-| `mac` | macOS 设备工作分支（仍为 0.7.0，待同步） | 0.7.0 |
-| `snbc_win` | Windows 设备开发分支 | 0.6.0 |
+| `main` | 发布分支：合并后的稳定代码与文档；打包从这里进行 | 0.8.7 |
+| `snbc_win` | Windows 开发分支：0.9.0 功能开发与 Windows 验证 | 0.9.0（待 Mac） |
+| `mac` | macOS 设备验证分支 | 0.7.0 |
 
-- 文档改动先落 `main`，再同步到 `publish` / 设备分支；
-- 功能改动先进设备分支，测试通过后再决定是否合入发布分支；
-- 发布打包从 `publish` 的 `dsh-planbox-dyb/` 目录进行，不要从 main 打；
-- GitHub 镜像的 `main` 直接对应发布代码；CodeArts 的 `main` 只放文档。
+- 功能改动先落 `snbc_win`，Windows 测试通过后交给 macOS 实机验证；
+- macOS 验证通过后把 `snbc_win` 合并到 `main`，再从 `main` 的 `dsh-planbox-dyb/` 打包发布；
+- `publish` 分支已删除；`main`/`snbc_win` 的历史保留在 `archive/*` 标签中。
 
 ## 取代码
 
 ```bash
-git clone --branch publish git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
+git clone --branch main git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
 cd dsh-planbox-dyb
 ```
 
-开发 Windows 分支时把 `--branch publish` 换成 `--branch snbc_win`。安装步骤见 [INSTALL.md](./INSTALL.md)。
+开发 0.9.0 时切换到 `snbc_win`：
+
+```bash
+git switch snbc_win
+```
 
 ## 远端
 
@@ -108,7 +110,7 @@ git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3
 
 **PlanBox** is a DSH plugin that turns unfinished work from before a restart into reviewable plan tasks. It combines model registration, fallback scanning, and interrupted-turn detection; you review the details, fill a continuation suggestion, resume, or dismiss from the sidebar.
 
-**Status:** `0.8.7` is published; `0.9.0` is in development (not published).
+**Status:** `0.8.7` is published; `0.9.0` is in development on `snbc_win` (not published).
 
 **Platform:** host on Windows and macOS; client is DSH Web. Linux and iOS/iPadOS are not claimed as verified platforms.
 
