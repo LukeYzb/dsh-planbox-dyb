@@ -27,7 +27,10 @@ DSH 重启后，上一轮的收尾工作可能中断。插件用「计划任务�
 数据目录：`~/.dsh/planbox/`
 
 - `pending.json`：`{ version: 1, items: [...] }`，登记队列；
-- `dismissed.json`：`{ [sessionId]: timestamp }`，忽略扫描结果，直到该会话再次更新。
+- `dismissed.json`：`{ [sessionId]: timestamp }`，忽略扫描结果，直到该会话再次更新；
+- `config.json`：`keywords[]` / `excludeKeywords[]`，面板设置读写；
+- `undo.json`：最多 100 步忽略撤回记录，保存被删除的队列项和忽略前状态；
+- `scan-cache.json`：按会话保存 `updatedAt` / 检测结果 / 写入时间，10 分钟复用窗口、200 会话上限；配置或撤回会使缓存失效。
 
 登记项关键字段：
 

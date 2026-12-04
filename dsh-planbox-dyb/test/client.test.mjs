@@ -70,11 +70,12 @@ function loadClientModule() {
 
 
 /** 带 hooks 的假 React + 强制 open=true：用来真正执行组件体，抓未定义引用这类运行时错误。 */
-function loadForRender(source) {
-  const patched = source.replace(
+function loadForRender(source, patches = []) {
+  let patched = source.replace(
     'const [open, setOpen] = React.useState(panelState.open);',
     'const [open, setOpen] = React.useState(true);',
   );
+  for (const [from, to] of patches) patched = patched.replace(from, to);
   const window = {
     __ModuleLoader__: {
       load(definition) {
@@ -616,6 +617,35 @@ test('keyword textarea helpers trim, drop blanks and join with newlines', () => 
   assert.equal(joinKeywordLines([' 重启后继续 ', '', '不用重启']), '重启后继续' + nl + '不用重启');
   assert.deepEqual(splitKeywordLines(null), []);
   assert.equal(joinKeywordLines(null), '');
+});
+
+test('the keyword settings view renders two textareas', () => {
+  const module = loadForRender(source, [
+    [
+      'const [settingsOpen, setSettingsOpen] = React.useState(false);',
+      'const [settingsOpen, setSettingsOpen] = React.useState(true);',
+    ],
+  ]);
+  const Action = module.__test.AutoResumeAction;
+  const tree = Action({ wide: true });
+  const found = [];
+  const visit = (node) => {
+    if (node === null || node === undefined) return;
+    if (Array.isArray(node)) {
+      for (const child of node) visit(child);
+      return;
+    }
+    if (typeof node !== 'object') return;
+    if (node.type === 'textarea') found.push(node);
+    if (typeof node.type === 'function') {
+      visit(node.type(node.props));
+      return;
+    }
+    for (const child of node.children ?? []) visit(child);
+  };
+  visit(tree);
+  assert.equal(found.length, 2);
+  assert.ok(found.every((node) => typeof node.props?.value === 'string'));
 });
 
 test('the sidebar entry and its panel render without throwing', () => {

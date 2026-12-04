@@ -109,13 +109,16 @@ Remove-Item "$env:USERPROFILE\.dsh\planbox" -Recurse -Force
 |---|---|
 | `~/.dsh/planbox/pending.json` | 已登记的计划队列 |
 | `~/.dsh/planbox/dismissed.json` | 已忽略的扫描/异常项（会话更新后失效） |
+| `~/.dsh/planbox/config.json` | 触发词/排除词设置 |
+| `~/.dsh/planbox/undo.json` | 最近 100 步忽略撤回记录 |
+| `~/.dsh/planbox/scan-cache.json` | 按会话持久化扫描缓存（可安全删除） |
 
 可用 `DSH_PLANBOX_DIR` 覆盖数据目录；`DSH_PLANBOX_ABNORMAL_DAYS` 控制异常中断回溯天数。
 
 ## 常见问题
 
 **`dsh plugin add` 报 registry 不可达**  
-先确认网络和 registry 配置；也可以按上面的源码方式安装。npm latest 为 `0.8.7`。
+先确认网络和 registry 配置；也可以按上面的源码方式安装。npm latest 为 `0.8.7`，`0.9.0` 开发中。
 
 **profile 里出现两个同名条目 / 链接指向旧目录**  
 检查 `dependencies` 和 `node_modules` 是否都指向当前仓库的 `dsh-planbox-dyb/`。旧版本可能指向仓库根目录，重跑安装脚本即可修正。
