@@ -1676,8 +1676,11 @@ export async function resumeSelected(ctx, store, options = {}) {
 // 自动继续：启动后自动续跑 + 空闲自动重启
 // ---------------------------------------------------------------------------
 
-/** 本进程的启动标识；插件热重载不会改变它，避免同一进程重复续跑。 */
-export const PROCESS_BOOT_ID = `${process.pid}:${Math.round(Date.now() - performance.now())}`;
+/** 本进程的启动标识；缓存在 globalThis 上，热重载重新求值也保持不变。 */
+const BOOT_ID_KEY = Symbol.for('dsh-planbox-dyb:boot-id');
+export const PROCESS_BOOT_ID =
+  globalThis[BOOT_ID_KEY] ??
+  (globalThis[BOOT_ID_KEY] = `${process.pid}:${Math.round(performance.timeOrigin)}`);
 
 const AUTO_RUN_FILE = 'auto-run.json';
 /** 自动续跑最多尝试次数（同一指纹）。 */
