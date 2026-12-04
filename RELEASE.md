@@ -15,11 +15,12 @@
 
 | 项 | 现状 | 需要 |
 |---|---|---|
-| 干净 profile 的 UI 冒烟 | tarball/npm 安装、dump-config 已验证 | 启动 DSH 后的 UI 冒烟 |
+| 干净 profile 的 UI 冒烟 | Windows 已走查；0.9.0 tarball 安装待 macOS/发布前复验 | 发布前补 0.9.0 tgz 安装证据 |
 | CI | 无 | 用 `npm test`（已包含两套测试）接 GitHub Actions 或等价流水线 |
 | 截图 / GIF | 中英各三张 0.9.0 界面示意已加入 | 正式上架前仍建议换真实截图 |
-| 行内与详情元信息去重 | 0.9.0 已实现：详情只留精确时间 | 待专家验收与 macOS 验证 |
-| 关键词/撤回/缓存/跳转 | 0.9.0 开发中 | 专家验收、Windows 复跑、macOS 实机验证 |
+| 行内与详情元信息去重 | 0.9.0 已实现：详情只留精确时间 | 已走查 |
+| 关键词/撤回/缓存/跳转 | 0.9.0 已实现；Windows UI 已走查 | 专家最终复核 + macOS 实机验证 |
+| 模型恢复入口 | 已移除模型 `planbox_resume`；仅 UI 可恢复 | 无（后续若恢复需审批） |
 | 命名空间 | 数据目录 / API / 工具名较通用 | 后续版本建议加 `-dyb` 前缀并迁移 |
 | 系统提示开关 | 目前全局注入 | 后续版本可加配置关闭 |
 
@@ -44,7 +45,7 @@
 - [x] 加 `keywords`：`dsh`, `dsh-plugin`, `deepseek-harness`, `plan`, `resume`
 - [x] 加 `engines`（Node ≥ 20）
 - [x] `files` 包含 `LICENSE` / `README.md`，不包含测试、临时文件
-- [x] `npm pack --dry-run` 检查 tarball 内容（0.9.0：14 个文件 / 574.2 kB；0.8.7：313.2 kB）
+- [x] `npm pack --dry-run` 检查 tarball 内容（0.9.0：14 个文件 / 575.1 kB；0.8.7：313.2 kB）
 
 ### 安装与运行
 
@@ -75,7 +76,8 @@
 - [x] LICENSE 与第三方许可核对（MIT；仓库只含自有代码，React 等运行时由 DSH 提供，不随包分发）
 - [x] 无外部网络请求、无凭据读取、无命令执行（宿主只读写 `~/.dsh/planbox` 与 DSH 会话接口；浏览器只请求本地 `/api/planbox/*`）
 - [ ] 系统提示注入可配置关闭（当前不可配置，后续版本加）
-- [x] 数据文件权限与隐私说明（OPERATIONS「安全与隐私」+「数据」；目录 0700、文件 0600）
+- [x] 数据文件权限与隐私说明（OPERATIONS「安全与隐私」+「数据」；目录 0700、文件 0600，升级/迁移时 best-effort chmod）
+- [x] 模型工具不暴露恢复入口：只注册 `planbox_defer` / `planbox_list`，`planbox_resume` 仅由侧栏 UI 调用
 
 ## 0.8.3 Windows 验证记录（已发布）
 
@@ -128,7 +130,7 @@
 
 - 功能：关键词配置 + 面板齿轮设置、100 步持久化撤回栈、按会话持久化扫描缓存、`/locate` 跳转预检、详情元信息去重；
 - Windows 宿主 70 / 客户端 22 通过；两种 `node --check` 通过；
-- tarball dry-run：14 个文件、574.2 kB；
+- tarball dry-run：14 个文件、575.1 kB；
 - 专家评审：首轮 5 位专家 NO-GO；已修复 `/locate` 未知状态、撤回空步、恢复 missing id、缓存刷新、权限与截图缺口；最终代码仍待 macOS 验证和专家复核；
 - Windows UI 走查通过（2026-12-04）：设置保存、单条/全部忽略撤回、撤回中提示、会话/回合缺失徽标、缺口不再复现；
 - **macOS 0.9.0 未验证**：需复跑 70 + 22 与同一组 UI 走查，完成前不发布；

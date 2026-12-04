@@ -1277,6 +1277,18 @@ window.__ModuleLoader__.load({
 			}, [missingIds]);
 
 			React.useEffect(() => {
+				if (items.length === 0) return;
+				const valid = new Set(items.map((item) => item.id));
+				setMissingIds((previous) => {
+					const next = new Set([...previous].filter((id) => valid.has(id)));
+					if (next.size === previous.size) return previous;
+					panelState.missingIds = next;
+					writeStoredMissing(next);
+					return next;
+				});
+			}, [items]);
+
+			React.useEffect(() => {
 				const syncJumping = () => setJumpingState(panelState.jumpingId);
 				window.addEventListener("dsh-planbox-dyb:jumping", syncJumping);
 				return () => window.removeEventListener("dsh-planbox-dyb:jumping", syncJumping);
@@ -1288,13 +1300,15 @@ window.__ModuleLoader__.load({
 				emitJumping();
 			}, []);
 
-			const markMissing = React.useCallback((id) => {
+			const markMissing = React.useCallback((id, persist = true) => {
 				if (id === null || id === undefined) return;
 				if (!panelState.missingIds.has(id)) {
 					const next = new Set(panelState.missingIds);
 					next.add(id);
 					panelState.missingIds = next;
-					writeStoredMissing(next);
+					if (persist) writeStoredMissing(next);
+				} else if (persist) {
+					writeStoredMissing(panelState.missingIds);
 				}
 				setMissingIds((previous) => (previous.has(id) ? previous : new Set(panelState.missingIds)));
 			}, []);
@@ -1524,20 +1538,20 @@ window.__ModuleLoader__.load({
 						// 会话恢复后先清掉旧的缺失标记；如果回合仍缺，下面会重新标记。
 						if (located?.sessionExists === true) clearMissing(itemId);
 						if (located?.turnCheckUnavailable === true) {
-							if (targetTurn > 0) markMissing(itemId);
+							if (targetTurn > 0) markMissing(itemId, false);
 							const message = t("turnCheckUnavailable");
 							panelState.notice = message;
 							setNotice(message);
 						} else if (targetTurn > 0 && located?.turnExists === null) {
 							// 尾部窗口无法证明回合存在时，行内先标缺失；若实际还能定位，下面会清除。
-							markMissing(itemId);
+							markMissing(itemId, false);
 						} else if (targetTurn > 0 && located?.turnExists === false) {
 							turnWasMissing = true;
 							markMissing(itemId);
 							targetTurn = Number(located?.latestTurn ?? 0) || 0;
 						}
 					} catch (cause) {
-						if (targetTurn > 0) markMissing(itemId);
+						if (targetTurn > 0) markMissing(itemId, false);
 						/* 预检不可用时继续按原回合打开，避免因接口失败阻断跳转 */
 					}
 					// 最近点开过的会话排到最前；切换可能导致组件重挂载，顺序也写进模块级缓存。
@@ -1556,7 +1570,7 @@ window.__ModuleLoader__.load({
 								if (found) {
 									if (!turnWasMissing) clearMissing(itemId);
 								} else if (targetTurn > 0) {
-									markMissing(itemId);
+									markMissing(itemId, false);
 								}
 								if (itemId !== null && itemId !== undefined) clearJumping(itemId);
 							});
