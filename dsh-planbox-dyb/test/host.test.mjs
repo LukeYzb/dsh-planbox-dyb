@@ -1061,6 +1061,148 @@ test('the dismiss route accepts abnormal ids', async () => {
   assert.ok(store.dismissed().s1 > 0);
 });
 
+test('locate route preflights session and turn existence', async () => {
+  const { ctx } = fakeHost({
+    sessions: [{ sessionId: 's1', updatedAt: 3_000, running: false, projections: { values: { title: '定位' } } }],
+    events: { s1: [userEvent('做完了', { kind: 'user' }, 1_000), turnEndEvent('completed', {}, 2_000)] },
+  });
+  const store = tempStore();
+  const routes = new Map();
+  const connection = {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  };
+  registerRoutes(ctx, store, connection);
+  const handler = routes.get('/api/planbox/locate');
+  assert.ok(handler, 'locate route registered');
+
+  const existing = await handler.fetch(
+    new Request('http://localhost/api/planbox/locate?sessionId=s1&turn=1'),
+  );
+  assert.equal(existing.status, 200);
+  assert.deepEqual(await existing.json(), {
+    ok: true,
+    sessionExists: true,
+    turnExists: true,
+    latestTurn: 1,
+  });
+
+  const missingTurn = await handler.fetch(
+    new Request('http://localhost/api/planbox/locate?sessionId=s1&turn=99'),
+  );
+  assert.deepEqual(await missingTurn.json(), {
+    ok: true,
+    sessionExists: true,
+    turnExists: false,
+    latestTurn: 1,
+  });
+
+  const missingSession = await handler.fetch(
+    new Request('http://localhost/api/planbox/locate?sessionId=nope&turn=1'),
+  );
+  assert.deepEqual(await missingSession.json(), {
+    ok: true,
+    sessionExists: false,
+    turnExists: false,
+    latestTurn: 0,
+  });
+});
+
+test('undo restores a queue entry and its previous dismissal state', async () => {
+  const store = tempStore();
+  const entry = deferTask(store, { sessionId: 'u1', title: '撤回任务', prompt: '继续' });
+  store.dismiss('s1', 1_000);
+  store.scanCache = {
+    at: 2_000,
+    value: {
+      items: [{ id: 'abnormal:s1', sessionId: 's1', updatedAt: 2_000 }],
+      scannedAt: 2_000,
+    },
+  };
+  const routes = new Map();
+  const connection = {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  };
+  registerRoutes({}, store, connection);
+
+  const dismiss = routes.get('/api/planbox/dismiss');
+  const response = await dismiss.fetch(
+    new Request('http://localhost/api/planbox/dismiss', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ids: [entry.id, 'abnormal:s1'] }),
+    }),
+  );
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).undoCount, 1);
+  assert.equal(store.queue().length, 0);
+  assert.equal(store.dismissed().s1, 2_000);
+  assert.equal(store.undoCount(), 1);
+
+  const undo = routes.get('/api/planbox/undo');
+  const undone = await undo.fetch(new Request('http://localhost/api/planbox/undo', { method: 'POST' }));
+  assert.equal(undone.status, 200);
+  const data = await undone.json();
+  assert.equal(data.queueRestored, 1);
+  assert.equal(data.dismissedRestored, 1);
+  assert.equal(data.undoCount, 0);
+  assert.equal(store.queue().length, 1);
+  assert.equal(store.dismissed().s1, 1_000);
+  assert.equal(store.scanCache, null);
+
+  const empty = await undo.fetch(new Request('http://localhost/api/planbox/undo', { method: 'POST' }));
+  assert.equal(empty.status, 409);
+});
+
+test('undo history is capped at 100 steps', () => {
+  const store = tempStore();
+  for (let index = 0; index < 105; index += 1) {
+    store.pushUndo({ queue: [], dismissed: [] });
+  }
+  assert.equal(store.undoCount(), 100);
+  store.popUndo();
+  assert.equal(store.undoCount(), 99);
+});
+
+test('persistent scan cache is reused across store instances and capped', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-planbox-cache-'));
+  const store = createStore({ dataDir: dir });
+  const { ctx } = fakeHost();
+  const first = await scanCandidates(ctx, store, { refresh: true, now: 4_000 });
+  assert.equal(first.items.length, 1);
+  assert.ok(fs.existsSync(store.scanFile));
+  const cached = createStore({ dataDir: dir });
+  assert.equal(Object.keys(cached.scanSessions()).length, 2);
+
+  const originalEvents = ctx.sessionController.events;
+  ctx.sessionController.events = async () => {
+    throw new Error('不该重读未变化的会话');
+  };
+  const second = await scanCandidates(ctx, cached, { refresh: true, now: 4_500 });
+  assert.equal(second.items.length, 1);
+  assert.equal(second.items[0].sessionId, 's1');
+  ctx.sessionController.events = originalEvents;
+
+  const sessions = {};
+  for (let index = 0; index < 205; index += 1) {
+    sessions[`s${index}`] = { updatedAt: index + 1, at: index + 1, item: null };
+  }
+  cached.saveScanSessions(sessions);
+  assert.equal(Object.keys(cached.scanSessions()).length, 200);
+
+  cached.saveConfig({ keywords: ['检查部署'] });
+  assert.equal(fs.existsSync(cached.scanFile), false);
+});
+
 test('resumeSelected can resume an abnormal item by id', async () => {
   const { ctx, prompts } = fakeHost({
     sessions: [

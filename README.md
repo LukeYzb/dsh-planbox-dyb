@@ -4,7 +4,7 @@
 
 DSH 插件：把“重启前没做完的活”变成可审核的计划任务。模型主动登记 + 兜底扫描 + 异常中断检测，用户在侧栏面板里查看详情、填建议、恢复或忽略。
 
-**状态：`0.8.7` 已发布（npm latest，2026-12-04）。** 代码与文档按分支管理：插件目录为 `dsh-planbox-dyb/`，发布分支为 `publish`。
+**状态：`0.8.7` 已发布；`0.9.0` 开发中（未发布）。** 代码与文档按分支管理：插件目录为 `dsh-planbox-dyb/`，发布分支为 `publish`。
 
 **平台**：宿主 Windows / macOS；客户端为 DSH Web。Linux 与 iOS/iPadOS 未实机验证，不再作为兼容承诺。
 
@@ -19,7 +19,7 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 
 **PlanBox** is a DSH plugin that turns unfinished work from before a restart into reviewable plan tasks. It combines model registration, fallback scanning, and interrupted-turn detection; you review the details, fill a continuation suggestion, resume, or dismiss from the sidebar.
 
-**Status:** `0.8.7` is published (npm latest, 2026-12-04).
+**Status:** `0.8.7` is published; `0.9.0` is in development (not published).
 
 **Platform:** host on Windows and macOS; client is DSH Web. Linux and iOS/iPadOS are not claimed as verified platforms.
 
@@ -38,7 +38,9 @@ The other documents in this repository are currently in Chinese.
 - **先看详情再决定**：说明、回合锚点、下一步、涉及文件与验证命令直接展开。
 - **建议不发送**：自动生成续跑建议并填入输入框，发不发由你决定。
 - **中断一键继续**：给当前所有异常中断任务逐条发送「继续」。
-- **点行跳回合**：点整行跳到对应会话，并从该回合开头定位。
+- **点行跳回合**：会话不存在时不跳转；回合不存在时跳到最新回合，并在面板内保留提示。
+- **关键词可配置**：面板右上角设置里维护触发词/排除词，保存到本地 `config.json`。
+- **撤回忽略**：单条/全部忽略都进入 100 步持久化撤回栈，底部「撤回」恢复上一步。
 
 ![PlanBox 面板总览](dsh-planbox-dyb/assets/screenshots/01-panel.png)
 
@@ -61,7 +63,8 @@ The other documents in this repository are currently in Chinese.
 *界面示意（模拟数据）。*
 
 5. **中断恢复**：点「中断恢复」会给当前面板里**所有异常中断的任务**逐条发送一句「继续」；投递成功后删除记录，不跟踪完成状态。
-6. **忽略**：单条「忽略」删除一条；「全部忽略」确认后清空当前列表，点确认框以外会取消确认。
+6. **忽略与撤回**：单条「忽略」或「全部忽略」都会进入撤回栈，不再弹全部忽略确认；点底部「撤回」恢复上一步，最多保留 100 步。
+7. **设置关键词**：点面板右上角齿轮，编辑「触发词」和「排除词」，每行一个；保存后下一次扫描生效。默认数据目录为 `~/.dsh/planbox/config.json`，可用 `DSH_PLANBOX_DIR` 覆盖数据目录。
 
 ## 文档
 

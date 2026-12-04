@@ -48,6 +48,8 @@ function migrateLegacyData(target) {
   }
 }
 const SCAN_TTL_MS = 30_000;
+/** 按会话持久化缓存的复用窗口；会话 updatedAt 不变时直接复用，避免重启后重读全部会话。 */
+const SCAN_PERSIST_TTL_MS = 10 * 60 * 1000;
 /** 单次扫描最多冷读多少个最近会话（按更新时间倒序）。 */
 const SCAN_MAX_SESSIONS = 80;
 /** 扫描时并发读取会话尾部的路数。 */
@@ -402,12 +404,16 @@ export function createStore(options = {}) {
   const queueFile = path.join(dataDir, 'pending.json');
   const dismissedFile = path.join(dataDir, 'dismissed.json');
   const configFile = path.join(dataDir, 'config.json');
+  const undoFile = path.join(dataDir, 'undo.json');
+  const scanFile = path.join(dataDir, 'scan-cache.json');
 
   const store = {
     dataDir,
     queueFile,
     dismissedFile,
     configFile,
+    undoFile,
+    scanFile,
     scanCache: null,
     scanEpoch: 0,
     scanRefresh: null,
@@ -430,6 +436,40 @@ export function createStore(options = {}) {
       store.scanEpoch = (store.scanEpoch ?? 0) + 1;
       store.scanCache = null;
       store.scanRefresh = null;
+      try {
+        fs.rmSync(store.scanFile, { force: true });
+      } catch {
+        /* 缓存删除失败不阻塞主流程 */
+      }
+    },
+
+    /** 读取按会话持久化的扫描缓存；文件损坏时 readJson 会先备份再回退。 */
+    scanSessions() {
+      const value = readJson(store.scanFile, { version: 1, sessions: {} });
+      const sessions = value && typeof value.sessions === 'object' ? value.sessions : {};
+      const result = {};
+      for (const [sessionId, entry] of Object.entries(sessions)) {
+        if (typeof sessionId !== 'string' || entry === null || typeof entry !== 'object') continue;
+        if (!Number.isFinite(Number(entry.updatedAt))) continue;
+        result[sessionId] = {
+          updatedAt: Number(entry.updatedAt),
+          at: Number(entry.at) || 0,
+          item: entry.item ?? null,
+        };
+      }
+      return result;
+    },
+
+    /** 批量保存扫描缓存，最多保留最近 200 个会话。 */
+    saveScanSessions(sessions) {
+      const entries = Object.entries(sessions ?? {})
+        .filter(([sessionId, entry]) => typeof sessionId === 'string' && entry && typeof entry === 'object')
+        .sort((left, right) => Number(right[1].at ?? 0) - Number(left[1].at ?? 0))
+        .slice(0, 200);
+      writeJsonAtomic(store.scanFile, {
+        version: 1,
+        sessions: Object.fromEntries(entries),
+      });
     },
 
     /** 当前登记队列。 */
@@ -464,6 +504,75 @@ export function createStore(options = {}) {
       const after = before.filter((item) => !wanted.has(item.id));
       if (after.length !== before.length) writeJsonAtomic(queueFile, { version: 1, items: after });
       return before.length - after.length;
+    },
+
+    /** 撤回历史：最多保留 100 步。 */
+    undoHistory() {
+      const value = readJson(undoFile, { version: 1, items: [] });
+      return value && Array.isArray(value.items) ? value.items : [];
+    },
+
+    /** 当前可撤回步数。 */
+    undoCount() {
+      return store.undoHistory().length;
+    },
+
+    /** 记录一次忽略操作；单条与全部忽略各占一步。 */
+    pushUndo(record) {
+      const items = store.undoHistory();
+      items.push({
+        at: Date.now(),
+        queue: Array.isArray(record?.queue) ? record.queue : [],
+        dismissed: Array.isArray(record?.dismissed) ? record.dismissed : [],
+      });
+      while (items.length > 100) items.shift();
+      writeJsonAtomic(undoFile, { version: 1, items });
+      return items.length;
+    },
+
+    /** 取出最近一步撤回记录；没有时返回 null。 */
+    popUndo() {
+      const items = store.undoHistory();
+      const record = items.pop();
+      if (record === undefined) return null;
+      writeJsonAtomic(undoFile, { version: 1, items });
+      return record;
+    },
+
+    /** 把被删除的登记项按 id 去重后放回队列。 */
+    restoreQueue(entries) {
+      const wanted = (Array.isArray(entries) ? entries : []).filter(
+        (entry) => entry && typeof entry.id === 'string' && typeof entry.sessionId === 'string',
+      );
+      if (wanted.length === 0) return 0;
+      const current = store.queue();
+      const ids = new Set(current.map((entry) => entry.id));
+      const restored = wanted.filter((entry) => !ids.has(entry.id));
+      if (restored.length === 0) return 0;
+      writeJsonAtomic(queueFile, { version: 1, items: [...restored, ...current] });
+      return restored.length;
+    },
+
+    /** 恢复忽略记录：previous 为空表示这次之前没有忽略记录。 */
+    restoreDismissed(entries) {
+      const list = Array.isArray(entries) ? entries : [];
+      if (list.length === 0) return 0;
+      const dismissed = store.dismissed();
+      let changed = 0;
+      for (const entry of list) {
+        if (!entry || typeof entry.sessionId !== 'string') continue;
+        if (entry.previous === null || entry.previous === undefined) {
+          if (entry.sessionId in dismissed) {
+            delete dismissed[entry.sessionId];
+            changed += 1;
+          }
+        } else {
+          dismissed[entry.sessionId] = Number(entry.previous) || 0;
+          changed += 1;
+        }
+      }
+      if (changed > 0) writeJsonAtomic(dismissedFile, dismissed);
+      return changed;
     },
 
     /** 会话 id -> 忽略时间。 */
@@ -805,6 +914,8 @@ export async function scanCandidates(ctx, store, options = {}) {
 
   const epoch = store.scanEpoch ?? 0;
   const controller = withTimeout(options.signal, 20_000);
+  const persisted = store.scanSessions();
+  const nextSessions = { ...persisted };
   const items = [];
   let scanError;
 
@@ -829,13 +940,24 @@ export async function scanCandidates(ctx, store, options = {}) {
         const index = cursor;
         cursor += 1;
         const summary = ordered[index];
+        const cached = persisted[summary.sessionId];
+        const updatedAt = Number(summary.updatedAt ?? 0);
+        if (
+          updatedAt > 0 &&
+          cached &&
+          cached.updatedAt === updatedAt &&
+          now - cached.at <= SCAN_PERSIST_TTL_MS
+        ) {
+          settled[index] = cached.item;
+          continue;
+        }
         try {
           const page = await ctx.sessionController.events(
             { address: { kind: 'session', sessionId: summary.sessionId }, maxMessages: 80 },
             controller,
           );
           const records = page?.records;
-          settled[index] = detectCandidate(
+          const item = detectCandidate(
             summary,
             tailMessages(records),
             tailTurnState(records),
@@ -848,6 +970,10 @@ export async function scanCandidates(ctx, store, options = {}) {
               excludeKeywords: keywordConfig.excludeKeywords,
             },
           );
+          settled[index] = item;
+          if (updatedAt > 0) {
+            nextSessions[summary.sessionId] = { updatedAt, at: now, item: item ?? null };
+          }
         } catch {
           settled[index] = null;
         }
@@ -874,6 +1000,13 @@ export async function scanCandidates(ctx, store, options = {}) {
   };
   if ((store.scanEpoch ?? 0) === epoch) {
     store.scanCache = { at: now, value };
+    if (scanError === undefined) {
+      try {
+        store.saveScanSessions(nextSessions);
+      } catch {
+        /* 缓存写入失败不影响本次结果 */
+      }
+    }
   }
   return value;
 }
@@ -1336,14 +1469,61 @@ export function registerRoutes(ctx, store, connection) {
 
   disposers.push(
     connection.fetch.register({
+      path: '/api/planbox/locate',
+      methods: ['GET'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        try {
+          const params = new URL(request.url).searchParams;
+          const sessionId = params.get('sessionId') ?? '';
+          const requested = Number(params.get('turn') ?? 0) || 0;
+          if (sessionId === '') return json(400, { ok: false, message: '缺少 sessionId' });
+          const controller = withTimeout(undefined, 8_000);
+          const listed = await ctx.sessionController.list({}, controller);
+          const exists = (listed?.items ?? []).some((summary) => summary?.sessionId === sessionId);
+          if (!exists) return json(200, { ok: true, sessionExists: false, turnExists: false, latestTurn: 0 });
+          let latestTurn = 0;
+          let turnExists = false;
+          try {
+            const page = await ctx.sessionController.events(
+              { address: { kind: 'session', sessionId }, maxMessages: 200 },
+              controller,
+            );
+            for (const record of page?.records ?? []) {
+              const event = record && record.type === 'event' ? record.event : null;
+              const turn = Number(event?.data?.turn ?? 0) || 0;
+              if (turn > 0) {
+                latestTurn = Math.max(latestTurn, turn);
+                if (turn === requested) turnExists = true;
+              }
+            }
+            if (latestTurn === 0) latestTurn = Number(anchorOf(page?.records)?.turn ?? 0) || 0;
+          } catch {
+            /* 读事件失败时保留会话存在的结果，客户端按最新回合处理 */
+          }
+          return json(200, {
+            ok: true,
+            sessionExists: true,
+            turnExists: requested === 0 || turnExists,
+            latestTurn,
+          });
+        } catch (error) {
+          return json(500, { ok: false, message: String(error?.message ?? error) });
+        }
+      },
+    }),
+  );
+
+  disposers.push(
+    connection.fetch.register({
       path: '/api/planbox/pending',
       methods: ['GET'],
       requestBody: 'buffered',
       fetch: async (request) => {
         try {
-          const refresh = new URL(request.url).searchParams.get('refresh') === '1';
-          const pending = await collectPending(ctx, store, { refresh });
-          return json(200, { ok: true, ...pending });
+          const refreshing = new URL(request.url).searchParams.get('refresh') === '1';
+          const pending = await collectPending(ctx, store, { refresh: refreshing });
+          return json(200, { ok: true, ...pending, undoCount: store.undoCount() });
         } catch (error) {
           return json(500, { ok: false, message: String(error?.message ?? error) });
         }
@@ -1412,7 +1592,8 @@ export function registerRoutes(ctx, store, connection) {
           const ids = Array.isArray(body?.ids) ? body.ids.filter((id) => typeof id === 'string') : [];
           const cacheItems = store.scanCache?.value?.items ?? [];
           const byId = new Map(cacheItems.map((item) => [item.id, item]));
-          const sessionByQueueId = new Map(store.queue().map((entry) => [entry.id, entry.sessionId]));
+          const queueById = new Map(store.queue().map((entry) => [entry.id, entry]));
+          const dismissedBefore = store.dismissed();
           const queueIds = [];
           const dismissals = [];
           const doneIds = new Set();
@@ -1422,21 +1603,60 @@ export function registerRoutes(ctx, store, connection) {
             if (id.startsWith('queue:')) {
               queueIds.push(id);
               doneIds.add(id);
-              const sessionId = sessionByQueueId.get(id);
+              const sessionId = queueById.get(id)?.sessionId;
               if (sessionId !== undefined) doneSessions.add(sessionId);
             } else if (id.startsWith('scan:') || id.startsWith('abnormal:')) {
               const item = byId.get(id);
               const sessionId = item?.sessionId ?? id.slice(id.indexOf(':') + 1);
-              dismissals.push({ sessionId, at: item?.updatedAt });
+              dismissals.push({
+                sessionId,
+                at: item?.updatedAt,
+                previous: dismissedBefore[sessionId] ?? null,
+              });
               doneIds.add(id);
               doneSessions.add(sessionId);
             }
           }
-          // 批量一次落盘：删除登记 + 写忽略记录。
+          // 批量一次落盘：删除登记 + 写忽略记录，并把这一步放入撤回栈。
+          if (doneIds.size > 0) {
+            store.pushUndo({
+              queue: queueIds.map((id) => queueById.get(id)).filter(Boolean),
+              dismissed: dismissals.map(({ sessionId, previous }) => ({ sessionId, previous })),
+            });
+          }
           if (queueIds.length > 0) store.remove(queueIds);
-          if (dismissals.length > 0) store.dismissMany(dismissals);
+          if (dismissals.length > 0) {
+            store.dismissMany(dismissals.map(({ sessionId, at }) => ({ sessionId, at })));
+          }
           forgetFromCache(store, doneIds, doneSessions);
-          return json(200, { ok: true });
+          return json(200, { ok: true, undoCount: store.undoCount() });
+        } catch (error) {
+          return json(500, { ok: false, message: String(error?.message ?? error) });
+        }
+      },
+    }),
+  );
+
+  disposers.push(
+    connection.fetch.register({
+      path: '/api/planbox/undo',
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: async () => {
+        try {
+          const record = store.popUndo();
+          if (record === null) {
+            return json(409, { ok: false, message: '没有可撤回的忽略操作' });
+          }
+          const queueRestored = store.restoreQueue(record.queue);
+          const dismissedRestored = store.restoreDismissed(record.dismissed);
+          store.invalidateScan();
+          return json(200, {
+            ok: true,
+            queueRestored,
+            dismissedRestored,
+            undoCount: store.undoCount(),
+          });
         } catch (error) {
           return json(500, { ok: false, message: String(error?.message ?? error) });
         }

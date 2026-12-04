@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({
 		const NS = "planbox";
 		const API = "/api/planbox";
 		const POLL_MS = 60_000;
-		const CLIENT_VERSION = "0.8.7";
+		const CLIENT_VERSION = "0.9.0";
 
 		const FALLBACK = {
 			open: "计划任务",
@@ -49,10 +49,17 @@ window.__ModuleLoader__.load({
 			anchorTurnSeq: "第 {turn} 轮 · #{seq}",
 			anchorSeq: "消息 #{seq}",
 			jumping: "跳转中",
+			sessionMissing: "会话已不存在，未跳转",
+			turnMissing: "第 {turn} 轮不存在，已跳到最新回合",
 			resume: "继续",
 			view: "详情",
 			detailEmpty: "无更多详情",
 			resumeAll: "中断恢复",
+			undo: "撤回",
+			undoing: "撤回中…",
+			undoDone: "已撤回上一步",
+			undoFailed: "撤回失败：{message}",
+			nothingToUndo: "没有可撤回的忽略操作",
 			ignoreAll: "全部忽略",
 			ignoreAllConfirm: "确定忽略全部 {n} 项？扫描/中断项会写入忽略记录。",
 			ignoreAllOk: "确定",
@@ -117,10 +124,17 @@ window.__ModuleLoader__.load({
 			anchorTurnSeq: "Turn {turn} · #{seq}",
 			anchorSeq: "Message #{seq}",
 			jumping: "Jumping",
+			sessionMissing: "That session no longer exists; nothing was opened",
+			turnMissing: "Turn {turn} is gone; opened the latest turn",
 			resume: "Resume",
 			view: "Details",
 			detailEmpty: "No more details",
 			resumeAll: "Restore interrupted",
+			undo: "Undo",
+			undoing: "Undoing…",
+			undoDone: "Undid the last ignore",
+			undoFailed: "Undo failed: {message}",
+			nothingToUndo: "No ignore operation to undo",
 			ignoreAll: "Ignore all",
 			ignoreAllConfirm: "Ignore all {n}? Scanned and interrupted items will be hidden.",
 			ignoreAllOk: "Confirm",
@@ -302,6 +316,7 @@ window.__ModuleLoader__.load({
 			".dpb-body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:6px}",
 			".dpb-hint{padding:22px 12px;font-size:12px;line-height:19px;color:var(--dsw-alias-label-tertiary,#8b8f95);text-align:center}",
 			".dpb-error{margin:6px 6px 0;padding:7px 9px;border-radius:8px;background:rgba(229,72,77,.14);color:#ff9a9d;font-size:12px;line-height:18px;word-break:break-word}",
+			".dpb-notice{margin:6px 6px 0;padding:7px 9px;border-radius:8px;background:rgba(245,166,35,.12);color:#e8c67a;font-size:12px;line-height:18px}",
 			".dpb-row{display:flex;align-items:flex-start;gap:8px;padding:8px;border-radius:9px;cursor:pointer}",
 			".dpb-row:hover{background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.05))}",
 			"@media (pointer:coarse){.dpb-trigger{height:34px;min-width:34px;padding:0 10px}.dpb-mini{height:30px;padding:0 10px;font-size:12px}.dpb-tail-btn{padding:5px 12px;font-size:12.5px}}",
@@ -823,8 +838,7 @@ window.__ModuleLoader__.load({
 		}
 
 		function Panel(props) {
-			const { t, items, loading, busy, busyAction, error, result, pinnedId, jumpingId, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll } = props;
-			const [confirmDismiss, setConfirmDismiss] = React.useState(false);
+			const { t, items, loading, busy, busyAction, error, result, notice, pinnedId, jumpingId, undoCount, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll, onUndo } = props;
 			const [detailId, setDetailId] = React.useState(null);
 			const [settingsOpen, setSettingsOpen] = React.useState(false);
 			const [settingsBusy, setSettingsBusy] = React.useState(false);
@@ -832,8 +846,6 @@ window.__ModuleLoader__.load({
 			const [settingsDraft, setSettingsDraft] = React.useState({ keywords: "", excludeKeywords: "" });
 			const [settingsDefaults, setSettingsDefaults] = React.useState({ keywords: "", excludeKeywords: "" });
 			const [settingsNotice, setSettingsNotice] = React.useState(null);
-			const confirmRef = React.useRef(null);
-			const ignoreAllRef = React.useRef(null);
 			// 「中断恢复」只处理异常中断项，其余任务由用户自己审核。
 			const interrupted = restorableItems(items);
 
@@ -901,18 +913,6 @@ window.__ModuleLoader__.load({
 					setSettingsBusy(false);
 				}
 			}, [onRefresh, settingsBusy, settingsDraft.excludeKeywords, settingsDraft.keywords, t]);
-
-			React.useEffect(() => {
-				if (!confirmDismiss) return undefined;
-				const onPointerDown = (event) => {
-					const target = event.target;
-					if (confirmRef.current?.contains(target)) return;
-					if (ignoreAllRef.current?.contains(target)) return;
-					setConfirmDismiss(false);
-				};
-				document.addEventListener("pointerdown", onPointerDown, true);
-				return () => document.removeEventListener("pointerdown", onPointerDown, true);
-			}, [confirmDismiss]);
 
 			React.useEffect(() => {
 				const onKeyDown = (event) => {
@@ -1103,35 +1103,8 @@ window.__ModuleLoader__.load({
 								result.text,
 							),
 					error === null || settingsOpen ? null : h("div", { className: "dpb-error" }, error),
+					notice === null || settingsOpen ? null : h("div", { className: "dpb-notice" }, notice),
 					h("div", { className: "dpb-body" }, settingsOpen ? settingsBody : body),
-					confirmDismiss && !settingsOpen
-						? h(
-								"div",
-								{ className: "dpb-confirm", ref: confirmRef },
-								h("span", { className: "dpb-confirm-text" }, t("ignoreAllConfirm", { n: items.length })),
-								h(
-									"button",
-									{
-										type: "button",
-										className: "dpb-mini",
-										onClick: () => setConfirmDismiss(false),
-									},
-									t("fillCancel"),
-								),
-								h(
-									"button",
-									{
-										type: "button",
-										className: "dpb-mini danger",
-										onClick: () => {
-											setConfirmDismiss(false);
-											onDismissAll(items.map((item) => item.id));
-										},
-									},
-									t("ignoreAllOk"),
-								),
-							)
-						: null,
 					settingsOpen
 						? h(
 								"div",
@@ -1183,9 +1156,19 @@ window.__ModuleLoader__.load({
 										{
 											type: "button",
 											className: "dpb-secondary",
-											ref: ignoreAllRef,
+											disabled: busy || undoCount === 0,
+											title: undoCount === 0 ? t("nothingToUndo") : undefined,
+											onClick: () => onUndo(),
+										},
+										undoCount === 0 ? t("undo") : `${t("undo")}（${undoCount}）`,
+									),
+									h(
+										"button",
+										{
+											type: "button",
+											className: "dpb-secondary",
 											disabled: busy || items.length === 0,
-											onClick: () => setConfirmDismiss(true),
+											onClick: () => onDismissAll(items.map((item) => item.id)),
 										},
 										t("ignoreAll"),
 									),
@@ -1199,7 +1182,13 @@ window.__ModuleLoader__.load({
 											onClick: () => onResume(interrupted.map((item) => item.id)),
 										},
 										busy
-											? t(busyAction === "dismiss" ? "processing" : "resuming")
+											? t(
+													busyAction === "dismiss"
+														? "processing"
+														: busyAction === "undo"
+															? "undoing"
+															: "resuming",
+												)
 											: `${t("resumeAll")}${interrupted.length === 0 ? "" : `（${interrupted.length}）`}`,
 									),
 								),
@@ -1217,7 +1206,9 @@ window.__ModuleLoader__.load({
 			const busy = busyAction !== null;
 			const [error, setError] = React.useState(null);
 			const [result, setResult] = React.useState(null);
+			const [notice, setNotice] = React.useState(null);
 			const [pinnedId, setPinnedId] = React.useState(panelState.pinnedId);
+			const [undoCount, setUndoCount] = React.useState(0);
 			// 「建议」：pendingFill 非空时弹确认框。
 			const [pendingFill, setPendingFill] = React.useState(null);
 			const [jumpingId, setJumpingState] = React.useState(panelState.jumpingId);
@@ -1256,6 +1247,7 @@ window.__ModuleLoader__.load({
 				setOpen(false);
 				setPinnedId(null);
 				setJumpingState(null);
+				setNotice(null);
 			}, []);
 
 			const muted = React.useRef(false);
@@ -1270,6 +1262,7 @@ window.__ModuleLoader__.load({
 						const data = await request(`${API}/pending${refresh ? "?refresh=1" : ""}`);
 						if (seq !== loadSeq.current || muted.current) return;
 						setItems(Array.isArray(data.items) ? data.items : []);
+						setUndoCount(Number(data.undoCount) || 0);
 						setError(data.scanError ? t("scanFailed", { message: data.scanError }) : null);
 					} catch (cause) {
 						if (seq === loadSeq.current && !muted.current) {
@@ -1362,11 +1355,12 @@ window.__ModuleLoader__.load({
 					setItems((previous) => previous.filter((item) => item.id !== id));
 					setPinnedId((current) => (current === id ? null : current));
 					try {
-						await request(`${API}/dismiss`, {
+						const data = await request(`${API}/dismiss`, {
 							method: "POST",
 							headers: { "content-type": "application/json" },
 							body: JSON.stringify({ ids: [id] }),
 						});
+						setUndoCount(Number(data.undoCount) || 0);
 					} catch (cause) {
 						setItems(snapshot);
 						setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
@@ -1392,11 +1386,12 @@ window.__ModuleLoader__.load({
 					setItems([]);
 					setPinnedId(null);
 					try {
-						await request(`${API}/dismiss`, {
+						const data = await request(`${API}/dismiss`, {
 							method: "POST",
 							headers: { "content-type": "application/json" },
 							body: JSON.stringify({ ids: wanted }),
 						});
+						setUndoCount(Number(data.undoCount) || 0);
 					} catch (cause) {
 						setItems(snapshot);
 						setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
@@ -1408,16 +1403,58 @@ window.__ModuleLoader__.load({
 				[busy, items, t],
 			);
 
+			const undo = React.useCallback(
+				async () => {
+					if (busy || undoCount === 0) return;
+					busyRef.current = true;
+					loadSeq.current += 1;
+					setBusyAction("undo");
+					setResult(null);
+					let restored = false;
+					try {
+						await request(`${API}/undo`, { method: "POST" });
+						setResult({ bad: false, text: t("undoDone") });
+						restored = true;
+					} catch (cause) {
+						setError(t("undoFailed", { message: String(cause?.message ?? cause) }));
+					} finally {
+						busyRef.current = false;
+						setBusyAction(null);
+					}
+					if (restored) void load(true);
+				},
+				[busy, load, t, undoCount],
+			);
+
 			const openSession = React.useCallback(
-				(sessionId, itemId, anchor) => {
-					// 最近点开过的会话排到最前；切换可能导致组件重挂载，顺序也写进模块级缓存。
-					markSessionOpened(sessionId);
-					bumpRecent((value) => value + 1);
+				async (sessionId, itemId, anchor) => {
 					// 会话切换可能让组件重挂载，先把“面板开着 + 看的是哪条”同步写进模块状态。
 					panelState.open = true;
 					panelState.pinnedId = itemId ?? null;
 					setPinnedId(itemId ?? null);
+					setNotice(null);
 					if (itemId !== null && itemId !== undefined) markJumping(itemId);
+					let targetTurn = Number(anchor?.turn ?? 0) || 0;
+					try {
+						const query = new URLSearchParams({ sessionId });
+						if (targetTurn > 0) query.set("turn", String(targetTurn));
+						const located = await request(`${API}/locate?${query.toString()}`);
+						if (located?.sessionExists === false) {
+							setNotice(t("sessionMissing"));
+							if (itemId !== null && itemId !== undefined) clearJumping(itemId);
+							return;
+						}
+						if (targetTurn > 0 && located?.turnExists === false) {
+							const missingTurn = targetTurn;
+							targetTurn = Number(located?.latestTurn ?? 0) || 0;
+							setNotice(t("turnMissing", { turn: missingTurn }));
+						}
+					} catch (cause) {
+						/* 预检不可用时继续按原回合打开，避免因接口失败阻断跳转 */
+					}
+					// 最近点开过的会话排到最前；切换可能导致组件重挂载，顺序也写进模块级缓存。
+					markSessionOpened(sessionId);
+					bumpRecent((value) => value + 1);
 					let workspace = null;
 					try {
 						workspace = pluginCtx?.get?.("uiWorkspace") ?? null;
@@ -1427,7 +1464,7 @@ window.__ModuleLoader__.load({
 					if (workspace !== null && typeof workspace.openSession === "function") {
 						try {
 							workspace.openSession(sessionId);
-							revealTurn(anchor?.turn, sessionId, () => {
+							revealTurn(targetTurn, sessionId, () => {
 								if (itemId !== null && itemId !== undefined) clearJumping(itemId);
 							});
 							return;
@@ -1607,8 +1644,10 @@ window.__ModuleLoader__.load({
 								busyAction,
 								error,
 								result,
+								notice,
 								pinnedId,
 								jumpingId,
+								undoCount,
 								onClose: closePanel,
 								onRefresh: () => load(true),
 								onOpen: openSession,
@@ -1616,6 +1655,7 @@ window.__ModuleLoader__.load({
 								onSuggest: suggest,
 								onResume: restore,
 								onDismissAll: dismissAll,
+								onUndo: undo,
 							}),
 							document.body,
 						)

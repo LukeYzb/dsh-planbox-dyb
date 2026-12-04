@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-**已发布 npm `0.8.7`（latest，2026-12-04）。** `publish` 是 0.8.7；`mac` 分支仍是 0.7.0；`snbc_win` 仍是 0.6.0 开发分支。
+**已发布 npm `0.8.7`（latest，2026-12-04）；`0.9.0` 开发中（未发布）。** `publish` 是 0.8.7；`feat/0.9.0` 是本轮功能分支；`mac` 分支仍是 0.7.0；`snbc_win` 仍是 0.6.0 开发分支。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`（GitHub）、`keywords`、`engines` 已补齐；
 - registry 上 `latest = 0.8.7`，tarball 11 个文件、313.2 kB，含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json` / `market/index.json` / `screenshots.json` / `assets/screenshots/`；
@@ -18,7 +18,8 @@
 | 干净 profile 的 UI 冒烟 | tarball/npm 安装、dump-config 已验证 | 启动 DSH 后的 UI 冒烟 |
 | CI | 无 | 用 `npm test`（已包含两套测试）接 GitHub Actions 或等价流水线 |
 | 截图 / GIF | 三张界面示意已加入 | 正式上架前可换真实截图 |
-| 行内与详情元信息去重 | 详情仍重复显示回合号/消息号 | 0.9.0：行内保留回合与相对时间，详情只保留精确时间 |
+| 行内与详情元信息去重 | 0.9.0 已实现：详情只留精确时间 | 待专家验收与 macOS 验证 |
+| 关键词/撤回/缓存/跳转 | 0.9.0 开发中 | 专家验收、Windows 复跑、macOS 实机验证 |
 | 命名空间 | 数据目录 / API / 工具名较通用 | 后续版本建议加 `-dyb` 前缀并迁移 |
 | 系统提示开关 | 目前全局注入 | 后续版本可加配置关闭 |
 
@@ -27,7 +28,7 @@
 任何功能代码改动，发布前按顺序执行：
 
 1. **专家验收**：先让对应专家审查实现、边界和测试，不以“本机测试过了”替代；
-2. **Windows 本机验证**：跑 `node test/host.test.mjs`（55 项）和 `node test/client.test.mjs`（18 项）；
+2. **Windows 本机验证**：跑 `node test/host.test.mjs`（当前 61 项）和 `node test/client.test.mjs`（当前 20 项）；
 3. **提醒用户做 macOS 实机验证**：Windows 通过后明确提醒，不默认 macOS 已覆盖；
 4. macOS 验证结果记录到本文件；未完成前不发布正式版本。
 
@@ -38,7 +39,7 @@
 ### 包与元数据
 
 - [x] `package.json` 去掉 `"private": true`
-- [x] `version` 与 `client.js` 的 `CLIENT_VERSION` 一致（0.8.7）
+- [x] `version` 与 `client.js` 的 `CLIENT_VERSION` 一致（0.9.0）
 - [x] 加 `license`、`repository`（含 `directory: "dsh-planbox-dyb"`）、`author`
 - [x] 加 `keywords`：`dsh`, `dsh-plugin`, `deepseek-harness`, `plan`, `resume`
 - [x] 加 `engines`（Node ≥ 20）
