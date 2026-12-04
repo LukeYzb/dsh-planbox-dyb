@@ -2,14 +2,14 @@
 
 ## 当前状态
 
-**已发布 npm `0.8.6`（latest，2026-12-01）；Windows 自动化测试与 macOS 0.8.5 实机验证均完成。** `publish` 是 0.8.6；`mac` 分支仍是 0.7.0（Mac 验证使用 npm 0.8.5）；`snbc_win` 仍是 0.6.0 开发分支。
+**已发布 npm `0.8.6`（latest，2026-12-01）；源码 `0.8.7` 候选（未发布）。** `publish` 是 0.8.7 候选；`mac` 分支仍是 0.7.0；`snbc_win` 仍是 0.6.0 开发分支。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`（GitHub）、`keywords`、`engines` 已补齐；
 - registry 上 `latest = 0.8.6`，tarball 7 个文件、35.0 kB，含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json` / `market/index.json`；
-- 0.8.6 在 Windows 上测试 **55 + 18** 全过；0.8.5 为同一功能基线（55 + 18，macOS 已验证）；0.8.4 发布版为 52 + 18；0.8.3 发布版为 47 + 13；
+- 0.8.7 候选在 Windows 上测试 **55 + 18** 全过；0.8.6 发布版为 55 + 18；0.8.4 发布版为 52 + 18；0.8.3 发布版为 47 + 13；
 - 干净 Web profile 用 tarball 安装、`--dump-config`、宿主模块 import、卸载均验证通过；
 - 本机隔离 `DSH_HOME` 的空 profile 从 npm registry 安装 `0.8.6`，`--dump-config` 能看到 `planbox-dyb`；
-- 平台支持：宿主 Windows / macOS / Linux，客户端任意现代浏览器（含 iOS / iPadOS Safari）。
+- 平台支持：宿主 Windows / macOS；客户端 DSH Web。Linux 与 iOS/iPadOS 未实机验证，不作为承诺。
 
 ## 剩余待办
 
@@ -26,12 +26,12 @@
 ### 包与元数据
 
 - [x] `package.json` 去掉 `"private": true`
-- [x] `version` 与 `client.js` 的 `CLIENT_VERSION` 一致（0.8.6）
+- [x] `version` 与 `client.js` 的 `CLIENT_VERSION` 一致（0.8.7）
 - [x] 加 `license`、`repository`（含 `directory: "dsh-planbox-dyb"`）、`author`
 - [x] 加 `keywords`：`dsh`, `dsh-plugin`, `deepseek-harness`, `plan`, `resume`
 - [x] 加 `engines`（Node ≥ 20）
 - [x] `files` 包含 `LICENSE` / `README.md`，不包含测试、临时文件
-- [x] `npm pack --dry-run` 检查 tarball 内容（7 个文件 / 35.0 kB，含 `market/index.json`）
+- [x] `npm pack --dry-run` 检查 tarball 内容（7 个文件 / 36.3 kB，含 `market/index.json`）
 
 ### 安装与运行
 
@@ -39,6 +39,7 @@
 - [x] npm publish `0.8.4`（latest，2026-11-24；macOS 验证后发布）
 - [x] npm publish `0.8.5`（2026-11-25；Windows/macOS 验证后发布）
 - [x] npm publish `0.8.6`（latest，2026-12-01；市场分发准备）
+- [ ] npm publish `0.8.7`（文档/平台文案候选；待新截图与 PR 文案确认）
 - [x] 在**空 profile** 里安装 tarball（从内置 Web 模板新建空 profile，`dsh plugin add <tgz>`）
 - [x] `dsh --profile <name> --dump-config` 能看到 `planbox-dyb`
 - [ ] 重启 DSH 后侧栏入口、工具、系统提示都在
@@ -51,8 +52,7 @@
 - [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（55 + 18；0.8.5 同为 55 + 18，0.8.4 为 52 + 18）
 - [x] macOS 上 0.7.0 同样 41 + 11 全过（DSH 0.2.2-rc.5 / Node 24.19.0，`node --check` 通过）
 - [ ] CI（GitHub Actions 或等价）跑两套测试
-- [ ] 至少一张面板截图或 GIF（用于 README 和社区目录验证）
-- [x] 兼容性写清：DSH 版本、Node、仅 Web、iOS 客户端
+- [ ] 至少一张面板截图或 GIF（用于 README 和社区目录验证）- [x] 兼容性写清：DSH 版本、Node、仅 Web、iOS 客户端
 - [x] 已知限制、与自动续跑插件的兼容性说明写入文档
 
 ### 合规与安全
@@ -98,6 +98,14 @@
 - jsDelivr 索引 `https://cdn.jsdelivr.net/npm/dsh-planbox-dyb@0.8.6/market/index.json` 返回 200，format-1 校验通过；
 - 空 profile 从 npm 安装 `0.8.6`、`--dump-config` 显示 `planbox-dyb`；
 - 0.8.6 无功能代码变化；macOS 实机验证沿用 0.8.5。
+
+## 0.8.7 候选验证记录
+
+- 宿主 55 项、客户端 18 项全过；
+- 仅改文档、平台承诺、版本号；无功能代码变化；
+- 平台承诺收敛为 Windows / macOS 宿主 + DSH Web 客户端；Linux / iOS 未验证，不再宣称；
+- 新截图待重拍，`screenshots.json` 暂移除，避免市场继续使用旧红框图；
+- npm publish 待截图和 dshmarket 文案确认后执行。
 
 ## 建议的 npm 元数据模板
 

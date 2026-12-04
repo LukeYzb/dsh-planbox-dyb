@@ -4,9 +4,9 @@
 
 DSH 插件：把“重启前没做完的活”变成可审核的计划任务。模型主动登记 + 兜底扫描 + 异常中断检测，用户在侧栏面板里查看详情、填建议、恢复或忽略。
 
-**状态：已发布 npm `0.8.6`（latest，2026-12-01）；0.8.5 已在 Windows/macOS 验证。** 代码与文档按分支管理：插件目录为 `dsh-planbox-dyb/`，发布分支为 `publish`。
+**状态：源码 `0.8.7` 候选（未发布）；npm latest `0.8.6`。** 代码与文档按分支管理：插件目录为 `dsh-planbox-dyb/`，发布分支为 `publish`。
 
-**平台**：宿主 Windows / macOS / Linux；客户端任意现代浏览器，含 **iOS / iPadOS Safari**（已适配安全区、动态视口高度、触屏点击目标）。
+**平台**：宿主 Windows / macOS；客户端为 DSH Web。Linux 与 iOS/iPadOS 未实机验证，不再作为兼容承诺。
 
 ## 它做什么 / 不做什么
 
@@ -19,9 +19,9 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 
 **PlanBox** is a DSH plugin that turns unfinished work from before a restart into reviewable plan tasks. It combines model registration, fallback scanning, and interrupted-turn detection; you review the details, fill a continuation suggestion, resume, or dismiss from the sidebar.
 
-**Status:** npm `0.8.6` is the latest release (2026-12-01); `0.8.5` was verified on Windows and macOS. The plugin lives in `dsh-planbox-dyb/`; releases are built from the `publish` branch.
+**Status:** `0.8.7` source candidate (not published); npm latest is `0.8.6`.
 
-**Platform:** host on Windows, macOS, or Linux; client in any modern browser, including iOS/iPadOS Safari (safe-area insets, dynamic viewport height, touch targets).
+**Platform:** host on Windows and macOS; client is DSH Web. Linux and iOS/iPadOS are not claimed as verified platforms.
 
 ### What it does / does not do
 
@@ -40,9 +40,7 @@ The other documents in this repository are currently in Chinese.
 - **中断一键继续**：给当前所有异常中断任务逐条发送「继续」。
 - **点行跳回合**：点整行跳到对应会话，并从该回合开头定位。
 
-![计划任务面板](dsh-planbox-dyb/assets/screenshots/01-panel.png)
-
-*红框标出「加入计划任务」、建议/详情/忽略等关键入口。*
+> 截图待重拍：需要“有中断项、详情展开、建议填入”三张干净截图，当前旧图不用于市场。
 
 ## 操作
 
@@ -73,7 +71,7 @@ The other documents in this repository are currently in Chinese.
 | 分支 | 用途 | 当前版本 |
 |---|---|---|
 | `main` | 设计/安装/使用/发布文档，不放代码 | — |
-| `publish` | 发布分支：0.8.6（含侧栏入口靠右） | 0.8.6 |
+| `publish` | 发布分支：0.8.7 候选（含侧栏入口靠右） | 0.8.7 |
 | `mac` | macOS 设备工作分支（仍为 0.7.0，待同步） | 0.7.0 |
 | `snbc_win` | Windows 设备开发分支 | 0.6.0 |
 
