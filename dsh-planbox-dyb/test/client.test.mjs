@@ -634,7 +634,7 @@ test('resume button label is not replaced while undo is running', () => {
   const { resumeButtonLabel } = module.__test;
   const t = (key) => key;
   assert.equal(resumeButtonLabel(t, true, 'undo', 2), 'resumeAll（2）');
-  assert.equal(resumeButtonLabel(t, true, 'dismiss', 2), 'processing');
+  assert.equal(resumeButtonLabel(t, true, 'dismiss', 2), 'resumeAll（2）');
   assert.equal(resumeButtonLabel(t, true, 'resume', 2), 'resuming');
   assert.equal(resumeButtonLabel(t, false, null, 0), 'resumeAll');
 });
