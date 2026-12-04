@@ -5,7 +5,7 @@
 ## 快照信息
 
 - 插件：`dsh-planbox-dyb` 0.9.0 开发中（npm latest 仍为 0.8.7；MIT）
-- 分支：`main` 是 0.8.7 发布分支；`snbc_win` 是 0.9.0 开发/Windows 验证分支；`publish` 已删除；`mac` 仍为 0.7.0
+- 分支：`main` 是 0.8.7 发布分支；`snbc_win` 是 0.9.0 开发/Windows 验证分支；`mac` 是 0.9.0-mac 验证分支；`publish` 已删除
 - 验证环境：Windows 侧 0.9.0（snbc_win）跑过 70 + 22；macOS 侧 0.8.5 已完成 0.7.0 实机验证（41 + 11），0.9.0 待验证
 - 测试：`node test/host.test.mjs`（70 项）、`node test/client.test.mjs`（22 项）
 - 干净 profile：0.8.7 npm 安装与截图资源已验证；0.9.0 待发布后验证
@@ -14,9 +14,9 @@
 ## 仓库与分支
 
 - CodeArts（IPD 项目 `dsh-planbox-dyb`）：`git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git`
-- `main` 是发布分支（0.8.7）；`snbc_win` 是 0.9.0 开发/Windows 验证分支；`mac` 是 0.7.0 设备分支；`publish` 已删除
-- 功能先落 `snbc_win`，Windows 通过后交 macOS 验证；macOS 通过后合并到 `main`，从 `main` 的 `dsh-planbox-dyb/` 打包
-- 普通使用/发布取 `main`，Windows 开发取 `snbc_win`，macOS 开发取 `mac`
+- `main` 是发布分支（0.8.7）；`snbc_win` 是 0.9.0 开发/Windows 验证分支；`mac` 是 0.9.0-mac 验证分支；`publish` 已删除
+- 功能先落 `snbc_win`，Windows 通过后交 macOS 验证；Mac 拉 `snbc_win` 合并到 `mac` 修改/验证；通过后合并 `mac` 到 `main`，从 `main` 的 `dsh-planbox-dyb/` 打包
+- 普通使用/发布取 `main`，Windows 开发取 `snbc_win`，macOS 验证取 `mac`
 
 ## 安装
 
