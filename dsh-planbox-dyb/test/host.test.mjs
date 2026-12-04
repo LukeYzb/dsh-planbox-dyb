@@ -177,6 +177,24 @@ test('keyword config normalizes, adds trigger words and can be saved', async () 
   assert.equal(excluded.items.length, 0);
 });
 
+test('legacy keyword defaults migrate to the new fuzzy defaults', () => {
+  const store = tempStore();
+  fs.writeFileSync(
+    store.configFile,
+    JSON.stringify({
+      keywords: ['重启后继续', '重启好以后继续', '我的自定义词'],
+      excludeKeywords: ['不用重启'],
+    }),
+    'utf8',
+  );
+  const config = store.config();
+  assert.equal(config.keywords.includes('重启后复验'), true);
+  assert.equal(config.keywords.includes('重启好以后继续'), false);
+  assert.equal(config.keywords.includes('我的自定义词'), true);
+  const persisted = JSON.parse(fs.readFileSync(store.configFile, 'utf8'));
+  assert.equal(persisted.version, 2);
+});
+
 test('config routes read, save and return defaults', async () => {
   const store = tempStore();
   const routes = new Map();

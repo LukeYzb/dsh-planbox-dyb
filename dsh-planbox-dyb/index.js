@@ -120,6 +120,17 @@ const FUZZY_GAP = 10;
 
 const CONFIG_LIMIT = 40;
 const CONFIG_WORD_LIMIT = 80;
+const CONFIG_VERSION = 2;
+/** 0.9.0 之前的默认词；只用于把旧默认值迁移到新默认值，不覆盖用户自定义词。 */
+const LEGACY_DEFAULT_KEYWORDS = Object.freeze([
+  '重启后继续',
+  '重启之后再继续',
+  '重启完继续',
+  '重启完成后继续',
+  '重启好以后继续',
+  'resume after restart',
+  'continue after restart',
+]);
 
 /**
  * 归一化用户关键词配置：去空、去重、限长、限条数。
@@ -556,15 +567,26 @@ export function createStore(options = {}) {
     scanEpoch: 0,
     scanRefresh: null,
 
-    /** 当前关键词配置；文件不存在或损坏时回退默认值。 */
+    /** 当前关键词配置；旧版默认值自动迁移，文件不存在或损坏时回退默认值。 */
     config() {
-      return normalizeConfig(readJson(configFile, DEFAULT_CONFIG));
+      const raw = readJson(configFile, null);
+      if (raw === null) return normalizeConfig(DEFAULT_CONFIG);
+      const normalized = normalizeConfig(raw);
+      if (Number(raw?.version ?? 0) >= CONFIG_VERSION) return normalized;
+      const legacy = new Set(LEGACY_DEFAULT_KEYWORDS.map((word) => word.toLowerCase()));
+      const custom = normalized.keywords.filter((word) => !legacy.has(word.toLowerCase()));
+      const migrated = normalizeConfig({
+        keywords: [...DEFAULT_CONFIG.keywords, ...custom],
+        excludeKeywords: normalized.excludeKeywords,
+      });
+      writeJsonAtomic(configFile, { version: CONFIG_VERSION, ...migrated });
+      return migrated;
     },
 
     /** 保存关键词配置，并让下一次扫描丢弃旧结果。 */
     saveConfig(value) {
       const next = normalizeConfig(value);
-      writeJsonAtomic(configFile, next);
+      writeJsonAtomic(configFile, { version: CONFIG_VERSION, ...next });
       store.invalidateScan();
       return next;
     },
