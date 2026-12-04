@@ -26,16 +26,16 @@ git merge --no-ff release/0.9.0
 ## 快照信息
 
 - 插件：`dsh-planbox-dyb` 0.9.0 发布候选（`release/0.9.0`；npm latest 仍为 0.8.7；MIT）
-- 分支：`main` 是 0.8.7 发布分支；`snbc_win` 是 0.9.0 Windows 开发分支；`mac` 是 0.9.0-mac 验证分支；`release/0.9.0` 是整合候选；`publish` 已删除
-- 验证环境：Windows 宿主 90 通过 + 2 项 POSIX 测试跳过、客户端 26 通过；macOS 宿主 92 + 客户端 26 机器侧通过，UI 待确认
-- 测试：`node test/host.test.mjs`（Windows 90 通过/2 跳过）、`node test/client.test.mjs`（26 项）
+- 分支：`main` 是 0.9.0 发布候选（未发布）；`snbc_win` 是 0.9.0 Windows 开发分支；`mac` 是 0.9.0-mac 验证分支；`release/0.9.0` 是整合候选；`publish` 已删除
+- 验证环境：Windows 宿主 91 通过 + 2 项 POSIX 测试跳过、客户端 26 通过；macOS 待复跑 93 + 26，UI 待确认
+- 测试：`node test/host.test.mjs`（Windows 91 通过/2 跳过）、`node test/client.test.mjs`（26 项）
 - 干净 profile：0.8.7 npm 安装与截图资源已验证；0.9.0 发布后复验
 - 未包含：`node_modules`、`~/.dsh/profiles`、`~/.dsh/planbox` 数据、会话日志
 
 ## 仓库与分支
 
 - CodeArts（IPD 项目 `dsh-planbox-dyb`）：`git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git`
-- `main` 是发布分支（0.8.7）；`snbc_win` 是 0.9.0 Windows 开发分支；`mac` 是 0.9.0-mac 验证分支；`release/0.9.0` 是整合候选；`publish` 已删除
+- `main` 是发布分支（0.9.0 候选，未发布）；`snbc_win` 是 0.9.0 Windows 开发分支；`mac` 是 0.9.0-mac 验证分支；`release/0.9.0` 是整合候选；`publish` 已删除
 - 功能先落 `snbc_win`，Windows 通过后交 macOS 验证；Mac 拉 `snbc_win` 合并到 `mac` 修改/验证；`release/0.9.0` 整合版本与文档；Mac UI 通过后合并 `release/0.9.0` 到 `main`，从 `main` 打包
 - 普通使用/发布取 `main`，Windows 开发取 `snbc_win`，macOS 验证取 `mac`
 
