@@ -1,101 +1,114 @@
-# dsh-planbox-dyb — 重启后的计划任务收件箱
+# dsh-planbox-dyb
 
-> 名字后缀 `-dyb` = 大尾巴（山东话读 yǐ bā）。
+[English](#english) | 中文
 
-重启 DSH 前没做完的活，用「计划任务」接住：模型主动登记 + 兜底扫描 + 异常中断检测，你在侧栏面板里**审核后**决定继续或忽略。**它不会在启动时自动发消息。**
+DSH 计划任务收件箱。
 
-产品文档在仓库根的 [../USAGE.md](../USAGE.md) / [../DESIGN.md](../DESIGN.md) / [../INSTALL.md](../INSTALL.md)。
+重启 DSH 前没做完的活，用「计划任务」接住。重启后你在侧栏面板里审核，再决定继续或忽略。
 
-## 平台支持
+**它不会自动续跑，也不会在启动时发消息。**
 
-| 端 | 支持情况 | 说明 |
-|---|---|---|
-| **Windows** | ✅ 宿主 + 客户端 | PowerShell 安装脚本 `install-target.ps1`；面板在 Chrome / Edge 验证 |
-| **iPadOS / iOS** | ✅ 客户端 | Safari 打开 DSH 网页版即可用；面板已做安全区、`dvh` 高度、触屏加大点击目标 |
-| macOS / Linux | ✅ 宿主 + 客户端 | `apply-profile.mjs` 一行安装 |
-
-插件是 **DSH Web 插件**：宿主（`index.js`）跑在 Windows / macOS / Linux 的 DSH 上，界面（`client.js`）跑在浏览器里——所以同一份代码，桌面浏览器和 iPhone / iPad 的 Safari 都能用。headless 环境没有侧栏和面板，插件不适用。
-
-## 发布状态
-
-- npm 元数据已就绪（`license` / `repository` / `keywords` / `engines`），包内只含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE`；
-- 版本 `0.8.3-mac.1`（mac 实现，与 `snbc_win` 的 0.8.3 行为对齐、版本号区分），`npm pack --dry-run` 可验证 tarball；
-- 干净 Web profile 用 0.7.0 tarball 完成安装、`--dump-config` 与卸载验证（macOS，DSH 0.2.2-rc.5）；
-- 安装既支持源码 `link:`（见 [../INSTALL.md](../INSTALL.md)），发布后也支持 `dsh plugin --profile web add dsh-planbox-dyb`。
-
-## 用法
-
-1. 主路径：模型结束本轮前调用 `planbox_defer`，写清标题、续跑说明，并尽量填 `nextSteps` / `filesTouched` / `verifyCommand`；
-2. 兜底：每轮回答下方「加入计划任务」按钮，一键登记当前会话；
-3. 兜底：最后一条**真实用户消息**写着“等重启后继续”的会话，扫描自动列为候选；
-4. 异常兜底：最后一个回合 `error` / `interrupted` / 未正常收尾的会话，列为「异常中断」；
-5. 重启 DSH 后点侧栏底部时钟（右上角红点是条数）打开面板：先「建议」看模型打算怎么做，再决定「恢复中断」或「忽略」。
-
-## 面板
-
-- 分区：正在查看（置顶）→ 已登记 → 异常中断 → 扫描到；**不显示任务状态**；
-- 行内：**建议 / 查看 / 忽略**，整行可点等同「查看」；
-- 底部：**全部忽略**（二次确认后清空列表）/ **恢复中断**；
-- 「建议」把建议填进输入框但不发送：空输入框直接填，非空则先确认是否从下一行追加；取不到接口时复制到剪贴板；
-- 「恢复中断」只处理异常中断项，每项只发一句「继续」，**投递成功后记录即删除**，不跟踪后续进度；
-- 「忽略」登记项直接删除，扫描/异常项写入忽略记录直到该会话再次更新。
-
-## 模型侧约定
-
-系统提示 section `planbox-dyb:policy`：必须重启才能收尾时先登记，而不是只让用户重启。
-
-| 工具 | 作用 |
-|---|---|
-| `planbox_defer` | 登记计划任务（`title` / `prompt` / `nextSteps[]` / `filesTouched[]` / `verifyCommand` / `lastFailedCommand`） |
-| `planbox_list` | 列出计划任务（已登记 / 异常中断 / 扫描到） |
-| `planbox_resume` | 恢复指定任务（`ids`）；不传 `ids` 时必须显式 `all: true` 才会恢复全部，否则报错；成功后删除记录 |
-
-## 浏览器接口
-
-| 路径 | 方法 | 说明 |
-|---|---|---|
-| `/api/planbox/pending` | GET | 列表；`?refresh=1` 跳过 30s 扫描缓存 |
-| `/api/planbox/defer` | POST | body `{ sessionId }`，按钮登记 |
-| `/api/planbox/resume` | POST | body `{ ids? }`，逐项返回结果 |
-| `/api/planbox/dismiss` | POST | body `{ ids[] }`，批量删除登记 / 写忽略记录（一次落盘） |
-
-## 检测口径
-
-- 取会话摘要按更新时间倒序，冷读最近 80 个会话尾部（6 路并发）；
-- **扫描到**：只看最后一条真实用户消息（跳过 `time-context` / `runtime-context` / `[自动继续]`），命中“等重启后继续”等说法；
-- **异常中断**：最后回合 `error` / `interrupted`，或只有 `turn/start` 未收尾且会话不在运行；默认回溯 7 天（`DSH_PLANBOX_ABNORMAL_DAYS` 可调，`0` 不限）；`aborted` 与 `completed` 不算；
-- 同会话按「登记 > 异常中断 > 扫描」去重；扫描结果缓存 30 秒。
-
-## 性能
-
-- 忽略/恢复：客户端先本地移除再后台确认，失败恢复；宿主批量一次落盘，只从扫描缓存增量移除；
-- 队列增删改**不清空**扫描缓存，避免操作后触发 80 会话全量重扫；
-- 打开面板用 30 秒缓存，刷新按钮才强制重扫；单条恢复按 id 定向读目标会话。
-
-## 配置
-
-| 环境变量 | 默认 | 说明 |
-|---|---|---|
-| `DSH_PLANBOX_DIR` | `~/.dsh/planbox` | 队列与忽略记录目录 |
-| `DSH_PLANBOX_ABNORMAL_DAYS` | `7` | 异常中断回溯天数；`0` = 不限 |
-
-## 数据文件
-
-- `~/.dsh/planbox/pending.json` — 登记队列
-- `~/.dsh/planbox/dismissed.json` — 扫描/异常项的忽略记录
+**平台**：宿主 Windows / macOS；客户端为 DSH Web。Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。
 
 ## 安装
 
-见 [../INSTALL.md](../INSTALL.md)。本机开发：`node apply-profile.mjs "$HOME/.dsh/profiles/web" "$PWD"`。
+```bash
+dsh plugin --profile web add dsh-planbox-dyb
+```
 
-## 已验证 / 未验证
+重启 DSH，刷新页面。
 
-- `node test/host.test.mjs`：56 项全过（登记、扫描并发、异常窗口、按会话/回合去重、发现判定、锚点、忽略批量、恢复消费记录、快照、路由与工具）；
-- `node test/client.test.mjs`：15 项全过（会话分组、详情行内展开、三按钮、整行点击、跳转中、锚点、恢复中断过滤、插槽注册、侧栏与面板渲染冒烟）；
-- **真机验证（0.8.4-mac.1，2026-11-24）**：面板按会话分组、锚点显示「第 44 轮 · #4139」、点「详情」行内展开、点整行定位到该回合开头并显示「跳转中…」、无左下角提示气泡——全部符合预期。
+## 操作
 
-## 已知边界
+1. **加入计划任务**：在任意一轮回答下方点「加入计划任务」，按你点的那一轮登记；模型需要重启时也会主动登记。
+2. **打开面板**：重启 DSH 后，打开侧栏底部的「计划任务」。面板按会话分组，手动、发现、中断任务按回合从旧到新排列；最近点开过的会话排在最前。
+3. **查看详情**：点行内「详情」，详情会在当前行展开，不会跳走。行内显示「第 N 轮」锚点与相对时间，详情底部只显示精确时间；带结构化快照的任务还会显示下一步、涉及文件、验证命令和上次失败命令。点整行仍然跳转到对应会话。
+4. **使用建议**：点「建议」，插件会自动生成续跑建议并填入输入框，但不会发送。输入框已有内容时，会先确认是否从下一行追加；拿不到输入框接口时，会退化为复制到剪贴板。
+5. **中断恢复**：点「中断恢复」后，插件会给当前面板里**所有异常中断的任务**逐条发送一句「继续」，让对应会话接着往下走。投递成功的记录会删除；不跟踪任务是否完成。
+6. **忽略与撤回**：点「忽略」删除单条；点「全部忽略」直接清空当前列表，不再二次确认。两种操作都会进入撤回栈，点底部「撤回」恢复上一步，最多保留 100 步。
+7. **设置关键词**：点面板右上角齿轮，编辑「触发词」和「排除词」，每行一个；保存后下一次扫描生效。默认写入 `~/.dsh/planbox/config.json`，可用 `DSH_PLANBOX_DIR` 覆盖数据目录。
 
-- 任何 JS 改动都要重启 DSH：client bundle 由宿主启动时读入并做 immutable 版本缓存，F5 不够；
-- 单次最多扫最近 80 个会话；更久远的任务需要重新登记；
-- 与自动续跑类插件同装会重复投递，建议二选一。
+## 界面示意
+
+以下为 0.9.0 模拟数据界面示意，不是实机会话截图。
+
+![面板总览](assets/screenshots/01-panel.zh.png)
+
+![详情展开](assets/screenshots/02-detail.zh.png)
+
+![建议填入](assets/screenshots/03-suggestion.zh.png)
+
+面板里的三类任务：
+
+- **手动**：你点「加入计划任务」手动登记的任务。
+- **发现**：模型登记、助手结尾出现「重启」和「需要」（间隔不超过 10 个字符，且间隔词不含「之前/以前/可能/不用/无需」），或从会话消息里扫到的任务。
+- **中断**：上一回合报错或崩溃中断的会话。
+
+同一个会话的回合放在一块，手动、发现、中断混排，按由旧到新排列。最近从计划任务点开过的会话排在最前，其余按任务更新时间排序。手动登记同一回合后，该回合的发现或中断记录让位，显示为手动。
+
+每行会标注对应的「第 N 轮」对话；同会话的手动登记和发现结果分开显示。手动登记会记下你点的是哪一轮，之后从这一轮开头查看。
+
+按钮：
+
+- **建议**：把续跑建议填进输入框，不发送；输入框已有内容会先确认是否从下一行追加。
+- **详情**：在当前行展开完整说明、下一步和校验信息；点整行仍跳到对应会话；行内保留「第 N 轮」锚点，详情底部只显示精确时间，避免重复。跳转前会预检会话和回合：会话不存在时不跳转；回合不存在时跳到最新回合，并在行内标签旁标记红色「缺失」；dsh-rewind 隐藏的旧回合同样视为缺失。
+- **忽略**：删除这一条；扫描/异常项会隐藏到该会话下次更新。
+- **全部忽略**：直接清空当前列表，不再二次确认；同样进入撤回栈。
+- **撤回**：恢复最近一次忽略操作，最多 100 步。
+- **中断恢复**：只处理「中断」，每项发一句「继续」；发送成功后记录删除，不跟踪后续进度。
+- **设置**：维护触发词/排除词，保存到本地 `config.json`。
+
+## 注意
+
+- 只支持 DSH Web；headless 没有面板。
+- 不自动续跑、不跟踪任务是否完成，进度需要你自己看会话。
+- 可以和自动续跑插件共存；已被自动续跑的会话会从「中断」消失，「中断恢复」投递前也会复核，不会重复发。
+
+## English
+
+PlanBox is a plan-task inbox for DeepSeek Harness (DSH). It catches unfinished work before a restart, lets you review it in the sidebar after the restart, and lets you decide whether to continue or dismiss it.
+
+**It never resumes automatically and never sends a message on startup.**
+
+### Install
+
+```bash
+dsh plugin --profile web add dsh-planbox-dyb
+```
+
+Restart DSH and refresh the page.
+
+### Use
+
+1. The model registers a task when a restart is needed, or you click **Add plan task** under any reply.
+2. After restarting, open **Plan tasks** at the bottom of the sidebar (the badge shows the count).
+3. Click **Details** to expand the task in place: full brief, turn anchor, next steps, touched files and verification when a snapshot exists. Clicking the row itself still jumps to the session.
+4. Click **Fill** to put a continuation suggestion into the composer without sending it. If the composer already has content, PlanBox asks before appending.
+5. Click **Restore interrupted** to send `继续` to **every interrupted task currently listed**; delivered records are removed, and completion is not tracked.
+6. **Dismiss** / **Ignore all** both add a persistent undo step (up to 100); use **Undo** in the footer to restore the last one. Ignore-all no longer asks for confirmation.
+7. Click the gear to edit trigger words and exclude words (one per line). They are saved to `~/.dsh/planbox/config.json` and apply on the next scan; jump preflight keeps missing sessions in place and falls back to the latest turn when an anchor is gone.
+
+### Interface illustration
+
+Synthetic data, not a real session capture.
+
+![Plan tasks overview](assets/screenshots/01-panel.en.png)
+
+![Task details](assets/screenshots/02-detail.en.png)
+
+![Filled suggestion](assets/screenshots/03-suggestion.en.png)
+
+### Panel
+
+- **Manual**: tasks you added with **Add plan task**.
+- **Found**: model-registered tasks, assistant messages that say a restart is needed, or tasks found by scanning sessions.
+- **Interrupted**: sessions whose previous turn errored or was interrupted.
+
+Tasks from the same session are grouped by turn, oldest to newest. Manual tasks, found tasks, and interrupted tasks are mixed in that order. Recently opened sessions come first.
+
+### Notes
+
+- DSH Web only; no panel in headless mode.
+- Windows and macOS hosts are the verified platforms; Linux and iOS/iPadOS are not claimed as verified.
+- No automatic resume and no task-completion tracking; review progress in the session.
+- Coexists with auto-resume plugins; sessions already resumed automatically are skipped before delivery.

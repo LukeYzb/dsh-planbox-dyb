@@ -43,4 +43,4 @@ if ($LASTEXITCODE -ne 0) {
 
 Write-Host ''
 Write-Host '安装完成。下一步：重启 DSH，然后浏览器 F5。'
-Write-Host '验证：dsh --profile web --dump-config 应能看到 auto-resume-dyb。'
+Write-Host '验证：dsh --profile web --dump-config 应能看到 planbox-dyb。'
