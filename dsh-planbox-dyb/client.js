@@ -26,8 +26,8 @@ window.__ModuleLoader__.load({
 			settingsTitle: "关键词设置",
 			keywords: "触发词",
 			excludeKeywords: "排除词",
-			keywordsHint: "每行一个；保存自定义词表，留空使用默认触发词。匹配允许中间最多 10 个字。",
-			excludeHint: "每行一个；命中这些词的扫描结果不登记；手动/模型登记不受影响。",
+			keywordsHint: "用逗号或顿号分隔；留空使用默认触发词。匹配允许中间最多 10 个字。",
+			excludeHint: "用逗号或顿号分隔；命中这些词的扫描结果不登记；手动/模型登记不受影响。",
 			settingsLoadFailed: "读取关键词失败：{message}",
 			settingsSaveFailed: "保存关键词失败：{message}",
 			autoResume: "自动继续",
@@ -237,7 +237,7 @@ window.__ModuleLoader__.load({
 
 		function splitKeywordLines(value) {
 			return String(value ?? "")
-				.split(/\r?\n/)
+				.split(/[\r\n,，、;；]+/)
 				.map((entry) => entry.trim())
 				.filter((entry) => entry !== "");
 		}
@@ -246,7 +246,7 @@ window.__ModuleLoader__.load({
 			return (Array.isArray(value) ? value : [])
 				.map((entry) => String(entry ?? "").trim())
 				.filter((entry) => entry !== "")
-				.join("\n");
+				.join("、");
 		}
 
 		function resumeButtonLabel(t, busy, busyAction, count) {
@@ -340,8 +340,8 @@ window.__ModuleLoader__.load({
 			".dpb-settings{display:flex;flex-direction:column;gap:12px;padding:6px 4px 8px}",
 			".dpb-field{display:flex;flex-direction:column;gap:5px}",
 			".dpb-field-label{font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary,#e8eaed)}",
-			".dpb-field textarea{width:100%;min-height:86px;resize:vertical;box-sizing:border-box;padding:8px 9px;border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.16));border-radius:8px;background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.04));color:var(--dsw-alias-label-primary,#e8eaed);font:inherit;font-size:12px;line-height:18px}",
-			".dpb-field textarea:focus{outline:2px solid var(--dsw-alias-state-business-primary,#4c8dff);outline-offset:0;border-color:transparent}",
+			".dpb-field textarea,.dpb-field input[type=\"text\"]{width:100%;box-sizing:border-box;padding:8px 9px;border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.16));border-radius:8px;background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.04));color:var(--dsw-alias-label-primary,#e8eaed);font:inherit;font-size:12px;line-height:18px}",
+			".dpb-field textarea:focus,.dpb-field input[type=\"text\"]:focus{outline:2px solid var(--dsw-alias-state-business-primary,#4c8dff);outline-offset:0;border-color:transparent}",
 			".dpb-field-hint{font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary,#8b8f95)}",
 			".dpb-settings-actions{display:flex;align-items:center;gap:8px;padding-top:2px}",
 			".dpb-settings-actions .dpb-spacer{flex:1}",
@@ -1125,9 +1125,22 @@ window.__ModuleLoader__.load({
 					const data = await request(`${API}/config`);
 					const config = data?.config ?? {};
 					const defaults = data?.defaults ?? {};
+					const sameWords = (left, right) =>
+						Array.isArray(left) &&
+						Array.isArray(right) &&
+						left.length === right.length &&
+						left.every(
+							(word, index) =>
+								String(word).toLowerCase() === String(right[index]).toLowerCase(),
+						);
 					setSettingsDraft({
-						keywords: linesOf(config.keywords),
-						excludeKeywords: linesOf(config.excludeKeywords),
+						// 等于默认词表时留空，由占位符提示默认值，避免重复铺满一行。
+						keywords: sameWords(config.keywords, defaults.keywords)
+							? ""
+							: linesOf(config.keywords),
+						excludeKeywords: sameWords(config.excludeKeywords, defaults.excludeKeywords)
+							? ""
+							: linesOf(config.excludeKeywords),
 					});
 					setSettingsDefaults({
 						keywords: linesOf(defaults.keywords),
@@ -1265,12 +1278,15 @@ window.__ModuleLoader__.load({
 					"div",
 					{ className: "dpb-field" },
 					h("label", { className: "dpb-field-label", htmlFor: "dpb-keywords" }, t("keywords")),
-					h("textarea", {
+					h("input", {
 						id: "dpb-keywords",
+						type: "text",
 						value: settingsDraft.keywords,
 						disabled: settingsBusy,
-						rows: 5,
-						placeholder: "重启后继续\n重启完再继续",
+						placeholder:
+							settingsDefaults.keywords === ""
+								? "默认：重启后继续、重启后复验"
+								: `默认：${settingsDefaults.keywords}`,
 						onChange: (event) =>
 							setSettingsDraft((current) => ({ ...current, keywords: event.target.value })),
 					}),
@@ -1284,12 +1300,15 @@ window.__ModuleLoader__.load({
 						{ className: "dpb-field-label", htmlFor: "dpb-exclude-keywords" },
 						t("excludeKeywords"),
 					),
-					h("textarea", {
+					h("input", {
 						id: "dpb-exclude-keywords",
+						type: "text",
 						value: settingsDraft.excludeKeywords,
 						disabled: settingsBusy,
-						rows: 4,
-						placeholder: "不用重启\n无需重启",
+						placeholder:
+							settingsDefaults.excludeKeywords === ""
+								? "默认：不排除"
+								: `默认：${settingsDefaults.excludeKeywords}`,
 						onChange: (event) =>
 							setSettingsDraft((current) => ({ ...current, excludeKeywords: event.target.value })),
 					}),
