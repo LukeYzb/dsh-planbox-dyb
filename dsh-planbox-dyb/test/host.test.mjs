@@ -2445,8 +2445,11 @@ test('auto-resume skips sessions that already moved past their anchor', async ()
     events: async (sessionId) => ({
       records:
         sessionId === 'a'
-          ? [{ event: { seq: 5 } }]
-          : [{ event: { seq: 5 } }, { event: { seq: 9 } }],
+          ? [{ event: { seq: 5, type: 'user/message' } }, { event: { seq: 6, type: 'assistant/message' } }]
+          : [
+              { event: { seq: 5, type: 'user/message' } },
+              { event: { seq: 9, type: 'user/message' } },
+            ],
     }),
     resume: async (_ctx, _store, opts) => {
       resumedIds = opts.ids;

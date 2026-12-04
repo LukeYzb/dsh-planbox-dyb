@@ -914,3 +914,12 @@ test('panel shows a conflict banner when another resume plugin is installed', ()
   assert.equal(banners.length, 1);
   assert.equal(banners[0].children[0], 'autoConflict');
 });
+
+test('stale tab detection compares process start times', () => {
+  const { module } = loadClientModule();
+  const { isStaleBoot } = module.__test;
+  assert.equal(isStaleBoot('100:1700000000000', '200:1700000001000'), true);
+  assert.equal(isStaleBoot('200:1700000001000', '100:1700000000000'), false);
+  assert.equal(isStaleBoot('', '100:1700000000000'), false);
+  assert.equal(isStaleBoot('100:5', '100:5'), false);
+});

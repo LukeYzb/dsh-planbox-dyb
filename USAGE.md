@@ -70,6 +70,7 @@
   - 用 `scripts/planbox-supervise.sh web`（Windows：`pwsh scripts/planbox-supervise.ps1 web`）启动时，插件以退出码 75 退出，脚本负责拉起；
   - 普通 `dsh web` 启动时，插件会先用内置重启器（`scripts/planbox-relaunch.mjs`）拉起新进程，再退出；
 - 失败保留、同一批任务不会反复重启；不想用时关掉开关即可。
+- **旧标签页**：自动重启后，新进程会让同一浏览器的旧 DSH 标签页自行关闭（浏览器不允许关闭时显示失效提示）。
 - **与其它续跑插件共存**：检测到同类插件（bundle 名含 resume/continue）时，自动继续自动停用，面板显示冲突横幅；同类插件已续跑过的会话（锚点之后有新消息）也会跳过，避免重复发送。
 - 首次开启会弹确认：会唤醒会话，可能产生模型调用和费用。
 

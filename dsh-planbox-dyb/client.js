@@ -472,6 +472,62 @@ window.__ModuleLoader__.load({
 			missingItemAt: new Map(),
 		};
 		const MISSING_KEY = "dsh-planbox-dyb:missing";
+
+		// 自动重启后关闭旧标签页：新进程广播自己的 bootId，旧 bootId 的标签页自行退出。
+		const BOOT_CHANNEL = "dsh-planbox-dyb:boot";
+		let hostBootId = "";
+		let bootChannel = null;
+
+		/** bootId = `${pid}:${启动毫秒}`，取启动毫秒比较新旧。 */
+		function bootStartedAt(bootId) {
+			const ms = Number(String(bootId ?? "").split(":")[1]);
+			return Number.isFinite(ms) ? ms : 0;
+		}
+
+		/** 对方进程是否比本页更新（本页已过期）。 */
+		function isStaleBoot(mine, theirs) {
+			return bootStartedAt(mine) > 0 && bootStartedAt(theirs) > bootStartedAt(mine);
+		}
+
+		/** 旧标签页尝试关闭；浏览器拒绝关闭时给出全屏提示。 */
+		function retireStaleTab() {
+			try {
+				window.close();
+			} catch {
+				/* 浏览器可能拒绝关闭 */
+			}
+			try {
+				if (document.querySelector("[data-planbox-stale]") !== null) return;
+				const overlay = document.createElement("div");
+				overlay.setAttribute("data-planbox-stale", "1");
+				overlay.textContent = "DSH 已重启，此标签页已失效，请关闭。";
+				overlay.style.cssText =
+					"position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.85);color:#fff;font:14px/1.6 system-ui,sans-serif;";
+				document.body.appendChild(overlay);
+			} catch {
+				/* 忽略 */
+			}
+		}
+
+		/** 广播本页所连进程的 bootId；收到更新的 bootId 时关闭自己。 */
+		function announceBoot(bootId) {
+			if (typeof bootId !== "string" || bootId === "" || bootId === hostBootId) return;
+			hostBootId = bootId;
+			if (typeof BroadcastChannel === "undefined") return;
+			try {
+				if (bootChannel === null) {
+					bootChannel = new BroadcastChannel(BOOT_CHANNEL);
+					bootChannel.addEventListener("message", (event) => {
+						const data = event?.data;
+						if (data === null || typeof data !== "object" || data.type !== "boot") return;
+						if (isStaleBoot(hostBootId, data.bootId)) retireStaleTab();
+					});
+				}
+				bootChannel.postMessage({ type: "boot", bootId });
+			} catch {
+				/* BroadcastChannel 不可用时忽略 */
+			}
+		}
 		// 缺失标记 10 分钟过期；列表变化时也会清理，避免挂到同会话的新条目上。
 		const MISSING_TTL_MS = 10 * 60 * 1000;
 
@@ -1550,6 +1606,7 @@ window.__ModuleLoader__.load({
 							restartBlocked: data.restartBlocked === true,
 							conflictPlugins: Array.isArray(data.conflictPlugins) ? data.conflictPlugins : [],
 						});
+						announceBoot(data.bootId);
 						setUndoCount(Number(data.undoCount) || 0);
 						setError(data.scanError ? t("scanFailed", { message: data.scanError }) : null);
 					} catch (cause) {
@@ -2127,6 +2184,8 @@ window.__ModuleLoader__.load({
 				readStoredMissing,
 				writeStoredMissing,
 				pruneMissingState,
+				isStaleBoot,
+				bootStartedAt,
 				resumeButtonLabel,
 			},
 		};
