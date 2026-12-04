@@ -340,8 +340,8 @@ window.__ModuleLoader__.load({
 			".dpb-settings{display:flex;flex-direction:column;gap:12px;padding:6px 4px 8px}",
 			".dpb-field{display:flex;flex-direction:column;gap:5px}",
 			".dpb-field-label{font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary,#e8eaed)}",
-			".dpb-field textarea,.dpb-field input[type=\"text\"]{width:100%;box-sizing:border-box;padding:8px 9px;border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.16));border-radius:8px;background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.04));color:var(--dsw-alias-label-primary,#e8eaed);font:inherit;font-size:12px;line-height:18px}",
-			".dpb-field textarea:focus,.dpb-field input[type=\"text\"]:focus{outline:2px solid var(--dsw-alias-state-business-primary,#4c8dff);outline-offset:0;border-color:transparent}",
+			".dpb-field input[type=\"text\"]{width:100%;box-sizing:border-box;padding:8px 9px;border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.16));border-radius:8px;background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.04));color:var(--dsw-alias-label-primary,#e8eaed);font:inherit;font-size:12px;line-height:18px}",
+			".dpb-field input[type=\"text\"]:focus{outline:2px solid var(--dsw-alias-state-business-primary,#4c8dff);outline-offset:0;border-color:transparent}",
 			".dpb-field-hint{font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary,#8b8f95)}",
 			".dpb-settings-actions{display:flex;align-items:center;gap:8px;padding-top:2px}",
 			".dpb-settings-actions .dpb-spacer{flex:1}",
@@ -1169,9 +1169,19 @@ window.__ModuleLoader__.load({
 						}),
 					});
 					const config = data?.config ?? {};
+					const nextKeywords = linesOf(config.keywords);
+					const nextExclude = linesOf(config.excludeKeywords);
 					setSettingsDraft({
-						keywords: linesOf(config.keywords),
-						excludeKeywords: linesOf(config.excludeKeywords),
+						// 保存后等于默认词表时继续留空，由占位符提示，避免又把默认词铺出来。
+						keywords:
+							settingsDefaults.keywords !== "" && nextKeywords === settingsDefaults.keywords
+								? ""
+								: nextKeywords,
+						excludeKeywords:
+							settingsDefaults.excludeKeywords !== "" &&
+							nextExclude === settingsDefaults.excludeKeywords
+								? ""
+								: nextExclude,
 					});
 					setSettingsSaved(true);
 					window.clearTimeout(settingsSavedTimer.current);

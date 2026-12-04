@@ -2702,3 +2702,48 @@ test('failed boot resume still allows one restart attempt before the cap', async
   assert.equal(capped.action, 'failed-limit', '第二次失败后应停止自动重试');
   assert.deepEqual(exits, [0]);
 });
+
+test('acknowledging a failed batch suppresses automatic retry', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [{ id: 'scan:q', source: 'scan', sessionId: 'q', updatedAt: 3 }];
+  await autoResumeOnBoot({}, store, {
+    bootId: 'b-ack',
+    listed: { items: [] },
+    pending: { items },
+    resumable: items,
+    resume: async () => ({
+      resumed: 0,
+      failed: 1,
+      results: [{ id: 'scan:q', ok: false, error: 'boom' }],
+    }),
+  });
+  const routes = new Map();
+  registerRoutes({}, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  await routes.get('/api/planbox/auto-ack').fetch(
+    new Request('http://localhost/api/planbox/auto-ack', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ auto: true }),
+    }),
+  );
+
+  const exits = [];
+  const result = await autoRestartTick({}, store, {
+    now: 10_000_000,
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    exit: (code) => exits.push(code),
+    spawnRelaunch: () => true,
+  });
+  assert.equal(result.action, 'acknowledged', '确认过的批次不应再自动重启');
+  assert.deepEqual(exits, []);
+});

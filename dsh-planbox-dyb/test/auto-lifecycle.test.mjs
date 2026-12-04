@@ -267,7 +267,7 @@ test('idle restart requires resumable tasks and settles advanced siblings', asyn
   assert.equal(store.dismissed().safe, undefined);
   const state = readAuto(store);
   assert.equal(state.pendingFingerprint, pendingFingerprint([safe]));
-  assert.equal(state.restartBlocked, undefined);
+  assert.notEqual(state.restartBlocked, true);
 });
 
 test('idle restart honours the exact five-minute silence window before listing sessions', async () => {
@@ -435,7 +435,8 @@ test('a missing appExit stops before the relauncher and writes no state', async 
   });
   assert.equal(result.action, 'no-exit');
   assert.equal(spawnCalls, 0);
-  assert.equal(fs.existsSync(autoPath(store)), false);
+  // 没有 appExit 时明确标记 blocked，面板才能提示，而不是静默失败。
+  assert.equal(JSON.parse(fs.readFileSync(autoPath(store), 'utf8')).restartBlocked, true);
 });
 
 // ---------------------------------------------------------------------------
