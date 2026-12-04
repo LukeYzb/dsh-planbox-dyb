@@ -15,26 +15,28 @@ git switch mac
 git pull --ff-only
 git merge origin/snbc_win
 
-# Mac 通过后合并到 main，并从 main 打包
+# Mac 通过后合并候选到 main，并从 main 打包
+git switch release/0.9.0
+git pull --ff-only
 git switch main
 git pull --ff-only
-git merge --no-ff mac
+git merge --no-ff release/0.9.0
 ```
 
 ## 快照信息
 
-- 插件：`dsh-planbox-dyb` 0.9.0-mac.7（mac 分支；npm latest 仍为 0.8.7；MIT）
-- 分支：`main` 是 0.8.7 发布分支；`snbc_win` 是 0.9.0 开发/Windows 验证分支；`mac` 是 0.9.0-mac 验证分支；`publish` 已删除
-- 验证环境：Windows 侧 0.9.0（snbc_win）跑过 73 + 23；macOS 侧 0.9.0-mac.1 已实机验证；0.9.0-mac.7 待实机（工具门禁、权限、面板、回合定位）
-- 测试：`node test/host.test.mjs`（89 项）、`node test/client.test.mjs`（26 项）
-- 干净 profile：0.8.7 npm 安装与截图资源已验证；0.9.0 待发布后验证
+- 插件：`dsh-planbox-dyb` 0.9.0 发布候选（`release/0.9.0`；npm latest 仍为 0.8.7；MIT）
+- 分支：`main` 是 0.8.7 发布分支；`snbc_win` 是 0.9.0 Windows 开发分支；`mac` 是 0.9.0-mac 验证分支；`release/0.9.0` 是整合候选；`publish` 已删除
+- 验证环境：Windows 宿主 87 通过 + 2 项 POSIX 测试跳过、客户端 26 通过；macOS 宿主 89 + 客户端 26 机器侧通过，UI 待确认
+- 测试：`node test/host.test.mjs`（Windows 87 通过/2 跳过）、`node test/client.test.mjs`（26 项）
+- 干净 profile：0.8.7 npm 安装与截图资源已验证；0.9.0 发布后复验
 - 未包含：`node_modules`、`~/.dsh/profiles`、`~/.dsh/planbox` 数据、会话日志
 
 ## 仓库与分支
 
 - CodeArts（IPD 项目 `dsh-planbox-dyb`）：`git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git`
-- `main` 是发布分支（0.8.7）；`snbc_win` 是 0.9.0 开发/Windows 验证分支；`mac` 是 0.9.0-mac 验证分支；`publish` 已删除
-- 功能先落 `snbc_win`，Windows 通过后交 macOS 验证；Mac 拉 `snbc_win` 合并到 `mac` 修改/验证；通过后合并 `mac` 到 `main`，从 `main` 的 `dsh-planbox-dyb/` 打包
+- `main` 是发布分支（0.8.7）；`snbc_win` 是 0.9.0 Windows 开发分支；`mac` 是 0.9.0-mac 验证分支；`release/0.9.0` 是整合候选；`publish` 已删除
+- 功能先落 `snbc_win`，Windows 通过后交 macOS 验证；Mac 拉 `snbc_win` 合并到 `mac` 修改/验证；`release/0.9.0` 整合版本与文档；Mac UI 通过后合并 `release/0.9.0` 到 `main`，从 `main` 打包
 - 普通使用/发布取 `main`，Windows 开发取 `snbc_win`，macOS 验证取 `mac`
 
 ## 安装
