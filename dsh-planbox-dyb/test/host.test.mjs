@@ -352,10 +352,8 @@ test('bulk resume requires an explicit all flag', async () => {
   const { ctx } = fakeHost();
   const store = tempStore();
   await assert.rejects(() => resumeSelected(ctx, store, {}), /planbox_list|all: true/);
-
   const tools = createToolDefinitions(ctx, store);
-  const resume = tools.find((tool) => tool.name === 'planbox_resume');
-  await assert.rejects(() => resume.execute({}), /planbox_list|all: true/);
+  assert.equal(tools.some((tool) => tool.name === 'planbox_resume'), false);
 });
 
 test('isAutoPrompt excludes our own prompts', () => {
@@ -903,18 +901,12 @@ test('the defer route registers the current session for one click', async () => 
   assert.equal(bad.status, 400);
 });
 
-test('planbox_resume tool reports canonical counts', async () => {
+test('model tools expose registration and listing but not resume', () => {
   const { ctx } = fakeHost();
   const store = tempStore();
   const tools = createToolDefinitions(ctx, store);
-  const resume = tools.find((tool) => tool.name === 'planbox_resume');
-  assert.ok(resume);
-
-  const value = await resume.execute({ all: true });
-  assert.equal(value.ok, true);
-  assert.equal(value.resumed, 1); // 只有 s1 可续
-  assert.equal(value.failed, 0);
-  assert.equal(value.results.length, 1);
+  assert.deepEqual(tools.map((tool) => tool.name), ['planbox_defer', 'planbox_list']);
+  assert.equal(tools.some((tool) => tool.name === 'planbox_resume'), false);
 });
 
 test('tailMessages returns the newest user and assistant messages', () => {
