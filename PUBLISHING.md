@@ -1,6 +1,6 @@
 # 发布到 dsh-market（及官方 Discover）
 
-本文是操作手册。当前 `main` 已包含 0.8.7 发布代码与市场元数据；`snbc_win` 是 0.9.0 开发分支（待 macOS 验证后合并到 main）。
+本文是操作手册。当前 `main` 是 0.8.7 发布分支；`0.9.0` 在 `release/0.9.0` 候选分支，等待 Mac UI 确认后合并到 `main` 并发布。
 
 ## 0. 先决条件
 
@@ -17,7 +17,7 @@
 cd dsh-planbox-dyb
 npm login
 npm publish --access public
-npm view dsh-planbox-dyb version   # 应为 0.8.7
+npm view dsh-planbox-dyb version   # 发布后应为 0.9.0
 ```
 
 ## 2. 进 dsh-market（社区目录）
@@ -53,7 +53,7 @@ PR 合并后，`awesome-dsh-plugin.com` 与 dsh-market 通常一天内自动收�
 `market/index.json` 已随包发布，可直接用 jsDelivr 的地址当索引源：
 
 ```
-https://cdn.jsdelivr.net/npm/dsh-planbox-dyb@0.8.7/market/index.json
+https://cdn.jsdelivr.net/npm/dsh-planbox-dyb@0.9.0/market/index.json
 ```
 
 用户操作：开启实验性 **Custom plugin indexes** → **Plugins → Discover → Index sources** → 粘贴上面的 URL。
@@ -83,7 +83,7 @@ console.log('ok');
 
 ```bash
 npm view dsh-planbox-dyb version dist.unpackedSize
-dsh plugin --profile web add dsh-planbox-dyb@0.8.7   # 空 profile 冒烟
+dsh plugin --profile web add dsh-planbox-dyb@0.9.0   # 空 profile 冒烟
 dsh --profile web --dump-config | grep planbox-dyb
 ```
 
