@@ -2,12 +2,31 @@
 
 > 当前分支快照，给新设备上的 DSH agent。完整接入步骤以 [../NEW-DEVICE.md](../NEW-DEVICE.md) 为准。
 
+## 分支同步
+
+```bash
+# Windows 开发
+git fetch origin
+git switch snbc_win
+git pull --ff-only
+
+# Mac 验证：先合并最新 snbc_win
+git switch mac
+git pull --ff-only
+git merge origin/snbc_win
+
+# Mac 通过后合并到 main，并从 main 打包
+git switch main
+git pull --ff-only
+git merge --no-ff mac
+```
+
 ## 快照信息
 
-- 插件：`dsh-planbox-dyb` 0.9.0 开发中（npm latest 仍为 0.8.7；MIT）
+- 插件：`dsh-planbox-dyb` 0.9.0-mac.1（mac 分支；npm latest 仍为 0.8.7；MIT）
 - 分支：`main` 是 0.8.7 发布分支；`snbc_win` 是 0.9.0 开发/Windows 验证分支；`mac` 是 0.9.0-mac 验证分支；`publish` 已删除
-- 验证环境：Windows 侧 0.9.0（snbc_win）跑过 73 + 23；macOS 侧 0.8.5 已完成 0.7.0 实机验证（41 + 11），0.9.0 待验证
-- 测试：`node test/host.test.mjs`（72 项）、`node test/client.test.mjs`（23 项）
+- 验证环境：Windows 侧 0.9.0（snbc_win）跑过 73 + 23；macOS 侧 0.9.0-mac.1 已通过 75 + 25 与实机验证（工具门禁、权限、面板、回合定位）
+- 测试：`node test/host.test.mjs`（75 项）、`node test/client.test.mjs`（25 项）
 - 干净 profile：0.8.7 npm 安装与截图资源已验证；0.9.0 待发布后验证
 - 未包含：`node_modules`、`~/.dsh/profiles`、`~/.dsh/planbox` 数据、会话日志
 
