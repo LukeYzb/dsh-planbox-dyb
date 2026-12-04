@@ -10,10 +10,24 @@ import { spawn } from 'node:child_process';
 
 const logFile = path.join(os.homedir(), '.dsh', 'planbox', 'relaunch.log');
 
+// 超过 1MB 先轮转一次，避免探针/频繁重启把日志撑大。
+try {
+  if (fs.statSync(logFile).size > 1_000_000) fs.renameSync(logFile, `${logFile}.1`);
+} catch {
+  /* 文件不存在 */
+}
+
+// 日志里会带启动 URL 的 token，创建即 0600，老文件也收紧。
+try {
+  fs.chmodSync(logFile, 0o600);
+} catch {
+  /* 文件还不存在 */
+}
+
 /** 追加一行日志；日志失败不影响重启。 */
 function log(message) {
   try {
-    fs.appendFileSync(logFile, `${new Date().toISOString()} ${message}\n`);
+    fs.appendFileSync(logFile, `${new Date().toISOString()} ${message}\n`, { mode: 0o600 });
   } catch {
     /* 忽略 */
   }
@@ -66,7 +80,7 @@ async function main() {
   delete env.PLANBOX_RELAUNCH_CWD;
 
   // 把新进程的输出（含带 token 的启动 URL）追加到日志，避免自动重启后找不到入口。
-  const output = fs.openSync(logFile, 'a');
+  const output = fs.openSync(logFile, 'a', 0o600);
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
       const child = spawn(node || process.execPath, [entry, ...rest], {

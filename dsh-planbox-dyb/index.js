@@ -671,7 +671,7 @@ export function createStore(options = {}) {
   if (options.dataDir === undefined && dataDir === DEFAULT_DATA_DIR) {
     migrateLegacyData(dataDir);
   }
-  hardenDataDir(dataDir, ['pending.json', 'dismissed.json', 'config.json', 'undo.json', 'scan-cache.json']);
+  hardenDataDir(dataDir, ['pending.json', 'dismissed.json', 'config.json', 'undo.json', 'scan-cache.json', 'auto-run.json', 'relaunch.log']);
   // 旧目录（~/.dsh/auto-resume）不再写入，但一并收紧权限，避免留下全局可读的历史数据。
   hardenDataDir(LEGACY_DATA_DIR, ['pending.json', 'dismissed.json']);
   const queueFile = path.join(dataDir, 'pending.json');
@@ -1857,7 +1857,8 @@ export async function autoResumeOnBoot(ctx, store, options = {}) {
       : await collectPending(ctx, store, { refresh: true });
     const items = Array.isArray(pending?.items) ? pending.items : [];
     if (state.ackFingerprint && pendingFingerprint(items) === state.ackFingerprint) {
-      writeAutoRun(store, { ...state, bootId, ranAt: Date.now(), status: 'acknowledged' });
+      // 已确认的批次：只更新启动标识，不动 ranAt/failed，避免重启后又弹出失败横幅。
+      writeAutoRun(store, { ...state, bootId, status: 'acknowledged' });
       return { skipped: 'acknowledged' };
     }
     if (items.length === 0) {

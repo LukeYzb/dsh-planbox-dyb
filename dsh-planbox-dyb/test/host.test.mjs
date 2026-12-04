@@ -2747,3 +2747,51 @@ test('acknowledging a failed batch suppresses automatic retry', async () => {
   assert.equal(result.action, 'acknowledged', '确认过的批次不应再自动重启');
   assert.deepEqual(exits, []);
 });
+
+test('acknowledged batch is skipped on boot without resurfacing the banner', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [{ id: 'scan:z', source: 'scan', sessionId: 'z', updatedAt: 3 }];
+  await autoResumeOnBoot({}, store, {
+    bootId: 'b-ack-1',
+    listed: { items: [] },
+    pending: { items },
+    resumable: items,
+    resume: async () => ({
+      resumed: 0,
+      failed: 1,
+      results: [{ id: 'scan:z', ok: false, error: 'boom' }],
+    }),
+  });
+  const routes = new Map();
+  registerRoutes({}, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  await routes.get('/api/planbox/auto-ack').fetch(
+    new Request('http://localhost/api/planbox/auto-ack', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ auto: true }),
+    }),
+  );
+  const before = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
+
+  const skipped = await autoResumeOnBoot({}, store, {
+    bootId: 'b-ack-2',
+    listed: { items: [] },
+    pending: { items },
+    resumable: items,
+    resume: async () => {
+      throw new Error('must not resume an acknowledged batch');
+    },
+  });
+  assert.equal(skipped.skipped, 'acknowledged');
+  const after = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
+  assert.equal(after.ranAt, before.ranAt, '已确认批次不应刷新横幅时间');
+  assert.equal(after.bootId, 'b-ack-2');
+});
