@@ -14,7 +14,7 @@ window.__ModuleLoader__.load({
 
 		const NS = "planbox";
 		const API = "/api/planbox";
-		const POLL_MS = 60_000;
+		const POLL_MS = 15_000;
 		const CLIENT_VERSION = "0.9.0";
 
 		const FALLBACK = {
@@ -1747,13 +1747,22 @@ window.__ModuleLoader__.load({
 					void load(false);
 				};
 				window.addEventListener("dsh-planbox-dyb:changed", onChanged);
+				// 面板打开时也要轮询：模型登记/自动续跑都可能随时改变列表。
 				const timer = window.setInterval(() => {
-					if (!open) void load(false);
+					// 面板开着时别打断正在进行的操作，其余时候都刷新。
+					if (busyRef.current) return;
+					void load(false);
 				}, POLL_MS);
+				// 浏览器标签页切回来时立即刷新，避免看到旧列表。
+				const onVisible = () => {
+					if (document.visibilityState === "visible") void load(false);
+				};
+				document.addEventListener("visibilitychange", onVisible);
 				return () => {
 					muted.current = true;
 					window.clearInterval(timer);
 					window.removeEventListener("dsh-planbox-dyb:changed", onChanged);
+					document.removeEventListener("visibilitychange", onVisible);
 				};
 			}, [load, open]);
 
