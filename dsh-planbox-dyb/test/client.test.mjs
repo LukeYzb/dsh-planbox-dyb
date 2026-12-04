@@ -662,17 +662,23 @@ test('resume button label is not replaced while undo is running', () => {
   assert.equal(resumeButtonLabel(t, false, null, 0), 'resumeAll');
 });
 
-test('keyword textarea helpers trim, drop blanks and join with newlines', () => {
+test('keyword input helpers accept commas and join with 、', () => {
   const { module } = loadClientModule();
   const { splitKeywordLines, joinKeywordLines } = module.__test;
   const nl = String.fromCharCode(10);
   assert.deepEqual(splitKeywordLines(' 重启后继续' + nl + nl + '不用重启 ' + String.fromCharCode(13) + nl), ['重启后继续', '不用重启']);
-  assert.equal(joinKeywordLines([' 重启后继续 ', '', '不用重启']), '重启后继续' + nl + '不用重启');
+  assert.deepEqual(splitKeywordLines('重启后继续，不用重启、重启完再继续;resume after restart'), [
+    '重启后继续',
+    '不用重启',
+    '重启完再继续',
+    'resume after restart',
+  ]);
+  assert.equal(joinKeywordLines([' 重启后继续 ', '', '不用重启']), '重启后继续、不用重启');
   assert.deepEqual(splitKeywordLines(null), []);
   assert.equal(joinKeywordLines(null), '');
 });
 
-test('the keyword settings view renders two textareas', () => {
+test('the keyword settings view renders two single-line inputs', () => {
   const module = loadForRender(source, [
     [
       'const [settingsOpen, setSettingsOpen] = React.useState(false);',
@@ -689,7 +695,7 @@ test('the keyword settings view renders two textareas', () => {
       return;
     }
     if (typeof node !== 'object') return;
-    if (node.type === 'textarea') found.push(node);
+    if (node.type === 'input' && node.props?.type === 'text') found.push(node);
     if (typeof node.type === 'function') {
       visit(node.type(node.props));
       return;
@@ -699,6 +705,9 @@ test('the keyword settings view renders two textareas', () => {
   visit(tree);
   assert.equal(found.length, 2);
   assert.ok(found.every((node) => typeof node.props?.value === 'string'));
+  // 默认词表留空，用占位符提示，避免一长串重复词铺满输入框
+  assert.equal(found[0].props.value, '');
+  assert.match(String(found[0].props.placeholder), /默认：/);
 });
 
 test('Row shows the red missing badge next to the type tag', () => {
