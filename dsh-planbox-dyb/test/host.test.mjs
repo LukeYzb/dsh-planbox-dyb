@@ -15,6 +15,8 @@ import {
   deferFromSession,
   fuzzyKeywordIn,
   isAutoPrompt,
+  hardenDataDir,
+  negatedRestart,
   latestTurnOf,
   normalizeConfig,
   normalizeSnapshot,
@@ -1906,4 +1908,98 @@ test('resume by id never resumes a mismatched task', async () => {
   const result = await resumeSelected(ctx, store, { ids: ['abnormal:y1'] });
   assert.equal(prompts.length, 0);
   assert.equal(result.resumed, 0);
+});
+
+test('negated restart wording is not treated as a pending task', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'n1', updatedAt: 30_000, running: false, projections: { values: { title: '否定' } } },
+      { sessionId: 'n2', updatedAt: 30_500, running: false, projections: { values: { title: '否定二' } } },
+    ],
+    events: {
+      n1: [userEvent('这个重启后不需要继续，已经做完了')],
+      n2: [userEvent('干活'), assistantEvent('重启后不需要复验，直接看日志即可。')],
+    },
+  });
+  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 31_000 });
+  assert.deepEqual(scanned.items.map((item) => item.sessionId), []);
+  assert.equal(negatedRestart('重启后不需要复验'), true);
+  assert.equal(negatedRestart('重启后复验一下'), false);
+});
+
+test('hardenDataDir tightens directory and files', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('Windows 由 ACL 管理');
+    return;
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'planbox-perm-'));
+  fs.writeFileSync(path.join(dir, 'pending.json'), '{}');
+  fs.chmodSync(dir, 0o755);
+  fs.chmodSync(path.join(dir, 'pending.json'), 0o644);
+  hardenDataDir(dir, ['pending.json']);
+  assert.equal(fs.statSync(dir).mode & 0o777, 0o700);
+  assert.equal(fs.statSync(path.join(dir, 'pending.json')).mode & 0o777, 0o600);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('resume by id rejects an id whose candidate differs', async () => {
+  const { ctx, prompts } = fakeHost({
+    sessions: [
+      { sessionId: 'z1', updatedAt: 30_000, running: false, projections: { values: { title: '类型不符' } } },
+    ],
+    events: { z1: [userEvent('这个等重启后继续'), turnEndEvent('completed')] },
+  });
+  const store = tempStore();
+
+  const result = await resumeSelected(ctx, store, { ids: ['abnormal:z1'] });
+  assert.equal(prompts.length, 0);
+  assert.equal(result.resumed, 0);
+});
+
+test('the dismiss route validates the session before ignoring', async () => {
+  const { ctx } = fakeHost();
+  const store = tempStore();
+  const routes = new Map();
+  registerRoutes(ctx, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  const handler = routes.get('/api/planbox/dismiss');
+  const post = (ids) =>
+    handler.fetch(
+      new Request('http://localhost/api/planbox/dismiss', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ids }),
+      }),
+    );
+
+  await post(['scan:ghost']);
+  assert.equal(store.dismissed().ghost, undefined);
+
+  await post(['scan:s1']);
+  assert.ok(store.dismissed().s1 > 0);
+});
+
+test('by-id resume honors the saved custom keyword list', async () => {
+  const { ctx, prompts } = fakeHost({
+    sessions: [
+      { sessionId: 'c1', updatedAt: 30_000, running: false, projections: { values: { title: '自定义词' } } },
+    ],
+    events: { c1: [userEvent('部署后复查一下')] },
+  });
+  const store = tempStore();
+  store.saveConfig({ keywords: ['部署后复查'], excludeKeywords: ['暂缓'] });
+
+  const scanned = await scanCandidates(ctx, store, { refresh: true, now: 31_000 });
+  assert.equal(scanned.items.length, 1);
+
+  const fresh = createStore({ dataDir: store.dataDir });
+  const result = await resumeSelected(ctx, fresh, { ids: ['scan:c1'] });
+  assert.equal(result.resumed, 1);
+  assert.equal(prompts.length, 1);
 });

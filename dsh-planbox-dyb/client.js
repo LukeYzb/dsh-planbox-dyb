@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({
 		const NS = "planbox";
 		const API = "/api/planbox";
 		const POLL_MS = 60_000;
-		const CLIENT_VERSION = "0.9.0-mac.1";
+		const CLIENT_VERSION = "0.9.0-mac.2";
 
 		const FALLBACK = {
 			open: "计划任务",

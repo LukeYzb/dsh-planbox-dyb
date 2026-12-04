@@ -32,7 +32,7 @@ function resolveDataDir() {
 }
 
 /** 新旧数据目录都尽量收紧权限；Windows 由 ACL 管理，chmod 失败不阻塞。 */
-function hardenDataDir(dir, files = []) {
+export function hardenDataDir(dir, files = []) {
   try {
     fs.chmodSync(dir, 0o700);
   } catch {
@@ -200,7 +200,8 @@ export function fuzzyKeywordIn(text, keyword, gap = FUZZY_GAP) {
 
 /** 助手结尾是否明确说了“重启后再继续/复验/验证”等。 */
 export function restartFollowupIn(text) {
-  return typeof text === 'string' && RESTART_FOLLOWUP_PATTERN.test(text);
+  // 否定表述（如「重启后不需要复验」）不自动收为发现任务。
+  return typeof text === 'string' && !negatedRestart(text) && RESTART_FOLLOWUP_PATTERN.test(text);
 }
 
 /**
@@ -218,6 +219,20 @@ function keywordPatterns(keywords) {
  * @param {readonly string[]} [keywords] - 用户追加的触发词。
  * @returns {boolean} 是否命中。
  */
+// 否定表述：不需要/不用/无需……继续/复验/验证/检查/测试/核对。
+// 模糊匹配会把「重启后不需要复验」当成「重启后复验」，所以单独拦一道。
+const NEGATED_RESTART_PATTERN =
+  /(?:不需要|不用|无需|不必|别再|不要|勿再?)[^。；;！!？?\n]{0,6}(?:继续|接着|复验|验证|检查|测试|核对)/;
+
+/**
+ * 文本是否是否定表述（如「重启后不需要复验」）。
+ * @param {unknown} text - 待判断文本。
+ * @returns {boolean} 是否命中否定表述。
+ */
+export function negatedRestart(text) {
+  return NEGATED_RESTART_PATTERN.test(String(text ?? ''));
+}
+
 export function markerIn(text, keywords = DEFAULT_CONFIG.keywords) {
   const value = typeof text === 'string' ? text : '';
   if (value === '') return false;
@@ -550,6 +565,8 @@ export function createStore(options = {}) {
     migrateLegacyData(dataDir);
   }
   hardenDataDir(dataDir, ['pending.json', 'dismissed.json', 'config.json', 'undo.json', 'scan-cache.json']);
+  // 旧目录（~/.dsh/auto-resume）不再写入，但一并收紧权限，避免留下全局可读的历史数据。
+  hardenDataDir(LEGACY_DATA_DIR, ['pending.json', 'dismissed.json']);
   const queueFile = path.join(dataDir, 'pending.json');
   const dismissedFile = path.join(dataDir, 'dismissed.json');
   const configFile = path.join(dataDir, 'config.json');
@@ -995,6 +1012,7 @@ function detectCandidate(summary, tail, turn, options) {
     excludeKeywords.some(
       (keyword) => keyword !== '' && fuzzyKeywordIn(realUserText, keyword),
     ) ||
+    negatedRestart(realUserText) ||
     !markerIn(realUserText, options.keywords ?? DEFAULT_CONFIG.keywords)
   ) {
     return null;
