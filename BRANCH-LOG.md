@@ -70,11 +70,11 @@ git merge --no-ff mac
 
 ## 当前验证
 
-- 宿主：72/72（Windows）
+- 宿主：73/73（Windows）
 - 客户端：23/23（Windows）
 - 0.9.0 tarball：14 个文件；最近 dry-run 约 575.1 kB
 - 中英各 3 张界面示意图已加入 `dsh-planbox-dyb/assets/screenshots`
-- macOS：待验证（使用 `mac` 分支，合并最新 `snbc_win` 后运行 72 + 23）
+- macOS：待验证（使用 `mac` 分支，合并最新 `snbc_win` 后运行 73 + 23）
 
 ## 发布前待办
 
