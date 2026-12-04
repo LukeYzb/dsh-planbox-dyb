@@ -200,10 +200,9 @@ export function fuzzyKeywordIn(text, keyword, gap = FUZZY_GAP) {
 
 /** 助手结尾是否明确说了“重启后再继续/复验/验证”等。 */
 export function restartFollowupIn(text) {
-  // 否定表述（如「重启后不需要复验」）不自动收为发现任务；按子句判断，保留同句里的肯定子句。
-  return clausesOf(text).some(
-    (clause) => RESTART_FOLLOWUP_PATTERN.test(clause) && !negatedRestart(clause),
-  );
+  const value = String(text ?? '');
+  if (!RESTART_FOLLOWUP_PATTERN.test(value)) return false;
+  return restartMentionedPositively(value);
 }
 
 /**
@@ -221,34 +220,66 @@ function keywordPatterns(keywords) {
  * @param {readonly string[]} [keywords] - 用户追加的触发词。
  * @returns {boolean} 是否命中。
  */
-// 否定表述：不需要/不用/无需……继续/复验/验证/检查/测试/核对。
-// 模糊匹配会把「重启后不需要复验」当成「重启后复验」，所以单独拦一道。
-const NEGATED_RESTART_PATTERN =
-  /(?:不需要|不用|无需|无须|不必|没必要|用不着|先别|千万别|别再|不要|勿再?)[^。；;！!？?\n]{0,8}(?:继续|接着|复验|验证|检查|测试|核对)/;
+// 否定表述：紧挨着「重启」的需求词（不需要重启/无需重启），或「重启」之后对动作的否定。
+// 注意不要整段匹配：`千万别忘了重启后验证` 是正向提醒，不能被 `千万别` 误伤。
+const NEGATED_BEFORE_RESTART = /(?:不需要|无需|无须|不用|不必|不)$/;
+const NEGATED_AFTER_RESTART =
+  /(?:不需要|不用|无需|无须|不必|没必要|用不着|先别|别再|不要|勿|别)[^。；;！!？?\n，,]{0,10}(?:继续|接着|复验|验证|检查|测试|核对)/;
 
-/** 按标点把一句话切成子句；否定只作用于所在子句。 */
+/** 按标点把一句话切成子句（保留给调用方做展示，不再用于否定判断）。 */
 export function clausesOf(text) {
   return String(text ?? '').split(/[。；;！!？?\n,，]/);
 }
 
 /**
- * 文本是否是否定表述（如「重启后不需要复验」）。
+ * 文本是否只有否定表述（如「重启后不需要复验」）。
  * @param {unknown} text - 待判断文本。
  * @returns {boolean} 是否命中否定表述。
  */
 export function negatedRestart(text) {
-  return NEGATED_RESTART_PATTERN.test(String(text ?? ''));
+  const value = String(text ?? '');
+  if (!value.includes('重启')) return false;
+  return !restartMentionedPositively(value);
 }
 
 /**
- * 是否存在“未被否定的”待续表述（按子句判断，避免一条消息里的否定压掉另一条肯定）。
+ * 是否存在“未被否定的”重启表述。
+ *
+ * 逐次检查「重启」：只有紧挨着的需求否定，或重启之后对动作的否定，才算否定；
+ * 逗号不切断正向标记（`重启后，继续`），前面较远的否定词也不误伤
+ * （`千万别忘了重启后验证`）。
+ * @param {unknown} text - 待判断文本。
+ * @returns {boolean} 是否命中。
+ */
+export function restartMentionedPositively(text) {
+  const value = String(text ?? '');
+  let index = value.indexOf('重启');
+  while (index >= 0) {
+    const before = value.slice(Math.max(0, index - 4), index);
+    const after = value.slice(index + 2, index + 2 + 18);
+    if (!NEGATED_BEFORE_RESTART.test(before) && !NEGATED_AFTER_RESTART.test(after)) return true;
+    index = value.indexOf('重启', index + 2);
+  }
+  return false;
+}
+
+/**
+ * 是否存在“未被否定的”待续表述：命中标记，且没有被局部否定。
  * @param {unknown} text - 待判断文本。
  * @param {readonly string[]} [keywords] - 触发词。
  * @returns {boolean} 是否命中。
  */
 export function positiveMarkerIn(text, keywords = DEFAULT_CONFIG.keywords) {
-  return clausesOf(text).some(
-    (clause) => markerIn(clause, keywords) && !negatedRestart(clause),
+  const value = String(text ?? '');
+  if (!markerIn(value, keywords)) return false;
+  if (value.includes('重启')) return restartMentionedPositively(value);
+  // 自定义词（不含「重启」）只拦紧邻的否定。
+  return !(Array.isArray(keywords) ? keywords : []).some((keyword) =>
+    keyword === ''
+      ? false
+      : new RegExp(
+          `(?:不需要|不用|无需|无须|不必|没必要|用不着|先别|别再|不要|勿)[^。；;！!？?\\n，,]{0,8}${escapeRegExp(keyword)}`,
+        ).test(value),
   );
 }
 
