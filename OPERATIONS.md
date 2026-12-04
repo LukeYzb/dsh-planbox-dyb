@@ -97,7 +97,7 @@
 
 ## 兼容性
 
-- 0.8.7 候选在 Windows 上测试 **55 + 18** 全过；0.8.6 已发布版为 55 + 18；0.8.4 发布版为 52 + 18；0.8.3 发布版为 47 + 13；0.7.0 在 macOS 上 41 + 11；
+- 0.8.7 在 Windows 上测试 **55 + 18** 全过；0.8.6 已发布版为 55 + 18；0.8.4 发布版为 52 + 18；0.8.3 发布版为 47 + 13；0.7.0 在 macOS 上 41 + 11；
 - DSH 仍是 developer preview，`sessionController`、slots、`uiWorkspace` 都可能变化；升级 DSH 后先跑两套测试；
 - 仅 Web profile；headless 没有侧栏/面板；
 - 宿主 Windows / macOS 已实测；Linux 未验证；客户端为 DSH Web，iOS/iPadOS 未实机验证；
