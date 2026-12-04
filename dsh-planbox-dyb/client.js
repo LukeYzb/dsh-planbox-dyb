@@ -42,6 +42,8 @@ window.__ModuleLoader__.load({
 			autoResumeFailed: "切换自动继续失败：{message}",
 			autoConflict: "检测到其他续跑插件（{plugins}），自动继续已停用，避免重复续跑",
 			autoFailureHint: "自动续跑失败：{message}。请手动处理，确认后不再自动重试。",
+			autoRestartDone: "上次自动重启：{time}，已完成，续跑 {resumed} 条",
+			autoRestartFailed: "上次自动重启：{time}，异常：{message}",
 			autoFailureAck: "确认",
 			save: "保存",
 			saved: "已保存",
@@ -128,6 +130,8 @@ window.__ModuleLoader__.load({
 			autoResumeFailed: "Could not toggle auto-continue: {message}",
 			autoConflict: "Another resume plugin is installed ({plugins}); auto-continue stays off to avoid duplicate resumes.",
 			autoFailureHint: "Auto-resume failed: {message}. Please handle it manually; after you confirm, it will not retry automatically.",
+			autoRestartDone: "Last auto-restart: {time}, completed, resumed {resumed} task(s)",
+			autoRestartFailed: "Last auto-restart: {time}, failed: {message}",
 			autoFailureAck: "Confirm",
 			save: "Save",
 			saved: "Saved",
@@ -389,6 +393,8 @@ window.__ModuleLoader__.load({
 			".dpb-switch[aria-checked=\"true\"] .dpb-switch-knob{transform:translateX(13px)}",
 			".dpb-auto-fail{display:flex;align-items:center;gap:8px;margin-top:8px;padding:7px 9px;border-radius:8px;background:rgba(255,90,90,.12);color:var(--dsw-alias-label-secondary,#b6bac0);font-size:11.5px;line-height:17px}",
 			".dpb-auto-fail-text{flex:1;min-width:0}",
+			".dpb-banner.bad{background:rgba(255,90,90,.14)}",
+			".dpb-banner.ok{background:rgba(80,200,120,.12)}",
 			".dpb-banner{margin:0 12px 8px;padding:7px 9px;border-radius:8px;background:rgba(255,170,0,.12);color:var(--dsw-alias-label-secondary,#b6bac0);font-size:11.5px;line-height:17px}",
 			".dpb-confirm{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35)}",
 			".dpb-confirm-card{width:min(320px,calc(100% - 40px));padding:14px;border-radius:12px;background:var(--dsw-alias-bg-layer-1,#1e1e1f);border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.12));font-size:12.5px;line-height:18px}",
@@ -483,6 +489,14 @@ window.__ModuleLoader__.load({
 		const BOOT_CHANNEL = "dsh-planbox-dyb:boot";
 		let hostBootId = "";
 		let bootChannel = null;
+
+		/** 把时间戳格式化成「MM-DD HH:MM」；无效值返回空串。 */
+		function formatAutoTime(at) {
+			const date = new Date(Number(at) || 0);
+			if (!Number.isFinite(date.getTime()) || date.getTime() === 0) return "";
+			const pad = (value) => String(value).padStart(2, "0");
+			return `${date.getMonth() + 1}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+		}
 
 		/** bootId = `${pid}:${启动毫秒}`，取启动毫秒比较新旧。 */
 		function bootStartedAt(bootId) {
@@ -1070,6 +1084,22 @@ window.__ModuleLoader__.load({
 			);
 			// 「中断恢复」只处理异常中断项，其余任务由用户自己审核。
 			const interrupted = restorableItems(items);
+			const lastAuto = auto?.lastAuto ?? null;
+			const lastAutoBad =
+				lastAuto !== null &&
+				(lastAuto.status === "error" || Number(lastAuto.failed ?? 0) > 0);
+			const lastAutoText =
+				lastAuto === null
+					? ""
+					: lastAutoBad
+						? t("autoRestartFailed", {
+								time: formatAutoTime(lastAuto.at),
+								message: String(lastAuto.message ?? ""),
+							})
+						: t("autoRestartDone", {
+								time: formatAutoTime(lastAuto.at),
+								resumed: Number(lastAuto.resumed ?? 0),
+							});
 
 			React.useEffect(() => {
 				if (detailId !== null && !items.some((item) => item.id === detailId)) {
@@ -1354,7 +1384,13 @@ window.__ModuleLoader__.load({
 							? h("div", { className: "dpb-banner" }, t("autoRestarting"))
 							: auto?.restartBlocked === true && auto?.autoResume === true
 								? h("div", { className: "dpb-banner" }, t("autoRestartBlocked"))
-								: null,
+								: lastAuto !== null
+									? h(
+											"div",
+											{ className: "dpb-banner " + (lastAutoBad ? "bad" : "ok") },
+											lastAutoText,
+										)
+									: null,
 					confirmAuto
 						? h(
 								"div",
@@ -1517,6 +1553,7 @@ window.__ModuleLoader__.load({
 				pendingRestart: false,
 				restartBlocked: false,
 				conflictPlugins: [],
+				lastAuto: null,
 			});
 			const [loading, setLoading] = React.useState(false);
 			const [busyAction, setBusyAction] = React.useState(null);
@@ -1648,6 +1685,7 @@ window.__ModuleLoader__.load({
 							pendingRestart: data.pendingRestart === true,
 							restartBlocked: data.restartBlocked === true,
 							conflictPlugins: Array.isArray(data.conflictPlugins) ? data.conflictPlugins : [],
+							lastAuto: data.lastAuto ?? null,
 						});
 						announceBoot(data.bootId);
 						setAutoFailures(

@@ -2254,6 +2254,21 @@ export function registerRoutes(ctx, store, connection) {
               auto.lastFailure !== null && typeof auto.lastFailure === 'object' && Array.isArray(auto.lastFailure.items)
                 ? auto.lastFailure.items
                 : [],
+            lastAuto:
+              Number(auto.ranAt ?? 0) > 0
+                ? {
+                    at: Number(auto.ranAt),
+                    status: String(auto.status ?? ''),
+                    resumed: Number(auto.resumed ?? 0),
+                    failed: Number(auto.failed ?? 0),
+                    message:
+                      auto.status === 'error'
+                        ? String(auto.message ?? '')
+                        : Number(auto.failed ?? 0) > 0
+                          ? `${Number(auto.failed)} 条续跑失败`
+                          : '',
+                  }
+                : null,
           });
         } catch (error) {
           return json(500, { ok: false, message: String(error?.message ?? error) });
