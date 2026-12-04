@@ -2612,6 +2612,19 @@ test('pending exposes the last auto restart result with a timestamp', async () =
   assert.equal(data.lastAuto.resumed, 1);
   assert.ok(Number(data.lastAuto.at) > 0);
   assert.equal(typeof data.lastAuto.status, 'string');
+
+  const ack = routes.get('/api/planbox/auto-ack');
+  const ackResponse = await ack.fetch(
+    new Request('http://localhost/api/planbox/auto-ack', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ auto: true }),
+    }),
+  );
+  assert.equal((await ackResponse.json()).ok, true);
+  const after = await handler.fetch(new Request('http://localhost/api/planbox/pending'));
+  const afterData = await after.json();
+  assert.equal(afterData.lastAuto, null, '确认后横幅应消失');
 });
 
 test('boot auto-resume retries when sessions are not ready yet', async () => {

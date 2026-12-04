@@ -2264,7 +2264,7 @@ export function registerRoutes(ctx, store, connection) {
                 ? auto.lastFailure.items
                 : [],
             lastAuto:
-              Number(auto.ranAt ?? 0) > 0
+              Number(auto.ranAt ?? 0) > Number(auto.lastAutoAckAt ?? 0)
                 ? {
                     at: Number(auto.ranAt),
                     status: String(auto.status ?? ''),
@@ -2296,6 +2296,16 @@ export function registerRoutes(ctx, store, connection) {
           const body = await request.json().catch(() => ({}));
           const ids = Array.isArray(body?.ids) ? body.ids.filter((id) => typeof id === 'string') : [];
           const state = readAutoRun(store);
+          if (body?.auto === true) {
+            // 确认整条「上次自动重启」横幅：清掉失败记录并记录确认时间。
+            writeAutoRun(store, {
+              ...state,
+              lastAutoAckAt: Date.now(),
+              lastFailure: null,
+              attempts: 0,
+            });
+            return json(200, { ok: true, autoFailures: [], lastAuto: null });
+          }
           const current = Array.isArray(state.lastFailure?.items) ? state.lastFailure.items : [];
           const remaining = ids.length === 0 ? [] : current.filter((entry) => !ids.includes(entry.id));
           writeAutoRun(store, {
