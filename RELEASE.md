@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-**已发布 npm `0.8.7`（latest，2026-12-04）；`0.9.0` 在 `snbc_win` 开发中（未发布）。** `main` 是 0.8.7 发布分支；`snbc_win` 是 0.9.0 Windows 开发/验证分支；`mac` 仍是 0.7.0；`publish` 已删除。
+**已发布 npm `0.8.7`（latest，2026-12-04）；`0.9.0` 在 `snbc_win` 开发中（未发布）。** `main` 是 0.8.7 发布分支；`snbc_win` 是 0.9.0 Windows 开发/验证分支；`mac` 是 0.9.0-mac 验证分支；`publish` 已删除。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`（GitHub）、`keywords`、`engines` 已补齐；
 - registry 上 `latest = 0.8.7`，tarball 11 个文件、313.2 kB，含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json` / `market/index.json` / `screenshots.json` / `assets/screenshots/`；
@@ -187,9 +187,9 @@ npm publish --access public
 
 ## 分支与发布
 
-- `main`：发布分支，当前 0.8.7；macOS 验证通过后合并 `snbc_win`，从这里打包；
+- `main`：发布分支，当前 0.8.7；macOS 验证通过后合并 `mac`，从这里打包；
 - `snbc_win`：Windows 0.9.0 开发/验证分支；Windows 通过后交 macOS 验证；
-- `mac`：macOS 设备分支，仍为 0.7.0；
+- `mac`：0.9.0-mac 验证分支；Mac 拉 `snbc_win` 合并后修改/验证；
 - `publish`：已删除，历史保留在 `archive/*` 标签；
 - 发布产物只从合并后的 `main` 分支生成。
 
