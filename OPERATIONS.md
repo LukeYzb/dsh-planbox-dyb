@@ -71,7 +71,7 @@
 
 ## 日志与排查
 
-- 浏览器控制台：`[planbox-dyb] client v0.8.7`；
+- 浏览器控制台：`[planbox-dyb] client v0.9.0`（应与 `package.json` 版本一致）；
 - 宿主日志：DSH 启动终端或启动器保存的 host 日志；
 - 工具：`planbox_list` 看当前列表；`planbox_resume` 显式继续。
 

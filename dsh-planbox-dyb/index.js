@@ -104,11 +104,26 @@ export function normalizeConfig(input = {}) {
       .map((entry) => entry.slice(0, CONFIG_WORD_LIMIT))
       .filter((entry, index, list) => list.findIndex((other) => other.toLowerCase() === entry.toLowerCase()) === index)
       .slice(0, CONFIG_LIMIT);
-  const keywords = words(input?.keywords);
-  const excludeKeywords = words(input?.excludeKeywords);
+  const normalizeWords = (list) => {
+    const seen = new Set();
+    const result = [];
+    for (const entry of list) {
+      const key = entry.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      result.push(entry);
+    }
+    return result;
+  };
+  const customKeywords = words(input?.keywords);
+  const customExcludes = words(input?.excludeKeywords);
   return {
-    keywords: keywords.length > 0 ? keywords : [...DEFAULT_CONFIG.keywords],
-    excludeKeywords,
+    // 默认词始终保留：设置里的自定义词是“追加”，不是替换内置规则。
+    keywords: normalizeWords([...DEFAULT_CONFIG.keywords, ...customKeywords]).slice(0, CONFIG_LIMIT),
+    excludeKeywords:
+      customExcludes.length > 0
+        ? normalizeWords(customExcludes).slice(0, CONFIG_LIMIT)
+        : [...DEFAULT_CONFIG.excludeKeywords],
   };
 }
 
@@ -943,6 +958,7 @@ export async function scanCandidates(ctx, store, options = {}) {
         const cached = persisted[summary.sessionId];
         const updatedAt = Number(summary.updatedAt ?? 0);
         if (
+          options.refresh !== true &&
           updatedAt > 0 &&
           cached &&
           cached.updatedAt === updatedAt &&
@@ -1150,9 +1166,7 @@ function forgetFromCache(store, doneIds, doneSessions) {
   if (!cache) return;
   cache.value = {
     ...cache.value,
-    items: cache.value.items.filter(
-      (item) => !doneIds.has(item.id) && !doneSessions.has(item.sessionId),
-    ),
+    items: cache.value.items.filter((item) => !doneIds.has(item.id)),
   };
 }
 
@@ -1270,6 +1284,19 @@ export async function resumeSelected(ctx, store, options = {}) {
   const dismissedSessions = [];
   const results = [];
   const summaries = new Map();
+
+  if (ids !== null) {
+    const selectedIds = new Set(selected.map((item) => item.id));
+    for (const id of new Set(ids)) {
+      if (selectedIds.has(id)) continue;
+      results.push({
+        id,
+        source: 'unknown',
+        ok: false,
+        error: '任务不存在或已处理，请刷新面板。',
+      });
+    }
+  }
 
   if (selected.some((item) => item.source === 'abnormal')) {
     try {
@@ -1483,7 +1510,8 @@ export function registerRoutes(ctx, store, connection) {
           const exists = (listed?.items ?? []).some((summary) => summary?.sessionId === sessionId);
           if (!exists) return json(200, { ok: true, sessionExists: false, turnExists: false, latestTurn: 0 });
           let latestTurn = 0;
-          let turnExists = false;
+          let turnExists = requested === 0 ? true : null;
+          let turnCheckUnavailable = false;
           try {
             const page = await ctx.sessionController.events(
               { address: { kind: 'session', sessionId }, maxMessages: 200 },
@@ -1498,13 +1526,20 @@ export function registerRoutes(ctx, store, connection) {
               }
             }
             if (latestTurn === 0) latestTurn = Number(anchorOf(page?.records)?.turn ?? 0) || 0;
+            // 只看尾部窗口无法证明“较旧回合不存在”。只有目标回合晚于已知最新回合时
+            // 才能确定它不存在；其余未知情况返回 null，让客户端按原锚点尝试。
+            if (requested > 0 && turnExists !== true && latestTurn > 0 && requested > latestTurn) {
+              turnExists = false;
+            }
           } catch {
-            /* 读事件失败时保留会话存在的结果，客户端按最新回合处理 */
+            // 读取失败不是“回合不存在”；明确告知客户端预检不可用。
+            turnCheckUnavailable = true;
           }
           return json(200, {
             ok: true,
             sessionExists: true,
-            turnExists: requested === 0 || turnExists,
+            turnExists,
+            ...(turnCheckUnavailable ? { turnCheckUnavailable: true } : {}),
             latestTurn,
           });
         } catch (error) {
@@ -1601,6 +1636,7 @@ export function registerRoutes(ctx, store, connection) {
 
           for (const id of ids) {
             if (id.startsWith('queue:')) {
+              if (!queueById.has(id)) continue;
               queueIds.push(id);
               doneIds.add(id);
               const sessionId = queueById.get(id)?.sessionId;
@@ -1608,6 +1644,7 @@ export function registerRoutes(ctx, store, connection) {
             } else if (id.startsWith('scan:') || id.startsWith('abnormal:')) {
               const item = byId.get(id);
               const sessionId = item?.sessionId ?? id.slice(id.indexOf(':') + 1);
+              if (sessionId === '') continue;
               dismissals.push({
                 sessionId,
                 at: item?.updatedAt,
@@ -1629,7 +1666,7 @@ export function registerRoutes(ctx, store, connection) {
             store.dismissMany(dismissals.map(({ sessionId, at }) => ({ sessionId, at })));
           }
           forgetFromCache(store, doneIds, doneSessions);
-          return json(200, { ok: true, undoCount: store.undoCount() });
+          return json(200, { ok: true, changed: doneIds.size, undoCount: store.undoCount() });
         } catch (error) {
           return json(500, { ok: false, message: String(error?.message ?? error) });
         }

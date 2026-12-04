@@ -62,7 +62,7 @@
 
 ### 质量
 
-- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（55 + 18；0.8.5 同为 55 + 18，0.8.4 为 52 + 18）
+- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0：65 + 20；0.8.7：55 + 18；0.8.5 同为 55 + 18）
 - [x] macOS 上 0.7.0 同样 41 + 11 全过（DSH 0.2.2-rc.5 / Node 24.19.0，`node --check` 通过）
 - [ ] CI（GitHub Actions 或等价）跑两套测试
 - [x] 至少一张面板截图或 GIF（用于 README 和社区目录验证；当前为三张界面示意）- [x] 兼容性写清：DSH 版本、Node、仅 Web、iOS 客户端
@@ -121,6 +121,15 @@
 - tarball：11 个文件、313.2 kB；
 - npm `0.8.7` 已发布为 `latest`（2026-12-04）；dist-tag 已确认；
 - 干净安装 `dsh-planbox-dyb@0.8.7` 成功，`screenshots.json` 与详情截图随包安装。
+
+## 0.9.0 开发验证记录（未发布）
+
+- 功能：关键词配置 + 面板齿轮设置、100 步持久化撤回栈、按会话持久化扫描缓存、`/locate` 跳转预检、详情元信息去重；
+- Windows 宿主 61 / 客户端 20 通过；两种 `node --check` 通过；
+- tarball dry-run：11 个文件、318.8 kB；
+- 专家评审：5 位专家已给出 NO-GO，主要阻断为 `/locate` 假缺失、撤回空步、真实 UI 未走查、macOS 未验证、文档/截图仍停在 0.8.7；
+- 修复后待复跑 Windows、专家复核和 macOS 实机验证；
+- 当前截图仍是 0.8.7 界面示意，不能作为 0.9.0 市场证据。
 
 ## 建议的 npm 元数据模板
 
