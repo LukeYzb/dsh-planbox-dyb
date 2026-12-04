@@ -761,6 +761,5 @@ test('missing badges expire and legacy string entries still load', () => {
   assert.equal(readStoredMissing().size, 0);
 
   window.localStorage.setItem(key, JSON.stringify(['legacy-id']));
-  const legacy = readStoredMissing();
-  assert.equal(legacy.has('legacy-id'), true);
+  assert.equal(readStoredMissing().has('legacy-id'), true);
 });

@@ -73,7 +73,7 @@
 
 - 浏览器控制台：`[planbox-dyb] client v0.9.0`（应与 `package.json` 版本一致）；
 - 宿主日志：DSH 启动终端或启动器保存的 host 日志；
-- 工具：`planbox_list` 看当前列表；`planbox_resume` 显式继续。
+- 工具：模型只能调用 `planbox_list` / `planbox_defer`；`planbox_resume` 不注册给模型，恢复只走侧栏 UI。
 
 常见问题：
 
@@ -89,7 +89,7 @@
 ## 安全与隐私
 
 - 插件**只读本地会话日志**（`sessionController`），不发起外部网络请求；
-- 队列、忽略记录、关键词、撤回栈和扫描缓存以明文保存在 `~/.dsh/planbox/`；插件按目录 `0700`、文件 `0600` 写入（Windows 由 ACL 管理），同机多账号或共享目录场景仍需自行复查权限；
+- 队列、忽略记录、关键词、撤回栈和扫描缓存以明文保存在 `~/.dsh/planbox/`；插件新建时按目录 `0700`、文件 `0600` 写入，并在启动/迁移时 best-effort chmod 已有目录和文件（Windows 由 ACL 管理）；同机多账号或共享目录场景仍需自行复查权限；
 - 续跑消息会发给对应会话，可能触发模型调用和费用；恢复前请审核；
 - 系统提示 section `planbox-dyb:policy` 会注入所有会话，提醒模型在必须重启时登记；
 - HTTP 路由走 DSH 自身的鉴权，不要额外暴露到公网；

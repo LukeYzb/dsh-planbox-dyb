@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-**已发布 npm `0.8.7`（latest，2026-12-04）；`0.9.0` 开发中（未发布）。** `publish` 是 0.8.7；`feat/0.9.0` 是本轮功能分支；`mac` 分支仍是 0.7.0；`snbc_win` 仍是 0.6.0 开发分支。
+**已发布 npm `0.8.7`（latest，2026-12-04）；`0.9.0` 在 `snbc_win` 开发中（未发布）。** `main` 是 0.8.7 发布分支；`snbc_win` 是 0.9.0 Windows 开发/验证分支；`mac` 仍是 0.7.0；`publish` 已删除。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`（GitHub）、`keywords`、`engines` 已补齐；
 - registry 上 `latest = 0.8.7`，tarball 11 个文件、313.2 kB，含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json` / `market/index.json` / `screenshots.json` / `assets/screenshots/`；
@@ -15,11 +15,12 @@
 
 | 项 | 现状 | 需要 |
 |---|---|---|
-| 干净 profile 的 UI 冒烟 | tarball/npm 安装、dump-config 已验证 | 启动 DSH 后的 UI 冒烟 |
+| 干净 profile 的 UI 冒烟 | Windows 已走查；0.9.0 tarball 安装待 macOS/发布前复验 | 发布前补 0.9.0 tgz 安装证据 |
 | CI | 无 | 用 `npm test`（已包含两套测试）接 GitHub Actions 或等价流水线 |
 | 截图 / GIF | 中英各三张 0.9.0 界面示意已加入 | 正式上架前仍建议换真实截图 |
-| 行内与详情元信息去重 | 0.9.0 已实现：详情只留精确时间 | 待专家验收与 macOS 验证 |
-| 关键词/撤回/缓存/跳转 | 0.9.0 开发中 | 专家验收、Windows 复跑、macOS 实机验证 |
+| 行内与详情元信息去重 | 0.9.0 已实现：详情只留精确时间 | 已走查 |
+| 关键词/撤回/缓存/跳转 | 0.9.0 已实现；Windows UI 已走查 | 专家最终复核 + macOS 实机验证 |
+| 模型恢复入口 | 已移除模型 `planbox_resume`；仅 UI 可恢复 | 无（后续若恢复需审批） |
 | 命名空间 | 数据目录 / API / 工具名较通用 | 后续版本建议加 `-dyb` 前缀并迁移 |
 | 系统提示开关 | 目前全局注入 | 后续版本可加配置关闭 |
 
@@ -44,7 +45,7 @@
 - [x] 加 `keywords`：`dsh`, `dsh-plugin`, `deepseek-harness`, `plan`, `resume`
 - [x] 加 `engines`（Node ≥ 20）
 - [x] `files` 包含 `LICENSE` / `README.md`，不包含测试、临时文件
-- [x] `npm pack --dry-run` 检查 tarball 内容（0.9.0：14 个文件 / 574.2 kB；0.8.7：313.2 kB）
+- [x] `npm pack --dry-run` 检查 tarball 内容（0.9.0：14 个文件 / 575.1 kB；0.8.7：313.2 kB）
 
 ### 安装与运行
 
@@ -75,7 +76,8 @@
 - [x] LICENSE 与第三方许可核对（MIT；仓库只含自有代码，React 等运行时由 DSH 提供，不随包分发）
 - [x] 无外部网络请求、无凭据读取、无命令执行（宿主只读写 `~/.dsh/planbox` 与 DSH 会话接口；浏览器只请求本地 `/api/planbox/*`）
 - [ ] 系统提示注入可配置关闭（当前不可配置，后续版本加）
-- [x] 数据文件权限与隐私说明（OPERATIONS「安全与隐私」+「数据」；目录 0700、文件 0600）
+- [x] 数据文件权限与隐私说明（OPERATIONS「安全与隐私」+「数据」；目录 0700、文件 0600，升级/迁移时 best-effort chmod）
+- [x] 模型工具不暴露恢复入口：只注册 `planbox_defer` / `planbox_list`，`planbox_resume` 仅由侧栏 UI 调用
 
 ## 0.8.3 Windows 验证记录（已发布）
 
@@ -128,9 +130,11 @@
 
 - 功能：关键词配置 + 面板齿轮设置、100 步持久化撤回栈、按会话持久化扫描缓存、`/locate` 跳转预检、详情元信息去重；
 - Windows 宿主 70 / 客户端 22 通过；两种 `node --check` 通过；
-- tarball dry-run：14 个文件、574.2 kB；
+- tarball dry-run：14 个文件、575.1 kB；
 - 专家评审：首轮 5 位专家 NO-GO；已修复 `/locate` 未知状态、撤回空步、恢复 missing id、缓存刷新、权限与截图缺口；最终代码仍待 macOS 验证和专家复核；
 - Windows UI 走查通过（2026-12-04）：设置保存、单条/全部忽略撤回、撤回中提示、会话/回合缺失徽标、缺口不再复现；
+- 2026-12-04 安全收口（c2ccd6a）：模型不再暴露 `planbox_resume`；启动/迁移时 best-effort 收紧目录与文件权限；缺失徽标只持久化确认缺失，并对账清理陈旧 id；
+- Windows 环境：Node v20.5.0、DSH 0.2.2-rc.5、`desktop` profile；tarball `575,052 B` / 14 文件，干净 npm 安装成功，6 张截图资源均存在；
 - **macOS 0.9.0 未验证**：需复跑 70 + 22 与同一组 UI 走查，完成前不发布；
 - 当前截图为 0.9.0 中英各三张示意图（含「加入计划任务」），仍不是真实 UI；市场发布前应替换或明确标注。
 
@@ -159,7 +163,7 @@
 
 ```powershell
 cd <repo>\dsh-planbox-dyb
-git switch publish
+git switch main
 node test/host.test.mjs
 node test/client.test.mjs
 npm pack --dry-run
@@ -168,7 +172,7 @@ npm publish --access public
 
 发布后：
 
-1. 打 git tag（如 `v0.8.6`）并推送；
+1. 打 git tag（如 `v0.9.0`）并推送；
 2. 更新 CHANGELOG 的发布日期；
 3. 在 README/INSTALL 加 npm 安装方式；
 4. 提交社区目录（如 dshbase）并附运行截图/日志；
@@ -179,15 +183,15 @@ npm publish --access public
 - 语义化版本；破坏性行为变更升 minor（0.x）或 major（1.x）；
 - 每次发布更新 `CHANGELOG.md`；
 - 不把未验证的 DSH 版本写进 `engines` 的宽范围；
-- 发布前确认 `main` 文档与 `publish` 代码一致。
+- 发布前确认 `main` 已合并 `snbc_win`，且两套测试在 main 上复跑通过。
 
 ## 分支与发布
 
-- `main`：设计/安装/使用/发布文档，不含代码；
-- `publish`：发布分支，0.8.6 从这里打包（含侧栏入口靠右）；
-- `snbc_win`：Windows 开发分支（0.6.0），功能成熟后合入 publish；
-- `mac`：macOS 设备分支，仍为 0.7.0，待同步 0.8.6；
-- 发布产物只从包含 `dsh-planbox-dyb/` 的 `publish` 分支生成。
+- `main`：发布分支，当前 0.8.7；macOS 验证通过后合并 `snbc_win`，从这里打包；
+- `snbc_win`：Windows 0.9.0 开发/验证分支；Windows 通过后交 macOS 验证；
+- `mac`：macOS 设备分支，仍为 0.7.0；
+- `publish`：已删除，历史保留在 `archive/*` 标签；
+- 发布产物只从合并后的 `main` 分支生成。
 
 ## 明确不做
 
