@@ -23,10 +23,10 @@ git merge --no-ff mac
 
 ## 快照信息
 
-- 插件：`dsh-planbox-dyb` 0.9.0-mac.4（mac 分支；npm latest 仍为 0.8.7；MIT）
+- 插件：`dsh-planbox-dyb` 0.9.0-mac.5（mac 分支；npm latest 仍为 0.8.7；MIT）
 - 分支：`main` 是 0.8.7 发布分支；`snbc_win` 是 0.9.0 开发/Windows 验证分支；`mac` 是 0.9.0-mac 验证分支；`publish` 已删除
-- 验证环境：Windows 侧 0.9.0（snbc_win）跑过 73 + 23；macOS 侧 0.9.0-mac.4 已通过 86 + 26 与实机验证（工具门禁、权限、面板、回合定位）
-- 测试：`node test/host.test.mjs`（86 项）、`node test/client.test.mjs`（26 项）
+- 验证环境：Windows 侧 0.9.0（snbc_win）跑过 73 + 23；macOS 侧 0.9.0-mac.1 已实机验证；0.9.0-mac.5 待实机（工具门禁、权限、面板、回合定位）
+- 测试：`node test/host.test.mjs`（87 项）、`node test/client.test.mjs`（26 项）
 - 干净 profile：0.8.7 npm 安装与截图资源已验证；0.9.0 待发布后验证
 - 未包含：`node_modules`、`~/.dsh/profiles`、`~/.dsh/planbox` 数据、会话日志
 

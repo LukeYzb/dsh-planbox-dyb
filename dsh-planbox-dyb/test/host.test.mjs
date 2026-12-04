@@ -2124,3 +2124,14 @@ test('positive reminders containing negation words are not suppressed', () => {
   assert.equal(restartFollowupIn('重启后先别验证'), false);
   assert.equal(restartFollowupIn('重启后没必要复验'), false);
 });
+
+test('post-restart positive wording survives 别/勿 and reminders', () => {
+  assert.equal(restartFollowupIn('重启后特别验证一下'), true);
+  assert.equal(restartFollowupIn('重启后分别验证前后端'), true);
+  assert.equal(restartFollowupIn('重启后别忘了验证'), true);
+  assert.equal(restartFollowupIn('重启后别忘了继续'), true);
+  assert.equal(restartFollowupIn('重启之后别忘记验证'), true);
+  assert.equal(restartFollowupIn('重启后千万不要忘了验证'), true);
+  assert.equal(restartFollowupIn('重启后千万不要验证'), false);
+  assert.equal(positiveMarkerIn('不需要重启，但部署后复查一下', ['部署后复查']), true);
+});

@@ -73,7 +73,7 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 |---|---|---|
 | `main` | 发布分支：合并后的稳定代码与文档；打包从这里进行 | 0.8.7 |
 | `snbc_win` | Windows 开发分支：0.9.0 功能开发与 Windows 验证 | 0.9.0（待 Mac） |
-| `mac` | macOS 验证分支：从 `snbc_win` 合并后修改/验证 | 0.9.0-mac.4 |
+| `mac` | macOS 验证分支：从 `snbc_win` 合并后修改/验证 | 0.9.0-mac.5 |
 
 - 功能改动先落 `snbc_win`，Windows 测试通过后交 macOS 实机验证；
 - Mac 设备先拉 `snbc_win`，合并到 `mac` 分支后修改/验证；

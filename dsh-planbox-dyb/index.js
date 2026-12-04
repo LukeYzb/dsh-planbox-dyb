@@ -224,7 +224,15 @@ function keywordPatterns(keywords) {
 // 注意不要整段匹配：`千万别忘了重启后验证` 是正向提醒，不能被 `千万别` 误伤。
 const NEGATED_BEFORE_RESTART = /(?:不需要|无需|无须|不用|不必|不)$/;
 const NEGATED_AFTER_RESTART =
-  /(?:不需要|不用|无需|无须|不必|没必要|用不着|先别|别再|不要|勿|别)[^。；;！!？?\n，,]{0,10}(?:继续|接着|复验|验证|检查|测试|核对)/;
+  /(?:不需要|不用|无需|无须|不必|没必要|用不着|先别|别再|不要)[^。；;！!？?\n，,]{0,10}(?:继续|接着|复验|验证|检查|测试|核对)/;
+
+// 「别忘了 / 别忘记 / 勿忘」是正向提醒，不是否定。
+const POSITIVE_REMINDER_PATTERN = /(?:千万)?(?:别|勿|不要)忘(?:记|了)?/g;
+
+/** 去掉正向提醒措辞，避免把「重启后别忘了验证」判成否定。 */
+function withoutPositiveReminders(text) {
+  return String(text ?? '').replace(POSITIVE_REMINDER_PATTERN, '');
+}
 
 /** 按标点把一句话切成子句（保留给调用方做展示，不再用于否定判断）。 */
 export function clausesOf(text) {
@@ -256,7 +264,7 @@ export function restartMentionedPositively(text) {
   let index = value.indexOf('重启');
   while (index >= 0) {
     const before = value.slice(Math.max(0, index - 4), index);
-    const after = value.slice(index + 2, index + 2 + 18);
+    const after = withoutPositiveReminders(value.slice(index + 2, index + 2 + 18));
     if (!NEGATED_BEFORE_RESTART.test(before) && !NEGATED_AFTER_RESTART.test(after)) return true;
     index = value.indexOf('重启', index + 2);
   }
@@ -272,13 +280,18 @@ export function restartMentionedPositively(text) {
 export function positiveMarkerIn(text, keywords = DEFAULT_CONFIG.keywords) {
   const value = String(text ?? '');
   if (!markerIn(value, keywords)) return false;
-  if (value.includes('重启')) return restartMentionedPositively(value);
-  // 自定义词（不含「重启」）只拦紧邻的否定。
-  return !(Array.isArray(keywords) ? keywords : []).some((keyword) =>
-    keyword === ''
+  const list = Array.isArray(keywords) ? keywords : [];
+  // 只有“重启类”标记才走重启否定逻辑；自定义词不受文本里无关的「重启」影响。
+  const restartMarker =
+    MARKER_PATTERNS.some((pattern) => pattern.test(value)) ||
+    list.some((keyword) => keyword.includes('重启') && fuzzyKeywordIn(value, keyword));
+  if (restartMarker) return restartMentionedPositively(value);
+  // 自定义词只拦紧邻该词的否定（逗号视为边界）。
+  return !list.some((keyword) =>
+    keyword === '' || keyword.includes('重启')
       ? false
       : new RegExp(
-          `(?:不需要|不用|无需|无须|不必|没必要|用不着|先别|别再|不要|勿)[^。；;！!？?\\n，,]{0,8}${escapeRegExp(keyword)}`,
+          `(?:不需要|不用|无需|无须|不必|没必要|用不着|先别|别再|不要)[^。；;！!？?\\n，,]{0,8}${escapeRegExp(keyword)}`,
         ).test(value),
   );
 }
