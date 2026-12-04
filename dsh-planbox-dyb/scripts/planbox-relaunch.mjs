@@ -65,21 +65,29 @@ async function main() {
   delete env.PLANBOX_RELAUNCH_ARGV;
   delete env.PLANBOX_RELAUNCH_CWD;
 
+  // 把新进程的输出（含带 token 的启动 URL）追加到日志，避免自动重启后找不到入口。
+  const output = fs.openSync(logFile, 'a');
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
       const child = spawn(node || process.execPath, [entry, ...rest], {
         cwd,
         env,
         detached: true,
-        stdio: 'ignore',
+        stdio: ['ignore', output, output],
       });
       child.unref();
       log(`已重启（第 ${attempt} 次尝试），pid=${child.pid}`);
+      fs.closeSync(output);
       return;
     } catch (error) {
       log(`重启失败（第 ${attempt} 次）：${error?.message ?? error}`);
       await sleep(1000);
     }
+  }
+  try {
+    fs.closeSync(output);
+  } catch {
+    /* 已关闭 */
   }
   log('三次尝试均失败');
   process.exit(4);
