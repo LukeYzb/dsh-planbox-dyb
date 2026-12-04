@@ -5,28 +5,23 @@
 ## 分支同步
 
 ```bash
-# Windows 开发
+# 唯一长期分支
 git fetch origin
-git switch snbc_win
-git pull --ff-only
-
-# Mac 验证：先合并最新 snbc_win
-git switch mac
-git pull --ff-only
-git merge origin/snbc_win
-
-# Mac 通过后合并候选到 main，并从 main 打包
-git switch release/0.9.0
-git pull --ff-only
 git switch main
 git pull --ff-only
-git merge --no-ff release/0.9.0
+
+# 功能改动：短命分支 -> 测试 -> 合回 main
+git switch -c feat/<主题>
+# ... 修改并跑 npm test ...
+git switch main
+git merge --no-ff feat/<主题>
+git push origin main
 ```
 
 ## 快照信息
 
-- 插件：`dsh-planbox-dyb` 0.9.0 发布候选（`release/0.9.0`；npm latest 仍为 0.8.7；MIT）
-- 分支：`main` 是 0.9.0 发布候选（未发布）；`snbc_win` 是 0.9.0 Windows 开发分支；`mac` 是 0.9.0-mac 验证分支；`release/0.9.0` 是整合候选；`publish` 已删除
+- 插件：`dsh-planbox-dyb` 0.9.0（`main`；npm latest 仍为 0.8.7；MIT）
+- 分支：只保留 `main`（开发/验证/发布同一条线）；旧分支已删除，历史在 `archive/*` tag
 - 验证环境：宿主 114 通过（2 项 POSIX 权限测试按平台跳过）、客户端 31 通过、生命周期 19 + 4 通过；macOS 已跑通
 - 测试：`npm test`（宿主 114、客户端 31、生命周期 19 + 4）
 - 干净 profile：0.8.7 npm 安装与截图资源已验证；0.9.0 发布后复验
@@ -35,9 +30,9 @@ git merge --no-ff release/0.9.0
 ## 仓库与分支
 
 - CodeArts（IPD 项目 `dsh-planbox-dyb`）：`git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git`
-- `main` 是发布分支（0.9.0 候选，未发布）；`snbc_win` 是 0.9.0 Windows 开发分支；`mac` 是 0.9.0-mac 验证分支；`release/0.9.0` 是整合候选；`publish` 已删除
-- 功能先落 `snbc_win`，Windows 通过后交 macOS 验证；Mac 拉 `snbc_win` 合并到 `mac` 修改/验证；`release/0.9.0` 整合版本与文档；Mac UI 通过后合并 `release/0.9.0` 到 `main`，从 `main` 打包
-- 普通使用/发布取 `main`，Windows 开发取 `snbc_win`，macOS 验证取 `mac`
+- `main` 是唯一长期分支：功能、验证、发布都在这条线上；旧分支已删除，历史在 `archive/*` tag
+- 功能走短命 `feat/<主题>` 分支，测试通过后合回 `main`；Windows / macOS 验证直接在 `main` 上做
+- 普通使用/发布都取 `main`；验证结果记录到 `RELEASE.md`
 
 ## 安装
 

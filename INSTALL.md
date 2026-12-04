@@ -53,7 +53,7 @@ cd dsh-planbox-dyb
 node dsh-planbox-dyb/apply-profile.mjs "$HOME/.dsh/profiles/web" "$PWD/dsh-planbox-dyb"
 ```
 
-> Windows 开发分支用 `--branch snbc_win`；发布版本用 `main`。
+> 统一使用 `main`；不再有设备分支。
 
 ## 生效
 

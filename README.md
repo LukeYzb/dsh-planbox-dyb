@@ -62,7 +62,7 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 | [RELEASE.md](./RELEASE.md) | 发布状态、验证记录、剩余检查清单、打包流程 |
 | [CHANGELOG.md](./CHANGELOG.md) | 版本变更 |
 | [dsh-planbox-dyb/HANDOFF.md](./dsh-planbox-dyb/HANDOFF.md) | 分支拓扑、同步命令、设备交接 |
-| [docs/MAC-CHANGES.md](./docs/MAC-CHANGES.md) | mac 分支逐次修改记录与验证历史 |
+| [docs/MAC-CHANGES.md](./docs/MAC-CHANGES.md) | macOS 设备逐次修改与验证记录（历史） |
 | [NEW-DEVICE.md](./NEW-DEVICE.md) | 新设备接入（SSH、clone、安装、验证） |
 | [ORIGIN.md](./ORIGIN.md) | 来源、公开时间线、原创性与权属说明 |
 | [CONTRIBUTING.md](./CONTRIBUTING.md) | 贡献许可、DCO、测试要求 |
@@ -72,15 +72,12 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 
 | 分支 | 用途 | 当前版本 |
 |---|---|---|
-| `main` | 发布分支：0.9.0 发布候选（未发布），打包从这里进行 | 0.9.0（待 Mac UI） |
-| `snbc_win` | Windows 开发分支：0.9.0 功能开发与 Windows 验证 | 0.9.0（待 Mac） |
-| `mac` | macOS 验证分支：从 `snbc_win` 合并后修改/验证 | 0.9.0-mac.7 |
-| `release/0.9.0` | 发布候选整合分支（临时） | 0.9.0 |
+| `main` | **唯一长期分支**：开发、验证、发布都在这条线上 | 0.9.0 |
 
-- 功能改动先落 `snbc_win`，Windows 测试通过后交 macOS 实机验证；
-- Mac 设备先拉 `snbc_win`，合并到 `mac` 分支后修改/验证；
-- macOS 验证通过后把 `mac` 合并到 `main`，再从 `main` 的 `dsh-planbox-dyb/` 打包发布；
-- `publish` 分支已删除；`main`/`snbc_win`/`mac` 的历史保留在 `archive/*` 标签中。
+- 功能改动走短命分支（如 `feat/<主题>`），测试通过后合回 `main`；
+- Windows 与 macOS 实机验证都直接在 `main` 上做，结果记录到 `RELEASE.md`；
+- 发布从 `main` 打 `vX.Y.Z` tag 并打包；
+- 已删除的历史分支（`snbc_win`、`mac`、`release/0.9.0`、`publish`）保留在 `archive/*` 标签中。
 
 ## 取代码
 
@@ -89,10 +86,10 @@ git clone --branch main git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce7
 cd dsh-planbox-dyb
 ```
 
-开发 0.9.0 时切换到 `snbc_win`：
+功能改动在 `main` 上开短命分支：
 
 ```bash
-git switch snbc_win
+git switch -c feat/<主题>
 ```
 
 ## 远端
@@ -115,7 +112,7 @@ git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3
 
 **PlanBox** is a DSH plugin that turns unfinished work from before a restart into reviewable plan tasks. It combines model registration, fallback scanning, and interrupted-turn detection; you review the details, fill a continuation suggestion, resume, or dismiss from the sidebar.
 
-**Status:** `0.8.7` is published; `0.9.0` is a release candidate on `release/0.9.0` (not published).
+**Status:** `0.8.7` is published; `0.9.0` is a release candidate on `main` (not published).
 
 **Platform:** host on Windows and macOS; client is DSH Web. Linux and iOS/iPadOS are not claimed as verified platforms.
 
