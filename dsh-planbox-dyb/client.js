@@ -49,8 +49,7 @@ window.__ModuleLoader__.load({
 			anchorTurnSeq: "第 {turn} 轮 · #{seq}",
 			anchorSeq: "消息 #{seq}",
 			jumping: "跳转中",
-			sessionMissing: "会话已不存在，未跳转",
-			turnMissing: "第 {turn} 轮不存在，已跳到最新回合",
+			missing: "缺失",
 			turnCheckUnavailable: "无法预检回合，按原锚点打开",
 			resume: "继续",
 			view: "详情",
@@ -58,7 +57,6 @@ window.__ModuleLoader__.load({
 			resumeAll: "中断恢复",
 			undo: "撤回忽略",
 			undoing: "撤回中…",
-			undoDone: "已撤回上一步忽略",
 			undoFailed: "撤回失败：{message}",
 			nothingToUndo: "没有可撤回的忽略操作",
 			ignoredAll: "已忽略 {n} 项，可点“撤回忽略”恢复",
@@ -126,8 +124,7 @@ window.__ModuleLoader__.load({
 			anchorTurnSeq: "Turn {turn} · #{seq}",
 			anchorSeq: "Message #{seq}",
 			jumping: "Jumping",
-			sessionMissing: "That session no longer exists; nothing was opened",
-			turnMissing: "Turn {turn} is gone; opened the latest turn",
+			missing: "Missing",
 			turnCheckUnavailable: "Could not preflight the turn; opening the original anchor",
 			resume: "Resume",
 			view: "Details",
@@ -135,7 +132,6 @@ window.__ModuleLoader__.load({
 			resumeAll: "Restore interrupted",
 			undo: "Undo ignore",
 			undoing: "Undoing…",
-			undoDone: "Undid the last ignore",
 			undoFailed: "Undo failed: {message}",
 			nothingToUndo: "No ignore operation to undo",
 			ignoredAll: "Ignored {n} item(s); use “Undo ignore” to restore",
@@ -334,6 +330,7 @@ window.__ModuleLoader__.load({
 			".dpb-tag.abnormal{background:rgba(229,72,77,.16);color:#ff9a9d}",
 			".dpb-tag.scan{background:rgba(255,196,0,.16);color:#e7c063}",
 			".dpb-jumping{flex:none;display:inline-flex;align-items:center;gap:3px;font-size:10px;line-height:15px;color:var(--dsw-alias-state-business-primary,#4c8dff)}",
+			".dpb-missing{flex:none;padding:1px 5px;border-radius:4px;background:rgba(229,72,77,.16);color:#ff9a9d;font-size:10px;line-height:15px}",
 			".dpb-dots{display:inline-flex;gap:1px}",
 			".dpb-dots i{width:2px;height:2px;border-radius:50%;background:currentColor;animation:dpb-jumping-dot 1.1s infinite ease-in-out}",
 			".dpb-dots i:nth-child(2){animation-delay:.18s}",
@@ -428,7 +425,7 @@ window.__ModuleLoader__.load({
 			});
 		}
 		// 会话切换可能导致组件的宿主重新挂载；把面板开关和置顶项记在模块级，避免“查看”后面板消失。
-		const panelState = { open: false, pinnedId: null, jumpingId: null, notice: null };
+		const panelState = { open: false, pinnedId: null, jumpingId: null, notice: null, missingIds: new Set() };
 		const RECENT_KEY = "dsh-planbox-dyb:recent-sessions";
 
 		function readRecentSessions() {
@@ -659,6 +656,7 @@ window.__ModuleLoader__.load({
 				pinned,
 				hideTitle,
 				jumping,
+				missing,
 				expanded = false,
 				onOpen,
 				onDismiss,
@@ -710,6 +708,7 @@ window.__ModuleLoader__.load({
 						{ className: "dpb-row-head" },
 						hideTitle ? null : h("span", { className: "dpb-title" }, item.title),
 						h("span", { className: "dpb-tag " + tag.className }, t(tag.key)),
+						missing ? h("span", { className: "dpb-missing", title: t("missing") }, t("missing")) : null,
 						jumping
 							? h(
 									"span",
@@ -842,7 +841,7 @@ window.__ModuleLoader__.load({
 		}
 
 		function Panel(props) {
-			const { t, items, loading, busy, busyAction, error, result, notice, pinnedId, jumpingId, undoCount, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll, onUndo } = props;
+			const { t, items, loading, busy, busyAction, error, result, notice, missingIds, pinnedId, jumpingId, undoCount, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll, onUndo } = props;
 			const [detailId, setDetailId] = React.useState(null);
 			const [settingsOpen, setSettingsOpen] = React.useState(false);
 			const [settingsBusy, setSettingsBusy] = React.useState(false);
@@ -955,6 +954,7 @@ window.__ModuleLoader__.load({
 							t,
 							busy,
 							pinned: true,
+							missing: pinned.missing === true || missingIds.has(pinned.id),
 							jumping: jumpingId === pinned.id,
 							expanded: detailId === pinned.id,
 							onOpen,
@@ -982,6 +982,7 @@ window.__ModuleLoader__.load({
 								t,
 								busy,
 								hideTitle: true,
+								missing: item.missing === true || missingIds.has(item.id),
 								jumping: jumpingId === item.id,
 								expanded: detailId === item.id,
 								onOpen,
@@ -1214,6 +1215,7 @@ window.__ModuleLoader__.load({
 			const [error, setError] = React.useState(null);
 			const [result, setResult] = React.useState(null);
 			const [notice, setNotice] = React.useState(panelState.notice);
+			const [missingIds, setMissingIds] = React.useState(() => new Set(panelState.missingIds));
 			const [pinnedId, setPinnedId] = React.useState(panelState.pinnedId);
 			const [undoCount, setUndoCount] = React.useState(0);
 			// 「建议」：pendingFill 非空时弹确认框。
@@ -1236,6 +1238,10 @@ window.__ModuleLoader__.load({
 			}, [notice]);
 
 			React.useEffect(() => {
+				panelState.missingIds = missingIds;
+			}, [missingIds]);
+
+			React.useEffect(() => {
 				const syncJumping = () => setJumpingState(panelState.jumpingId);
 				window.addEventListener("dsh-planbox-dyb:jumping", syncJumping);
 				return () => window.removeEventListener("dsh-planbox-dyb:jumping", syncJumping);
@@ -1245,6 +1251,17 @@ window.__ModuleLoader__.load({
 				panelState.jumpingId = id;
 				setJumpingState(id);
 				emitJumping();
+			}, []);
+
+			const markMissing = React.useCallback((id) => {
+				if (id === null || id === undefined) return;
+				setMissingIds((previous) => {
+					if (previous.has(id)) return previous;
+					const next = new Set(previous);
+					next.add(id);
+					panelState.missingIds = next;
+					return next;
+				});
 			}, []);
 
 			const clearJumping = React.useCallback((id) => {
@@ -1453,9 +1470,7 @@ window.__ModuleLoader__.load({
 						if (targetTurn > 0) query.set("turn", String(targetTurn));
 						const located = await request(`${API}/locate?${query.toString()}`);
 						if (located?.sessionExists === false) {
-							const message = t("sessionMissing");
-							panelState.notice = message;
-							setNotice(message);
+							markMissing(itemId);
 							if (itemId !== null && itemId !== undefined) clearJumping(itemId);
 							return;
 						}
@@ -1464,11 +1479,8 @@ window.__ModuleLoader__.load({
 							panelState.notice = message;
 							setNotice(message);
 						} else if (targetTurn > 0 && located?.turnExists === false) {
-							const missingTurn = targetTurn;
+							markMissing(itemId);
 							targetTurn = Number(located?.latestTurn ?? 0) || 0;
-							const message = t("turnMissing", { turn: missingTurn });
-							panelState.notice = message;
-							setNotice(message);
 						}
 					} catch (cause) {
 						/* 预检不可用时继续按原回合打开，避免因接口失败阻断跳转 */
@@ -1496,7 +1508,7 @@ window.__ModuleLoader__.load({
 					if (itemId !== null && itemId !== undefined) clearJumping(itemId);
 					window.location.assign(`/?session=${encodeURIComponent(sessionId)}`);
 				},
-				[t, markJumping, clearJumping],
+				[t, markJumping, markMissing, clearJumping],
 			);
 			const copySuggestion = React.useCallback(
 				async (text) => {
@@ -1666,6 +1678,7 @@ window.__ModuleLoader__.load({
 								error,
 								result,
 								notice,
+								missingIds,
 								pinnedId,
 								jumpingId,
 								undoCount,

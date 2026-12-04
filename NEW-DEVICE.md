@@ -86,7 +86,7 @@ node dsh-planbox-dyb/apply-profile.mjs "$HOME/.dsh/profiles/web" "$PWD/dsh-planb
 # 1) 配置树里能看到插件
 dsh --profile web --dump-config | Select-String planbox-dyb
 
-# 2) 宿主测试 65 项（feat/0.9.0；publish 0.8.7 为 55 项）
+# 2) 宿主测试 66 项（feat/0.9.0；publish 0.8.7 为 55 项）
 node dsh-planbox-dyb\test\host.test.mjs
 
 # 3) 客户端测试 20 项（feat/0.9.0）

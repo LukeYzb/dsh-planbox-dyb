@@ -648,6 +648,33 @@ test('the keyword settings view renders two textareas', () => {
   assert.ok(found.every((node) => typeof node.props?.value === 'string'));
 });
 
+test('Row shows the red missing badge next to the type tag', () => {
+  const { module } = loadClientModule();
+  const item = {
+    id: 'queue:missing',
+    source: 'queue',
+    origin: 'manual',
+    sessionId: 'gone',
+    title: '已删会话',
+    prompt: '继续',
+    snippet: '继续',
+    updatedAt: 1,
+  };
+  const tree = module.__test.Row({
+    item,
+    t: (key) => key,
+    missing: true,
+    onOpen() {},
+    onDismiss() {},
+  });
+  const rowHead = tree.children[0].children[0];
+  const badge = rowHead.children.find(
+    (child) => child && child.props && child.props.className === 'dpb-missing',
+  );
+  assert.ok(badge, 'missing badge rendered');
+  assert.equal(badge.children[0], 'missing');
+});
+
 test('the sidebar entry and its panel render without throwing', () => {
   const module = loadForRender(source);
   const Action = module.__test.AutoResumeAction;
