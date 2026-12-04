@@ -1856,6 +1856,10 @@ export async function autoResumeOnBoot(ctx, store, options = {}) {
       ? options.pending
       : await collectPending(ctx, store, { refresh: true });
     const items = Array.isArray(pending?.items) ? pending.items : [];
+    if (state.ackFingerprint && pendingFingerprint(items) === state.ackFingerprint) {
+      writeAutoRun(store, { ...state, bootId, ranAt: Date.now(), status: 'acknowledged' });
+      return { skipped: 'acknowledged' };
+    }
     if (items.length === 0) {
       writeAutoRun(store, { bootId, ranAt: Date.now(), status: 'empty', fingerprint: '' });
       return { resumed: 0, failed: 0, items: 0 };
@@ -1910,6 +1914,8 @@ export async function autoResumeOnBoot(ctx, store, options = {}) {
         attempts: 0,
         lastFailure: null,
         lastResumedAt: now,
+        ackFingerprint: '',
+        restartBlocked: false,
       });
     }
     return {
@@ -1919,10 +1925,13 @@ export async function autoResumeOnBoot(ctx, store, options = {}) {
     };
   } catch (error) {
     writeAutoRun(store, {
+      ...state,
       bootId,
       ranAt: Date.now(),
       status: 'error',
       message: String(error?.message ?? error),
+      attempts: Number(state.attempts ?? 0) + 1,
+      pendingFingerprint: '',
     });
     return { error: String(error?.message ?? error) };
   }
@@ -2017,8 +2026,13 @@ export async function autoRestartTick(ctx, store, options = {}) {
   if (safe.length === 0) return { action: 'no-resumable' };
 
   const fingerprint = pendingFingerprint(safe);
+  if (state.ackFingerprint === fingerprint) return { action: 'acknowledged' };
   if (state.fingerprint === fingerprint || state.attemptFingerprint === fingerprint) {
     return { action: 'already-handled' };
+  }
+  // resumeSelected 整体抛错时没有 lastFailure，用 attempts 兜底限流。
+  if (state.status === 'error' && Number(state.attempts ?? 0) >= AUTO_MAX_ATTEMPTS) {
+    return { action: 'failed-limit' };
   }
   // 同一批任务连续失败两次后不再自动重启，交给用户手动处理。
   if (
@@ -2032,7 +2046,10 @@ export async function autoRestartTick(ctx, store, options = {}) {
 
   const supervisor = process.env.DSH_PLANBOX_SUPERVISOR === '1';
   const exit = options.exit ?? ctx.get?.('appExit');
-  if (typeof exit !== 'function') return { action: 'no-exit' };
+  if (typeof exit !== 'function') {
+    writeAutoRun(store, { ...state, restartBlocked: true });
+    return { action: 'no-exit' };
+  }
 
   if (!supervisor) {
     const spawnRelaunch = options.spawnRelaunch ?? spawnRelaunchScript;
@@ -2048,7 +2065,12 @@ export async function autoRestartTick(ctx, store, options = {}) {
     }
   }
 
-  writeAutoRun(store, { ...state, pendingFingerprint: fingerprint, attemptFingerprint: fingerprint });
+  writeAutoRun(store, {
+    ...state,
+    pendingFingerprint: fingerprint,
+    attemptFingerprint: fingerprint,
+    restartBlocked: false,
+  });
   exit(supervisor ? 75 : 0);
   return { action: supervisor ? 'restart-supervisor' : 'restart-builtin', fingerprint };
 }
@@ -2298,13 +2320,16 @@ export function registerRoutes(ctx, store, connection) {
           const body = await request.json().catch(() => ({}));
           const ids = Array.isArray(body?.ids) ? body.ids.filter((id) => typeof id === 'string') : [];
           const state = readAutoRun(store);
+          const batchFingerprint =
+            state.lastFailure?.fingerprint ?? state.pendingFingerprint ?? '';
           if (body?.auto === true) {
-            // 确认整条「上次自动重启」横幅：清掉失败记录并记录确认时间。
+            // 确认整条「上次自动重启」横幅：清掉失败记录、抑制这一批任务再自动重试。
             writeAutoRun(store, {
               ...state,
               lastAutoAckAt: Date.now(),
               lastFailure: null,
               attempts: 0,
+              ackFingerprint: batchFingerprint || state.ackFingerprint || '',
             });
             return json(200, { ok: true, autoFailures: [], lastAuto: null });
           }
@@ -2313,6 +2338,7 @@ export function registerRoutes(ctx, store, connection) {
           writeAutoRun(store, {
             ...state,
             attempts: remaining.length > 0 ? state.attempts : 0,
+            ackFingerprint: remaining.length > 0 ? state.ackFingerprint ?? '' : batchFingerprint || state.ackFingerprint || '',
             lastFailure:
               remaining.length > 0 ? { ...state.lastFailure, items: remaining } : null,
           });

@@ -27,8 +27,8 @@ git merge --no-ff release/0.9.0
 
 - 插件：`dsh-planbox-dyb` 0.9.0 发布候选（`release/0.9.0`；npm latest 仍为 0.8.7；MIT）
 - 分支：`main` 是 0.9.0 发布候选（未发布）；`snbc_win` 是 0.9.0 Windows 开发分支；`mac` 是 0.9.0-mac 验证分支；`release/0.9.0` 是整合候选；`publish` 已删除
-- 验证环境：Windows 宿主 91 通过 + 2 项 POSIX 测试跳过、客户端 26 通过；macOS 待复跑 93 + 26，UI 待确认
-- 测试：`node test/host.test.mjs`（Windows 91 通过/2 跳过）、`node test/client.test.mjs`（27 项）
+- 验证环境：宿主 113 通过（2 项 POSIX 权限测试按平台跳过）、客户端 31 通过、生命周期 19 + 4 通过；macOS 已跑通
+- 测试：`npm test`（宿主 113、客户端 31、生命周期 19 + 4）
 - 干净 profile：0.8.7 npm 安装与截图资源已验证；0.9.0 发布后复验
 - 未包含：`node_modules`、`~/.dsh/profiles`、`~/.dsh/planbox` 数据、会话日志
 
