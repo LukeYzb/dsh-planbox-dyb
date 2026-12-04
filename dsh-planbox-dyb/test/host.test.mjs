@@ -2582,3 +2582,34 @@ test('boot auto-resume records failures and the ack route clears them', async ()
   const cleared = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
   assert.equal(cleared.lastFailure, null);
 });
+
+test('pending exposes the last auto restart result with a timestamp', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [{ id: 'scan:ok', sessionId: 'ok', updatedAt: 5 }];
+  await autoResumeOnBoot({}, store, {
+    bootId: 'boot-last',
+    listed: { items: [] },
+    pending: { items },
+    resumable: items,
+    resume: async () => ({ resumed: 1, failed: 0, results: [{ id: 'scan:ok', ok: true }] }),
+  });
+
+  const { ctx } = fakeHost();
+  const routes = new Map();
+  registerRoutes(ctx, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  const handler = routes.get('/api/planbox/pending');
+  const response = await handler.fetch(new Request('http://localhost/api/planbox/pending'));
+  const data = await response.json();
+  assert.ok(data.lastAuto);
+  assert.equal(data.lastAuto.resumed, 1);
+  assert.ok(Number(data.lastAuto.at) > 0);
+  assert.equal(typeof data.lastAuto.status, 'string');
+});

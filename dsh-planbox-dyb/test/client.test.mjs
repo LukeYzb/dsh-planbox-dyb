@@ -961,3 +961,63 @@ test('failed auto-resume items sort first and show a notice above actions', () =
   assert.equal(notice.children[0].children[0], 'autoFailureHint');
   assert.equal(notice.children[1].children[0], 'autoFailureAck');
 });
+
+test('restart result banner shows success and failure with last time', () => {
+  const module = loadForRender(source);
+  const Panel = module.__test.Panel;
+  const base = {
+    t: (key) => key,
+    items: [],
+    loading: false,
+    busy: null,
+    busyAction: null,
+    error: null,
+    result: null,
+    notice: null,
+    missingIds: new Set(),
+    pinnedId: null,
+    jumpingId: null,
+    undoCount: 0,
+    onClose() {},
+    onRefresh() {},
+    onResume() {},
+    onOpen() {},
+    onDismiss() {},
+    onSuggest() {},
+    onDismissAll() {},
+    onUndo() {},
+    onToggleAutoResume() {},
+  };
+  const findBanner = (node, found = []) => {
+    if (node === null || node === undefined) return found;
+    if (Array.isArray(node)) {
+      for (const child of node) findBanner(child, found);
+      return found;
+    }
+    if (typeof node !== 'object') return found;
+    if (typeof node.props?.className === 'string' && node.props.className.startsWith('dpb-banner')) {
+      found.push(node);
+    }
+    for (const child of node.children ?? []) findBanner(child, found);
+    return found;
+  };
+  const makeAuto = (lastAuto) => ({
+    autoResume: true,
+    idleMinutes: 10,
+    supervisor: false,
+    pendingRestart: false,
+    restartBlocked: false,
+    conflictPlugins: [],
+    lastAuto,
+  });
+
+  const okTree = Panel({ ...base, auto: makeAuto({ at: 1796403338191, status: 'done', resumed: 2, failed: 0, message: '' }) });
+  const okBanner = findBanner(okTree)[0];
+  assert.ok(okBanner.props.className.includes('ok'));
+  assert.equal(okBanner.children[0], 'autoRestartDone');
+
+  const badTree = Panel({ ...base, auto: makeAuto({ at: 1796403338191, status: 'error', resumed: 0, failed: 1, message: 'boom' }) });
+  const badBanner = findBanner(badTree)[0];
+  assert.ok(badBanner.props.className.includes('bad'));
+  assert.equal(badBanner.children[0], 'autoRestartFailed');
+});
