@@ -2135,3 +2135,13 @@ test('post-restart positive wording survives 别/勿 and reminders', () => {
   assert.equal(restartFollowupIn('重启后千万不要验证'), false);
   assert.equal(positiveMarkerIn('不需要重启，但部署后复查一下', ['部署后复查']), true);
 });
+
+test('bare 别/勿 negations are detected without breaking 特别/分别', () => {
+  assert.equal(restartFollowupIn('重启后别急着继续，先确认配置'), false);
+  assert.equal(restartFollowupIn('重启后别马上验证'), false);
+  assert.equal(restartFollowupIn('重启后别着急复验'), false);
+  assert.equal(restartFollowupIn('重启后勿急于继续'), false);
+  assert.equal(restartFollowupIn('重启后别验证，直接看日志'), false);
+  assert.equal(restartFollowupIn('重启后特别验证一下'), true);
+  assert.equal(restartFollowupIn('重启后分别验证前后端'), true);
+});
