@@ -70,14 +70,71 @@ const MARKER_PATTERNS = [
 ];
 
 /**
+ * 默认触发/排除词。触发词是固定正则的补充，不是替代：
+ * 老版本能识别的“等重启后继续”仍然保留，用户可再追加自己的说法。
+ */
+export const DEFAULT_CONFIG = Object.freeze({
+  keywords: Object.freeze([
+    '重启后继续',
+    '重启之后再继续',
+    '重启完继续',
+    '重启完成后继续',
+    '重启好以后继续',
+    'resume after restart',
+    'continue after restart',
+  ]),
+  excludeKeywords: Object.freeze(['不用重启', '无需重启', '不需要重启', '不重启']),
+});
+
+const CONFIG_LIMIT = 40;
+const CONFIG_WORD_LIMIT = 80;
+
+/**
+ * 归一化用户关键词配置：去空、去重、限长、限条数。
+ * @param {unknown} input - 原始配置。
+ * @returns {{ keywords: string[], excludeKeywords: string[] }} 归一化配置。
+ */
+export function normalizeConfig(input = {}) {
+  const words = (value) =>
+    (Array.isArray(value) ? value : [])
+      .map((entry) => String(entry ?? '').trim())
+      .filter((entry) => entry !== '')
+      .map((entry) => entry.slice(0, CONFIG_WORD_LIMIT))
+      .filter((entry, index, list) => list.findIndex((other) => other.toLowerCase() === entry.toLowerCase()) === index)
+      .slice(0, CONFIG_LIMIT);
+  const keywords = words(input?.keywords);
+  const excludeKeywords = words(input?.excludeKeywords);
+  return {
+    keywords: keywords.length > 0 ? keywords : [...DEFAULT_CONFIG.keywords],
+    excludeKeywords,
+  };
+}
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** 由用户触发词生成用于摘要定位的正则。 */
+function keywordPatterns(keywords) {
+  return (Array.isArray(keywords) ? keywords : [])
+    .filter((entry) => typeof entry === 'string' && entry !== '')
+    .map((entry) => new RegExp(escapeRegExp(entry), 'i'));
+}
+
+/**
  * 这条文本是否表达了“等重启后继续”。
  * @param {unknown} text - 用户消息文本。
+ * @param {readonly string[]} [keywords] - 用户追加的触发词。
  * @returns {boolean} 是否命中。
  */
-export function markerIn(text) {
+export function markerIn(text, keywords = DEFAULT_CONFIG.keywords) {
   const value = typeof text === 'string' ? text : '';
   if (value === '') return false;
-  return MARKER_PATTERNS.some((pattern) => pattern.test(value));
+  if (MARKER_PATTERNS.some((pattern) => pattern.test(value))) return true;
+  const lower = value.toLowerCase();
+  return (Array.isArray(keywords) ? keywords : []).some(
+    (keyword) => typeof keyword === 'string' && keyword !== '' && lower.includes(keyword.toLowerCase()),
+  );
 }
 
 /**
@@ -344,14 +401,36 @@ export function createStore(options = {}) {
   }
   const queueFile = path.join(dataDir, 'pending.json');
   const dismissedFile = path.join(dataDir, 'dismissed.json');
+  const configFile = path.join(dataDir, 'config.json');
 
   const store = {
     dataDir,
     queueFile,
     dismissedFile,
+    configFile,
     scanCache: null,
     scanEpoch: 0,
     scanRefresh: null,
+
+    /** 当前关键词配置；文件不存在或损坏时回退默认值。 */
+    config() {
+      return normalizeConfig(readJson(configFile, DEFAULT_CONFIG));
+    },
+
+    /** 保存关键词配置，并让下一次扫描丢弃旧结果。 */
+    saveConfig(value) {
+      const next = normalizeConfig(value);
+      writeJsonAtomic(configFile, next);
+      store.invalidateScan();
+      return next;
+    },
+
+    /** 配置或忽略记录变化后，强制下一次扫描重新读会话。 */
+    invalidateScan() {
+      store.scanEpoch = (store.scanEpoch ?? 0) + 1;
+      store.scanCache = null;
+      store.scanRefresh = null;
+    },
 
     /** 当前登记队列。 */
     queue() {
@@ -622,14 +701,27 @@ function detectCandidate(summary, tail, turn, options) {
   }
 
   const realUserText = tail.lastRealUserText ?? '';
-  if (realUserText === '' || isAutoPrompt(realUserText) || !markerIn(realUserText)) return null;
+  const excludeKeywords = Array.isArray(options.excludeKeywords) ? options.excludeKeywords : [];
+  if (
+    realUserText === '' ||
+    isAutoPrompt(realUserText) ||
+    excludeKeywords.some(
+      (keyword) => keyword !== '' && realUserText.toLowerCase().includes(keyword.toLowerCase()),
+    ) ||
+    !markerIn(realUserText, options.keywords ?? DEFAULT_CONFIG.keywords)
+  ) {
+    return null;
+  }
 
   return {
     id: `scan:${sessionId}`,
     source: 'scan',
     sessionId,
     title: summaryTitle(summary),
-    snippet: snippetAround(realUserText, MARKER_PATTERNS),
+    snippet: snippetAround(realUserText, [
+      ...MARKER_PATTERNS,
+      ...keywordPatterns(options.keywords ?? DEFAULT_CONFIG.keywords),
+    ]),
     prompt: '',
     anchor: normalizeAnchor(options.anchor),
     updatedAt: Number(summary.updatedAt ?? options.now),
@@ -691,6 +783,7 @@ export function restartNeededIn(text, gap = restartGapChars()) {
  */
 export async function scanCandidates(ctx, store, options = {}) {
   const now = typeof options.now === 'number' ? options.now : Date.now();
+  const keywordConfig = store.config();
   if (!options.refresh && store.scanCache) {
     if (now - store.scanCache.at < SCAN_TTL_MS) {
       return store.scanCache.value;
@@ -751,6 +844,8 @@ export async function scanCandidates(ctx, store, options = {}) {
               now,
               anchor: anchorOf(records),
               abnormalWindowMs: options.abnormalWindowMs ?? abnormalWindowMs(),
+              keywords: keywordConfig.keywords,
+              excludeKeywords: keywordConfig.excludeKeywords,
             },
           );
         } catch {
@@ -1211,6 +1306,33 @@ function json(status, payload) {
  */
 export function registerRoutes(ctx, store, connection) {
   const disposers = [];
+
+  disposers.push(
+    connection.fetch.register({
+      path: '/api/planbox/config',
+      methods: ['GET', 'POST'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        try {
+          if (request.method === 'GET') {
+            return json(200, {
+              ok: true,
+              config: store.config(),
+              defaults: DEFAULT_CONFIG,
+            });
+          }
+          const body = await request.json().catch(() => ({}));
+          const config = store.saveConfig({
+            keywords: body?.keywords,
+            excludeKeywords: body?.excludeKeywords,
+          });
+          return json(200, { ok: true, config });
+        } catch (error) {
+          return json(400, { ok: false, message: String(error?.message ?? error) });
+        }
+      },
+    }),
+  );
 
   disposers.push(
     connection.fetch.register({
