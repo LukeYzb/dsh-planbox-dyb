@@ -629,6 +629,16 @@ test('Row surfaces the first next step when a snapshot exists', () => {
   assert.equal(nextStep({ ...base, snapshot: { nextSteps: [] } }), null);
 });
 
+test('resume button label is not replaced while undo is running', () => {
+  const { module } = loadClientModule();
+  const { resumeButtonLabel } = module.__test;
+  const t = (key) => key;
+  assert.equal(resumeButtonLabel(t, true, 'undo', 2), 'resumeAll（2）');
+  assert.equal(resumeButtonLabel(t, true, 'dismiss', 2), 'processing');
+  assert.equal(resumeButtonLabel(t, true, 'resume', 2), 'resuming');
+  assert.equal(resumeButtonLabel(t, false, null, 0), 'resumeAll');
+});
+
 test('keyword textarea helpers trim, drop blanks and join with newlines', () => {
   const { module } = loadClientModule();
   const { splitKeywordLines, joinKeywordLines } = module.__test;
