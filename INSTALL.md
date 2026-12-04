@@ -75,7 +75,7 @@ UI 上应看到：
 - 侧栏底部时钟入口，带计划任务数量红点；
 - 每轮回答下方「加入计划任务」；
 - 面板按会话分组，行标签区分手动 / 发现 / 中断；
-- 底部「全部忽略」「中断恢复」。
+- 底部「撤回忽略」「全部忽略」「中断恢复」；右上角齿轮打开关键词设置。
 
 ## 升级
 
@@ -127,7 +127,7 @@ Remove-Item "$env:USERPROFILE\.dsh\planbox" -Recurse -Force
 这是 DSH 工作区 ACL 问题，不是插件问题；按 DSH 的 ACL 诊断流程处理。
 
 **重启后 UI 还是旧文案**  
-确认 DSH 真的重启了，并且浏览器没有缓存旧 client bundle；看控制台是否有 `[planbox-dyb] client v0.8.7`。
+确认 DSH 真的重启了，并且浏览器没有缓存旧 client bundle；看控制台是否有 `[planbox-dyb] client v0.9.0`（应与 `package.json` 版本一致）。
 
 **安装后 headless 模式没有面板**  
 正常：插件只支持 Web profile。

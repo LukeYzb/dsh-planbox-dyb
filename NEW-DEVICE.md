@@ -86,10 +86,10 @@ node dsh-planbox-dyb/apply-profile.mjs "$HOME/.dsh/profiles/web" "$PWD/dsh-planb
 # 1) 配置树里能看到插件
 dsh --profile web --dump-config | Select-String planbox-dyb
 
-# 2) 宿主测试 55 项（publish 0.8.7；snbc_win 0.6.0 为 39 项）
+# 2) 宿主测试 65 项（feat/0.9.0；publish 0.8.7 为 55 项）
 node dsh-planbox-dyb\test\host.test.mjs
 
-# 3) 客户端测试 11 项
+# 3) 客户端测试 20 项（feat/0.9.0）
 node dsh-planbox-dyb\test\client.test.mjs
 ```
 
@@ -112,7 +112,7 @@ node dsh-planbox-dyb\test\client.test.mjs
 git add -A; git commit -m "..."; git push
 ```
 
-- 改完 bump `package.json` 的版本（发布分支当前 `0.8.7`），同步改 `client.js` 里的 `CLIENT_VERSION`；
+- 改完 bump `package.json` 的版本（开发分支当前 `0.9.0`，发布前再确认），同步改 `client.js` 里的 `CLIENT_VERSION`；
 - 两台同时改时：`index.js` / `client.js` 是一人一块，别交叉改同一段；
 - 功能改动先提交到设备分支（Windows `snbc_win`），测试通过后合入 `publish`；`main` 只接收文档改动，再同步回 `publish` / 设备分支。
 

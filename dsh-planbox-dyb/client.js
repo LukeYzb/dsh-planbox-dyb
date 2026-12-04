@@ -26,8 +26,8 @@ window.__ModuleLoader__.load({
 			settingsTitle: "关键词设置",
 			keywords: "触发词",
 			excludeKeywords: "排除词",
-			keywordsHint: "每行一个；命中这些词才会列为“发现”任务。内置的“重启后继续”仍然有效。",
-			excludeHint: "每行一个；文本包含排除词时不登记，例如“不用重启”。",
+			keywordsHint: "每行一个；追加到内置触发规则，不会移除默认词。",
+			excludeHint: "每行一个；命中这些词的扫描结果不登记；手动/模型登记不受影响。",
 			settingsSaved: "关键词已保存，下一次扫描生效",
 			settingsLoadFailed: "读取关键词失败：{message}",
 			settingsSaveFailed: "保存关键词失败：{message}",
@@ -51,15 +51,17 @@ window.__ModuleLoader__.load({
 			jumping: "跳转中",
 			sessionMissing: "会话已不存在，未跳转",
 			turnMissing: "第 {turn} 轮不存在，已跳到最新回合",
+			turnCheckUnavailable: "无法预检回合，按原锚点打开",
 			resume: "继续",
 			view: "详情",
 			detailEmpty: "无更多详情",
 			resumeAll: "中断恢复",
-			undo: "撤回",
+			undo: "撤回忽略",
 			undoing: "撤回中…",
-			undoDone: "已撤回上一步",
+			undoDone: "已撤回上一步忽略",
 			undoFailed: "撤回失败：{message}",
 			nothingToUndo: "没有可撤回的忽略操作",
+			ignoredAll: "已忽略 {n} 项，可点“撤回忽略”恢复",
 			ignoreAll: "全部忽略",
 			ignoreAllConfirm: "确定忽略全部 {n} 项？扫描/中断项会写入忽略记录。",
 			ignoreAllOk: "确定",
@@ -100,8 +102,8 @@ window.__ModuleLoader__.load({
 			settingsTitle: "Keyword settings",
 			keywords: "Trigger words",
 			excludeKeywords: "Exclude words",
-			keywordsHint: "One per line. These add to the built-in “continue after restart” detection.",
-			excludeHint: "One per line. A message containing any exclude word is not listed, e.g. “no restart needed”.",
+			keywordsHint: "One per line; appended to the built-in trigger rules (defaults stay active).",
+			excludeHint: "One per line; matching scan results are skipped. Manual/model registrations are not affected.",
 			settingsSaved: "Keywords saved; the next scan uses them",
 			settingsLoadFailed: "Could not load keywords: {message}",
 			settingsSaveFailed: "Could not save keywords: {message}",
@@ -126,15 +128,17 @@ window.__ModuleLoader__.load({
 			jumping: "Jumping",
 			sessionMissing: "That session no longer exists; nothing was opened",
 			turnMissing: "Turn {turn} is gone; opened the latest turn",
+			turnCheckUnavailable: "Could not preflight the turn; opening the original anchor",
 			resume: "Resume",
 			view: "Details",
 			detailEmpty: "No more details",
 			resumeAll: "Restore interrupted",
-			undo: "Undo",
+			undo: "Undo ignore",
 			undoing: "Undoing…",
 			undoDone: "Undid the last ignore",
 			undoFailed: "Undo failed: {message}",
 			nothingToUndo: "No ignore operation to undo",
+			ignoredAll: "Ignored {n} item(s); use “Undo ignore” to restore",
 			ignoreAll: "Ignore all",
 			ignoreAllConfirm: "Ignore all {n}? Scanned and interrupted items will be hidden.",
 			ignoreAllOk: "Confirm",
@@ -842,6 +846,7 @@ window.__ModuleLoader__.load({
 			const [detailId, setDetailId] = React.useState(null);
 			const [settingsOpen, setSettingsOpen] = React.useState(false);
 			const [settingsBusy, setSettingsBusy] = React.useState(false);
+			const [settingsLoaded, setSettingsLoaded] = React.useState(false);
 			const [settingsError, setSettingsError] = React.useState(null);
 			const [settingsDraft, setSettingsDraft] = React.useState({ keywords: "", excludeKeywords: "" });
 			const [settingsDefaults, setSettingsDefaults] = React.useState({ keywords: "", excludeKeywords: "" });
@@ -866,6 +871,7 @@ window.__ModuleLoader__.load({
 				setSettingsNotice(null);
 				setSettingsError(null);
 				setSettingsBusy(true);
+				setSettingsLoaded(false);
 				try {
 					const data = await request(`${API}/config`);
 					const config = data?.config ?? {};
@@ -878,6 +884,7 @@ window.__ModuleLoader__.load({
 						keywords: linesOf(defaults.keywords),
 						excludeKeywords: linesOf(defaults.excludeKeywords),
 					});
+					setSettingsLoaded(true);
 				} catch (cause) {
 					setSettingsError(t("settingsLoadFailed", { message: String(cause?.message ?? cause) }));
 				} finally {
@@ -886,7 +893,7 @@ window.__ModuleLoader__.load({
 			}, [t]);
 
 			const saveSettings = React.useCallback(async () => {
-				if (settingsBusy) return;
+				if (settingsBusy || !settingsLoaded) return;
 				setSettingsBusy(true);
 				setSettingsError(null);
 				setSettingsNotice(null);
@@ -912,7 +919,7 @@ window.__ModuleLoader__.load({
 				} finally {
 					setSettingsBusy(false);
 				}
-			}, [onRefresh, settingsBusy, settingsDraft.excludeKeywords, settingsDraft.keywords, t]);
+			}, [onRefresh, settingsBusy, settingsDraft.excludeKeywords, settingsDraft.keywords, settingsLoaded, t]);
 
 			React.useEffect(() => {
 				const onKeyDown = (event) => {
@@ -1127,7 +1134,7 @@ window.__ModuleLoader__.load({
 										{
 											type: "button",
 											className: "dpb-secondary",
-											disabled: settingsBusy,
+											disabled: settingsBusy || !settingsLoaded,
 											onClick: () => setSettingsDraft({ ...settingsDefaults }),
 										},
 										t("resetKeywords"),
@@ -1137,7 +1144,7 @@ window.__ModuleLoader__.load({
 										{
 											type: "button",
 											className: "dpb-primary",
-											disabled: settingsBusy,
+											disabled: settingsBusy || !settingsLoaded,
 											onClick: () => void saveSettings(),
 										},
 										settingsBusy ? t("processing") : t("save"),
@@ -1392,6 +1399,7 @@ window.__ModuleLoader__.load({
 							body: JSON.stringify({ ids: wanted }),
 						});
 						setUndoCount(Number(data.undoCount) || 0);
+						setResult({ bad: false, text: t("ignoredAll", { n: wanted.length }) });
 					} catch (cause) {
 						setItems(snapshot);
 						setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
@@ -1444,7 +1452,9 @@ window.__ModuleLoader__.load({
 							if (itemId !== null && itemId !== undefined) clearJumping(itemId);
 							return;
 						}
-						if (targetTurn > 0 && located?.turnExists === false) {
+						if (located?.turnCheckUnavailable === true) {
+							setNotice(t("turnCheckUnavailable"));
+						} else if (targetTurn > 0 && located?.turnExists === false) {
 							const missingTurn = targetTurn;
 							targetTurn = Number(located?.latestTurn ?? 0) || 0;
 							setNotice(t("turnMissing", { turn: missingTurn }));
