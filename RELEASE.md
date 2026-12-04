@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-**npm latest 仍为 `0.8.7`；`0.9.0` 已在 `release/0.9.0` 候选分支（未发布），等待 Mac UI 确认后合并 `main`。** `main` 是 0.8.7 发布分支；`snbc_win` 是 0.9.0 Windows 开发/验证分支；`mac` 是 0.9.0-mac 验证分支；`publish` 已删除。
+**npm latest 仍为 `0.8.7`；`main` 已合入 `0.9.0` 发布候选（未发布），等待 Mac UI 确认后发布。** `snbc_win` 是 0.9.0 Windows 开发/验证分支；`mac` 是 0.9.0-mac 验证分支；`publish` 已删除。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`（GitHub）、`keywords`、`engines` 已补齐；
 - registry 上 `latest = 0.8.7`，tarball 11 个文件、313.2 kB，含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json` / `market/index.json` / `screenshots.json` / `assets/screenshots/`；
@@ -29,7 +29,7 @@
 任何功能代码改动，发布前按顺序执行：
 
 1. **专家验收**：先让对应专家审查实现、边界和测试，不以“本机测试过了”替代；
-2. **Windows 本机验证**：跑 `node test/host.test.mjs`（当前 92 项，Windows 下 2 项 POSIX 权限测试跳过）和 `node test/client.test.mjs`（当前 26 项）；
+2. **Windows 本机验证**：跑 `node test/host.test.mjs`（当前 93 项，Windows 下 2 项 POSIX 权限测试跳过）和 `node test/client.test.mjs`（当前 26 项）；
 3. **提醒用户做 macOS 实机验证**：Windows 通过后明确提醒，不默认 macOS 已覆盖；
 4. macOS 验证结果记录到本文件；未完成前不发布正式版本。
 
@@ -65,7 +65,7 @@
 
 ### 质量
 
-- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0 候选：Windows 90 通过 + 2 跳过 / 26；macOS 92 / 26；0.8.7：55 + 18；0.8.5 同为 55 + 18）
+- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0 候选：Windows 91 通过 + 2 跳过 / 26；macOS 待复跑 93 / 26；0.8.7：55 + 18；0.8.5 同为 55 + 18）
 - [x] macOS 上 0.7.0 同样 41 + 11 全过（DSH 0.2.2-rc.5 / Node 24.19.0，`node --check` 通过）
 - [ ] CI（GitHub Actions 或等价）跑两套测试
 - [x] 至少一张面板截图或 GIF（用于 README 和社区目录验证；当前中英各三张，含「加入计划任务」、设置齿轮与撤回忽略）
@@ -131,8 +131,8 @@
 
 - 功能：关键词模糊匹配与配置迁移、100 步持久化撤回栈、按会话持久化扫描缓存、`/locate` 跳转预检、缺失徽标、行内与详情元信息去重、重启后续识别；
 - 整合：`release/0.9.0` 合并 `snbc_win` 与 `0.9.0-mac.1`–`.7`，保留 Mac 的否定句、权限和徽标修复；
-- Windows：宿主 90 通过 + 2 项 POSIX 测试跳过、客户端 26 通过；两种 `node --check` 通过；
-- macOS：宿主 92、客户端 26 机器侧通过；UI 走查待确认；
+- Windows：宿主 91 通过 + 2 项 POSIX 测试跳过、客户端 26 通过；两种 `node --check` 通过；
+- macOS：待复跑 93/26 与 UI 走查（历史 mac.7 机器侧为 89/26）；
 - 专家评审：首轮 5 位专家 NO-GO；已修复 `/locate` 未知状态、撤回空步、恢复 missing id、缓存刷新、权限与截图缺口；最终候选仍待 Mac UI 和发布前 delta 复核；
 - Windows UI 走查通过（2026-12-04）：设置保存、单条/全部忽略撤回、撤回中提示、缺失徽标、无成功提示；
 - 安全收口：模型不暴露 `planbox_resume`；启动/迁移时 best-effort 收紧目录与文件权限；旧配置迁移到 `version: 2`；
@@ -184,11 +184,11 @@ npm publish --access public
 - 语义化版本；破坏性行为变更升 minor（0.x）或 major（1.x）；
 - 每次发布更新 `CHANGELOG.md`；
 - 不把未验证的 DSH 版本写进 `engines` 的宽范围；
-- 发布前确认 `main` 已合并 `snbc_win`，且两套测试在 main 上复跑通过。
+- 发布前确认 `main` 已包含 `release/0.9.0` 的树，且两套测试在 main 上复跑通过。
 
 ## 分支与发布
 
-- `main`：发布分支，当前 0.8.7；macOS UI 通过后合并 `release/0.9.0`，从这里打包；
+- `main`：发布分支，当前 0.9.0 发布候选（未发布）；Mac UI 通过后从这里打包；
 - `snbc_win`：Windows 0.9.0 开发/验证分支；Windows 通过后交 macOS 验证；
 - `mac`：0.9.0-mac 验证分支；Mac 拉 `snbc_win` 合并后修改/验证；
 - `publish`：已删除，历史保留在 `archive/*` 标签；

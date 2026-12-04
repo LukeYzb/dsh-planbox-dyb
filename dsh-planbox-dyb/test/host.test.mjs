@@ -196,7 +196,7 @@ test('legacy keyword defaults migrate to the new fuzzy defaults', () => {
   assert.equal(config.keywords.includes('重启好以后继续'), false);
   assert.equal(config.keywords.includes('我的自定义词'), true);
   const persisted = JSON.parse(fs.readFileSync(store.configFile, 'utf8'));
-  assert.equal(persisted.version, 3);
+  assert.equal(persisted.version, 4);
 });
 
 test('v2 config keeps custom keywords while dropping the broad 不重启 default', () => {
@@ -213,7 +213,7 @@ test('v2 config keeps custom keywords while dropping the broad 不重启 default
   const config = store.config();
   assert.deepEqual(config.keywords, ['我的自定义词']);
   assert.deepEqual(config.excludeKeywords, ['我的排除词']);
-  assert.equal(JSON.parse(fs.readFileSync(store.configFile, 'utf8')).version, 3);
+  assert.equal(JSON.parse(fs.readFileSync(store.configFile, 'utf8')).version, 4);
 });
 
 test('positive restart after 不要紧 is not hidden by broad exclusions', async () => {
@@ -233,9 +233,23 @@ test('positive restart after 不要紧 is not hidden by broad exclusions', async
   assert.equal(scanned.items[0].sessionId, 'p0');
 });
 
+test('default config no longer carries broad fuzzy exclude words', () => {
+  assert.deepEqual(DEFAULT_CONFIG.excludeKeywords, []);
+  assert.equal(positiveMarkerIn('不用担心，重启后继续'), true);
+  assert.equal(positiveMarkerIn('不用急，重启后继续'), true);
+  assert.equal(positiveMarkerIn('无需担心，重启后继续'), true);
+});
+
 test('negation after a positive action does not suppress the restart task', () => {
   assert.equal(positiveMarkerIn('重启后继续，不用再验证'), true);
   assert.equal(positiveMarkerIn('重启后不用验证，直接继续做第三步'), true);
+  assert.equal(positiveMarkerIn('重启后不用验证直接继续'), true);
+  assert.equal(positiveMarkerIn('重启后先别验证直接继续'), true);
+  assert.equal(positiveMarkerIn('重启后不着急继续'), true);
+  assert.equal(positiveMarkerIn('重启后不验证'), false);
+  assert.equal(positiveMarkerIn('重启后不继续'), false);
+  assert.equal(positiveMarkerIn('重启后不再验证'), false);
+  assert.equal(positiveMarkerIn('重启后没有验证'), false);
   assert.equal(positiveMarkerIn('重启后先别验证'), false);
   assert.equal(positiveMarkerIn('重启后先别继续'), false);
 });
