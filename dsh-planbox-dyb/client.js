@@ -28,7 +28,6 @@ window.__ModuleLoader__.load({
 			excludeKeywords: "排除词",
 			keywordsHint: "每行一个；追加到内置触发规则，不会移除默认词。",
 			excludeHint: "每行一个；命中这些词的扫描结果不登记；手动/模型登记不受影响。",
-			settingsSaved: "关键词已保存，下一次扫描生效",
 			settingsLoadFailed: "读取关键词失败：{message}",
 			settingsSaveFailed: "保存关键词失败：{message}",
 			save: "保存",
@@ -59,7 +58,6 @@ window.__ModuleLoader__.load({
 			undoing: "撤回中",
 			undoFailed: "撤回失败：{message}",
 			nothingToUndo: "没有可撤回的忽略操作",
-			ignoredAll: "已忽略 {n} 项，可点“撤回忽略”恢复",
 			ignoreAll: "全部忽略",
 			ignoreAllConfirm: "确定忽略全部 {n} 项？扫描/中断项会写入忽略记录。",
 			ignoreAllOk: "确定",
@@ -102,7 +100,6 @@ window.__ModuleLoader__.load({
 			excludeKeywords: "Exclude words",
 			keywordsHint: "One per line; appended to the built-in trigger rules (defaults stay active).",
 			excludeHint: "One per line; matching scan results are skipped. Manual/model registrations are not affected.",
-			settingsSaved: "Keywords saved; the next scan uses them",
 			settingsLoadFailed: "Could not load keywords: {message}",
 			settingsSaveFailed: "Could not save keywords: {message}",
 			save: "Save",
@@ -134,7 +131,6 @@ window.__ModuleLoader__.load({
 			undoing: "Undoing",
 			undoFailed: "Undo failed: {message}",
 			nothingToUndo: "No ignore operation to undo",
-			ignoredAll: "Ignored {n} item(s); use “Undo ignore” to restore",
 			ignoreAll: "Ignore all",
 			ignoreAllConfirm: "Ignore all {n}? Scanned and interrupted items will be hidden.",
 			ignoreAllOk: "Confirm",
@@ -876,7 +872,6 @@ window.__ModuleLoader__.load({
 			const [settingsError, setSettingsError] = React.useState(null);
 			const [settingsDraft, setSettingsDraft] = React.useState({ keywords: "", excludeKeywords: "" });
 			const [settingsDefaults, setSettingsDefaults] = React.useState({ keywords: "", excludeKeywords: "" });
-			const [settingsNotice, setSettingsNotice] = React.useState(null);
 			// 「中断恢复」只处理异常中断项，其余任务由用户自己审核。
 			const interrupted = restorableItems(items);
 
@@ -894,7 +889,6 @@ window.__ModuleLoader__.load({
 
 			const openSettings = React.useCallback(async () => {
 				setSettingsOpen(true);
-				setSettingsNotice(null);
 				setSettingsError(null);
 				setSettingsBusy(true);
 				setSettingsLoaded(false);
@@ -922,7 +916,6 @@ window.__ModuleLoader__.load({
 				if (settingsBusy || !settingsLoaded) return;
 				setSettingsBusy(true);
 				setSettingsError(null);
-				setSettingsNotice(null);
 				const parseLines = (value) => splitKeywordLines(value);
 				try {
 					const data = await request(`${API}/config`, {
@@ -938,7 +931,6 @@ window.__ModuleLoader__.load({
 						keywords: linesOf(config.keywords),
 						excludeKeywords: linesOf(config.excludeKeywords),
 					});
-					setSettingsNotice(t("settingsSaved"));
 					onRefresh();
 				} catch (cause) {
 					setSettingsError(t("settingsSaveFailed", { message: String(cause?.message ?? cause) }));
@@ -1068,9 +1060,6 @@ window.__ModuleLoader__.load({
 					h("div", { className: "dpb-field-hint" }, t("excludeHint")),
 				),
 				settingsError === null ? null : h("div", { className: "dpb-error" }, settingsError),
-				settingsNotice === null
-					? null
-					: h("div", { className: "dpb-result ok" }, settingsNotice),
 			);
 
 			return h(
@@ -1401,9 +1390,7 @@ window.__ModuleLoader__.load({
 						const failed = Array.isArray(data.results)
 							? data.results.filter((item) => item && item.ok === false)
 							: [];
-						if (failed.length === 0) {
-							setResult({ bad: false, text: t("done", { ok: data.resumed, extra: "" }) });
-						} else {
+						if (failed.length > 0) {
 							setResult({
 								bad: true,
 								text: t("partial", {
@@ -1477,7 +1464,6 @@ window.__ModuleLoader__.load({
 							body: JSON.stringify({ ids: wanted }),
 						});
 						setUndoCount(Number(data.undoCount) || 0);
-						setResult({ bad: false, text: t("ignoredAll", { n: wanted.length }) });
 					} catch (cause) {
 						setItems(snapshot);
 						setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
@@ -1800,8 +1786,9 @@ window.__ModuleLoader__.load({
 								: {}),
 						}),
 					});
-					setState("done");
 					window.dispatchEvent(new CustomEvent("dsh-planbox-dyb:changed"));
+					setState("idle");
+					return;
 				} catch (cause) {
 					setState("error");
 				}
@@ -1812,11 +1799,9 @@ window.__ModuleLoader__.load({
 			const label =
 				state === "busy"
 					? t("adding")
-					: state === "done"
-						? t("added")
-						: state === "error"
-							? t("addFailed")
-							: t("addPending");
+					: state === "error"
+						? t("addFailed")
+						: t("addPending");
 
 			return h(
 				"div",
