@@ -1,10 +1,10 @@
 # dsh-planbox-dyb · 计划任务
 
-[English](#english) | 中文
+中文 | [English](#english)
 
 DSH 插件：把“重启前没做完的活”变成可审核的计划任务。模型主动登记 + 兜底扫描 + 异常中断检测，用户在侧栏面板里查看详情、填建议、恢复或忽略。
 
-**状态：`0.8.7` 已发布（npm latest，2026-12-04）。** 代码与文档按分支管理：插件目录为 `dsh-planbox-dyb/`，发布分支为 `publish`。
+**状态：`0.8.7` 已发布（npm latest，2026-12-04）；`0.9.0` 在 `snbc_win` 开发中（未发布）。** `main` 是发布分支；合并/发布都从 `main` 进行。
 
 **平台**：宿主 Windows / macOS；客户端为 DSH Web。Linux 与 iOS/iPadOS 未实机验证，不再作为兼容承诺。
 
@@ -15,22 +15,6 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 
 **中断恢复**只对异常中断项发一句「继续」，投递成功后删除记录；不跟踪任务是否完成，进度由用户自己审核。这是与自动续跑插件最大的区别。
 
-## English
-
-**PlanBox** is a DSH plugin that turns unfinished work from before a restart into reviewable plan tasks. It combines model registration, fallback scanning, and interrupted-turn detection; you review the details, fill a continuation suggestion, resume, or dismiss from the sidebar.
-
-**Status:** `0.8.7` is published (npm latest, 2026-12-04).
-
-**Platform:** host on Windows and macOS; client is DSH Web. Linux and iOS/iPadOS are not claimed as verified platforms.
-
-### What it does / does not do
-
-- **Does:** pre-restart reminders, a plan queue, interrupted-turn detection, continuation suggestions, manual resume and dismiss.
-- **Does not:** send messages automatically when DSH starts, track task completion, recover subagents/background tasks/goals, or import sessions from other tools.
-
-**Resume interrupted** sends one "continue" message per interrupted item and deletes the record after delivery. It does not track completion; that is the main difference from auto-resume plugins.
-
-The other documents in this repository are currently in Chinese.
 
 ## 功能一览
 
@@ -82,24 +66,26 @@ The other documents in this repository are currently in Chinese.
 
 | 分支 | 用途 | 当前版本 |
 |---|---|---|
-| `main` | 设计/安装/使用/发布文档，不放代码 | — |
-| `publish` | 发布分支：0.8.7（含侧栏入口靠右） | 0.8.7 |
-| `mac` | macOS 设备工作分支（仍为 0.7.0，待同步） | 0.7.0 |
-| `snbc_win` | Windows 设备开发分支 | 0.6.0 |
+| `main` | 发布分支：稳定代码与文档；打包从这里进行 | 0.8.7 |
+| `snbc_win` | Windows 开发分支：0.9.0 功能开发与 Windows 验证 | 0.9.0（待 Mac） |
+| `mac` | macOS 设备验证分支 | 0.7.0 |
 
-- 文档改动先落 `main`，再同步到 `publish` / 设备分支；
-- 功能改动先进设备分支，测试通过后再决定是否合入发布分支；
-- 发布打包从 `publish` 的 `dsh-planbox-dyb/` 目录进行，不要从 main 打；
-- GitHub 镜像的 `main` 直接对应发布代码；CodeArts 的 `main` 只放文档。
+- 功能改动先落 `snbc_win`，Windows 测试通过后交给 macOS 实机验证；
+- macOS 验证通过后把 `snbc_win` 合并到 `main`，再从 `main` 的 `dsh-planbox-dyb/` 打包发布；
+- `publish` 分支已删除；历史保留在 `archive/*` 标签中。
 
 ## 取代码
 
 ```bash
-git clone --branch publish git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
+git clone --branch main git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
 cd dsh-planbox-dyb
 ```
 
-开发 Windows 分支时把 `--branch publish` 换成 `--branch snbc_win`。安装步骤见 [INSTALL.md](./INSTALL.md)。
+开发 0.9.0 时切换到：
+
+```bash
+git switch snbc_win
+```
 
 ## 远端
 
@@ -116,3 +102,20 @@ git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3
 ## 与市面自动方案的关系
 
 自动派（`dsh-restart-resume`、`dsh-recovery-resume`、`dsh-client-auto-continue`）追求零点击；本插件是**人工审核派**，适合“重启后先看一眼再决定继续哪个”的场景。两者可以共存：自动续跑过的会话不会再出现在「中断」；「中断恢复」投递前会复核运行状态和会话尾部，已继续的会跳过，不会重复发。
+
+## English
+
+**PlanBox** is a DSH plugin that turns unfinished work from before a restart into reviewable plan tasks. It combines model registration, fallback scanning, and interrupted-turn detection; you review the details, fill a continuation suggestion, resume, or dismiss from the sidebar.
+
+**Status:** `0.8.7` is published (npm latest, 2026-12-04); `0.9.0` is in development on `snbc_win` (not published).
+
+**Platform:** host on Windows and macOS; client is DSH Web. Linux and iOS/iPadOS are not claimed as verified platforms.
+
+### What it does / does not do
+
+- **Does:** pre-restart reminders, a plan queue, interrupted-turn detection, continuation suggestions, manual resume and dismiss.
+- **Does not:** send messages automatically when DSH starts, track task completion, recover subagents/background tasks/goals, or import sessions from other tools.
+
+**Resume interrupted** sends one "continue" message per interrupted item and deletes the record after delivery. It does not track completion; that is the main difference from auto-resume plugins.
+
+The other documents in this repository are currently in Chinese.
