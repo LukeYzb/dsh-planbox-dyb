@@ -1,0 +1,62 @@
+{
+  "name": "dsh-planbox-dyb",
+  "version": "0.8.7",
+  "description": "PlanBox：DSH 计划任务收件箱——重启前登记、重启后审核并恢复中断任务。宿主 Windows / macOS；客户端为 DSH Web。",
+  "license": "MIT",
+  "author": "ZhibinYU",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LukeYzb/dsh-planbox-dyb.git",
+    "directory": "dsh-planbox-dyb"
+  },
+  "homepage": "https://github.com/LukeYzb/dsh-planbox-dyb#readme",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "planbox",
+    "plan-inbox",
+    "task-inbox",
+    "resume",
+    "windows",
+    "macos"
+  ],
+  "engines": {
+    "node": ">=20",
+    "dsh": ">=0.2.2-rc.1 <0.3.0"
+  },
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE",
+    "market",
+    "screenshots.json",
+    "assets"
+  ],
+  "scripts": {
+    "test": "node test/host.test.mjs && node test/client.test.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
+    }
+  }
+}

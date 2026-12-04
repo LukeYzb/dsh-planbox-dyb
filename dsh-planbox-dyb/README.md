@@ -22,21 +22,20 @@ dsh plugin --profile web add dsh-planbox-dyb
 
 1. **加入计划任务**：在任意一轮回答下方点「加入计划任务」，按你点的那一轮登记；模型需要重启时也会主动登记。
 2. **打开面板**：重启 DSH 后，打开侧栏底部的「计划任务」。面板按会话分组，手动、发现、中断任务按回合从旧到新排列；最近点开过的会话排在最前。
-3. **查看详情**：点行内「详情」，详情会在当前行展开，不会跳走。行内显示「第 N 轮」锚点与相对时间，详情底部只显示精确时间；带结构化快照的任务还会显示下一步、涉及文件、验证命令和上次失败命令。点整行仍然跳转到对应会话。
+3. **查看详情**：点行内「详情」，详情会在当前行展开，不会跳走。展开后显示完整说明、「第 N 轮」锚点与更新时间；带结构化快照的任务还会显示下一步、涉及文件、验证命令和上次失败命令。点整行仍然是跳转到对应会话。
 4. **使用建议**：点「建议」，插件会自动生成续跑建议并填入输入框，但不会发送。输入框已有内容时，会先确认是否从下一行追加；拿不到输入框接口时，会退化为复制到剪贴板。
 5. **中断恢复**：点「中断恢复」后，插件会给当前面板里**所有异常中断的任务**逐条发送一句「继续」，让对应会话接着往下走。投递成功的记录会删除；不跟踪任务是否完成。
-6. **忽略与撤回**：点「忽略」删除单条；点「全部忽略」直接清空当前列表，不再二次确认。两种操作都会进入撤回栈，点底部「撤回」恢复上一步，最多保留 100 步。
-7. **设置关键词**：点面板右上角齿轮，编辑「触发词」和「排除词」，每行一个；保存后下一次扫描生效。默认写入 `~/.dsh/planbox/config.json`，可用 `DSH_PLANBOX_DIR` 覆盖数据目录。
+6. **忽略**：点「忽略」删除单条；点「全部忽略」并确认后清空当前列表，点确认框以外的位置会取消确认。
 
 ## 界面示意
 
-以下为 0.9.0 模拟数据界面示意，不是实机会话截图。
+以下为模拟数据界面示意，不是实机会话截图。
 
-![面板总览](assets/screenshots/01-panel.zh.png)
+![面板总览](assets/screenshots/01-panel.png)
 
-![详情展开](assets/screenshots/02-detail.zh.png)
+![详情展开](assets/screenshots/02-detail.png)
 
-![建议填入](assets/screenshots/03-suggestion.zh.png)
+![建议填入](assets/screenshots/03-suggestion.png)
 
 面板里的三类任务：
 
@@ -51,12 +50,10 @@ dsh plugin --profile web add dsh-planbox-dyb
 按钮：
 
 - **建议**：把续跑建议填进输入框，不发送；输入框已有内容会先确认是否从下一行追加。
-- **详情**：在当前行展开完整说明、下一步和校验信息；点整行仍跳到对应会话；行内保留「第 N 轮」锚点，详情底部只显示精确时间，避免重复。跳转前会预检会话和回合：会话不存在时不跳转；回合不存在时跳到最新回合，并在行内标签旁标记红色「缺失」；dsh-rewind 隐藏的旧回合同样视为缺失。
+- **详情**：在当前行展开完整说明、下一步和校验信息；点整行仍跳到对应会话；行内保留「第 N 轮」锚点。跳转期间行内标签旁显示「跳转中…」，完成或超时后消失。
 - **忽略**：删除这一条；扫描/异常项会隐藏到该会话下次更新。
-- **全部忽略**：直接清空当前列表，不再二次确认；同样进入撤回栈。
-- **撤回**：恢复最近一次忽略操作，最多 100 步。
+- **全部忽略**：确认后清空当前列表；点确认框以外的位置会取消确认。
 - **中断恢复**：只处理「中断」，每项发一句「继续」；发送成功后记录删除，不跟踪后续进度。
-- **设置**：维护触发词/排除词，保存到本地 `config.json`。
 
 ## 注意
 
@@ -84,19 +81,7 @@ Restart DSH and refresh the page.
 2. After restarting, open **Plan tasks** at the bottom of the sidebar (the badge shows the count).
 3. Click **Details** to expand the task in place: full brief, turn anchor, next steps, touched files and verification when a snapshot exists. Clicking the row itself still jumps to the session.
 4. Click **Fill** to put a continuation suggestion into the composer without sending it. If the composer already has content, PlanBox asks before appending.
-5. Click **Restore interrupted** to send `继续` to **every interrupted task currently listed**; delivered records are removed, and completion is not tracked.
-6. **Dismiss** / **Ignore all** both add a persistent undo step (up to 100); use **Undo** in the footer to restore the last one. Ignore-all no longer asks for confirmation.
-7. Click the gear to edit trigger words and exclude words (one per line). They are saved to `~/.dsh/planbox/config.json` and apply on the next scan; jump preflight keeps missing sessions in place and falls back to the latest turn when an anchor is gone.
-
-### Interface illustration
-
-Synthetic data, not a real session capture.
-
-![Plan tasks overview](assets/screenshots/01-panel.en.png)
-
-![Task details](assets/screenshots/02-detail.en.png)
-
-![Filled suggestion](assets/screenshots/03-suggestion.en.png)
+5. Click **Restore interrupted** to send `继续` to **every interrupted task currently listed**; delivered records are removed, and completion is not tracked. **Dismiss** removes a single task.
 
 ### Panel
 

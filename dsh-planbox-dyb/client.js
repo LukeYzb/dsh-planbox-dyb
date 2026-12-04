@@ -1,0 +1,1548 @@
+/**
+ * dsh-planbox-dyb — 浏览器侧。
+ *
+ * 侧栏底部一个“计划任务”入口：列出已登记的计划任务和扫描到的“等重启后继续”会话。
+ * 面板只做审核：建议 / 查看 / 忽略；底部的「中断恢复」只对异常中断项投递一句「继续」。
+ * 面板浮在侧栏上方，点遮罩或 Esc 关闭。
+ */
+window.__ModuleLoader__.load({
+	id: "dsh-planbox-dyb",
+	factory(require) {
+		const React = require("react");
+		const ReactDOM = require("react-dom");
+		const h = React.createElement;
+
+		const NS = "planbox";
+		const API = "/api/planbox";
+		const POLL_MS = 60_000;
+		const CLIENT_VERSION = "0.8.7";
+
+		const FALLBACK = {
+			open: "计划任务",
+			title: "计划任务",
+			close: "关闭",
+			refresh: "重新扫描",
+			empty: "没有发现计划任务。在会话里说“重启后继续”，或点回答下方的「加入计划任务」登记。",
+			hint: "扫描会话中…",
+			queueTag: "手动",
+			scanTag: "发现",
+			abnormalTag: "中断",
+			registeredSection: "手动（{n}）",
+			abnormalSection: "中断（{n}）",
+			pinnedSection: "当前详情",
+			scannedSection: "发现（{n}）",
+			sessionCount: "{n} 条",
+			running: "运行中",
+			anchorTurn: "第 {turn} 轮",
+			anchorTurnSeq: "第 {turn} 轮 · #{seq}",
+			anchorSeq: "消息 #{seq}",
+			jumping: "跳转中",
+			resume: "继续",
+			view: "详情",
+			detailEmpty: "无更多详情",
+			resumeAll: "中断恢复",
+			ignoreAll: "全部忽略",
+			ignoreAllConfirm: "确定忽略全部 {n} 项？扫描/中断项会写入忽略记录。",
+			ignoreAllOk: "确定",
+			noInterrupted: "没有可恢复的异常中断项",
+			resuming: "正在继续…",
+			processing: "正在处理…",
+			dismiss: "忽略",
+			selected: "共 {n} 项",
+			done: "已继续 {ok} 个任务{extra}",
+			partial: "已继续 {ok} 个，失败 {failed} 个：{first}",
+			scanFailed: "扫描失败：{message}",
+			loadFailed: "读取计划任务失败：{message}",
+			badge: "{n} 个计划任务",
+			addPending: "加入计划任务",
+			adding: "正在加入…",
+			added: "已加入计划任务",
+			addFailed: "加入失败，重试",
+			justNow: "刚刚",
+			minutesAgo: "{n} 分钟前",
+			hoursAgo: "{n} 小时前",
+			daysAgo: "{n} 天前",
+			suggest: "建议",
+			fillAppendTitle: "输入框已有内容",
+			fillAppendText: "是否从下一行开始填入建议？",
+			fillOk: "确定",
+			fillCancel: "取消",
+			fillFailed: "填入失败：{message}",
+		};
+
+		const ZH = { ...FALLBACK };
+
+		const EN = {
+			open: "Plan tasks",
+			title: "Plan tasks",
+			close: "Close",
+			refresh: "Rescan",
+			empty:
+				"No pending tasks found. Say “continue after restart” in a session, or use “Add to pending” under a reply.",
+			hint: "Scanning sessions…",
+			queueTag: "Manual",
+			scanTag: "Found",
+			abnormalTag: "Interrupted",
+			registeredSection: "Manual ({n})",
+			abnormalSection: "Interrupted ({n})",
+			pinnedSection: "Viewing",
+			scannedSection: "Found ({n})",
+			sessionCount: "{n} items",
+			running: "Running",
+			anchorTurn: "Turn {turn}",
+			anchorTurnSeq: "Turn {turn} · #{seq}",
+			anchorSeq: "Message #{seq}",
+			jumping: "Jumping",
+			resume: "Resume",
+			view: "Details",
+			detailEmpty: "No more details",
+			resumeAll: "Restore interrupted",
+			ignoreAll: "Ignore all",
+			ignoreAllConfirm: "Ignore all {n}? Scanned and interrupted items will be hidden.",
+			ignoreAllOk: "Confirm",
+			noInterrupted: "No interrupted sessions to restore",
+			resuming: "Resuming…",
+			processing: "Processing…",
+			dismiss: "Dismiss",
+			selected: "{n} item(s)",
+			done: "Resumed {ok} task(s){extra}",
+			partial: "Resumed {ok}, failed {failed}: {first}",
+			scanFailed: "Scan failed: {message}",
+			loadFailed: "Could not read pending tasks: {message}",
+			badge: "{n} plan task(s)",
+			addPending: "Add plan task",
+			adding: "Adding…",
+			added: "Added to pending",
+			addFailed: "Add failed, retry",
+			justNow: "just now",
+			minutesAgo: "{n} min ago",
+			hoursAgo: "{n} h ago",
+			daysAgo: "{n} d ago",
+			suggest: "Fill",
+			fillAppendTitle: "Composer already has content",
+			fillAppendText: "Append the suggestion below the existing text?",
+			fillOk: "Append",
+			fillCancel: "Cancel",
+			fillFailed: "Fill failed: {message}",
+		};
+
+		function fill(template, params) {
+			return String(template).replace(/\{(\w+)\}/g, (whole, key) =>
+				params[key] === undefined ? whole : String(params[key]),
+			);
+		}
+
+		function translator(bind) {
+			return function t(key, params) {
+				let value;
+				if (typeof bind === "function") {
+					const bound = bind(key);
+					if (typeof bound === "string" && bound !== "" && bound !== key) value = bound;
+				}
+				if (value === undefined) value = FALLBACK[key] === undefined ? key : FALLBACK[key];
+				return params === undefined ? value : fill(value, params);
+			};
+		}
+
+		async function request(path, init) {
+			const response = await fetch(path, {
+				credentials: "same-origin",
+				cache: "no-store",
+				...init,
+			});
+			const data = await response.json().catch(() => ({}));
+			if (!response.ok || data?.ok === false) {
+				throw new Error(data?.message || `HTTP ${response.status}`);
+			}
+			return data;
+		}
+
+		function ago(t, timestamp) {
+			const value = Number(timestamp);
+			if (!Number.isFinite(value) || value <= 0) return "";
+			const seconds = Math.max(0, Math.round((Date.now() - value) / 1000));
+			if (seconds < 60) return t("justNow");
+			const minutes = Math.round(seconds / 60);
+			if (minutes < 60) return t("minutesAgo", { n: minutes });
+			const hours = Math.round(minutes / 60);
+			if (hours < 24) return t("hoursAgo", { n: hours });
+			return t("daysAgo", { n: Math.round(hours / 24) });
+		}
+
+		const ICON = h(
+			"svg",
+			{ viewBox: "0 0 16 16", width: 16, height: 16, fill: "none", "aria-hidden": true },
+			h("circle", { cx: 8, cy: 8, r: 6.1, stroke: "currentColor", strokeWidth: 1.4 }),
+			h("path", {
+				d: "M8 4.6V8l2.4 1.5",
+				stroke: "currentColor",
+				strokeWidth: 1.4,
+				strokeLinecap: "round",
+				strokeLinejoin: "round",
+			}),
+		);
+
+		const REFRESH_ICON = h(
+			"svg",
+			{ viewBox: "0 0 16 16", width: 13, height: 13, fill: "none", "aria-hidden": true },
+			h("path", {
+				d: "M13 8a5 5 0 1 1-1.7-3.8M13 2.8V5.4h-2.6",
+				stroke: "currentColor",
+				strokeWidth: 1.4,
+				strokeLinecap: "round",
+				strokeLinejoin: "round",
+			}),
+		);
+
+		const CLOSE_ICON = h(
+			"svg",
+			{ viewBox: "0 0 16 16", width: 13, height: 13, fill: "none", "aria-hidden": true },
+			h("path", {
+				d: "M4 4l8 8M12 4l-8 8",
+				stroke: "currentColor",
+				strokeWidth: 1.5,
+				strokeLinecap: "round",
+			}),
+		);
+
+		const STYLE_TEXT = [
+			".dpb-trigger{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;min-width:30px;margin-left:auto;padding:0 8px;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary,#9aa0a6);font:inherit;font-size:12px;cursor:pointer;transition:background .12s,color .12s;flex:none}",
+			".dpb-trigger:hover{background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.08));color:var(--dsw-alias-label-primary,#e8eaed)}",
+			".dpb-trigger:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#4c8dff);outline-offset:1px}",
+			'.dpb-trigger[data-active="true"]{background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.08));color:var(--dsw-alias-label-primary,#e8eaed)}',
+			".dpb-trigger-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:96px}",
+			".dpb-tail{display:flex;align-items:center;gap:10px;margin:6px 0 2px;font-size:12px;opacity:.85}",
+			".dpb-tail-btn{font-size:12px;padding:2px 8px;border-radius:6px;border:1px solid rgba(128,128,128,.45);background:transparent;color:inherit;font:inherit;cursor:pointer;transition:background .12s}",
+			".dpb-tail-btn:hover:not(:disabled){background:rgba(128,128,128,.12)}",
+			".dpb-tail-btn:disabled{opacity:.6;cursor:default}",
+			".dpb-tail-btn[data-state=\"done\"]{color:#8fd18f;border-color:rgba(143,209,143,.5)}",
+			".dpb-tail-btn[data-state=\"error\"]{color:#ff9a9d;border-color:rgba(255,154,157,.5)}",
+			".dpb-badge{position:absolute;top:-4px;right:-4px;min-width:15px;height:15px;padding:0 4px;border-radius:999px;background:#e5484d;color:#fff;font-size:10px;line-height:15px;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px var(--dsw-alias-bg-layer-1,#1e1e1f)}",
+			".dpb-backdrop{position:fixed;inset:0;background:transparent;z-index:79}",
+			".dpb-modal-backdrop{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45)}",
+			".dpb-modal{width:min(360px,calc(100vw - 40px));padding:16px 18px 12px;border-radius:12px;background:var(--dsw-alias-bg-layer-1,#1e1e1f);border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.14));box-shadow:0 18px 46px rgba(0,0,0,.5);color:var(--dsw-alias-label-primary,#e8eaed);font-size:13px;box-sizing:border-box}",
+			".dpb-modal-title{font-weight:600;margin-bottom:6px}",
+			".dpb-modal-text{font-size:12.5px;line-height:19px;color:var(--dsw-alias-label-secondary,#b6bac0);margin-bottom:14px}",
+			".dpb-modal-actions{display:flex;justify-content:flex-end;gap:8px}",
+			".dpb-modal-btn{height:28px;padding:0 14px;border:1px solid rgba(128,128,128,.4);border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:12px;cursor:pointer}",
+			".dpb-modal-btn:hover{background:rgba(128,128,128,.14)}",
+			".dpb-modal-btn.primary{border-color:transparent;background:var(--dsw-alias-state-business-primary,#4c8dff);color:#fff;font-weight:600}",
+			".dpb-modal-btn.primary:hover{filter:brightness(1.08)}",
+			".dpb-panel{position:fixed;left:12px;bottom:calc(62px + env(safe-area-inset-bottom,0px));z-index:80;display:flex;flex-direction:column;width:min(420px,calc(100vw - 24px));max-height:min(70vh,560px);max-height:min(70dvh,560px);box-sizing:border-box;background:var(--dsw-alias-bg-layer-1,#1e1e1f);border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.12));border-radius:var(--dsw-radius-lg,14px);box-shadow:var(--dsw-elevation-panel,0 16px 40px rgba(0,0,0,.4));color:var(--dsw-alias-label-primary,#e8eaed);font-size:13px;font-family:inherit;overflow:hidden}",
+			".dpb-panel *{box-sizing:border-box}",
+			"@media (prefers-reduced-motion:no-preference){.dpb-panel{animation:dpb-in .14s ease-out}}",
+			"@keyframes dpb-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}",
+			".dpb-head{display:flex;align-items:center;gap:8px;padding:10px 10px 9px 12px;border-bottom:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.1));flex:none}",
+			".dpb-head-icon{display:inline-flex;align-items:center;color:var(--dsw-alias-label-tertiary,#8b8f95);flex:none}",
+			".dpb-head-title{font-weight:600;font-size:13px;flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+			".dpb-count{flex:none;min-width:20px;height:18px;padding:0 5px;border-radius:9px;background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.08));color:var(--dsw-alias-label-secondary,#b6bac0);font-size:11px;line-height:18px;text-align:center;font-variant-numeric:tabular-nums}",
+			".dpb-iconbtn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary,#9aa0a6);cursor:pointer}",
+			".dpb-iconbtn:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.08));color:var(--dsw-alias-label-primary,#e8eaed)}",
+			".dpb-iconbtn:disabled{opacity:.4;cursor:default}",
+			".dpb-body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:6px}",
+			".dpb-hint{padding:22px 12px;font-size:12px;line-height:19px;color:var(--dsw-alias-label-tertiary,#8b8f95);text-align:center}",
+			".dpb-error{margin:6px 6px 0;padding:7px 9px;border-radius:8px;background:rgba(229,72,77,.14);color:#ff9a9d;font-size:12px;line-height:18px;word-break:break-word}",
+			".dpb-row{display:flex;align-items:flex-start;gap:8px;padding:8px;border-radius:9px;cursor:pointer}",
+			".dpb-row:hover{background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.05))}",
+			"@media (pointer:coarse){.dpb-trigger{height:34px;min-width:34px;padding:0 10px}.dpb-mini{height:30px;padding:0 10px;font-size:12px}.dpb-tail-btn{padding:5px 12px;font-size:12.5px}}",
+			".dpb-row:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#4c8dff);outline-offset:-2px}",
+			".dpb-row[data-pinned=\"true\"]{background:rgba(76,141,255,.10);box-shadow:inset 0 0 0 1px rgba(76,141,255,.35)}",
+			".dpb-row-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:3px}",
+			".dpb-row-head{display:flex;align-items:center;gap:6px;min-width:0}",
+			".dpb-title{font-weight:600;font-size:12.5px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}",
+			".dpb-tag{flex:none;padding:0 5px;border-radius:5px;font-size:10px;line-height:15px}",
+			".dpb-tag.queue{background:rgba(76,141,255,.18);color:#9dbcff}",
+			".dpb-tag.abnormal{background:rgba(229,72,77,.16);color:#ff9a9d}",
+			".dpb-tag.scan{background:rgba(255,196,0,.16);color:#e7c063}",
+			".dpb-jumping{flex:none;display:inline-flex;align-items:center;gap:3px;font-size:10px;line-height:15px;color:var(--dsw-alias-state-business-primary,#4c8dff)}",
+			".dpb-dots{display:inline-flex;gap:1px}",
+			".dpb-dots i{width:2px;height:2px;border-radius:50%;background:currentColor;animation:dpb-jumping-dot 1.1s infinite ease-in-out}",
+			".dpb-dots i:nth-child(2){animation-delay:.18s}",
+			".dpb-dots i:nth-child(3){animation-delay:.36s}",
+			"@keyframes dpb-jumping-dot{0%,80%,100%{opacity:.2}40%{opacity:1}}",
+			".dpb-section{padding:9px 9px 3px;font-size:10.5px;line-height:15px;letter-spacing:.03em;color:var(--dsw-alias-label-tertiary,#8b8f95)}",
+			".dpb-session{margin:0 0 6px;padding:0 4px 4px;border-left:2px solid var(--dsw-alias-border-secondary,rgba(255,255,255,.08))}",
+			".dpb-session-head{display:flex;align-items:center;gap:6px;padding:5px 5px 3px;font-size:10.5px;line-height:15px;color:var(--dsw-alias-label-secondary,#b6bac0)}",
+			".dpb-session-title{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}",
+			".dpb-session-count{flex:none;color:var(--dsw-alias-label-tertiary,#8b8f95);font-variant-numeric:tabular-nums}",
+			".dpb-section-pinned{color:var(--dsw-alias-state-business-primary,#4c8dff);font-weight:600}",
+			".dpb-section-abnormal{color:#ff9a9d}",
+			".dpb-next{font-size:11px;line-height:16px;color:#9dbcff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+			".dpb-snippet{font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-secondary,#b6bac0);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}",
+			".dpb-meta{display:flex;align-items:center;gap:5px;font-size:10.5px;line-height:15px;color:var(--dsw-alias-label-tertiary,#8b8f95);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+			".dpb-detail{margin-top:7px;padding:8px 9px;border-radius:8px;background:rgba(128,128,128,.1);font-size:11.5px;line-height:18px;color:var(--dsw-alias-label-secondary,#b6bac0);white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto;cursor:text}",
+			".dpb-detail-anchor{margin-top:6px;color:var(--dsw-alias-label-tertiary,#8b8f95);font-size:10.5px}",
+			".dpb-anchor{flex:none;color:var(--dsw-alias-state-business-primary,#4c8dff)}",
+			".dpb-dot{opacity:.6}",
+			".dpb-row-actions{flex:none;display:flex;align-items:center;gap:2px}",
+			".dpb-mini{padding:0 7px;height:24px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary,#9aa0a6);font:inherit;font-size:11px;cursor:pointer}",
+			".dpb-mini:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.09));color:var(--dsw-alias-label-primary,#e8eaed)}",
+			".dpb-mini:disabled{opacity:.45;cursor:default}",
+			".dpb-foot{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-top:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.1));background:var(--dsw-specific-menu,rgba(255,255,255,.02))}",
+			".dpb-summary{font-size:11px;color:var(--dsw-alias-label-tertiary,#8b8f95);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+			".dpb-foot-actions{display:flex;align-items:center;gap:6px;flex:none}",
+			".dpb-secondary{flex:none;height:28px;padding:0 12px;border:1px solid rgba(128,128,128,.4);border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:12px;cursor:pointer}",
+			".dpb-secondary:hover:not(:disabled){background:rgba(128,128,128,.14)}",
+			".dpb-secondary:disabled{opacity:.5;cursor:default}",
+			".dpb-confirm{flex:none;display:flex;align-items:center;gap:8px;padding:8px 10px;border-top:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.1));background:rgba(229,72,77,.12);font-size:11.5px}",
+			".dpb-confirm-text{flex:1 1 auto;min-width:0;color:#ff9a9d}",
+			".dpb-mini.danger{color:#ff9a9d}",
+			".dpb-primary{flex:none;height:28px;padding:0 14px;border:0;border-radius:8px;background:var(--dsw-alias-state-business-primary,#4c8dff);color:#fff;font:inherit;font-size:12px;font-weight:600;cursor:pointer}",
+			".dpb-primary:hover:not(:disabled){filter:brightness(1.08)}",
+			".dpb-primary:disabled{opacity:.5;cursor:default}",
+			".dpb-result{padding:6px 12px;border-bottom:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.08));font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-secondary,#b6bac0);word-break:break-word}",
+			".dpb-result.ok{color:#8fd18f}",
+			".dpb-result.bad{color:#ff9a9d}",
+		].join("\n");
+
+		function installStyles() {
+			const previous = document.querySelector('style[data-plugin="dsh-planbox-dyb"]');
+			if (previous !== null) previous.remove();
+			const tag = document.createElement("style");
+			tag.dataset.plugin = "dsh-planbox-dyb";
+			tag.textContent = STYLE_TEXT;
+			document.head.appendChild(tag);
+			return () => {
+				if (tag.parentNode !== null) tag.parentNode.removeChild(tag);
+			};
+		}
+
+		let pluginCtx = null;
+
+		/** 从插件上下文取一个客户端服务；取不到返回 null（不抛）。 */
+		function clientService(name) {
+			if (pluginCtx === null) return null;
+			try {
+				const found = typeof pluginCtx.get === "function" ? pluginCtx.get(name) : undefined;
+				return found ?? pluginCtx[name] ?? null;
+			} catch (cause) {
+				return null;
+			}
+		}
+
+		function sessionBindingOf(sessionId) {
+			const sessions = clientService("sessions");
+			if (!sessions || typeof sessions.binding !== "function") return null;
+			try {
+				return sessions.binding(sessionId) ?? null;
+			} catch (cause) {
+				return null;
+			}
+		}
+
+		/** 会话切换后 binding 才会出现，轮询等一小会儿。 */
+		function waitForValue(check, timeoutMs = 1500) {
+			return new Promise((resolve) => {
+				const started = Date.now();
+				const tick = () => {
+					let value = null;
+					try {
+						value = check();
+					} catch (cause) {
+						value = null;
+					}
+					if (value !== null && value !== undefined) resolve(value);
+					else if (Date.now() - started > timeoutMs) resolve(null);
+					else window.setTimeout(tick, 50);
+				};
+				tick();
+			});
+		}
+		// 会话切换可能导致组件的宿主重新挂载；把面板开关和置顶项记在模块级，避免“查看”后面板消失。
+		const panelState = { open: false, pinnedId: null, jumpingId: null };
+		const RECENT_KEY = "dsh-planbox-dyb:recent-sessions";
+
+		function readRecentSessions() {
+			const recent = new Map();
+			try {
+				const raw = globalThis.localStorage?.getItem(RECENT_KEY);
+				if (typeof raw !== "string" || raw === "") return recent;
+				const parsed = JSON.parse(raw);
+				for (const [sessionId, at] of Object.entries(parsed ?? {})) {
+					const value = Number(at);
+					if (typeof sessionId === "string" && Number.isFinite(value)) recent.set(sessionId, value);
+				}
+			} catch {
+				/* 读取失败就按内存顺序 */
+			}
+			return recent;
+		}
+
+		const recentSessions = readRecentSessions();
+
+		function markSessionOpened(sessionId) {
+			if (typeof sessionId !== "string" || sessionId === "") return;
+			recentSessions.set(sessionId, Date.now());
+			try {
+				globalThis.localStorage?.setItem(
+					RECENT_KEY,
+					JSON.stringify(Object.fromEntries(recentSessions)),
+				);
+			} catch {
+				/* 存不下就只保留内存顺序 */
+			}
+		}
+
+		function emitJumping() {
+			if (
+				typeof window !== "undefined" &&
+				typeof window.dispatchEvent === "function" &&
+				typeof CustomEvent !== "undefined"
+			) {
+				window.dispatchEvent(new CustomEvent("dsh-planbox-dyb:jumping"));
+			}
+		}
+
+		function setJumping(id) {
+			panelState.jumpingId = id;
+			emitJumping();
+		}
+
+		function finishJump(id) {
+			if (panelState.jumpingId !== id) return;
+			panelState.jumpingId = null;
+			emitJumping();
+		}
+
+		function kindOfItem(item) {
+			if (item?.kind === "manual" || item?.kind === "auto" || item?.kind === "interrupted") {
+				return item.kind;
+			}
+			if (item?.source === "abnormal") return "interrupted";
+			if (item?.source === "queue" && item?.origin !== "model") return "manual";
+			return "auto";
+		}
+
+		function tagFor(item) {
+			const kind = kindOfItem(item);
+			if (kind === "interrupted") return { key: "abnormalTag", className: "abnormal" };
+			if (kind === "manual") return { key: "queueTag", className: "queue" };
+			return { key: "scanTag", className: "scan" };
+		}
+
+		/** 结构化快照的第一条下一步 + 完整悬停内容。 */
+		function nextStep(item) {
+			const snapshot = item && item.snapshot;
+			if (!snapshot || !Array.isArray(snapshot.nextSteps) || snapshot.nextSteps.length === 0) {
+				return null;
+			}
+			const more = snapshot.nextSteps.length - 1;
+			const files =
+				Array.isArray(snapshot.filesTouched) && snapshot.filesTouched.length > 0
+					? `\n文件：${snapshot.filesTouched.join('、')}`
+					: '';
+			const verify = snapshot.verifyCommand ? `\n验证：${snapshot.verifyCommand}` : '';
+			const failed = snapshot.lastFailedCommand ? `\n上次失败：${snapshot.lastFailedCommand}` : '';
+			return {
+				text: `下一步：${snapshot.nextSteps[0]}${more > 0 ? `（+${more}）` : ''}`,
+				full: snapshot.nextSteps.map((step, index) => `${index + 1}. ${step}`).join('\n') + files + verify + failed,
+			};
+		}
+
+		/** 任务对应的最近一次对话：第 N 轮 / 消息 #seq。 */
+		function anchorText(t, item) {
+			const anchor = item?.anchor;
+			if (anchor === null || anchor === undefined) return "";
+			if (anchor.turn > 0 && anchor.seq > 0) {
+				return t("anchorTurnSeq", { turn: anchor.turn, seq: anchor.seq });
+			}
+			if (anchor.turn > 0) return t("anchorTurn", { turn: anchor.turn });
+			if (anchor.seq > 0) return t("anchorSeq", { seq: anchor.seq });
+			return "";
+		}
+
+		/** 已渲染时滚到回合开头：从 turn-tail 往前找到上一回合边界后的第一个节点。 */
+		function scrollTurnStart(turn, root = document) {
+			const scope = root ?? document;
+			const tail = scope.querySelector?.(`[data-turn-tail="${turn}"]`);
+			if (tail === null || tail === undefined) return false;
+			let first = tail;
+			let node = tail;
+			while (node.previousElementSibling !== null) {
+				const previous = node.previousElementSibling;
+				if (previous.matches?.("[data-turn-tail]")) break;
+				first = previous;
+				node = previous;
+			}
+			first.scrollIntoView({ block: "start", behavior: "auto" });
+			return true;
+		}
+
+		/** 回合导航是虚拟列表；目标回合不在可视区时先滚动导航轨，再点它的按钮。 */
+		function nudgeTurnRail(root, turn) {
+			const buttons = [...root.querySelectorAll("button[data-index][aria-label]")];
+			if (buttons.length === 0) return false;
+			let scroller = buttons[0].parentElement;
+			while (scroller !== null) {
+				const overflow =
+					typeof getComputedStyle === "function"
+						? getComputedStyle(scroller).overflowY
+						: scroller.style.overflowY;
+				if (
+					scroller.scrollHeight > scroller.clientHeight &&
+					(overflow === "auto" || overflow === "scroll")
+				) {
+					break;
+				}
+				scroller = scroller.parentElement;
+			}
+			if (scroller === null || scroller.clientHeight === 0) return false;
+			let offset = null;
+			for (const button of buttons) {
+				const label = button.getAttribute("aria-label") || "";
+				const labelTurn = /第\s*(\d+)\s*轮/.exec(label) ?? /turn\s+(\d+)/i.exec(label);
+				const index = Number(button.getAttribute("data-index"));
+				if (labelTurn !== null && Number.isFinite(index)) {
+					offset = Number(labelTurn[1]) - index;
+					break;
+				}
+			}
+			if (offset === null) return false;
+			const targetIndex = turn - offset;
+			const targetTop = Math.max(
+				0,
+				Math.min(
+					scroller.scrollHeight - scroller.clientHeight,
+					targetIndex * 10 + 6 - scroller.clientHeight / 2,
+				),
+			);
+			scroller.scrollTop = targetTop;
+			return true;
+		}
+
+		/** 打开会话后尽量定位到锚点回合开头；只在新会话挂载后操作，避免误点旧会话的导航。 */
+		function revealTurn(turn, sessionId, onDone) {
+			let settled = false;
+			const done = () => {
+				if (settled) return;
+				settled = true;
+				if (typeof onDone === "function") onDone();
+			};
+			if (!(turn > 0) || typeof document === "undefined") {
+				done();
+				return;
+			}
+			let attempts = 0;
+			let railNudged = false;
+			const tick = () => {
+				if (settled) return;
+				const matches = sessionId
+					? document.querySelectorAll(`[data-conversation-session="${sessionId}"]`)
+					: [];
+				const root = sessionId
+					? [...matches].find(
+							(element) =>
+								element.querySelector("[data-turn-tail], button[data-index]") !== null,
+						) ?? null
+					: document;
+				if (sessionId && root === null) {
+					attempts += 1;
+					if (attempts < 200) globalThis.setTimeout(tick, 120);
+					else done();
+					return;
+				}
+				const buttons = root.querySelectorAll("button[data-index][aria-label]");
+				for (const button of buttons) {
+					if (button.disabled || button.getAttribute("aria-busy") === "true") continue;
+					const label = button.getAttribute("aria-label") || "";
+					if (
+						label.includes(`第 ${turn} 轮`) ||
+						new RegExp(`\\bturn ${turn}\\b`, "i").test(label)
+					) {
+						button.click();
+						// 按钮触发的是 DSH 自己的加载/滚动，留一点时间让指示器覆盖这段等待。
+						globalThis.setTimeout(done, 1_200);
+						return;
+					}
+				}
+				if (!railNudged && nudgeTurnRail(root, turn)) {
+					railNudged = true;
+					attempts += 1;
+					globalThis.setTimeout(tick, 180);
+					return;
+				}
+				if (scrollTurnStart(turn, root)) {
+					done();
+					return;
+				}
+				attempts += 1;
+				if (attempts < 200) globalThis.setTimeout(tick, 120);
+				else done();
+			};
+			globalThis.setTimeout(tick, 180);
+		}
+
+		function Row(props) {
+			const {
+				item,
+				t,
+				busy,
+				pinned,
+				hideTitle,
+				jumping,
+				expanded = false,
+				onOpen,
+				onDismiss,
+				onSuggest,
+				onDetail,
+			} = props;
+			const queue = item.source === "queue";
+			const tag = tagFor(item);
+			const detail = queue ? item.snippet || item.prompt : item.snippet;
+			const full = queue ? item.prompt : item.snippet;
+			const anchor = anchorText(t, item);
+			const anchorTitle =
+				anchor === "" || !item.anchor?.at
+					? anchor
+					: `${anchor} · ${new Date(item.anchor.at).toLocaleString()}`;
+			const next = nextStep(item);
+			const detailParts = [];
+			if (full !== "") detailParts.push(full);
+			if (next !== null) detailParts.push(next.full);
+			if (item.snapshot?.filesTouched?.length) {
+				detailParts.push(`涉及文件：\n${item.snapshot.filesTouched.join("\n")}`);
+			}
+			if (item.snapshot?.verifyCommand) detailParts.push(`验证：${item.snapshot.verifyCommand}`);
+			if (item.snapshot?.lastFailedCommand) {
+				detailParts.push(`上次失败：${item.snapshot.lastFailedCommand}`);
+			}
+			const detailText = detailParts.join("\n\n");
+			const toggle = () => {
+				if (typeof onDetail === "function") onDetail(item);
+			};
+			const open = () => onOpen(item.sessionId, item.id, item.anchor);
+			return h(
+				"div",
+				{
+					className: "dpb-row",
+					"data-pinned": pinned ? "true" : undefined,
+					role: "button",
+					tabIndex: 0,
+					"aria-label": t("view"),
+					onClick: open,
+					onKeyDown: (event) => {
+						if (event.key !== "Enter" && event.key !== " ") return;
+						event.preventDefault();
+						open();
+					},
+				},
+				h(
+					"div",
+					{ className: "dpb-row-main" },
+					h(
+						"div",
+						{ className: "dpb-row-head" },
+						hideTitle ? null : h("span", { className: "dpb-title" }, item.title),
+						h("span", { className: "dpb-tag " + tag.className }, t(tag.key)),
+						jumping
+							? h(
+									"span",
+									{ className: "dpb-jumping", "aria-live": "polite" },
+									t("jumping"),
+									h(
+										"span",
+										{ className: "dpb-dots", "aria-hidden": "true" },
+										h("i", null),
+										h("i", null),
+										h("i", null),
+									),
+								)
+							: null,
+					),
+					detail ? h("div", { className: "dpb-snippet" }, detail) : null,
+					next ? h("div", { className: "dpb-next" }, next.text) : null,
+					h(
+						"div",
+						{ className: "dpb-meta" },
+						anchor !== "" ? h("span", { className: "dpb-anchor" }, anchor) : null,
+						h("span", null, ago(t, item.updatedAt)),
+						item.running ? h("span", { className: "dpb-dot" }, "·") : null,
+						item.running ? h("span", null, t("running")) : null,
+					),
+					expanded
+						? h(
+								"div",
+								{
+									className: "dpb-detail",
+									onClick: (event) => event.stopPropagation(),
+								},
+								h("div", { className: "dpb-detail-text" }, detailText === "" ? t("detailEmpty") : detailText),
+								anchorTitle !== ""
+									? h("div", { className: "dpb-detail-anchor" }, anchorTitle)
+									: null,
+							)
+						: null,
+				),
+				h(
+					"div",
+					{ className: "dpb-row-actions" },
+					h(
+						"button",
+						{
+							type: "button",
+							className: "dpb-mini",
+							disabled: busy,
+							title: t("suggest"),
+							"aria-label": t("suggest"),
+							onClick: (event) => {
+								event.stopPropagation();
+								if (typeof onSuggest === "function") onSuggest(item);
+							},
+						},
+						t("suggest"),
+					),
+					h(
+						"button",
+						{
+							type: "button",
+							className: "dpb-mini",
+							title: t("view"),
+							"aria-label": t("view"),
+							onClick: (event) => {
+								event.stopPropagation();
+								toggle();
+							},
+						},
+						t("view"),
+					),
+					h(
+						"button",
+						{
+							type: "button",
+							className: "dpb-mini",
+							disabled: busy,
+							title: t("dismiss"),
+							"aria-label": t("dismiss"),
+							onClick: (event) => {
+								event.stopPropagation();
+								onDismiss(item.id);
+							},
+						},
+						t("dismiss"),
+					),
+				),
+			);
+		}
+
+		/** 「中断恢复」只处理异常中断项。 */
+		function restorableItems(items) {
+			return items.filter((item) => kindOfItem(item) === "interrupted");
+		}
+
+		/** 按会话聚合，手动/发现/中断混排；最近点开过的会话优先，其余按任务最近更新。 */
+		function groupSessions(items, recent = recentSessions) {
+			const groups = new Map();
+			for (const item of items) {
+				const key = item.sessionId ?? "";
+				const group = groups.get(key);
+				if (group === undefined) groups.set(key, [item]);
+				else group.push(item);
+			}
+			const latest = (group) => Math.max(...group.map((item) => Number(item.updatedAt ?? 0)));
+			return [...groups.entries()]
+				.map(([sessionId, group]) => ({
+					sessionId,
+					title: String(group[0]?.title ?? ""),
+					openedAt: Number(recent?.get(sessionId) ?? 0),
+					items: group.sort(
+						(left, right) =>
+							Number(left.anchor?.turn ?? 0) - Number(right.anchor?.turn ?? 0) ||
+							Number(left.anchor?.at ?? left.updatedAt ?? 0) -
+								Number(right.anchor?.at ?? right.updatedAt ?? 0) ||
+							Number(left.updatedAt ?? 0) - Number(right.updatedAt ?? 0),
+					),
+				}))
+				.sort(
+					(left, right) =>
+						(right.openedAt || latest(right.items)) - (left.openedAt || latest(left.items)),
+				);
+		}
+
+		/** 把正在查看的任务单独置顶，其余按会话聚合。 */
+		function orderPending(items, pinnedId) {
+			const pinned = items.find((item) => item.id === pinnedId) ?? null;
+			const rest = pinned === null ? items : items.filter((item) => item.id !== pinnedId);
+			return { pinned, sessions: groupSessions(rest) };
+		}
+
+		function Panel(props) {
+			const { t, items, loading, busy, busyAction, error, result, pinnedId, jumpingId, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll } = props;
+			const [confirmDismiss, setConfirmDismiss] = React.useState(false);
+			const [detailId, setDetailId] = React.useState(null);
+			const confirmRef = React.useRef(null);
+			const ignoreAllRef = React.useRef(null);
+			// 「中断恢复」只处理异常中断项，其余任务由用户自己审核。
+			const interrupted = restorableItems(items);
+
+			React.useEffect(() => {
+				if (detailId !== null && !items.some((item) => item.id === detailId)) {
+					setDetailId(null);
+				}
+			}, [detailId, items]);
+
+			const toggleDetail = React.useCallback((item) => {
+				setDetailId((current) => (current === item.id ? null : item.id));
+			}, []);
+
+			React.useEffect(() => {
+				if (!confirmDismiss) return undefined;
+				const onPointerDown = (event) => {
+					const target = event.target;
+					if (confirmRef.current?.contains(target)) return;
+					if (ignoreAllRef.current?.contains(target)) return;
+					setConfirmDismiss(false);
+				};
+				document.addEventListener("pointerdown", onPointerDown, true);
+				return () => document.removeEventListener("pointerdown", onPointerDown, true);
+			}, [confirmDismiss]);
+
+			React.useEffect(() => {
+				const onKeyDown = (event) => {
+					if (event.key !== "Escape") return;
+					event.preventDefault();
+					event.stopPropagation();
+					onClose();
+				};
+				window.addEventListener("keydown", onKeyDown, true);
+				return () => window.removeEventListener("keydown", onKeyDown, true);
+			}, [onClose]);
+
+			let body;
+			if (loading && items.length === 0) {
+				body = h("div", { className: "dpb-hint" }, t("hint"));
+			} else if (items.length === 0) {
+				body = h("div", { className: "dpb-hint" }, t("empty"));
+			} else {
+				const { pinned, sessions } = orderPending(items, pinnedId);
+				const nodes = [];
+				if (pinned !== null) {
+					nodes.push(
+						h(
+							"div",
+							{ className: "dpb-section dpb-section-pinned", key: "section-pinned" },
+							t("pinnedSection"),
+						),
+					);
+					nodes.push(
+						h(Row, {
+							key: pinned.id,
+							item: pinned,
+							t,
+							busy,
+							pinned: true,
+							jumping: jumpingId === pinned.id,
+							expanded: detailId === pinned.id,
+							onOpen,
+							onDismiss,
+							onSuggest,
+							onDetail: toggleDetail,
+						}),
+					);
+				}
+				for (let index = 0; index < sessions.length; index += 1) {
+					const group = sessions[index];
+					const groupNodes = [
+						h(
+							"div",
+							{ className: "dpb-session-head", key: "head" },
+							h("span", { className: "dpb-session-title" }, group.title === "" ? t("title") : group.title),
+							h("span", { className: "dpb-session-count" }, t("sessionCount", { n: group.items.length })),
+						),
+					];
+					for (const item of group.items) {
+						groupNodes.push(
+							h(Row, {
+								key: item.id,
+								item,
+								t,
+								busy,
+								hideTitle: true,
+								jumping: jumpingId === item.id,
+								expanded: detailId === item.id,
+								onOpen,
+								onDismiss,
+								onSuggest,
+								onDetail: toggleDetail,
+							}),
+						);
+					}
+					nodes.push(
+						h(
+							"div",
+							{ className: "dpb-session", key: `session-${index}` },
+							groupNodes,
+						),
+					);
+				}
+				body = nodes;
+			}
+
+			return h(
+				React.Fragment,
+				null,
+				h("div", { className: "dpb-backdrop", onClick: onClose }),
+				h(
+					"div",
+					{
+						className: "dpb-panel",
+						role: "dialog",
+						"aria-modal": "false",
+						"aria-label": t("title"),
+					},
+					h(
+						"div",
+						{ className: "dpb-head" },
+						h("span", { className: "dpb-head-icon" }, ICON),
+						h("span", { className: "dpb-head-title" }, t("title")),
+						h("span", { className: "dpb-count" }, items.length),
+						h(
+							"button",
+							{
+								type: "button",
+								className: "dpb-iconbtn",
+								title: t("refresh"),
+								"aria-label": t("refresh"),
+								disabled: loading || busy,
+								onClick: onRefresh,
+							},
+							REFRESH_ICON,
+						),
+						h(
+							"button",
+							{
+								type: "button",
+								className: "dpb-iconbtn",
+								title: t("close"),
+								"aria-label": t("close"),
+								onClick: onClose,
+							},
+							CLOSE_ICON,
+						),
+					),
+					result === null
+						? null
+						: h(
+								"div",
+								{ className: "dpb-result " + (result.bad ? "bad" : "ok") },
+								result.text,
+							),
+					error === null ? null : h("div", { className: "dpb-error" }, error),
+					h("div", { className: "dpb-body" }, body),
+					confirmDismiss
+						? h(
+								"div",
+								{ className: "dpb-confirm", ref: confirmRef },
+								h("span", { className: "dpb-confirm-text" }, t("ignoreAllConfirm", { n: items.length })),
+								h(
+									"button",
+									{
+										type: "button",
+										className: "dpb-mini",
+										onClick: () => setConfirmDismiss(false),
+									},
+									t("fillCancel"),
+								),
+								h(
+									"button",
+									{
+										type: "button",
+										className: "dpb-mini danger",
+										onClick: () => {
+											setConfirmDismiss(false);
+											onDismissAll(items.map((item) => item.id));
+										},
+									},
+									t("ignoreAllOk"),
+								),
+							)
+						: null,
+					h(
+						"div",
+						{ className: "dpb-foot" },
+						h("span", { className: "dpb-summary" }, t("selected", { n: items.length })),
+						h(
+							"div",
+							{ className: "dpb-foot-actions" },
+							h(
+								"button",
+								{
+									type: "button",
+									className: "dpb-secondary",
+									ref: ignoreAllRef,
+									disabled: busy || items.length === 0,
+									onClick: () => setConfirmDismiss(true),
+								},
+								t("ignoreAll"),
+							),
+							h(
+								"button",
+								{
+									type: "button",
+									className: "dpb-primary",
+									disabled: busy || interrupted.length === 0,
+									title: interrupted.length === 0 ? t("noInterrupted") : undefined,
+									onClick: () => onResume(interrupted.map((item) => item.id)),
+								},
+								busy
+									? t(busyAction === "dismiss" ? "processing" : "resuming")
+									: `${t("resumeAll")}${interrupted.length === 0 ? "" : `（${interrupted.length}）`}`,
+							),
+						),
+					),
+				),
+			);
+		}
+
+		function AutoResumeAction(props) {
+			const t = React.useMemo(() => translator(props.t), [props.t]);
+			const [open, setOpen] = React.useState(panelState.open);
+			const [items, setItems] = React.useState([]);
+			const [loading, setLoading] = React.useState(false);
+			const [busyAction, setBusyAction] = React.useState(null);
+			const busy = busyAction !== null;
+			const [error, setError] = React.useState(null);
+			const [result, setResult] = React.useState(null);
+			const [pinnedId, setPinnedId] = React.useState(panelState.pinnedId);
+			// 「建议」：pendingFill 非空时弹确认框。
+			const [pendingFill, setPendingFill] = React.useState(null);
+			const [jumpingId, setJumpingState] = React.useState(panelState.jumpingId);
+			const [, bumpRecent] = React.useState(0);
+			const loadSeq = React.useRef(0);
+			const busyRef = React.useRef(false);
+
+			React.useEffect(() => {
+				panelState.open = open;
+			}, [open]);
+
+			React.useEffect(() => {
+				panelState.pinnedId = pinnedId;
+			}, [pinnedId]);
+
+			React.useEffect(() => {
+				const syncJumping = () => setJumpingState(panelState.jumpingId);
+				window.addEventListener("dsh-planbox-dyb:jumping", syncJumping);
+				return () => window.removeEventListener("dsh-planbox-dyb:jumping", syncJumping);
+			}, []);
+
+			const markJumping = React.useCallback((id) => {
+				panelState.jumpingId = id;
+				setJumpingState(id);
+				emitJumping();
+			}, []);
+
+			const clearJumping = React.useCallback((id) => {
+				finishJump(id);
+			}, []);
+
+			const closePanel = React.useCallback(() => {
+				panelState.open = false;
+				panelState.pinnedId = null;
+				panelState.jumpingId = null;
+				setOpen(false);
+				setPinnedId(null);
+				setJumpingState(null);
+			}, []);
+
+			const muted = React.useRef(false);
+
+			const load = React.useCallback(
+				async (refresh) => {
+					if (muted.current || busyRef.current) return;
+					const seq = loadSeq.current + 1;
+					loadSeq.current = seq;
+					setLoading(true);
+					try {
+						const data = await request(`${API}/pending${refresh ? "?refresh=1" : ""}`);
+						if (seq !== loadSeq.current || muted.current) return;
+						setItems(Array.isArray(data.items) ? data.items : []);
+						setError(data.scanError ? t("scanFailed", { message: data.scanError }) : null);
+					} catch (cause) {
+						if (seq === loadSeq.current && !muted.current) {
+							setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
+						}
+					} finally {
+						setLoading(false);
+					}
+				},
+				[t],
+			);
+
+			React.useEffect(() => {
+				muted.current = false;
+				void load(false);
+				const onChanged = () => {
+					void load(false);
+				};
+				window.addEventListener("dsh-planbox-dyb:changed", onChanged);
+				const timer = window.setInterval(() => {
+					if (!open) void load(false);
+				}, POLL_MS);
+				return () => {
+					muted.current = true;
+					window.clearInterval(timer);
+					window.removeEventListener("dsh-planbox-dyb:changed", onChanged);
+				};
+			}, [load, open]);
+
+			React.useEffect(() => {
+				if (pinnedId !== null && !items.some((item) => item.id === pinnedId)) {
+					setPinnedId(null);
+				}
+			}, [items, pinnedId]);
+
+			const restore = React.useCallback(
+				async (ids) => {
+					if (busy) return;
+					const wanted = Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : [];
+					if (wanted.length === 0) return;
+					busyRef.current = true;
+					loadSeq.current += 1;
+					setBusyAction("resume");
+					setResult(null);
+					try {
+						const data = await request(`${API}/resume`, {
+							method: "POST",
+							headers: { "content-type": "application/json" },
+							body: JSON.stringify({ ids: wanted }),
+						});
+						const failed = Array.isArray(data.results)
+							? data.results.filter((item) => item && item.ok === false)
+							: [];
+						if (failed.length === 0) {
+							setResult({ bad: false, text: t("done", { ok: data.resumed, extra: "" }) });
+						} else {
+							setResult({
+								bad: true,
+								text: t("partial", {
+									ok: data.resumed,
+									failed: data.failed,
+									first: failed[0]?.error ?? "",
+								}),
+							});
+						}
+						// 成功的记录宿主已删除/忽略，客户端同步移除。
+						const failedIds = new Set(failed.map((item) => item.id));
+						const done = new Set(wanted.filter((id) => !failedIds.has(id)));
+						setItems((previous) => previous.filter((item) => !done.has(item.id)));
+						setPinnedId((current) => (current !== null && done.has(current) ? null : current));
+					} catch (cause) {
+						setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
+					} finally {
+						busyRef.current = false;
+						setBusyAction(null);
+					}
+				},
+				[busy, t],
+			);
+
+			/** 单条忽略：先本地移除，再后台确认；失败恢复原列表。 */
+			const dismiss = React.useCallback(
+				async (id) => {
+					if (busy) return;
+					const snapshot = items;
+					busyRef.current = true;
+					loadSeq.current += 1;
+					setBusyAction("dismiss");
+					setResult(null);
+					setItems((previous) => previous.filter((item) => item.id !== id));
+					setPinnedId((current) => (current === id ? null : current));
+					try {
+						await request(`${API}/dismiss`, {
+							method: "POST",
+							headers: { "content-type": "application/json" },
+							body: JSON.stringify({ ids: [id] }),
+						});
+					} catch (cause) {
+						setItems(snapshot);
+						setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
+					} finally {
+						busyRef.current = false;
+						setBusyAction(null);
+					}
+				},
+				[busy, items, t],
+			);
+
+			/** 全部忽略：先清空列表，再一次性请求；失败恢复。 */
+			const dismissAll = React.useCallback(
+				async (ids) => {
+					if (busy) return;
+					const wanted = Array.isArray(ids) ? ids : [];
+					if (wanted.length === 0) return;
+					const snapshot = items;
+					busyRef.current = true;
+					loadSeq.current += 1;
+					setBusyAction("dismiss");
+					setResult(null);
+					setItems([]);
+					setPinnedId(null);
+					try {
+						await request(`${API}/dismiss`, {
+							method: "POST",
+							headers: { "content-type": "application/json" },
+							body: JSON.stringify({ ids: wanted }),
+						});
+					} catch (cause) {
+						setItems(snapshot);
+						setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
+					} finally {
+						busyRef.current = false;
+						setBusyAction(null);
+					}
+				},
+				[busy, items, t],
+			);
+
+			const openSession = React.useCallback(
+				(sessionId, itemId, anchor) => {
+					// 最近点开过的会话排到最前；切换可能导致组件重挂载，顺序也写进模块级缓存。
+					markSessionOpened(sessionId);
+					bumpRecent((value) => value + 1);
+					// 会话切换可能让组件重挂载，先把“面板开着 + 看的是哪条”同步写进模块状态。
+					panelState.open = true;
+					panelState.pinnedId = itemId ?? null;
+					setPinnedId(itemId ?? null);
+					if (itemId !== null && itemId !== undefined) markJumping(itemId);
+					let workspace = null;
+					try {
+						workspace = pluginCtx?.get?.("uiWorkspace") ?? null;
+					} catch (cause) {
+						workspace = null;
+					}
+					if (workspace !== null && typeof workspace.openSession === "function") {
+						try {
+							workspace.openSession(sessionId);
+							revealTurn(anchor?.turn, sessionId, () => {
+								if (itemId !== null && itemId !== undefined) clearJumping(itemId);
+							});
+							return;
+						} catch (cause) {
+							/* 回退到 URL 跳转 */
+						}
+					}
+					if (itemId !== null && itemId !== undefined) clearJumping(itemId);
+					window.location.assign(`/?session=${encodeURIComponent(sessionId)}`);
+				},
+				[t, markJumping, clearJumping],
+			);
+			const copySuggestion = React.useCallback(
+				async (text) => {
+					try {
+						await navigator.clipboard.writeText(text);
+					} catch (cause) {
+						setError(t("fillFailed", { message: String(cause?.message ?? cause) }));
+					}
+				},
+				[t],
+			);
+
+			/**
+			 * 把任务的建议内容填进输入框：
+			 * 先切到目标会话，等 binding 就绪；空输入框直接填，已有内容则弹确认框，
+			 * 确认后从下一行追加（whenDraftExists: 'append'）。
+			 */
+			const suggest = React.useCallback(
+				async (item) => {
+					const text = typeof item?.suggestion === "string" ? item.suggestion : "";
+					if (text === "") return;
+
+					const workspace = clientService("uiWorkspace");
+					if (workspace && typeof workspace.openSession === "function") {
+						try {
+							markSessionOpened(item.sessionId);
+							bumpRecent((value) => value + 1);
+							workspace.openSession(item.sessionId);
+						} catch (cause) {
+							/* 切不过去也继续尝试填当前会话 */
+						}
+					}
+
+					let binding = sessionBindingOf(item.sessionId);
+					if (binding === null) binding = await waitForValue(() => sessionBindingOf(item.sessionId));
+					const conversation = clientService("conversation");
+					const input = conversation && conversation.input;
+					if (
+						binding === null ||
+						!input ||
+						typeof input.requestDraftInitialization !== "function"
+					) {
+						await copySuggestion(text);
+						return;
+					}
+
+					try {
+						const first = input.requestDraftInitialization(binding, {
+							prompt: text,
+							whenDraftExists: "keep",
+						});
+						if (first === "applied") {
+							return;
+						}
+						if (first !== "preserved") throw new Error(String(first));
+						setPendingFill({
+							apply: () =>
+								input.requestDraftInitialization(binding, {
+									prompt: text,
+									whenDraftExists: "append",
+								}),
+						});
+					} catch (cause) {
+						await copySuggestion(text);
+					}
+				},
+				[copySuggestion, t],
+			);
+
+			const confirmFill = React.useCallback(() => {
+				const pending = pendingFill;
+				setPendingFill(null);
+				if (pending === null) return;
+				try {
+					const result = pending.apply();
+					if (result !== "applied") {
+						setError(t("fillFailed", { message: String(result) }));
+					}
+				} catch (cause) {
+					setError(t("fillFailed", { message: String(cause?.message ?? cause) }));
+				}
+			}, [pendingFill, t]);
+
+			const label = t("open");
+			const badge = items.length;
+
+			return h(
+				React.Fragment,
+				null,
+				h(
+					"button",
+					{
+						type: "button",
+						className: "dpb-trigger",
+						title: badge > 0 ? t("badge", { n: badge }) : label,
+						"aria-label": label,
+						"aria-haspopup": "dialog",
+						"aria-expanded": open,
+						"data-active": open ? "true" : "false",
+						onClick: () => {
+							if (open) closePanel();
+							else {
+								setOpen(true);
+								void load(true);
+							}
+						},
+					},
+					ICON,
+					typeof props.wide === "boolean" && !props.wide
+						? null
+						: h("span", { className: "dpb-trigger-label" }, label),
+					badge > 0 ? h("span", { className: "dpb-badge" }, badge > 99 ? "99+" : badge) : null,
+				),
+				pendingFill === null
+					? null
+					: ReactDOM.createPortal(
+							h(
+								"div",
+								{
+									className: "dpb-modal-backdrop",
+									onClick: () => setPendingFill(null),
+								},
+								h(
+									"div",
+									{
+										className: "dpb-modal",
+										role: "dialog",
+										"aria-modal": "true",
+										onClick: (event) => event.stopPropagation(),
+									},
+									h("div", { className: "dpb-modal-title" }, t("fillAppendTitle")),
+									h("div", { className: "dpb-modal-text" }, t("fillAppendText")),
+									h(
+										"div",
+										{ className: "dpb-modal-actions" },
+										h(
+											"button",
+											{
+												type: "button",
+												className: "dpb-modal-btn",
+												onClick: () => setPendingFill(null),
+											},
+											t("fillCancel"),
+										),
+										h(
+											"button",
+											{
+												type: "button",
+												className: "dpb-modal-btn primary",
+												onClick: confirmFill,
+											},
+											t("fillOk"),
+										),
+									),
+								),
+							),
+							document.body,
+						),
+				open
+					? ReactDOM.createPortal(
+							h(Panel, {
+								t,
+								items,
+								loading,
+								busy,
+								busyAction,
+								error,
+								result,
+								pinnedId,
+								jumpingId,
+								onClose: closePanel,
+								onRefresh: () => load(true),
+								onOpen: openSession,
+								onDismiss: dismiss,
+								onSuggest: suggest,
+								onResume: restore,
+								onDismissAll: dismissAll,
+							}),
+							document.body,
+						)
+					: null,
+			);
+		}
+
+		function TailAdd(props) {
+			const t = React.useMemo(() => translator(props.t), [props.t]);
+			const [state, setState] = React.useState("idle");
+			const timer = React.useRef(0);
+			const sessionId = props.sessionId;
+			const turn = Number(props.turn?.turn ?? props.turn ?? 0) || 0;
+			const seq = Number(props.seq ?? 0) || 0;
+
+			React.useEffect(
+				() => () => {
+					window.clearTimeout(timer.current);
+				},
+				[],
+			);
+
+			if (typeof sessionId !== "string" || sessionId === "") return null;
+
+			const add = async () => {
+				if (state === "busy") return;
+				setState("busy");
+				try {
+					await request(`${API}/defer`, {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify({
+							sessionId,
+							...(turn > 0
+								? { anchor: { turn, seq, at: Date.now(), kind: "user" } }
+								: {}),
+						}),
+					});
+					setState("done");
+					window.dispatchEvent(new CustomEvent("dsh-planbox-dyb:changed"));
+				} catch (cause) {
+					setState("error");
+				}
+				window.clearTimeout(timer.current);
+				timer.current = window.setTimeout(() => setState("idle"), 2500);
+			};
+
+			const label =
+				state === "busy"
+					? t("adding")
+					: state === "done"
+						? t("added")
+						: state === "error"
+							? t("addFailed")
+							: t("addPending");
+
+			return h(
+				"div",
+				{ className: "dpb-tail" },
+				h(
+					"button",
+					{
+						type: "button",
+						className: "dpb-tail-btn",
+						"data-state": state,
+						disabled: state === "busy",
+						onClick: add,
+					},
+					label,
+				),
+			);
+		}
+
+		function apply(ctx) {
+			pluginCtx = ctx;
+			console.info(`[planbox-dyb] client v${CLIENT_VERSION}`);
+
+			// 先注册侧栏入口：即使后面的 turnTail 注册失败，它也不会一起消失。
+			ctx.slots.inject("sidebar.footer.action", () =>
+				ctx.slots.register(
+					{
+						name: "sidebar.footer.action",
+						id: "planbox",
+						order: 20,
+						locale: NS,
+					},
+					AutoResumeAction,
+				),
+			);
+
+			try {
+				ctx.effect(() => installStyles(), "planbox: styles");
+			} catch (error) {
+				console.warn("[planbox-dyb] styles failed:", error);
+			}
+
+			if (ctx.locale !== undefined && typeof ctx.locale.register === "function") {
+				ctx.effect(() => {
+					const disposeZh = ctx.locale.register(NS, "zh", ZH);
+					const disposeEn = ctx.locale.register(NS, "en", EN);
+					return () => {
+						disposeZh();
+						disposeEn();
+					};
+				}, "planbox: dictionaries");
+			}
+
+			try {
+				ctx.slots.inject("conversation.chat.turnTail", () =>
+					ctx.slots.register(
+						{
+							name: "conversation.chat.turnTail",
+							id: "planbox-tail",
+							order: -10,
+							locale: NS,
+							inject: (sessionId) => ({ sessionId }),
+						},
+						TailAdd,
+					),
+				);
+			} catch (error) {
+				console.warn("[planbox-dyb] turnTail slot failed:", error);
+			}
+		}
+
+		return {
+			inject: ["slots", "locale"],
+			apply,
+			__test: {
+				AutoResumeAction,
+				Row,
+				Panel,
+				groupSessions,
+				orderPending,
+				tagFor,
+				restorableItems,
+				anchorText,
+				revealTurn,
+				scrollTurnStart,
+				nudgeTurnRail,
+				nextStep,
+			},
+		};
+	},
+});
