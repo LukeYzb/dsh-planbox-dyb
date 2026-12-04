@@ -395,10 +395,15 @@ function readJson(file, fallback) {
 }
 
 function writeJsonAtomic(file, value) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const temporary = `${file}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, 'utf8');
+  fs.writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
   fs.renameSync(temporary, file);
+  try {
+    fs.chmodSync(file, 0o600);
+  } catch {
+    /* Windows ACL 由系统管理；chmod 失败不阻塞写入 */
+  }
 }
 
 function asQueue(value) {
