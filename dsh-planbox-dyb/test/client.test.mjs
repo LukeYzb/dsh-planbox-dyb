@@ -53,7 +53,22 @@ function loadClientModule() {
       },
     },
   };
-  const window = { __ModuleLoader__: { load(definition) { window.definition = definition; } } };
+  const storage = new Map();
+  const window = {
+    __ModuleLoader__: {
+      load(definition) {
+        window.definition = definition;
+      },
+    },
+    localStorage: {
+      getItem(key) {
+        return storage.has(key) ? storage.get(key) : null;
+      },
+      setItem(key, value) {
+        storage.set(key, String(value));
+      },
+    },
+  };
   const run = new Function('window', 'document', source);
   run(window, fakeDocument);
   assert.ok(window.definition, 'client module registered through window.__ModuleLoader__');
@@ -65,16 +80,17 @@ function loadClientModule() {
     throw new Error(`unexpected module ${id}`);
   });
 
-  return { module, appended, fakeDocument };
+  return { module, appended, fakeDocument, window };
 }
 
 
 /** 带 hooks 的假 React + 强制 open=true：用来真正执行组件体，抓未定义引用这类运行时错误。 */
-function loadForRender(source) {
-  const patched = source.replace(
+function loadForRender(source, patches = []) {
+  let patched = source.replace(
     'const [open, setOpen] = React.useState(panelState.open);',
     'const [open, setOpen] = React.useState(true);',
   );
+  for (const [from, to] of patches) patched = patched.replace(from, to);
   const window = {
     __ModuleLoader__: {
       load(definition) {
@@ -471,6 +487,26 @@ test('revealTurn clicks the matching DSH turn navigator button', () => {
   }
 });
 
+test('revealTurn reports failure when the target session never renders', () => {
+  const { module, fakeDocument } = loadClientModule();
+  const previousSetTimeout = globalThis.setTimeout;
+  let result = null;
+  fakeDocument.querySelector = () => null;
+  fakeDocument.querySelectorAll = () => [];
+  globalThis.setTimeout = (callback) => {
+    callback();
+    return 0;
+  };
+  try {
+    module.__test.revealTurn(3, 'missing-session', (found) => {
+      result = found;
+    });
+    assert.equal(result, false);
+  } finally {
+    globalThis.setTimeout = previousSetTimeout;
+  }
+});
+
 test('nudgeTurnRail scrolls the virtual turn rail toward the target turn', () => {
   const { module } = loadClientModule();
   const scroller = {
@@ -608,6 +644,82 @@ test('Row surfaces the first next step when a snapshot exists', () => {
   assert.equal(nextStep({ ...base, snapshot: { nextSteps: [] } }), null);
 });
 
+test('resume button label is not replaced while undo is running', () => {
+  const { module } = loadClientModule();
+  const { resumeButtonLabel } = module.__test;
+  const t = (key) => key;
+  assert.equal(resumeButtonLabel(t, true, 'undo', 2), 'resumeAll（2）');
+  assert.equal(resumeButtonLabel(t, true, 'dismiss', 2), 'resumeAll（2）');
+  assert.equal(resumeButtonLabel(t, true, 'resume', 2), 'resuming');
+  assert.equal(resumeButtonLabel(t, false, null, 0), 'resumeAll');
+});
+
+test('keyword textarea helpers trim, drop blanks and join with newlines', () => {
+  const { module } = loadClientModule();
+  const { splitKeywordLines, joinKeywordLines } = module.__test;
+  const nl = String.fromCharCode(10);
+  assert.deepEqual(splitKeywordLines(' 重启后继续' + nl + nl + '不用重启 ' + String.fromCharCode(13) + nl), ['重启后继续', '不用重启']);
+  assert.equal(joinKeywordLines([' 重启后继续 ', '', '不用重启']), '重启后继续' + nl + '不用重启');
+  assert.deepEqual(splitKeywordLines(null), []);
+  assert.equal(joinKeywordLines(null), '');
+});
+
+test('the keyword settings view renders two textareas', () => {
+  const module = loadForRender(source, [
+    [
+      'const [settingsOpen, setSettingsOpen] = React.useState(false);',
+      'const [settingsOpen, setSettingsOpen] = React.useState(true);',
+    ],
+  ]);
+  const Action = module.__test.AutoResumeAction;
+  const tree = Action({ wide: true });
+  const found = [];
+  const visit = (node) => {
+    if (node === null || node === undefined) return;
+    if (Array.isArray(node)) {
+      for (const child of node) visit(child);
+      return;
+    }
+    if (typeof node !== 'object') return;
+    if (node.type === 'textarea') found.push(node);
+    if (typeof node.type === 'function') {
+      visit(node.type(node.props));
+      return;
+    }
+    for (const child of node.children ?? []) visit(child);
+  };
+  visit(tree);
+  assert.equal(found.length, 2);
+  assert.ok(found.every((node) => typeof node.props?.value === 'string'));
+});
+
+test('Row shows the red missing badge next to the type tag', () => {
+  const { module } = loadClientModule();
+  const item = {
+    id: 'queue:missing',
+    source: 'queue',
+    origin: 'manual',
+    sessionId: 'gone',
+    title: '已删会话',
+    prompt: '继续',
+    snippet: '继续',
+    updatedAt: 1,
+  };
+  const tree = module.__test.Row({
+    item,
+    t: (key) => key,
+    missing: true,
+    onOpen() {},
+    onDismiss() {},
+  });
+  const rowHead = tree.children[0].children[0];
+  const badge = rowHead.children.find(
+    (child) => child && child.props && child.props.className === 'dpb-missing',
+  );
+  assert.ok(badge, 'missing badge rendered');
+  assert.equal(badge.children[0], 'missing');
+});
+
 test('the sidebar entry and its panel render without throwing', () => {
   const module = loadForRender(source);
   const Action = module.__test.AutoResumeAction;
@@ -615,4 +727,84 @@ test('the sidebar entry and its panel render without throwing', () => {
 
   // AutoResumeAction 内部会渲染触发按钮 + 面板；任何未定义引用都会在这里抛。
   assert.doesNotThrow(() => renderTree(Action({ wide: true })));
+});
+
+test('expanded detail does not repeat snapshot metadata', () => {
+  const { module } = loadClientModule();
+  const Row = module.__test.Row;
+  const t = (key) => key;
+  const item = {
+    id: 'queue:1',
+    source: 'queue',
+    origin: 'manual',
+    sessionId: 's1',
+    title: '标题',
+    prompt: '说明',
+    snippet: '摘要',
+    updatedAt: 1,
+    snapshot: {
+      nextSteps: ['补样式', '重跑测试'],
+      filesTouched: ['client.js'],
+      verifyCommand: 'npm test',
+      lastFailedCommand: 'node broken.mjs',
+    },
+  };
+  const tree = Row({ item, t, expanded: true, onOpen() {}, onDismiss() {} });
+  const main = tree.children[0];
+  const detail = main.children.find(
+    (child) => child && child.props && child.props.className === 'dpb-detail',
+  );
+  assert.ok(detail, 'detail block rendered');
+  const text = detail.children[0].children[0];
+  const count = (needle) => text.split(needle).length - 1;
+  assert.equal(count('验证'), 1, text);
+  assert.equal(count('上次失败'), 1, text);
+  assert.equal(count('client.js'), 1, text);
+});
+
+test('missing badges expire and legacy string entries still load', () => {
+  const { module, window } = loadClientModule();
+  const { readStoredMissing } = module.__test;
+  const key = 'dsh-planbox-dyb:missing';
+
+  window.localStorage.setItem(key, JSON.stringify([{ id: 'old', at: 1 }]));
+  assert.equal(readStoredMissing().size, 0);
+
+  window.localStorage.setItem(key, JSON.stringify(['legacy-id']));
+  assert.equal(readStoredMissing().has('legacy-id'), true);
+});
+
+test('pruneMissingState drops vanished, refreshed and expired badges', () => {
+  const { module } = loadClientModule();
+  const { pruneMissingState } = module.__test;
+  const now = 1_000_000;
+  const items = [
+    { id: 'a', updatedAt: 10 },
+    { id: 'b', updatedAt: 20 },
+  ];
+  const result = pruneMissingState(
+    new Set(['a', 'b', 'gone']),
+    new Map([
+      ['a', now - 1000],
+      ['b', now - 1000],
+    ]),
+    new Map([
+      ['a', 10],
+      ['b', 5], // 条目已刷新
+    ]),
+    items,
+    now,
+    600_000,
+  );
+  assert.deepEqual([...result.ids], ['a']);
+
+  const expired = pruneMissingState(
+    new Set(['a']),
+    new Map([['a', now - 700_000]]),
+    new Map([['a', 10]]),
+    items,
+    now,
+    600_000,
+  );
+  assert.equal(expired.ids.size, 0);
 });

@@ -2,7 +2,7 @@
 
 ## 当前发布状态
 
-**`0.8.7` 已发布（npm latest，2026-12-04）。** 推荐直接 `dsh plugin add dsh-planbox-dyb`；也支持从 `publish` 分支源码 `link:` 安装（开发/离线）。
+**`0.8.7` 已发布（npm latest，2026-12-04）。** 推荐直接 `dsh plugin add dsh-planbox-dyb`；也支持从 `main` 分支源码 `link:` 安装（开发/离线）。
 
 发布进展见 [RELEASE.md](./RELEASE.md)。
 
@@ -31,7 +31,7 @@ dsh plugin --profile web add dsh-planbox-dyb
 > 开发或 registry 不可达时用这一节；普通安装用上面的 npm 方式。
 
 ```powershell
-git clone --branch publish git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
+git clone --branch main git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
 cd dsh-planbox-dyb
 powershell -ExecutionPolicy Bypass -File .\dsh-planbox-dyb\install-target.ps1 -ProfileName web
 ```
@@ -48,12 +48,12 @@ powershell -ExecutionPolicy Bypass -File .\dsh-planbox-dyb\install-target.ps1 -P
 ## 源码安装（macOS）
 
 ```bash
-git clone --branch publish git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
+git clone --branch main git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
 cd dsh-planbox-dyb
 node dsh-planbox-dyb/apply-profile.mjs "$HOME/.dsh/profiles/web" "$PWD/dsh-planbox-dyb"
 ```
 
-> Windows 开发分支用 `--branch snbc_win`；发布版本用 `publish`。
+> Windows 开发分支用 `--branch snbc_win`；发布版本用 `main`。
 
 ## 生效
 
@@ -75,7 +75,7 @@ UI 上应看到：
 - 侧栏底部时钟入口，带计划任务数量红点；
 - 每轮回答下方「加入计划任务」；
 - 面板按会话分组，行标签区分手动 / 发现 / 中断；
-- 底部「全部忽略」「中断恢复」。
+- 底部「撤回忽略」「全部忽略」「中断恢复」；右上角齿轮打开关键词设置。
 
 ## 升级
 
@@ -109,13 +109,16 @@ Remove-Item "$env:USERPROFILE\.dsh\planbox" -Recurse -Force
 |---|---|
 | `~/.dsh/planbox/pending.json` | 已登记的计划队列 |
 | `~/.dsh/planbox/dismissed.json` | 已忽略的扫描/异常项（会话更新后失效） |
+| `~/.dsh/planbox/config.json` | 触发词/排除词设置 |
+| `~/.dsh/planbox/undo.json` | 最近 100 步忽略撤回记录 |
+| `~/.dsh/planbox/scan-cache.json` | 按会话持久化扫描缓存（可安全删除） |
 
 可用 `DSH_PLANBOX_DIR` 覆盖数据目录；`DSH_PLANBOX_ABNORMAL_DAYS` 控制异常中断回溯天数。
 
 ## 常见问题
 
 **`dsh plugin add` 报 registry 不可达**  
-先确认网络和 registry 配置；也可以按上面的源码方式安装。npm latest 为 `0.8.7`。
+先确认网络和 registry 配置；也可以按上面的源码方式安装。npm latest 为 `0.8.7`，`0.9.0` 开发中。
 
 **profile 里出现两个同名条目 / 链接指向旧目录**  
 检查 `dependencies` 和 `node_modules` 是否都指向当前仓库的 `dsh-planbox-dyb/`。旧版本可能指向仓库根目录，重跑安装脚本即可修正。
@@ -124,7 +127,7 @@ Remove-Item "$env:USERPROFILE\.dsh\planbox" -Recurse -Force
 这是 DSH 工作区 ACL 问题，不是插件问题；按 DSH 的 ACL 诊断流程处理。
 
 **重启后 UI 还是旧文案**  
-确认 DSH 真的重启了，并且浏览器没有缓存旧 client bundle；看控制台是否有 `[planbox-dyb] client v0.8.7`。
+确认 DSH 真的重启了，并且浏览器没有缓存旧 client bundle；看控制台是否有 `[planbox-dyb] client v0.9.0`（应与 `package.json` 版本一致）。
 
 **安装后 headless 模式没有面板**  
 正常：插件只支持 Web profile。

@@ -2,28 +2,49 @@
 
 > 当前分支快照，给新设备上的 DSH agent。完整接入步骤以 [../NEW-DEVICE.md](../NEW-DEVICE.md) 为准。
 
+## 分支同步
+
+```bash
+# Windows 开发
+git fetch origin
+git switch snbc_win
+git pull --ff-only
+
+# Mac 验证：先合并最新 snbc_win
+git switch mac
+git pull --ff-only
+git merge origin/snbc_win
+
+# Mac 通过后合并候选到 main，并从 main 打包
+git switch release/0.9.0
+git pull --ff-only
+git switch main
+git pull --ff-only
+git merge --no-ff release/0.9.0
+```
+
 ## 快照信息
 
-- 插件：`dsh-planbox-dyb` 0.8.7（已发布，npm latest；MIT）
-- 分支：`publish` 是 0.8.7；`mac` 仍为 0.7.0；`snbc_win` 仍为 0.6.0
-- 验证环境：Windows 侧 0.8.7 跑过 55 + 18；macOS 侧 0.8.5 已完成实机验证（0.7.0 为 41 + 11）
-- 测试：`node test/host.test.mjs`（55 项）、`node test/client.test.mjs`（18 项）
-- 干净 profile：0.8.7 npm 安装与截图资源已验证；0.8.6 tarball 与 npm 安装已验；0.8.5 已验；0.7.0 tarball 安装/卸载也已验证
+- 插件：`dsh-planbox-dyb` 0.9.0 发布候选（`release/0.9.0`；npm latest 仍为 0.8.7；MIT）
+- 分支：`main` 是 0.8.7 发布分支；`snbc_win` 是 0.9.0 Windows 开发分支；`mac` 是 0.9.0-mac 验证分支；`release/0.9.0` 是整合候选；`publish` 已删除
+- 验证环境：Windows 宿主 90 通过 + 2 项 POSIX 测试跳过、客户端 26 通过；macOS 宿主 92 + 客户端 26 机器侧通过，UI 待确认
+- 测试：`node test/host.test.mjs`（Windows 90 通过/2 跳过）、`node test/client.test.mjs`（26 项）
+- 干净 profile：0.8.7 npm 安装与截图资源已验证；0.9.0 发布后复验
 - 未包含：`node_modules`、`~/.dsh/profiles`、`~/.dsh/planbox` 数据、会话日志
 
 ## 仓库与分支
 
 - CodeArts（IPD 项目 `dsh-planbox-dyb`）：`git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git`
-- `main` 只放文档；`publish` 是 0.8.7；`mac` 是 0.7.0；`snbc_win` 是 0.6.0 Windows 分支
-- 文档改动先落 `main`，再同步 `publish` / 设备分支；发布打包从 `publish` 的 `dsh-planbox-dyb/` 目录进行
-- 新设备普通使用 / 发布取 `publish`，macOS 开发取 `mac`，Windows 开发取 `snbc_win`
+- `main` 是发布分支（0.8.7）；`snbc_win` 是 0.9.0 Windows 开发分支；`mac` 是 0.9.0-mac 验证分支；`release/0.9.0` 是整合候选；`publish` 已删除
+- 功能先落 `snbc_win`，Windows 通过后交 macOS 验证；Mac 拉 `snbc_win` 合并到 `mac` 修改/验证；`release/0.9.0` 整合版本与文档；Mac UI 通过后合并 `release/0.9.0` 到 `main`，从 `main` 打包
+- 普通使用/发布取 `main`，Windows 开发取 `snbc_win`，macOS 验证取 `mac`
 
 ## 安装
 
 macOS / Linux：
 
 ```bash
-git clone --branch publish git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
+git clone --branch main git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
 cd dsh-planbox-dyb
 node dsh-planbox-dyb/apply-profile.mjs "$HOME/.dsh/profiles/web" "$PWD/dsh-planbox-dyb"
 ```
@@ -46,7 +67,7 @@ node dsh-planbox-dyb/test/client.test.mjs
 dsh --profile web --dump-config | grep planbox-dyb
 ```
 
-- 工具 `planbox_list` / `planbox_defer` / `planbox_resume` 可调用；
+- 工具 `planbox_list` / `planbox_defer` 可调用；`planbox_resume` 不暴露给模型，恢复只走面板
 - UI：侧栏底部时钟入口、每轮回答下「加入计划任务」、面板按会话分组（组内手动/发现/中断混排，回合由旧到新），底部「全部忽略」和「中断恢复」；
 - 「建议」填进输入框但不发送；「忽略」移除；异常中断恢复后记录消失；
 - 卸载：`dsh plugin --profile web remove dsh-planbox-dyb`，再确认 `--dump-config` 里没有该条目。

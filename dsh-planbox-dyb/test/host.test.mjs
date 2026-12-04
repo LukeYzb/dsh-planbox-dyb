@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { execFileSync } from 'node:child_process';
 
 import {
   abnormalWindowMs,
@@ -10,15 +11,24 @@ import {
   collectPending,
   createStore,
   createToolDefinitions,
+  DEFAULT_CONFIG,
   deferTask,
   deferFromSession,
+  fuzzyKeywordIn,
   isAutoPrompt,
+  hardenDataDir,
+  negatedRestart,
+  positiveMarkerIn,
+  latestTurnOf,
+  normalizeConfig,
   normalizeSnapshot,
   lastUserText,
   markerIn,
+  restartFollowupIn,
   restartNeededIn,
   registerRoutes,
   resumeSelected,
+  rewindRanges,
   scanCandidates,
   snippetAround,
   tailMessages,
@@ -142,6 +152,233 @@ test('markerIn recognizes deferral phrases and ignores unrelated text', () => {
   assert.equal(markerIn(''), false);
 });
 
+test('keyword config normalizes, adds trigger words and can be saved', async () => {
+  assert.deepEqual(normalizeConfig({}).keywords, [...DEFAULT_CONFIG.keywords]);
+  assert.deepEqual(
+    normalizeConfig({ keywords: ['  回来检查部署 ', '回来检查部署', '回来检查部署'], excludeKeywords: ['不用重启'] }),
+    { keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] },
+  );
+  assert.equal(markerIn('记得回来检查部署', ['回来检查部署']), true);
+  assert.equal(markerIn('记得回来检查部署'), false);
+
+  const store = tempStore();
+  store.scanCache = { at: 1, value: { items: [], scannedAt: 1 } };
+  const saved = store.saveConfig({ keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] });
+  assert.deepEqual(saved, { keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] });
+  assert.equal(store.scanCache, null);
+  assert.deepEqual(store.config(), { keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] });
+
+  const { ctx } = fakeHost({
+    sessions: [{ sessionId: 'k1', updatedAt: 5_000, running: false, projections: { values: { title: '自定义关键词' } } }],
+    events: { k1: [userEvent('记得回来检查部署', { kind: 'user' }, 1_000)] },
+  });
+  const scanned = await scanCandidates(ctx, store, { refresh: true, now: 6_000 });
+  assert.equal(scanned.items.length, 1);
+  assert.equal(scanned.items[0].sessionId, 'k1');
+
+  store.saveConfig({ keywords: ['回来检查部署'], excludeKeywords: ['回来检查'] });
+  const excluded = await scanCandidates(ctx, store, { refresh: true, now: 6_000 });
+  assert.equal(excluded.items.length, 0);
+});
+
+test('legacy keyword defaults migrate to the new fuzzy defaults', () => {
+  const store = tempStore();
+  fs.writeFileSync(
+    store.configFile,
+    JSON.stringify({
+      keywords: ['重启后继续', '重启好以后继续', '我的自定义词'],
+      excludeKeywords: ['不用重启'],
+    }),
+    'utf8',
+  );
+  const config = store.config();
+  assert.equal(config.keywords.includes('重启后复验'), true);
+  assert.equal(config.keywords.includes('重启好以后继续'), false);
+  assert.equal(config.keywords.includes('我的自定义词'), true);
+  const persisted = JSON.parse(fs.readFileSync(store.configFile, 'utf8'));
+  assert.equal(persisted.version, 3);
+});
+
+test('v2 config keeps custom keywords while dropping the broad 不重启 default', () => {
+  const store = tempStore();
+  fs.writeFileSync(
+    store.configFile,
+    JSON.stringify({
+      version: 2,
+      keywords: ['我的自定义词'],
+      excludeKeywords: ['不重启', '我的排除词'],
+    }),
+    'utf8',
+  );
+  const config = store.config();
+  assert.deepEqual(config.keywords, ['我的自定义词']);
+  assert.deepEqual(config.excludeKeywords, ['我的排除词']);
+  assert.equal(JSON.parse(fs.readFileSync(store.configFile, 'utf8')).version, 3);
+});
+
+test('positive restart after 不要紧 is not hidden by broad exclusions', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'p0', updatedAt: 5_000, running: false, projections: { values: { title: '不要紧' } } },
+    ],
+    events: {
+      p0: [
+        userEvent('不要紧，重启后继续', { kind: 'user' }, 1_000),
+        turnEndEvent('completed', {}, 2_000),
+      ],
+    },
+  });
+  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 6_000 });
+  assert.equal(scanned.items.length, 1);
+  assert.equal(scanned.items[0].sessionId, 'p0');
+});
+
+test('negation after a positive action does not suppress the restart task', () => {
+  assert.equal(positiveMarkerIn('重启后继续，不用再验证'), true);
+  assert.equal(positiveMarkerIn('重启后不用验证，直接继续做第三步'), true);
+  assert.equal(positiveMarkerIn('重启后先别验证'), false);
+  assert.equal(positiveMarkerIn('重启后先别继续'), false);
+});
+
+test('config routes read, save and return defaults', async () => {
+  const store = tempStore();
+  const routes = new Map();
+  const connection = {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  };
+  registerRoutes({}, store, connection);
+  const handler = routes.get('/api/planbox/config');
+  assert.ok(handler, 'config route registered');
+
+  const initial = await handler.fetch(new Request('http://localhost/api/planbox/config'));
+  assert.equal(initial.status, 200);
+  const initialData = await initial.json();
+  assert.equal(initialData.ok, true);
+  assert.deepEqual(initialData.config.keywords, [...DEFAULT_CONFIG.keywords]);
+
+  const saved = await handler.fetch(
+    new Request('http://localhost/api/planbox/config', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ keywords: ['继续收尾'], excludeKeywords: ['不用继续'] }),
+    }),
+  );
+  assert.equal(saved.status, 200);
+  const savedData = await saved.json();
+  assert.deepEqual(savedData.config, { keywords: ['继续收尾'], excludeKeywords: ['不用继续'] });
+  assert.deepEqual(store.config(), savedData.config);
+});
+
+test('rewind ranges hide old turns from PlanBox visibility', () => {
+  const records = [
+    { type: 'event', seq: 3, event: { type: 'turn/end', seq: 3, data: { turn: 1, reason: { kind: 'completed' } } } },
+    { type: 'event', seq: 10, event: { type: 'turn/end', seq: 10, data: { turn: 2, reason: { kind: 'completed' } } } },
+    { type: 'event', seq: 20, event: { type: 'turn/end', seq: 20, data: { turn: 3, reason: { kind: 'completed' } } } },
+    {
+      type: 'event',
+      seq: 21,
+      surfaceOp: { op: 'replace', startSeq: 8, endSeq: 12 },
+      event: { type: 'user/message', seq: 21, data: { source: { kind: 'dsh-rewind' }, content: [{ type: 'text', text: '(empty message)' }] } },
+    },
+  ];
+  assert.deepEqual(rewindRanges(records), [{ start: 8, end: 12 }]);
+  assert.equal(latestTurnOf(records), 3);
+  assert.equal(anchorOf(records)?.turn, 3);
+
+  const wireRecords = records.map((record) => ({
+    type: 'event',
+    event: { ...record.event, ...(record.surfaceOp ? { surfaceOp: record.surfaceOp } : {}) },
+  }));
+  assert.deepEqual(rewindRanges(wireRecords), [{ start: 8, end: 12 }]);
+  assert.equal(latestTurnOf(wireRecords), 3);
+});
+
+test('an anchor hidden by dsh-rewind is marked missing', async () => {
+  const records = [
+    userEvent('已被回退的消息', { kind: 'user' }, 1_000),
+    { type: 'event', seq: 10, event: { type: 'turn/end', seq: 10, data: { turn: 2, reason: { kind: 'completed' } } } },
+    {
+      type: 'event',
+      seq: 11,
+      surfaceOp: { op: 'replace', startSeq: 8, endSeq: 12 },
+      event: { type: 'user/message', seq: 11, data: { source: { kind: 'dsh-rewind' }, content: [{ type: 'text', text: '(empty message)' }] } },
+    },
+  ];
+  const { ctx } = fakeHost({
+    sessions: [{ sessionId: 's1', updatedAt: 3_000, running: false, projections: { values: { title: '回退会话' } } }],
+    events: { s1: records },
+  });
+  const store = tempStore();
+  deferTask(store, {
+    sessionId: 's1',
+    title: '回退前的任务',
+    prompt: '继续',
+    anchor: { turn: 2, seq: 9, at: 1_000, kind: 'user' },
+  });
+  const pending = await collectPending(ctx, store, { now: 10_000 });
+  assert.equal(pending.items[0].missing, true);
+});
+
+test('locate does not treat a rewound turn as visible', async () => {
+  const records = [
+    { type: 'event', seq: 3, event: { type: 'turn/end', seq: 3, data: { turn: 1, reason: { kind: 'completed' } } } },
+    { type: 'event', seq: 10, event: { type: 'turn/end', seq: 10, data: { turn: 2, reason: { kind: 'completed' } } } },
+    {
+      type: 'event',
+      seq: 11,
+      surfaceOp: { op: 'replace', startSeq: 8, endSeq: 12 },
+      event: { type: 'user/message', seq: 11, data: { source: { kind: 'dsh-rewind' }, content: [{ type: 'text', text: '(empty message)' }] } },
+    },
+  ];
+  const { ctx } = fakeHost({
+    sessions: [{ sessionId: 's1', updatedAt: 3_000, running: false }],
+    events: { s1: records },
+  });
+  const routes = new Map();
+  registerRoutes(ctx, tempStore(), {
+    fetch: { register(spec) { routes.set(spec.path, spec); return () => {}; } },
+  });
+  const handler = routes.get('/api/planbox/locate');
+  const response = await handler.fetch(new Request('http://localhost/api/planbox/locate?sessionId=s1&turn=2'));
+  const data = await response.json();
+  assert.equal(data.turnExists, false);
+  assert.equal(data.latestTurn, 1);
+});
+
+test('keyword fuzzy matching allows up to ten intervening characters', () => {
+  assert.equal(markerIn('请重启 DSH 后复验'), true);
+  assert.equal(markerIn('请重启 DSH 后继续'), true);
+  assert.equal(fuzzyKeywordIn(`重启${'x'.repeat(10)}后复验`, '重启后复验'), true);
+  assert.equal(fuzzyKeywordIn(`重启${'x'.repeat(11)}后复验`, '重启后复验'), false);
+  assert.equal(fuzzyKeywordIn('重启  DSH\t后复验', '重启 后 复验'), true);
+  assert.equal(fuzzyKeywordIn('今天重启了服务', '重启后继续'), false);
+  assert.equal(restartFollowupIn('请重启 DSH 后复验'), true);
+  assert.equal(restartFollowupIn('重启之前需要先备份'), false);
+});
+
+test('scan detects an assistant restart-followup phrase without 需要', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'f1', updatedAt: 5_000, running: false, projections: { values: { title: '重启后复验' } } },
+    ],
+    events: {
+      f1: [
+        userEvent('改完给我结论', { kind: 'user' }, 1_000),
+        assistantEvent('请重启 DSH 后复验。', 4_000),
+        turnEndEvent('completed', {}, 4_500),
+      ],
+    },
+  });
+  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 6_000 });
+  assert.equal(scanned.items.length, 1);
+  assert.equal(scanned.items[0].sessionId, 'f1');
+});
+
 test('restartNeededIn detects 重启/需要 within ten characters and skips reverse wording', () => {
   assert.equal(restartNeededIn('**DSH 重启：需要** —— 改了 client.js'), true);
   assert.equal(restartNeededIn(`重启${'x'.repeat(10)}需要`), true);
@@ -209,10 +446,8 @@ test('bulk resume requires an explicit all flag', async () => {
   const { ctx } = fakeHost();
   const store = tempStore();
   await assert.rejects(() => resumeSelected(ctx, store, {}), /planbox_list|all: true/);
-
   const tools = createToolDefinitions(ctx, store);
-  const resume = tools.find((tool) => tool.name === 'planbox_resume');
-  await assert.rejects(() => resume.execute({}), /planbox_list|all: true/);
+  assert.equal(tools.some((tool) => tool.name === 'planbox_resume'), false);
 });
 
 test('isAutoPrompt excludes our own prompts', () => {
@@ -252,6 +487,32 @@ test('anchorOf points at the last real user message and turn', () => {
   assert.equal(anchor.seq, 1);
   assert.equal(anchor.at, 1_000);
   assert.equal(anchor.kind, 'user');
+});
+
+test('a queue task anchored past the session latest turn is marked missing', async () => {
+  const { ctx } = fakeHost({
+    sessions: [{ sessionId: 's1', updatedAt: 3_000, running: false, projections: { values: { title: '短会话' } } }],
+    events: { s1: [userEvent('你好', { kind: 'user' }, 1_000), turnEndEvent('completed', {}, 2_000)] },
+  });
+  const store = tempStore();
+  deferTask(store, {
+    sessionId: 's1',
+    title: '旧锚点',
+    prompt: '继续',
+    anchor: { turn: 29, seq: 100, at: 1_000, kind: 'user' },
+  });
+  const pending = await collectPending(ctx, store, { now: 10_000 });
+  assert.equal(pending.items.length, 1);
+  assert.equal(pending.items[0].missing, true);
+});
+
+test('a queue task whose session disappeared is marked missing', async () => {
+  const { ctx } = fakeHost({ sessions: [] });
+  const store = tempStore();
+  deferTask(store, { sessionId: 'gone', title: '已删会话', prompt: '继续' });
+  const pending = await collectPending(ctx, store, { now: 10_000 });
+  assert.equal(pending.items.length, 1);
+  assert.equal(pending.items[0].missing, true);
 });
 
 test('manual registration wins over the same-turn automatic task in pending', async () => {
@@ -734,18 +995,12 @@ test('the defer route registers the current session for one click', async () => 
   assert.equal(bad.status, 400);
 });
 
-test('planbox_resume tool reports canonical counts', async () => {
+test('model tools expose registration and listing but not resume', () => {
   const { ctx } = fakeHost();
   const store = tempStore();
   const tools = createToolDefinitions(ctx, store);
-  const resume = tools.find((tool) => tool.name === 'planbox_resume');
-  assert.ok(resume);
-
-  const value = await resume.execute({ all: true });
-  assert.equal(value.ok, true);
-  assert.equal(value.resumed, 1); // 只有 s1 可续
-  assert.equal(value.failed, 0);
-  assert.equal(value.results.length, 1);
+  assert.deepEqual(tools.map((tool) => tool.name), ['planbox_defer', 'planbox_list']);
+  assert.equal(tools.some((tool) => tool.name === 'planbox_resume'), false);
 });
 
 test('tailMessages returns the newest user and assistant messages', () => {
@@ -994,6 +1249,256 @@ test('the dismiss route accepts abnormal ids', async () => {
   );
   assert.equal(response.status, 200);
   assert.ok(store.dismissed().s1 > 0);
+});
+
+test('locate does not claim an old turn is missing when only a tail window was read', async () => {
+  const records = Array.from({ length: 5 }, (_, index) => ({
+    type: 'event',
+    event: { type: 'turn/end', seq: index + 1, data: { turn: index + 5, reason: { kind: 'completed' } } },
+  }));
+  const { ctx } = fakeHost({
+    sessions: [{ sessionId: 'long', updatedAt: 3_000, running: false }],
+    events: { long: records },
+  });
+  const store = tempStore();
+  const routes = new Map();
+  registerRoutes(ctx, store, {
+    fetch: { register(spec) { routes.set(spec.path, spec); return () => {}; } },
+  });
+  const handler = routes.get('/api/planbox/locate');
+  const oldTurn = await handler.fetch(
+    new Request('http://localhost/api/planbox/locate?sessionId=long&turn=1'),
+  );
+  const oldData = await oldTurn.json();
+  assert.equal(oldData.sessionExists, true);
+  assert.equal(oldData.turnExists, null);
+  assert.equal(oldData.latestTurn, 9);
+
+  const future = await handler.fetch(
+    new Request('http://localhost/api/planbox/locate?sessionId=long&turn=10'),
+  );
+  const futureData = await future.json();
+  assert.equal(futureData.turnExists, false);
+  assert.equal(futureData.latestTurn, 9);
+
+  const original = ctx.sessionController.events;
+  ctx.sessionController.events = async () => { throw new Error('read failed'); };
+  const failed = await handler.fetch(
+    new Request('http://localhost/api/planbox/locate?sessionId=long&turn=5'),
+  );
+  const failedData = await failed.json();
+  assert.equal(failedData.turnCheckUnavailable, true);
+  assert.equal(failedData.turnExists, null);
+  ctx.sessionController.events = original;
+});
+
+test('stale ids do not create empty undo steps', async () => {
+  const store = tempStore();
+  const routes = new Map();
+  registerRoutes({}, store, {
+    fetch: { register(spec) { routes.set(spec.path, spec); return () => {}; } },
+  });
+  const dismiss = routes.get('/api/planbox/dismiss');
+  const response = await dismiss.fetch(
+    new Request('http://localhost/api/planbox/dismiss', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ids: ['queue:missing'] }),
+    }),
+  );
+  const data = await response.json();
+  assert.equal(data.changed, 0);
+  assert.equal(data.undoCount, 0);
+  assert.equal(store.undoCount(), 0);
+});
+
+test('ignoring one queue item does not remove other scan items for the same session', async () => {
+  const store = tempStore();
+  const entry = deferTask(store, { sessionId: 'same', title: '手动', prompt: '继续' });
+  store.scanCache = {
+    at: 1_000,
+    value: {
+      items: [
+        { id: 'scan:same', sessionId: 'same', updatedAt: 900 },
+        { id: 'abnormal:same', sessionId: 'same', updatedAt: 950 },
+      ],
+      scannedAt: 1_000,
+    },
+  };
+  const routes = new Map();
+  registerRoutes({}, store, {
+    fetch: { register(spec) { routes.set(spec.path, spec); return () => {}; } },
+  });
+  const dismiss = routes.get('/api/planbox/dismiss');
+  await dismiss.fetch(
+    new Request('http://localhost/api/planbox/dismiss', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ids: [entry.id] }),
+    }),
+  );
+  assert.equal(store.scanCache.value.items.length, 2);
+});
+
+test('resumeSelected reports missing ids instead of treating them as success', async () => {
+  const { ctx } = fakeHost();
+  const store = tempStore();
+  const result = await resumeSelected(ctx, store, { ids: ['queue:missing'] });
+  assert.equal(result.resumed, 0);
+  assert.equal(result.failed, 1);
+  assert.equal(result.results[0].ok, false);
+  assert.equal(result.results[0].source, 'unknown');
+  assert.match(result.results[0].error, /不存在|已处理/);
+});
+
+test('locate route preflights session and turn existence', async () => {
+  const { ctx } = fakeHost({
+    sessions: [{ sessionId: 's1', updatedAt: 3_000, running: false, projections: { values: { title: '定位' } } }],
+    events: { s1: [userEvent('做完了', { kind: 'user' }, 1_000), turnEndEvent('completed', {}, 2_000)] },
+  });  const store = tempStore();
+  const routes = new Map();
+  const connection = {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  };
+  registerRoutes(ctx, store, connection);
+  const handler = routes.get('/api/planbox/locate');
+  assert.ok(handler, 'locate route registered');
+
+  const existing = await handler.fetch(
+    new Request('http://localhost/api/planbox/locate?sessionId=s1&turn=1'),
+  );
+  assert.equal(existing.status, 200);
+  assert.deepEqual(await existing.json(), {
+    ok: true,
+    sessionExists: true,
+    turnExists: true,
+    latestTurn: 1,
+  });
+
+  const missingTurn = await handler.fetch(
+    new Request('http://localhost/api/planbox/locate?sessionId=s1&turn=99'),
+  );
+  assert.deepEqual(await missingTurn.json(), {
+    ok: true,
+    sessionExists: true,
+    turnExists: false,
+    latestTurn: 1,
+  });
+
+  const missingSession = await handler.fetch(
+    new Request('http://localhost/api/planbox/locate?sessionId=nope&turn=1'),
+  );
+  assert.deepEqual(await missingSession.json(), {
+    ok: true,
+    sessionExists: false,
+    turnExists: false,
+    latestTurn: 0,
+  });
+});
+
+test('undo restores a queue entry and its previous dismissal state', async () => {
+  const store = tempStore();
+  const entry = deferTask(store, { sessionId: 'u1', title: '撤回任务', prompt: '继续' });
+  store.dismiss('s1', 1_000);
+  store.scanCache = {
+    at: 2_000,
+    value: {
+      items: [{ id: 'abnormal:s1', sessionId: 's1', updatedAt: 2_000 }],
+      scannedAt: 2_000,
+    },
+  };
+  const routes = new Map();
+  const connection = {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  };
+  registerRoutes({}, store, connection);
+
+  const dismiss = routes.get('/api/planbox/dismiss');
+  const response = await dismiss.fetch(
+    new Request('http://localhost/api/planbox/dismiss', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ids: [entry.id, 'abnormal:s1'] }),
+    }),
+  );
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).undoCount, 1);
+  assert.equal(store.queue().length, 0);
+  assert.equal(store.dismissed().s1, 2_000);
+  assert.equal(store.undoCount(), 1);
+
+  const undo = routes.get('/api/planbox/undo');
+  const undone = await undo.fetch(new Request('http://localhost/api/planbox/undo', { method: 'POST' }));
+  assert.equal(undone.status, 200);
+  const data = await undone.json();
+  assert.equal(data.queueRestored, 1);
+  assert.equal(data.dismissedRestored, 1);
+  assert.equal(data.undoCount, 0);
+  assert.equal(store.queue().length, 1);
+  assert.equal(store.dismissed().s1, 1_000);
+  assert.equal(store.scanCache, null);
+
+  const empty = await undo.fetch(new Request('http://localhost/api/planbox/undo', { method: 'POST' }));
+  assert.equal(empty.status, 409);
+});
+
+test('undo history is capped at 100 steps', () => {
+  const store = tempStore();
+  for (let index = 0; index < 105; index += 1) {
+    store.pushUndo({ queue: [], dismissed: [] });
+  }
+  assert.equal(store.undoCount(), 100);
+  store.popUndo();
+  assert.equal(store.undoCount(), 99);
+});
+
+test('persistent scan cache is reused across store instances and capped', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-planbox-cache-'));
+  const store = createStore({ dataDir: dir });
+  const { ctx } = fakeHost();
+  const first = await scanCandidates(ctx, store, { refresh: true, now: 4_000 });
+  assert.equal(first.items.length, 1);
+  assert.ok(fs.existsSync(store.scanFile));
+  const cached = createStore({ dataDir: dir });
+  assert.equal(Object.keys(cached.scanSessions()).length, 2);
+
+  const originalEvents = ctx.sessionController.events;
+  ctx.sessionController.events = async () => {
+    throw new Error('不该重读未变化的会话');
+  };
+  const second = await scanCandidates(ctx, cached, { now: 4_500 });
+  assert.equal(second.items.length, 1);
+  assert.equal(second.items[0].sessionId, 's1');
+
+  let reads = 0;
+  const wrapped = ctx.sessionController.events;
+  ctx.sessionController.events = async (...args) => {
+    reads += 1;
+    return wrapped(...args);
+  };
+  await scanCandidates(ctx, cached, { refresh: true, now: 4_600 });
+  assert.ok(reads > 0, 'refresh=1 must bypass the persistent cache');
+  ctx.sessionController.events = originalEvents;
+
+  const sessions = {};
+  for (let index = 0; index < 205; index += 1) {
+    sessions[`s${index}`] = { updatedAt: index + 1, at: index + 1, item: null };
+  }
+  cached.saveScanSessions(sessions);
+  assert.equal(Object.keys(cached.scanSessions()).length, 200);
+
+  cached.saveConfig({ keywords: ['检查部署'] });
+  assert.equal(fs.existsSync(cached.scanFile), false);
 });
 
 test('resumeSelected can resume an abnormal item by id', async () => {
@@ -1415,4 +1920,278 @@ test('resume consumes both kinds of records in batch', async () => {
 
   assert.equal(store.queue().length, 0); // 登记项被删除
   assert.ok(store.dismissed().e1 > 0); // 异常项写入忽略记录
+});
+
+test('by-id resume applies the built-in exclusion keywords', async () => {
+  const { ctx, prompts } = fakeHost({
+    sessions: [
+      { sessionId: 'x1', updatedAt: 30_000, running: false, projections: { values: { title: '排除词' } } },
+    ],
+    events: { x1: [userEvent('其实不用重启后继续，我已经改完了')] },
+  });
+  const store = tempStore();
+
+  const scanned = await scanCandidates(ctx, store, { refresh: true, now: 31_000 });
+  assert.equal(scanned.items.length, 0);
+
+  const result = await resumeSelected(ctx, store, { ids: ['scan:x1'] });
+  assert.equal(prompts.length, 0);
+  assert.equal(result.resumed, 0);
+});
+
+test('resume by id never resumes a mismatched task', async () => {
+  const { ctx, prompts } = fakeHost({
+    sessions: [
+      { sessionId: 'y1', updatedAt: 30_000, running: false, projections: { values: { title: '已恢复' } } },
+    ],
+    events: { y1: [userEvent('干活'), assistantEvent('做完了'), turnEndEvent('completed')] },
+  });
+  const store = tempStore();
+
+  const result = await resumeSelected(ctx, store, { ids: ['abnormal:y1'] });
+  assert.equal(prompts.length, 0);
+  assert.equal(result.resumed, 0);
+});
+
+test('negated restart wording is not treated as a pending task', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'n1', updatedAt: 30_000, running: false, projections: { values: { title: '否定' } } },
+      { sessionId: 'n2', updatedAt: 30_500, running: false, projections: { values: { title: '否定二' } } },
+    ],
+    events: {
+      n1: [userEvent('这个重启后不需要继续，已经做完了')],
+      n2: [userEvent('干活'), assistantEvent('重启后不需要复验，直接看日志即可。')],
+    },
+  });
+  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 31_000 });
+  assert.deepEqual(scanned.items.map((item) => item.sessionId), []);
+  assert.equal(negatedRestart('重启后不需要复验'), true);
+  assert.equal(negatedRestart('重启后复验一下'), false);
+});
+
+test('hardenDataDir tightens directory and files', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('Windows 由 ACL 管理');
+    return;
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'planbox-perm-'));
+  fs.writeFileSync(path.join(dir, 'pending.json'), '{}');
+  fs.chmodSync(dir, 0o755);
+  fs.chmodSync(path.join(dir, 'pending.json'), 0o644);
+  hardenDataDir(dir, ['pending.json']);
+  assert.equal(fs.statSync(dir).mode & 0o777, 0o700);
+  assert.equal(fs.statSync(path.join(dir, 'pending.json')).mode & 0o777, 0o600);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('resume by id rejects an id whose candidate differs', async () => {
+  const { ctx, prompts } = fakeHost({
+    sessions: [
+      { sessionId: 'z1', updatedAt: 30_000, running: false, projections: { values: { title: '类型不符' } } },
+    ],
+    events: { z1: [userEvent('这个等重启后继续'), turnEndEvent('completed')] },
+  });
+  const store = tempStore();
+
+  const result = await resumeSelected(ctx, store, { ids: ['abnormal:z1'] });
+  assert.equal(prompts.length, 0);
+  assert.equal(result.resumed, 0);
+});
+
+test('the dismiss route validates the session before ignoring', async () => {
+  const { ctx } = fakeHost();
+  const store = tempStore();
+  const routes = new Map();
+  registerRoutes(ctx, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  const handler = routes.get('/api/planbox/dismiss');
+  const post = (ids) =>
+    handler.fetch(
+      new Request('http://localhost/api/planbox/dismiss', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ids }),
+      }),
+    );
+
+  await post(['scan:ghost']);
+  assert.equal(store.dismissed().ghost, undefined);
+
+  await post(['scan:s1']);
+  assert.ok(store.dismissed().s1 > 0);
+});
+
+test('by-id resume honors the saved custom keyword list', async () => {
+  const { ctx, prompts } = fakeHost({
+    sessions: [
+      { sessionId: 'c1', updatedAt: 30_000, running: false, projections: { values: { title: '自定义词' } } },
+    ],
+    events: { c1: [userEvent('部署后复查一下')] },
+  });
+  const store = tempStore();
+  store.saveConfig({ keywords: ['部署后复查'], excludeKeywords: ['暂缓'] });
+
+  const scanned = await scanCandidates(ctx, store, { refresh: true, now: 31_000 });
+  assert.equal(scanned.items.length, 1);
+
+  const fresh = createStore({ dataDir: store.dataDir });
+  const result = await resumeSelected(ctx, fresh, { ids: ['scan:c1'] });
+  assert.equal(result.resumed, 1);
+  assert.equal(prompts.length, 1);
+});
+
+test('negation covers common phrasings and keeps positive clauses', () => {
+  assert.equal(restartNeededIn('重启后先别验证'), false);
+  assert.equal(restartNeededIn('重启后没必要复验'), false);
+  assert.equal(restartNeededIn('重启后不需要再花时间做额外验证'), false);
+  assert.equal(restartNeededIn('不需要重启，但需要刷新页面'), false);
+  assert.equal(restartNeededIn('无需重启，但需要刷新页面'), false);
+  assert.equal(restartFollowupIn('重启后先别验证'), false);
+  assert.equal(restartFollowupIn('重启后不需要复验，但请重启后继续做第三步'), true);
+});
+
+test('createStore hardens the legacy data dir permissions', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('Windows 由 ACL 管理');
+    return;
+  }
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'planbox-home-'));
+  const legacy = path.join(home, '.dsh', 'auto-resume');
+  fs.mkdirSync(legacy, { recursive: true });
+  const file = path.join(legacy, 'pending.json');
+  fs.writeFileSync(file, '{"version":1,"items":[]}');
+  fs.chmodSync(legacy, 0o755);
+  fs.chmodSync(file, 0o644);
+
+  const plugin = path.resolve(import.meta.dirname, '..', 'index.js');
+  const target = path.join(home, '.dsh', 'planbox');
+  execFileSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `const m = await import(${JSON.stringify(plugin)}); m.createStore({ dataDir: ${JSON.stringify(target)} });`,
+    ],
+    { env: { ...process.env, HOME: home }, stdio: 'pipe' },
+  );
+
+  assert.equal(fs.statSync(legacy).mode & 0o777, 0o700);
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
+test('dismiss rejects a cached id whose session no longer exists', async () => {
+  const { ctx } = fakeHost({ sessions: [], events: {} });
+  const store = tempStore();
+  store.scanCache = {
+    at: Date.now(),
+    value: {
+      items: [{ id: 'scan:ghost', sessionId: 'ghost', updatedAt: 1 }],
+      scannedAt: Date.now(),
+    },
+  };
+  const routes = new Map();
+  registerRoutes(ctx, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  const handler = routes.get('/api/planbox/dismiss');
+  await handler.fetch(
+    new Request('http://localhost/api/planbox/dismiss', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ids: ['scan:ghost'] }),
+    }),
+  );
+  assert.equal(store.dismissed().ghost, undefined);
+});
+
+test('dismiss falls back consistently when the session list fails', async () => {
+  const { ctx } = fakeHost();
+  ctx.sessionController.list = async () => {
+    throw new Error('list unavailable');
+  };
+  const store = tempStore();
+  const routes = new Map();
+  registerRoutes(ctx, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  const handler = routes.get('/api/planbox/dismiss');
+  await handler.fetch(
+    new Request('http://localhost/api/planbox/dismiss', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ids: ['scan:u1', 'scan:u2'] }),
+    }),
+  );
+  assert.ok(store.dismissed().u1 > 0);
+  assert.ok(store.dismissed().u2 > 0);
+});
+
+test('comma-separated restart markers are still detected', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'p1', updatedAt: 30_000, running: false, projections: { values: { title: '逗号' } } },
+    ],
+    events: { p1: [userEvent('重启后，继续第三步')] },
+  });
+  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 31_000 });
+  assert.equal(scanned.items.length, 1);
+
+  assert.equal(restartFollowupIn('重启 DSH 后，复验'), true);
+  assert.equal(positiveMarkerIn('部署后，复查一下', ['部署后复查']), true);
+});
+
+test('positive reminders containing negation words are not suppressed', () => {
+  assert.equal(restartFollowupIn('千万别忘了重启后验证'), true);
+  assert.equal(restartFollowupIn('千万别忘记重启后继续'), true);
+  assert.equal(restartFollowupIn('没必要担心重启后继续'), true);
+  assert.equal(restartFollowupIn('重启后先别验证'), false);
+  assert.equal(restartFollowupIn('重启后没必要复验'), false);
+});
+
+test('post-restart positive wording survives 别/勿 and reminders', () => {
+  assert.equal(restartFollowupIn('重启后特别验证一下'), true);
+  assert.equal(restartFollowupIn('重启后分别验证前后端'), true);
+  assert.equal(restartFollowupIn('重启后别忘了验证'), true);
+  assert.equal(restartFollowupIn('重启后别忘了继续'), true);
+  assert.equal(restartFollowupIn('重启之后别忘记验证'), true);
+  assert.equal(restartFollowupIn('重启后千万不要忘了验证'), true);
+  assert.equal(restartFollowupIn('重启后千万不要验证'), false);
+  assert.equal(positiveMarkerIn('不需要重启，但部署后复查一下', ['部署后复查']), true);
+});
+
+test('bare 别/勿 negations are detected without breaking 特别/分别', () => {
+  assert.equal(restartFollowupIn('重启后别急着继续，先确认配置'), false);
+  assert.equal(restartFollowupIn('重启后别马上验证'), false);
+  assert.equal(restartFollowupIn('重启后别着急复验'), false);
+  assert.equal(restartFollowupIn('重启后勿急于继续'), false);
+  assert.equal(restartFollowupIn('重启后别验证，直接看日志'), false);
+  assert.equal(restartFollowupIn('重启后特别验证一下'), true);
+  assert.equal(restartFollowupIn('重启后分别验证前后端'), true);
+});
+
+test('pre-restart 别/勿 negations and 别处/别人 compounds', () => {
+  assert.equal(restartFollowupIn('先别重启后继续'), false);
+  assert.equal(restartFollowupIn('千万别重启后继续'), false);
+  assert.equal(restartFollowupIn('请勿重启后继续'), false);
+  assert.equal(restartFollowupIn('千万别忘了重启后验证'), true);
+  assert.equal(restartFollowupIn('重启后到别处验证一下'), true);
+  assert.equal(restartFollowupIn('重启后让别人验证'), true);
 });
