@@ -8,6 +8,8 @@ DSH 计划任务收件箱。
 
 **它不会自动续跑，也不会在启动时发消息。**
 
+**平台**：宿主 Windows / macOS；客户端为 DSH Web。Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。
+
 ## 安装
 
 ```bash
@@ -82,5 +84,6 @@ Tasks from the same session are grouped by turn, oldest to newest. Manual tasks,
 ### Notes
 
 - DSH Web only; no panel in headless mode.
+- Windows and macOS hosts are the verified platforms; Linux and iOS/iPadOS are not claimed as verified.
 - No automatic resume and no task-completion tracking; review progress in the session.
 - Coexists with auto-resume plugins; sessions already resumed automatically are skipped before delivery.

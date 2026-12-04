@@ -2,7 +2,7 @@
 
 ## 当前发布状态
 
-**已发布 npm `0.8.6`（latest）。** 推荐直接 `dsh plugin add dsh-planbox-dyb`；也支持从 `publish` 分支源码 `link:` 安装（开发/离线）。
+**源码 `0.8.7` 候选（未发布）；npm latest `0.8.6`。** 推荐直接 `dsh plugin add dsh-planbox-dyb`；也支持从 `publish` 分支源码 `link:` 安装（开发/离线）。
 
 发布进展见 [RELEASE.md](./RELEASE.md)。
 
@@ -14,8 +14,8 @@
 | Node | ≥ 20（当前验证环境 26.13.1） |
 | Profile | 已初始化，通常是 `~/.dsh/profiles/web` |
 | 运行时 | **仅 Web**；插件注册了侧栏和面板，headless 下没有这些 UI |
-| 宿主平台 | Windows / macOS / Linux 均可（Windows 用 PowerShell 脚本，其余用 Node 脚本） |
-| 客户端平台 | 任意现代浏览器；iOS / iPadOS Safari 已适配安全区、动态视口高度与触屏点击目标 |
+| 宿主平台 | Windows / macOS（已实测）；Linux 未验证，不作为支持承诺 |
+| 客户端平台 | DSH Web（Windows / macOS 浏览器）；iOS/iPadOS 未实机验证 |
 | 网络 | 首次 clone 需要访问 CodeHub；安装本身不需要 registry |
 
 ## 安装（npm，推荐）
@@ -45,7 +45,7 @@ powershell -ExecutionPolicy Bypass -File .\dsh-planbox-dyb\install-target.ps1 -P
 
 只改这一个插件，不碰其它插件。`install-target.ps1` 为 UTF-8 BOM，另存时不要去掉。
 
-## 源码安装（macOS / Linux）
+## 源码安装（macOS）
 
 ```bash
 git clone --branch publish git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
@@ -115,7 +115,7 @@ Remove-Item "$env:USERPROFILE\.dsh\planbox" -Recurse -Force
 ## 常见问题
 
 **`dsh plugin add` 报 registry 不可达**  
-本插件目前不发布 npm，直接按上面的源码方式安装；不要依赖 registry。
+先确认网络和 registry 配置；也可以按上面的源码方式安装。npm latest 为 `0.8.6`，`0.8.7` 待发布。
 
 **profile 里出现两个同名条目 / 链接指向旧目录**  
 检查 `dependencies` 和 `node_modules` 是否都指向当前仓库的 `dsh-planbox-dyb/`。旧版本可能指向仓库根目录，重跑安装脚本即可修正。
@@ -124,7 +124,7 @@ Remove-Item "$env:USERPROFILE\.dsh\planbox" -Recurse -Force
 这是 DSH 工作区 ACL 问题，不是插件问题；按 DSH 的 ACL 诊断流程处理。
 
 **重启后 UI 还是旧文案**  
-确认 DSH 真的重启了，并且浏览器没有缓存旧 client bundle；看控制台是否有 `[planbox-dyb] client v0.8.6`。
+确认 DSH 真的重启了，并且浏览器没有缓存旧 client bundle；看控制台是否有 `[planbox-dyb] client v0.8.7`。
 
 **安装后 headless 模式没有面板**  
 正常：插件只支持 Web profile。
