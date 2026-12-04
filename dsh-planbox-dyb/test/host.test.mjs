@@ -2651,3 +2651,54 @@ test('boot auto-resume retries when sessions are not ready yet', async () => {
   assert.equal(retried.status, 'done');
   assert.equal(retried.resumed, 1);
 });
+
+test('failed boot resume still allows one restart attempt before the cap', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [{ id: 'scan:r', source: 'scan', sessionId: 'r', updatedAt: 1 }];
+  const fail = async () => ({
+    resumed: 0,
+    failed: 1,
+    results: [{ id: 'scan:r', ok: false, error: 'boom' }],
+  });
+  await autoResumeOnBoot({}, store, {
+    bootId: 'b-fail-1',
+    listed: { items: [] },
+    pending: { items },
+    resumable: items,
+    resume: fail,
+  });
+  const afterBoot = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
+  assert.equal(afterBoot.attempts, 1);
+  assert.equal(afterBoot.fingerprint, '', '失败后不能锁死处理指纹');
+
+  const exits = [];
+  const first = await autoRestartTick({}, store, {
+    now: 10_000_000,
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    exit: (code) => exits.push(code),
+    spawnRelaunch: () => true,
+  });
+  assert.equal(first.action, 'restart-builtin', '失败后还应允许再重启一次');
+  assert.deepEqual(exits, [0]);
+
+  await autoResumeOnBoot({}, store, {
+    bootId: 'b-fail-2',
+    listed: { items: [] },
+    pending: { items },
+    resumable: items,
+    resume: fail,
+  });
+  const capped = await autoRestartTick({}, store, {
+    now: 20_000_000,
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    exit: (code) => exits.push(code),
+    spawnRelaunch: () => true,
+  });
+  assert.equal(capped.action, 'failed-limit', '第二次失败后应停止自动重试');
+  assert.deepEqual(exits, [0]);
+});

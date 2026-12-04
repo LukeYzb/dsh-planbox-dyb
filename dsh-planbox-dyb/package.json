@@ -45,7 +45,7 @@
     "scripts"
   ],
   "scripts": {
-    "test": "node test/host.test.mjs && node test/client.test.mjs"
+    "test": "node test/host.test.mjs && node test/client.test.mjs && node test/auto-lifecycle.test.mjs && node test/auto-lifecycle-client.test.mjs"
   },
   "dsh": {
     "bundle": {
