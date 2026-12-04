@@ -589,13 +589,13 @@ window.__ModuleLoader__.load({
 		/** 打开会话后尽量定位到锚点回合开头；只在新会话挂载后操作，避免误点旧会话的导航。 */
 		function revealTurn(turn, sessionId, onDone) {
 			let settled = false;
-			const done = () => {
+			const done = (found) => {
 				if (settled) return;
 				settled = true;
-				if (typeof onDone === "function") onDone();
+				if (typeof onDone === "function") onDone(found === true);
 			};
 			if (!(turn > 0) || typeof document === "undefined") {
-				done();
+				done(true);
 				return;
 			}
 			let attempts = 0;
@@ -613,8 +613,8 @@ window.__ModuleLoader__.load({
 					: document;
 				if (sessionId && root === null) {
 					attempts += 1;
-					if (attempts < 200) globalThis.setTimeout(tick, 120);
-					else done();
+					if (attempts < 50) globalThis.setTimeout(tick, 120);
+					else done(false);
 					return;
 				}
 				const buttons = root.querySelectorAll("button[data-index][aria-label]");
@@ -627,7 +627,7 @@ window.__ModuleLoader__.load({
 					) {
 						button.click();
 						// 按钮触发的是 DSH 自己的加载/滚动，留一点时间让指示器覆盖这段等待。
-						globalThis.setTimeout(done, 1_200);
+						globalThis.setTimeout(() => done(true), 1_200);
 						return;
 					}
 				}
@@ -638,12 +638,12 @@ window.__ModuleLoader__.load({
 					return;
 				}
 				if (scrollTurnStart(turn, root)) {
-					done();
+					done(true);
 					return;
 				}
 				attempts += 1;
-				if (attempts < 200) globalThis.setTimeout(tick, 120);
-				else done();
+				if (attempts < 50) globalThis.setTimeout(tick, 120);
+				else done(false);
 			};
 			globalThis.setTimeout(tick, 180);
 		}
@@ -1255,13 +1255,12 @@ window.__ModuleLoader__.load({
 
 			const markMissing = React.useCallback((id) => {
 				if (id === null || id === undefined) return;
-				setMissingIds((previous) => {
-					if (previous.has(id)) return previous;
-					const next = new Set(previous);
+				if (!panelState.missingIds.has(id)) {
+					const next = new Set(panelState.missingIds);
 					next.add(id);
 					panelState.missingIds = next;
-					return next;
-				});
+				}
+				setMissingIds((previous) => (previous.has(id) ? previous : new Set(panelState.missingIds)));
 			}, []);
 
 			const clearJumping = React.useCallback((id) => {
@@ -1497,7 +1496,8 @@ window.__ModuleLoader__.load({
 					if (workspace !== null && typeof workspace.openSession === "function") {
 						try {
 							workspace.openSession(sessionId);
-							revealTurn(targetTurn, sessionId, () => {
+							revealTurn(targetTurn, sessionId, (found) => {
+								if (!found && targetTurn > 0) markMissing(itemId);
 								if (itemId !== null && itemId !== undefined) clearJumping(itemId);
 							});
 							return;

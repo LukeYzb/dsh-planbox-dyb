@@ -472,6 +472,26 @@ test('revealTurn clicks the matching DSH turn navigator button', () => {
   }
 });
 
+test('revealTurn reports failure when the target session never renders', () => {
+  const { module, fakeDocument } = loadClientModule();
+  const previousSetTimeout = globalThis.setTimeout;
+  let result = null;
+  fakeDocument.querySelector = () => null;
+  fakeDocument.querySelectorAll = () => [];
+  globalThis.setTimeout = (callback) => {
+    callback();
+    return 0;
+  };
+  try {
+    module.__test.revealTurn(3, 'missing-session', (found) => {
+      result = found;
+    });
+    assert.equal(result, false);
+  } finally {
+    globalThis.setTimeout = previousSetTimeout;
+  }
+});
+
 test('nudgeTurnRail scrolls the virtual turn rail toward the target turn', () => {
   const { module } = loadClientModule();
   const scroller = {
