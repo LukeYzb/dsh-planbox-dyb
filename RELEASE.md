@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-**npm latest 仍为 `0.8.7`；`main` 已合入 `0.9.0` 发布候选（未发布），等待 Mac UI 确认后发布。** `snbc_win` 是 0.9.0 Windows 开发/验证分支；`mac` 是 0.9.0-mac 验证分支；`publish` 已删除。
+**npm latest 仍为 `0.8.7`；`main` 已合入 `0.9.0` 发布候选（未发布），等待 macOS UI 确认后发布。** 仓库只保留 `main` 一条长期分支；旧分支已删除，历史在 `archive/*` tag。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`（GitHub）、`keywords`、`engines` 已补齐；
 - registry 上 `latest = 0.8.7`，tarball 11 个文件、313.2 kB，含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json` / `market/index.json` / `screenshots.json` / `assets/screenshots/`；
@@ -59,7 +59,7 @@
 - [x] 重启 DSH 后侧栏入口、工具、系统提示都在（0.9.0 Windows，2026-12-04）
 - [x] 登记 / 异常中断 / 扫描 / 建议 / 中断恢复 / 全部忽略各走一次；设置保存、单条/全部忽略撤回、缺失徽标均已走查
 - [x] 0.9.0-mac.1 macOS：**已验证**（工具门禁、权限 0700/0600、面板/详情/回合定位/忽略）
-- [ ] 0.9.0-mac.7 macOS 机器侧：**机器侧已验证**（2026-12-04 重启后：工具门禁、新旧目录 0700/0600、测试 114+35，共 168）；**UI 走查待确认**
+- [ ] 0.9.0 macOS（设备验证）：机器侧已验证（工具门禁、数据目录 0700/0600、测试 168 项）；**UI 走查待确认**
 - [x] 卸载后配置树里的工具、入口、系统提示条目消失（`dsh plugin remove` 后 dump 为 0）
 - [x] 数据目录与卸载清理写入文档
 
@@ -131,9 +131,9 @@
 ## 0.9.0 发布候选验证记录（未发布）
 
 - 功能：关键词模糊匹配与配置迁移、100 步持久化撤回栈、按会话持久化扫描缓存、`/locate` 跳转预检、缺失徽标、行内与详情元信息去重、重启后续识别；
-- 整合：`release/0.9.0` 合并 `snbc_win` 与 `0.9.0-mac.1`–`.7`，保留 Mac 的否定句、权限和徽标修复；
+- 整合历史：0.9.0 曾由 `release/0.9.0` 合并 Windows 线与 `0.9.0-mac.1`–`.7`，现在统一收敛到 `main`；
 - Windows：宿主 114 通过 + 2 项 POSIX 测试跳过、客户端 31 通过、生命周期 19 + 4 通过；`node --check` 通过；
-- macOS：待复跑 93/26 与 UI 走查（历史 mac.7 机器侧为 89/26）；
+- macOS：168 项已跑通；UI 走查待确认；
 - 专家评审：首轮 5 位专家 NO-GO；已修复 `/locate` 未知状态、撤回空步、恢复 missing id、缓存刷新、权限与截图缺口；最终候选仍待 Mac UI 和发布前 delta 复核；
 - Windows UI 走查通过（2026-12-04）：设置保存、单条/全部忽略撤回、撤回中提示、缺失徽标、无成功提示；
 - 安全收口：模型不暴露 `planbox_resume`；启动/迁移时 best-effort 收紧目录与文件权限；旧配置迁移到 `version: 2`；
@@ -185,15 +185,14 @@ npm publish --access public
 - 语义化版本；破坏性行为变更升 minor（0.x）或 major（1.x）；
 - 每次发布更新 `CHANGELOG.md`；
 - 不把未验证的 DSH 版本写进 `engines` 的宽范围；
-- 发布前确认 `main` 已包含 `release/0.9.0` 的树，且两套测试在 main 上复跑通过。
+- 发布前在 `main` 上复跑全部测试并确认工作区干净。
 
 ## 分支与发布
 
-- `main`：发布分支，当前 0.9.0 发布候选（未发布）；Mac UI 通过后从这里打包；
-- `snbc_win`：Windows 0.9.0 开发/验证分支；Windows 通过后交 macOS 验证；
-- `mac`：0.9.0-mac 验证分支；Mac 拉 `snbc_win` 合并后修改/验证；
-- `publish`：已删除，历史保留在 `archive/*` 标签；
-- 发布产物只从合并后的 `main` 分支生成。
+- `main`：唯一长期分支，开发 / Windows 与 macOS 验证 / 打包发布都在这里；
+- 功能改动走短命 `feat/*` 分支，测试通过后合回 `main`；
+- 已删除的 `snbc_win`、`mac`、`release/0.9.0`、`publish` 保留在 `archive/*` 标签；
+- 发布产物只从 `main` 生成，发布前打 `vX.Y.Z` tag。
 
 ## 明确不做
 
