@@ -1737,20 +1737,25 @@ export async function filterUnchangedAnchors(ctx, items, options = {}) {
   }
   const keep = [];
   for (const [sessionId, group] of bySession) {
-    let latestSeq = 0;
+    let records = null;
     try {
       const page = await events(sessionId);
-      for (const record of page?.records ?? []) {
-        const seq = Number(record?.event?.seq ?? record?.seq ?? 0);
-        if (seq > latestSeq) latestSeq = seq;
-      }
+      records = Array.isArray(page?.records) ? page.records : [];
     } catch {
       // 读不到会话时保守跳过，避免和别的插件抢着发。
       continue;
     }
     for (const item of group) {
       const anchorSeq = Number(item?.anchor?.seq ?? 0);
-      if (anchorSeq > 0 && latestSeq > anchorSeq) continue;
+      if (anchorSeq > 0) {
+        // 锚点之后又出现新的用户消息（另一个插件或用户已经继续过）才跳过；
+        // 助手回复不算“被推进”。
+        const advanced = records.some((record) => {
+          const event = record?.event ?? record;
+          return Number(event?.seq ?? 0) > anchorSeq && event?.type === 'user/message';
+        });
+        if (advanced) continue;
+      }
       keep.push(item);
     }
   }
@@ -2161,6 +2166,7 @@ export function registerRoutes(ctx, store, connection) {
             pendingRestart: typeof auto.pendingFingerprint === 'string' && auto.pendingFingerprint !== '',
             restartBlocked: auto.restartBlocked === true,
             conflictPlugins: Array.isArray(store.conflictPlugins) ? store.conflictPlugins : [],
+            bootId: PROCESS_BOOT_ID,
           });
         } catch (error) {
           return json(500, { ok: false, message: String(error?.message ?? error) });
