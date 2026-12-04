@@ -31,6 +31,7 @@ window.__ModuleLoader__.load({
 			settingsLoadFailed: "读取关键词失败：{message}",
 			settingsSaveFailed: "保存关键词失败：{message}",
 			save: "保存",
+			saved: "已保存",
 			resetKeywords: "恢复默认",
 			back: "返回",
 			empty: "没有发现计划任务。在会话里说“重启后继续”，或点回答下方的「加入计划任务」登记。",
@@ -103,6 +104,7 @@ window.__ModuleLoader__.load({
 			settingsLoadFailed: "Could not load keywords: {message}",
 			settingsSaveFailed: "Could not save keywords: {message}",
 			save: "Save",
+			saved: "Saved",
 			resetKeywords: "Reset defaults",
 			back: "Back",
 			empty:
@@ -314,6 +316,8 @@ window.__ModuleLoader__.load({
 			".dpb-field-hint{font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary,#8b8f95)}",
 			".dpb-settings-actions{display:flex;align-items:center;gap:8px;padding-top:2px}",
 			".dpb-settings-actions .dpb-spacer{flex:1}",
+			".dpb-save{min-width:64px}",
+			".dpb-settings-ok{min-width:38px;color:#8fd18f;font-size:11px;line-height:16px;white-space:nowrap}",
 			".dpb-settings .dpb-error{margin:0}",
 			".dpb-body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:6px}",
 			".dpb-hint{padding:22px 12px;font-size:12px;line-height:19px;color:var(--dsw-alias-label-tertiary,#8b8f95);text-align:center}",
@@ -869,9 +873,18 @@ window.__ModuleLoader__.load({
 			const [settingsOpen, setSettingsOpen] = React.useState(false);
 			const [settingsBusy, setSettingsBusy] = React.useState(false);
 			const [settingsLoaded, setSettingsLoaded] = React.useState(false);
+			const [settingsSaved, setSettingsSaved] = React.useState(false);
+			const settingsSavedTimer = React.useRef(0);
 			const [settingsError, setSettingsError] = React.useState(null);
 			const [settingsDraft, setSettingsDraft] = React.useState({ keywords: "", excludeKeywords: "" });
 			const [settingsDefaults, setSettingsDefaults] = React.useState({ keywords: "", excludeKeywords: "" });
+
+			React.useEffect(
+				() => () => {
+					window.clearTimeout(settingsSavedTimer.current);
+				},
+				[],
+			);
 			// 「中断恢复」只处理异常中断项，其余任务由用户自己审核。
 			const interrupted = restorableItems(items);
 
@@ -890,6 +903,8 @@ window.__ModuleLoader__.load({
 			const openSettings = React.useCallback(async () => {
 				setSettingsOpen(true);
 				setSettingsError(null);
+				setSettingsSaved(false);
+				window.clearTimeout(settingsSavedTimer.current);
 				setSettingsBusy(true);
 				setSettingsLoaded(false);
 				try {
@@ -931,6 +946,9 @@ window.__ModuleLoader__.load({
 						keywords: linesOf(config.keywords),
 						excludeKeywords: linesOf(config.excludeKeywords),
 					});
+					setSettingsSaved(true);
+					window.clearTimeout(settingsSavedTimer.current);
+					settingsSavedTimer.current = window.setTimeout(() => setSettingsSaved(false), 2000);
 					onRefresh();
 				} catch (cause) {
 					setSettingsError(t("settingsSaveFailed", { message: String(cause?.message ?? cause) }));
@@ -1160,11 +1178,17 @@ window.__ModuleLoader__.load({
 										"button",
 										{
 											type: "button",
-											className: "dpb-primary",
+											className: "dpb-primary dpb-save",
 											disabled: settingsBusy || !settingsLoaded,
+											"aria-busy": settingsBusy ? "true" : undefined,
 											onClick: () => void saveSettings(),
 										},
-										settingsBusy ? t("processing") : t("save"),
+										t("save"),
+									),
+									h(
+										"span",
+										{ className: "dpb-settings-ok", "aria-live": "polite" },
+										settingsSaved ? t("saved") : "",
 									),
 								),
 							)
