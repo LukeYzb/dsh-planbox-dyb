@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { execFileSync } from 'node:child_process';
 
 import {
   abnormalWindowMs,
@@ -2002,4 +2003,101 @@ test('by-id resume honors the saved custom keyword list', async () => {
   const result = await resumeSelected(ctx, fresh, { ids: ['scan:c1'] });
   assert.equal(result.resumed, 1);
   assert.equal(prompts.length, 1);
+});
+
+test('negation covers common phrasings and keeps positive clauses', () => {
+  assert.equal(restartNeededIn('重启后先别验证'), false);
+  assert.equal(restartNeededIn('重启后没必要复验'), false);
+  assert.equal(restartNeededIn('重启后不需要再花时间做额外验证'), false);
+  assert.equal(restartNeededIn('不需要重启，但需要刷新页面'), false);
+  assert.equal(restartNeededIn('无需重启，但需要刷新页面'), false);
+  assert.equal(restartFollowupIn('重启后先别验证'), false);
+  assert.equal(restartFollowupIn('重启后不需要复验，但请重启后继续做第三步'), true);
+});
+
+test('createStore hardens the legacy data dir permissions', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('Windows 由 ACL 管理');
+    return;
+  }
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'planbox-home-'));
+  const legacy = path.join(home, '.dsh', 'auto-resume');
+  fs.mkdirSync(legacy, { recursive: true });
+  const file = path.join(legacy, 'pending.json');
+  fs.writeFileSync(file, '{"version":1,"items":[]}');
+  fs.chmodSync(legacy, 0o755);
+  fs.chmodSync(file, 0o644);
+
+  const plugin = path.resolve(import.meta.dirname, '..', 'index.js');
+  const target = path.join(home, '.dsh', 'planbox');
+  execFileSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `const m = await import(${JSON.stringify(plugin)}); m.createStore({ dataDir: ${JSON.stringify(target)} });`,
+    ],
+    { env: { ...process.env, HOME: home }, stdio: 'pipe' },
+  );
+
+  assert.equal(fs.statSync(legacy).mode & 0o777, 0o700);
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
+test('dismiss rejects a cached id whose session no longer exists', async () => {
+  const { ctx } = fakeHost({ sessions: [], events: {} });
+  const store = tempStore();
+  store.scanCache = {
+    at: Date.now(),
+    value: {
+      items: [{ id: 'scan:ghost', sessionId: 'ghost', updatedAt: 1 }],
+      scannedAt: Date.now(),
+    },
+  };
+  const routes = new Map();
+  registerRoutes(ctx, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  const handler = routes.get('/api/planbox/dismiss');
+  await handler.fetch(
+    new Request('http://localhost/api/planbox/dismiss', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ids: ['scan:ghost'] }),
+    }),
+  );
+  assert.equal(store.dismissed().ghost, undefined);
+});
+
+test('dismiss falls back consistently when the session list fails', async () => {
+  const { ctx } = fakeHost();
+  ctx.sessionController.list = async () => {
+    throw new Error('list unavailable');
+  };
+  const store = tempStore();
+  const routes = new Map();
+  registerRoutes(ctx, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  const handler = routes.get('/api/planbox/dismiss');
+  await handler.fetch(
+    new Request('http://localhost/api/planbox/dismiss', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ids: ['scan:u1', 'scan:u2'] }),
+    }),
+  );
+  assert.ok(store.dismissed().u1 > 0);
+  assert.ok(store.dismissed().u2 > 0);
 });

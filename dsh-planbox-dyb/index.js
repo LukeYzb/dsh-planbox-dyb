@@ -200,8 +200,10 @@ export function fuzzyKeywordIn(text, keyword, gap = FUZZY_GAP) {
 
 /** 助手结尾是否明确说了“重启后再继续/复验/验证”等。 */
 export function restartFollowupIn(text) {
-  // 否定表述（如「重启后不需要复验」）不自动收为发现任务。
-  return typeof text === 'string' && !negatedRestart(text) && RESTART_FOLLOWUP_PATTERN.test(text);
+  // 否定表述（如「重启后不需要复验」）不自动收为发现任务；按子句判断，保留同句里的肯定子句。
+  return clausesOf(text).some(
+    (clause) => RESTART_FOLLOWUP_PATTERN.test(clause) && !negatedRestart(clause),
+  );
 }
 
 /**
@@ -222,7 +224,12 @@ function keywordPatterns(keywords) {
 // 否定表述：不需要/不用/无需……继续/复验/验证/检查/测试/核对。
 // 模糊匹配会把「重启后不需要复验」当成「重启后复验」，所以单独拦一道。
 const NEGATED_RESTART_PATTERN =
-  /(?:不需要|不用|无需|不必|别再|不要|勿再?)[^。；;！!？?\n]{0,6}(?:继续|接着|复验|验证|检查|测试|核对)/;
+  /(?:不需要|不用|无需|无须|不必|没必要|用不着|先别|千万别|别再|不要|勿再?)[^。；;！!？?\n]{0,8}(?:继续|接着|复验|验证|检查|测试|核对)/;
+
+/** 按标点把一句话切成子句；否定只作用于所在子句。 */
+export function clausesOf(text) {
+  return String(text ?? '').split(/[。；;！!？?\n,，]/);
+}
 
 /**
  * 文本是否是否定表述（如「重启后不需要复验」）。
@@ -231,6 +238,18 @@ const NEGATED_RESTART_PATTERN =
  */
 export function negatedRestart(text) {
   return NEGATED_RESTART_PATTERN.test(String(text ?? ''));
+}
+
+/**
+ * 是否存在“未被否定的”待续表述（按子句判断，避免一条消息里的否定压掉另一条肯定）。
+ * @param {unknown} text - 待判断文本。
+ * @param {readonly string[]} [keywords] - 触发词。
+ * @returns {boolean} 是否命中。
+ */
+export function positiveMarkerIn(text, keywords = DEFAULT_CONFIG.keywords) {
+  return clausesOf(text).some(
+    (clause) => markerIn(clause, keywords) && !negatedRestart(clause),
+  );
 }
 
 export function markerIn(text, keywords = DEFAULT_CONFIG.keywords) {
@@ -1012,8 +1031,7 @@ function detectCandidate(summary, tail, turn, options) {
     excludeKeywords.some(
       (keyword) => keyword !== '' && fuzzyKeywordIn(realUserText, keyword),
     ) ||
-    negatedRestart(realUserText) ||
-    !markerIn(realUserText, options.keywords ?? DEFAULT_CONFIG.keywords)
+    !positiveMarkerIn(realUserText, options.keywords ?? DEFAULT_CONFIG.keywords)
   ) {
     return null;
   }
@@ -1057,7 +1075,8 @@ export function restartNeededIn(text, gap = restartGapChars()) {
   if (value === '') return false;
   let index = value.indexOf('重启');
   while (index >= 0) {
-    if (value[index - 1] === '不') {
+    const beforeRestart = value.slice(Math.max(0, index - 4), index);
+    if (/(?:不|不需要|无需|无须|不用|不必)$/.test(beforeRestart)) {
       index = value.indexOf('重启', index + 2);
       continue;
     }
@@ -1825,9 +1844,11 @@ export function registerRoutes(ctx, store, connection) {
           const queueIds = [];
           const dismissals = [];
           // 扫描/异常 id 必须能落到真实会话上，否则不写永久忽略记录。
+          // 不信任扫描缓存（可能是已删除会话的残留）；列表失败时统一放行，避免半放行。
           let knownSessions = null;
+          let validationUnavailable = false;
           const sessionKnown = async (sessionId) => {
-            if (byId.has(`scan:${sessionId}`) || byId.has(`abnormal:${sessionId}`)) return true;
+            if (validationUnavailable) return true;
             if (knownSessions === null) {
               knownSessions = new Set();
               try {
@@ -1837,7 +1858,7 @@ export function registerRoutes(ctx, store, connection) {
                   if (summary && typeof summary.sessionId === 'string') knownSessions.add(summary.sessionId);
                 }
               } catch (error) {
-                // 校验不了时不阻断（旧行为），避免面板无法忽略。
+                validationUnavailable = true;
                 return true;
               }
             }

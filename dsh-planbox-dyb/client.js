@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({
 		const NS = "planbox";
 		const API = "/api/planbox";
 		const POLL_MS = 60_000;
-		const CLIENT_VERSION = "0.9.0-mac.2";
+		const CLIENT_VERSION = "0.9.0-mac.3";
 
 		const FALLBACK = {
 			open: "计划任务",
@@ -437,6 +437,7 @@ window.__ModuleLoader__.load({
 			notice: null,
 			missingIds: new Set(),
 			missingAt: new Map(),
+			missingItemAt: new Map(),
 		};
 		const MISSING_KEY = "dsh-planbox-dyb:missing";
 		// 缺失标记 10 分钟过期；列表变化时也会清理，避免挂到同会话的新条目上。
@@ -462,6 +463,36 @@ window.__ModuleLoader__.load({
 			} catch {
 				return new Set();
 			}
+		}
+
+		/**
+		 * 计算清理后的缺失标记：条目消失、条目已刷新（updatedAt 变化）、或超过 TTL 都移除。
+		 * @param {Set<string>} ids - 当前标记。
+		 * @param {Map<string, number>} at - 标记时间。
+		 * @param {Map<string, number>} itemAt - 标记时条目的 updatedAt。
+		 * @param {object[]} items - 当前列表。
+		 * @param {number} now - 当前时间。
+		 * @param {number} [ttl] - 过期毫秒数。
+		 * @returns {{ ids: Set<string>, at: Map<string, number>, itemAt: Map<string, number>, changed: boolean }} 清理结果。
+		 */
+		function pruneMissingState(ids, at, itemAt, items, now, ttl = MISSING_TTL_MS) {
+			const live = new Map(
+				(Array.isArray(items) ? items : []).map((item) => [item.id, Number(item.updatedAt ?? 0)]),
+			);
+			const nextIds = new Set();
+			const nextAt = new Map();
+			const nextItemAt = new Map();
+			for (const id of ids) {
+				if (!live.has(id)) continue; // 条目已消失
+				const stamp = Number(at.get(id) ?? 0);
+				if (stamp > 0 && now - stamp > ttl) continue; // 会话内过期
+				const recorded = itemAt.get(id);
+				if (recorded !== undefined && Number(recorded) !== live.get(id)) continue; // 条目已刷新
+				nextIds.add(id);
+				nextAt.set(id, stamp);
+				nextItemAt.set(id, live.get(id));
+			}
+			return { ids: nextIds, at: nextAt, itemAt: nextItemAt, changed: nextIds.size !== ids.size };
 		}
 
 		function writeStoredMissing(ids) {
@@ -1308,21 +1339,35 @@ window.__ModuleLoader__.load({
 				panelState.notice = notice;
 			}, [notice]);
 
+			const itemsRef = React.useRef(items);
+			itemsRef.current = items;
+
+			const pruneMissing = React.useCallback(() => {
+				const result = pruneMissingState(
+					panelState.missingIds,
+					panelState.missingAt,
+					panelState.missingItemAt,
+					itemsRef.current,
+					Date.now(),
+				);
+				if (!result.changed) return;
+				panelState.missingIds = result.ids;
+				panelState.missingAt = result.at;
+				panelState.missingItemAt = result.itemAt;
+				writeStoredMissing(result.ids);
+				setMissingIds(new Set(result.ids));
+			}, []);
+
 			React.useEffect(() => {
 				panelState.missingIds = missingIds;
 			}, [missingIds]);
 
+			// 条目变化时清理，并每分钟按 TTL 主动过期一次（面板常开也能掉徽标）。
 			React.useEffect(() => {
-				if (items.length === 0) return;
-				const valid = new Set(items.map((item) => item.id));
-				setMissingIds((previous) => {
-					const next = new Set([...previous].filter((id) => valid.has(id)));
-					if (next.size === previous.size) return previous;
-					panelState.missingIds = next;
-					writeStoredMissing(next);
-					return next;
-				});
-			}, [items]);
+				pruneMissing();
+				const timer = window.setInterval(pruneMissing, 60_000);
+				return () => window.clearInterval(timer);
+			}, [items, pruneMissing]);
 
 			React.useEffect(() => {
 				const syncJumping = () => setJumpingState(panelState.jumpingId);
@@ -1338,7 +1383,9 @@ window.__ModuleLoader__.load({
 
 			const markMissing = React.useCallback((id, persist = true) => {
 				if (id === null || id === undefined) return;
+				const current = itemsRef.current.find((item) => item.id === id);
 				panelState.missingAt.set(id, Date.now());
+				panelState.missingItemAt.set(id, Number(current?.updatedAt ?? 0));
 				if (!panelState.missingIds.has(id)) {
 					const next = new Set(panelState.missingIds);
 					next.add(id);
@@ -1399,23 +1446,6 @@ window.__ModuleLoader__.load({
 				},
 				[t],
 			);
-
-			// 条目消失（忽略/恢复/过期）后同步清掉它的缺失标记。
-			React.useEffect(() => {
-				const live = new Set(items.map((item) => item.id));
-				let changed = false;
-				for (const id of [...panelState.missingIds]) {
-					if (!live.has(id)) {
-						panelState.missingIds.delete(id);
-						panelState.missingAt.delete(id);
-						changed = true;
-					}
-				}
-				if (changed) {
-					writeStoredMissing(panelState.missingIds);
-					setMissingIds(new Set(panelState.missingIds));
-				}
-			}, [items]);
 
 			React.useEffect(() => {
 				muted.current = false;
@@ -1959,6 +1989,7 @@ window.__ModuleLoader__.load({
 				joinKeywordLines,
 				readStoredMissing,
 				writeStoredMissing,
+				pruneMissingState,
 				resumeButtonLabel,
 			},
 		};

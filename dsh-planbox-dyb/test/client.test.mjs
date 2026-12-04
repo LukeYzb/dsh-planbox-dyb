@@ -773,3 +773,38 @@ test('missing badges expire and legacy string entries still load', () => {
   window.localStorage.setItem(key, JSON.stringify(['legacy-id']));
   assert.equal(readStoredMissing().has('legacy-id'), true);
 });
+
+test('pruneMissingState drops vanished, refreshed and expired badges', () => {
+  const { module } = loadClientModule();
+  const { pruneMissingState } = module.__test;
+  const now = 1_000_000;
+  const items = [
+    { id: 'a', updatedAt: 10 },
+    { id: 'b', updatedAt: 20 },
+  ];
+  const result = pruneMissingState(
+    new Set(['a', 'b', 'gone']),
+    new Map([
+      ['a', now - 1000],
+      ['b', now - 1000],
+    ]),
+    new Map([
+      ['a', 10],
+      ['b', 5], // 条目已刷新
+    ]),
+    items,
+    now,
+    600_000,
+  );
+  assert.deepEqual([...result.ids], ['a']);
+
+  const expired = pruneMissingState(
+    new Set(['a']),
+    new Map([['a', now - 700_000]]),
+    new Map([['a', 10]]),
+    items,
+    now,
+    600_000,
+  );
+  assert.equal(expired.ids.size, 0);
+});
