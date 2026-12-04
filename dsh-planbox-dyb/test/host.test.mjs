@@ -14,6 +14,7 @@ import {
   deferTask,
   deferFromSession,
   isAutoPrompt,
+  latestTurnOf,
   normalizeConfig,
   normalizeSnapshot,
   lastUserText,
@@ -21,6 +22,7 @@ import {
   restartNeededIn,
   registerRoutes,
   resumeSelected,
+  rewindRanges,
   scanCandidates,
   snippetAround,
   tailMessages,
@@ -205,6 +207,75 @@ test('config routes read, save and return defaults', async () => {
   const savedData = await saved.json();
   assert.deepEqual(savedData.config, { keywords: [...DEFAULT_CONFIG.keywords, '继续收尾'], excludeKeywords: ['不用继续'] });
   assert.deepEqual(store.config(), savedData.config);
+});
+
+test('rewind ranges hide old turns from PlanBox visibility', () => {
+  const records = [
+    { type: 'event', seq: 3, event: { type: 'turn/end', seq: 3, data: { turn: 1, reason: { kind: 'completed' } } } },
+    { type: 'event', seq: 10, event: { type: 'turn/end', seq: 10, data: { turn: 2, reason: { kind: 'completed' } } } },
+    { type: 'event', seq: 20, event: { type: 'turn/end', seq: 20, data: { turn: 3, reason: { kind: 'completed' } } } },
+    {
+      type: 'event',
+      seq: 21,
+      surfaceOp: { op: 'replace', startSeq: 8, endSeq: 12 },
+      event: { type: 'user/message', seq: 21, data: { source: { kind: 'dsh-rewind' }, content: [{ type: 'text', text: '(empty message)' }] } },
+    },
+  ];
+  assert.deepEqual(rewindRanges(records), [{ start: 8, end: 12 }]);
+  assert.equal(latestTurnOf(records), 3);
+  assert.equal(anchorOf(records)?.turn, 3);
+});
+
+test('an anchor hidden by dsh-rewind is marked missing', async () => {
+  const records = [
+    userEvent('已被回退的消息', { kind: 'user' }, 1_000),
+    { type: 'event', seq: 10, event: { type: 'turn/end', seq: 10, data: { turn: 2, reason: { kind: 'completed' } } } },
+    {
+      type: 'event',
+      seq: 11,
+      surfaceOp: { op: 'replace', startSeq: 8, endSeq: 12 },
+      event: { type: 'user/message', seq: 11, data: { source: { kind: 'dsh-rewind' }, content: [{ type: 'text', text: '(empty message)' }] } },
+    },
+  ];
+  const { ctx } = fakeHost({
+    sessions: [{ sessionId: 's1', updatedAt: 3_000, running: false, projections: { values: { title: '回退会话' } } }],
+    events: { s1: records },
+  });
+  const store = tempStore();
+  deferTask(store, {
+    sessionId: 's1',
+    title: '回退前的任务',
+    prompt: '继续',
+    anchor: { turn: 2, seq: 9, at: 1_000, kind: 'user' },
+  });
+  const pending = await collectPending(ctx, store, { now: 10_000 });
+  assert.equal(pending.items[0].missing, true);
+});
+
+test('locate does not treat a rewound turn as visible', async () => {
+  const records = [
+    { type: 'event', seq: 3, event: { type: 'turn/end', seq: 3, data: { turn: 1, reason: { kind: 'completed' } } } },
+    { type: 'event', seq: 10, event: { type: 'turn/end', seq: 10, data: { turn: 2, reason: { kind: 'completed' } } } },
+    {
+      type: 'event',
+      seq: 11,
+      surfaceOp: { op: 'replace', startSeq: 8, endSeq: 12 },
+      event: { type: 'user/message', seq: 11, data: { source: { kind: 'dsh-rewind' }, content: [{ type: 'text', text: '(empty message)' }] } },
+    },
+  ];
+  const { ctx } = fakeHost({
+    sessions: [{ sessionId: 's1', updatedAt: 3_000, running: false }],
+    events: { s1: records },
+  });
+  const routes = new Map();
+  registerRoutes(ctx, tempStore(), {
+    fetch: { register(spec) { routes.set(spec.path, spec); return () => {}; } },
+  });
+  const handler = routes.get('/api/planbox/locate');
+  const response = await handler.fetch(new Request('http://localhost/api/planbox/locate?sessionId=s1&turn=2'));
+  const data = await response.json();
+  assert.equal(data.turnExists, false);
+  assert.equal(data.latestTurn, 1);
 });
 
 test('restartNeededIn detects 重启/需要 within ten characters and skips reverse wording', () => {

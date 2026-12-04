@@ -190,6 +190,34 @@ function textOf(content) {
     .trim();
 }
 
+/**
+ * 读取 rewind 插件写入的 replace 区间。rewind 不删除历史，只追加一个
+ * `source.kind === "dsh-rewind"` 的 marker，并在记录上带 surfaceOp；PlanBox
+ * 必须按这些区间过滤，否则会把已被回退隐藏的旧回合当成仍可定位。
+ * @param {readonly unknown[]} records - sessionController.events() 返回的记录。
+ * @returns {{ start: number, end: number }[]} 隐藏的 seq 区间。
+ */
+export function rewindRanges(records) {
+  if (!Array.isArray(records)) return [];
+  const ranges = [];
+  for (const record of records) {
+    if (!record || typeof record !== 'object') continue;
+    const op = record.surfaceOp;
+    if (!op || op.op !== 'replace') continue;
+    const start = Number(op.startSeq ?? 0) || 0;
+    const end = Number(op.endSeq ?? 0) || 0;
+    if (start > 0 && end >= start) ranges.push({ start, end });
+  }
+  return ranges;
+}
+
+/** 记录是否被某次 rewind 隐藏。 */
+function isHiddenSeq(seq, ranges) {
+  const value = Number(seq) || 0;
+  if (value <= 0) return false;
+  return ranges.some((range) => value >= range.start && value <= range.end);
+}
+
 /** DSH 在回合开始时会注入 runtime-context / time-context 等“假用户消息”。 */
 function isInjectedSource(source) {
   const kind = source?.kind;
@@ -212,11 +240,14 @@ export function tailMessages(records) {
     lastAssistantAt: 0,
   };
   if (!Array.isArray(records)) return result;
+  const ranges = rewindRanges(records);
   for (let index = records.length - 1; index >= 0; index -= 1) {
     const record = records[index];
     const event = record && typeof record === 'object' && record.type === 'event' ? record.event : null;
     if (!event) continue;
+    if (isHiddenSeq(Number(event.seq ?? record.seq ?? 0), ranges)) continue;
     if (event.type !== 'user/message' && event.type !== 'assistant/message') continue;
+    if (event.data?.source?.kind === 'dsh-rewind') continue;
     const at = Number(event.time ?? record.time ?? 0) || 0;
     if (result.lastType === '') result.lastType = event.type;
     if (event.type === 'user/message') {
@@ -252,10 +283,12 @@ export function tailMessages(records) {
 export function tailTurnState(records) {
   const result = { kind: 'none', open: false, message: '', at: 0 };
   if (!Array.isArray(records)) return result;
+  const ranges = rewindRanges(records);
   for (let index = records.length - 1; index >= 0; index -= 1) {
     const record = records[index];
     const event = record && typeof record === 'object' && record.type === 'event' ? record.event : null;
     if (!event) continue;
+    if (isHiddenSeq(Number(event.seq ?? record.seq ?? 0), ranges)) continue;
     if (event.type === 'turn/end') {
       const reason = event.data?.reason ?? {};
       result.kind = typeof reason.kind === 'string' ? reason.kind : 'unknown';
@@ -282,10 +315,12 @@ export function tailTurnState(records) {
  */
 export function latestTurnOf(records) {
   if (!Array.isArray(records)) return 0;
+  const ranges = rewindRanges(records);
   let latest = 0;
   for (const record of records) {
     const event = record && record.type === 'event' ? record.event : null;
     if (!event || (event.type !== 'turn/start' && event.type !== 'turn/end')) continue;
+    if (isHiddenSeq(Number(event.seq ?? record.seq ?? 0), ranges)) continue;
     latest = Math.max(latest, Number(event.data?.turn ?? 0) || 0);
   }
   return latest;
@@ -299,6 +334,7 @@ export function latestTurnOf(records) {
  */
 export function anchorOf(records) {
   if (!Array.isArray(records)) return null;
+  const ranges = rewindRanges(records);
   let user = null;
   let turn = null;
   for (let index = records.length - 1; index >= 0; index -= 1) {
@@ -306,6 +342,8 @@ export function anchorOf(records) {
     const event = record && typeof record === 'object' && record.type === 'event' ? record.event : null;
     if (!event) continue;
     const seq = Number(event.seq ?? record.seq ?? 0) || 0;
+    if (isHiddenSeq(seq, ranges)) continue;
+    if (event.data?.source?.kind === 'dsh-rewind') continue;
     const at = Number(event.time ?? record.time ?? 0) || 0;
     if (
       user === null &&
@@ -771,6 +809,11 @@ async function queueItemsWithDetails(ctx, store, options = {}) {
     const summary = summaries.get(item.sessionId);
     const anchor = item.anchor ?? normalizeAnchor(anchorOf(records));
     const latestTurn = latestTurnOf(records);
+    const hiddenAnchor =
+      anchor !== null &&
+      anchor !== undefined &&
+      Number(anchor.seq ?? 0) > 0 &&
+      isHiddenSeq(anchor.seq, rewindRanges(records));
     detailed.push({
       ...item,
       title: summary ? summaryTitle(summary) : item.title,
@@ -779,6 +822,7 @@ async function queueItemsWithDetails(ctx, store, options = {}) {
       anchor,
       missing:
         item.missing === true ||
+        hiddenAnchor ||
         (summariesLoaded && summary === undefined) ||
         (latestTurn > 0 && Number(anchor?.turn ?? 0) > latestTurn),
     });
@@ -1547,15 +1591,22 @@ export function registerRoutes(ctx, store, connection) {
               { address: { kind: 'session', sessionId }, maxMessages: 200 },
               controller,
             );
+            const ranges = rewindRanges(page?.records);
+            let targetHidden = false;
             for (const record of page?.records ?? []) {
               const event = record && record.type === 'event' ? record.event : null;
               const turn = Number(event?.data?.turn ?? 0) || 0;
+              if (turn > 0 && isHiddenSeq(Number(event.seq ?? record.seq ?? 0), ranges)) {
+                if (turn === requested) targetHidden = true;
+                continue;
+              }
               if (turn > 0) {
                 latestTurn = Math.max(latestTurn, turn);
                 if (turn === requested) turnExists = true;
               }
             }
             if (latestTurn === 0) latestTurn = Number(anchorOf(page?.records)?.turn ?? 0) || 0;
+            if (requested > 0 && turnExists !== true && targetHidden) turnExists = false;
             // 只看尾部窗口无法证明“较旧回合不存在”。只有目标回合晚于已知最新回合时
             // 才能确定它不存在；其余未知情况返回 null，让客户端按原锚点尝试。
             if (requested > 0 && turnExists !== true && latestTurn > 0 && requested > latestTurn) {
