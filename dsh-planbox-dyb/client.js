@@ -1493,6 +1493,9 @@ window.__ModuleLoader__.load({
 							const message = t("turnCheckUnavailable");
 							panelState.notice = message;
 							setNotice(message);
+						} else if (targetTurn > 0 && located?.turnExists === null) {
+							// 尾部窗口无法证明回合存在时，行内先标缺失；若实际还能定位，用户仍可继续操作。
+							markMissing(itemId);
 						} else if (targetTurn > 0 && located?.turnExists === false) {
 							markMissing(itemId);
 							targetTurn = Number(located?.latestTurn ?? 0) || 0;
