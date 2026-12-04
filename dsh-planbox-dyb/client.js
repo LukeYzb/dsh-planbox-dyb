@@ -40,6 +40,7 @@ window.__ModuleLoader__.load({
 			autoRestarting: "已请求重启，正在重启…",
 			autoRestartBlocked: "当前启动方式不支持自动重启，只会重启后续跑；请用 scripts/planbox-supervise.sh web 启动",
 			autoResumeFailed: "切换自动继续失败：{message}",
+			autoConflict: "检测到其他续跑插件（{plugins}），自动继续已停用，避免重复续跑",
 			save: "保存",
 			saved: "已保存",
 			resetKeywords: "恢复默认",
@@ -123,6 +124,7 @@ window.__ModuleLoader__.load({
 			autoRestarting: "Restart requested; restarting…",
 			autoRestartBlocked: "This launch mode cannot auto-restart; only post-restart auto-resume works. Start with scripts/planbox-supervise.sh web.",
 			autoResumeFailed: "Could not toggle auto-continue: {message}",
+			autoConflict: "Another resume plugin is installed ({plugins}); auto-continue stays off to avoid duplicate resumes.",
 			save: "Save",
 			saved: "Saved",
 			resetKeywords: "Reset defaults",
@@ -1244,7 +1246,13 @@ window.__ModuleLoader__.load({
 					),
 					settingsOpen
 						? null
-						: auto?.pendingRestart === true
+						: auto?.conflictPlugins?.length > 0
+							? h(
+									"div",
+									{ className: "dpb-banner" },
+									t("autoConflict", { plugins: auto.conflictPlugins.join("、") }),
+								)
+							: auto?.pendingRestart === true
 							? h("div", { className: "dpb-banner" }, t("autoRestarting"))
 							: auto?.restartBlocked === true && auto?.autoResume === true
 								? h("div", { className: "dpb-banner" }, t("autoRestartBlocked"))
@@ -1409,6 +1417,7 @@ window.__ModuleLoader__.load({
 				supervisor: false,
 				pendingRestart: false,
 				restartBlocked: false,
+				conflictPlugins: [],
 			});
 			const [loading, setLoading] = React.useState(false);
 			const [busyAction, setBusyAction] = React.useState(null);
@@ -1539,6 +1548,7 @@ window.__ModuleLoader__.load({
 							supervisor: data.supervisor === true,
 							pendingRestart: data.pendingRestart === true,
 							restartBlocked: data.restartBlocked === true,
+							conflictPlugins: Array.isArray(data.conflictPlugins) ? data.conflictPlugins : [],
 						});
 						setUndoCount(Number(data.undoCount) || 0);
 						setError(data.scanError ? t("scanFailed", { message: data.scanError }) : null);

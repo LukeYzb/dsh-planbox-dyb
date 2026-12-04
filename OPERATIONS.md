@@ -71,6 +71,11 @@
 
 防循环：`auto-run.json` 记录 `bootId`、`fingerprint`；同一进程只续跑一次，同一批任务只重启一次。
 
+冲突避免：
+
+- 启动时读 `profileContext.startedBundles`，bundle 名匹配 `auto-resume|auto-continue|resume|continue` 且不是本插件时，自动继续进入 `conflict` 状态（不续跑、不重启），面板显示冲突横幅；
+- 自动续跑前逐个会话检查事件 seq：锚点之后已有新消息（别的插件或用户已经继续过）就跳过。
+
 ## 扫描与性能
 
 - 扫描最近 `80` 个会话，按 `updatedAt` 倒序；
