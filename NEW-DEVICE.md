@@ -3,7 +3,7 @@
 > 从上到下照着做。默认那台是 **Windows / PowerShell**，macOS、Linux 的差异单独标出。
 > 仓库：`git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git`
 >
-> `main` 是发布分支（当前 0.8.7），`snbc_win` 是 0.9.0 开发/Windows 验证分支，`mac` 是 macOS 设备分支；`publish` 已删除。新设备按本文第 4 节克隆对应分支。
+> `main` 是发布分支（当前 0.8.7），`snbc_win` 是 0.9.0 开发/Windows 验证分支，`mac` 是 0.9.0-mac 验证分支；`publish` 已删除。新设备按本文第 4 节克隆对应分支。
 
 ## 0. 前置检查
 
@@ -58,7 +58,7 @@ git clone --branch main git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce7
 cd dsh-planbox-dyb
 ```
 
-> 普通安装/发布用 `main`；Windows 0.9.0 开发用 `snbc_win`；macOS 设备验证用 `mac`。
+> 普通安装/发布用 `main`；Windows 0.9.0 开发用 `snbc_win`；macOS 验证用 `mac`（先合并 `snbc_win`）。
 > 只想要设计文档时克隆 `main`，它不含可运行的插件代码。
 
 首次连接问 `Are you sure you want to continue connecting?` 输 `yes`。
@@ -86,10 +86,10 @@ node dsh-planbox-dyb/apply-profile.mjs "$HOME/.dsh/profiles/web" "$PWD/dsh-planb
 # 1) 配置树里能看到插件
 dsh --profile web --dump-config | Select-String planbox-dyb
 
-# 2) 宿主测试 70 项（snbc_win 0.9.0；main 0.8.7 为 55 项）
+# 2) 宿主测试 73 项（snbc_win 0.9.0；main 0.8.7 为 55 项）
 node dsh-planbox-dyb\test\host.test.mjs
 
-# 3) 客户端测试 22 项（snbc_win 0.9.0）
+# 3) 客户端测试 23 项（snbc_win 0.9.0）
 node dsh-planbox-dyb\test\client.test.mjs
 ```
 

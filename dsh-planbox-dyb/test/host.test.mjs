@@ -13,12 +13,14 @@ import {
   DEFAULT_CONFIG,
   deferTask,
   deferFromSession,
+  fuzzyKeywordIn,
   isAutoPrompt,
   latestTurnOf,
   normalizeConfig,
   normalizeSnapshot,
   lastUserText,
   markerIn,
+  restartFollowupIn,
   restartNeededIn,
   registerRoutes,
   resumeSelected,
@@ -150,7 +152,7 @@ test('keyword config normalizes, adds trigger words and can be saved', async () 
   assert.deepEqual(normalizeConfig({}).keywords, [...DEFAULT_CONFIG.keywords]);
   assert.deepEqual(
     normalizeConfig({ keywords: ['  回来检查部署 ', '回来检查部署', '回来检查部署'], excludeKeywords: ['不用重启'] }),
-    { keywords: [...DEFAULT_CONFIG.keywords, '回来检查部署'], excludeKeywords: ['不用重启'] },
+    { keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] },
   );
   assert.equal(markerIn('记得回来检查部署', ['回来检查部署']), true);
   assert.equal(markerIn('记得回来检查部署'), false);
@@ -158,9 +160,9 @@ test('keyword config normalizes, adds trigger words and can be saved', async () 
   const store = tempStore();
   store.scanCache = { at: 1, value: { items: [], scannedAt: 1 } };
   const saved = store.saveConfig({ keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] });
-  assert.deepEqual(saved, { keywords: [...DEFAULT_CONFIG.keywords, '回来检查部署'], excludeKeywords: ['不用重启'] });
+  assert.deepEqual(saved, { keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] });
   assert.equal(store.scanCache, null);
-  assert.deepEqual(store.config(), { keywords: [...DEFAULT_CONFIG.keywords, '回来检查部署'], excludeKeywords: ['不用重启'] });
+  assert.deepEqual(store.config(), { keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] });
 
   const { ctx } = fakeHost({
     sessions: [{ sessionId: 'k1', updatedAt: 5_000, running: false, projections: { values: { title: '自定义关键词' } } }],
@@ -173,6 +175,24 @@ test('keyword config normalizes, adds trigger words and can be saved', async () 
   store.saveConfig({ keywords: ['回来检查部署'], excludeKeywords: ['回来检查'] });
   const excluded = await scanCandidates(ctx, store, { refresh: true, now: 6_000 });
   assert.equal(excluded.items.length, 0);
+});
+
+test('legacy keyword defaults migrate to the new fuzzy defaults', () => {
+  const store = tempStore();
+  fs.writeFileSync(
+    store.configFile,
+    JSON.stringify({
+      keywords: ['重启后继续', '重启好以后继续', '我的自定义词'],
+      excludeKeywords: ['不用重启'],
+    }),
+    'utf8',
+  );
+  const config = store.config();
+  assert.equal(config.keywords.includes('重启后复验'), true);
+  assert.equal(config.keywords.includes('重启好以后继续'), false);
+  assert.equal(config.keywords.includes('我的自定义词'), true);
+  const persisted = JSON.parse(fs.readFileSync(store.configFile, 'utf8'));
+  assert.equal(persisted.version, 2);
 });
 
 test('config routes read, save and return defaults', async () => {
@@ -205,7 +225,7 @@ test('config routes read, save and return defaults', async () => {
   );
   assert.equal(saved.status, 200);
   const savedData = await saved.json();
-  assert.deepEqual(savedData.config, { keywords: [...DEFAULT_CONFIG.keywords, '继续收尾'], excludeKeywords: ['不用继续'] });
+  assert.deepEqual(savedData.config, { keywords: ['继续收尾'], excludeKeywords: ['不用继续'] });
   assert.deepEqual(store.config(), savedData.config);
 });
 
@@ -283,6 +303,35 @@ test('locate does not treat a rewound turn as visible', async () => {
   const data = await response.json();
   assert.equal(data.turnExists, false);
   assert.equal(data.latestTurn, 1);
+});
+
+test('keyword fuzzy matching allows up to ten intervening characters', () => {
+  assert.equal(markerIn('请重启 DSH 后复验'), true);
+  assert.equal(markerIn('请重启 DSH 后继续'), true);
+  assert.equal(fuzzyKeywordIn(`重启${'x'.repeat(10)}后复验`, '重启后复验'), true);
+  assert.equal(fuzzyKeywordIn(`重启${'x'.repeat(11)}后复验`, '重启后复验'), false);
+  assert.equal(fuzzyKeywordIn('重启  DSH\t后复验', '重启 后 复验'), true);
+  assert.equal(fuzzyKeywordIn('今天重启了服务', '重启后继续'), false);
+  assert.equal(restartFollowupIn('请重启 DSH 后复验'), true);
+  assert.equal(restartFollowupIn('重启之前需要先备份'), false);
+});
+
+test('scan detects an assistant restart-followup phrase without 需要', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'f1', updatedAt: 5_000, running: false, projections: { values: { title: '重启后复验' } } },
+    ],
+    events: {
+      f1: [
+        userEvent('改完给我结论', { kind: 'user' }, 1_000),
+        assistantEvent('请重启 DSH 后复验。', 4_000),
+        turnEndEvent('completed', {}, 4_500),
+      ],
+    },
+  });
+  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 6_000 });
+  assert.equal(scanned.items.length, 1);
+  assert.equal(scanned.items[0].sessionId, 'f1');
 });
 
 test('restartNeededIn detects 重启/需要 within ten characters and skips reverse wording', () => {
