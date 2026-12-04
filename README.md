@@ -4,7 +4,7 @@
 
 DSH 插件：把“重启前没做完的活”变成可审核的计划任务。模型主动登记 + 兜底扫描 + 异常中断检测，用户在侧栏面板里查看详情、填建议、恢复或忽略。
 
-**状态：源码 `0.8.7` 候选（未发布）；npm latest `0.8.6`。** 代码与文档按分支管理：插件目录为 `dsh-planbox-dyb/`，发布分支为 `publish`。
+**状态：`0.8.7` 已发布（npm latest，2026-12-04）。** 代码与文档按分支管理：插件目录为 `dsh-planbox-dyb/`，发布分支为 `publish`。
 
 **平台**：宿主 Windows / macOS；客户端为 DSH Web。Linux 与 iOS/iPadOS 未实机验证，不再作为兼容承诺。
 
@@ -19,7 +19,7 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 
 **PlanBox** is a DSH plugin that turns unfinished work from before a restart into reviewable plan tasks. It combines model registration, fallback scanning, and interrupted-turn detection; you review the details, fill a continuation suggestion, resume, or dismiss from the sidebar.
 
-**Status:** `0.8.7` source candidate (not published); npm latest is `0.8.6`.
+**Status:** `0.8.7` is published (npm latest, 2026-12-04).
 
 **Platform:** host on Windows and macOS; client is DSH Web. Linux and iOS/iPadOS are not claimed as verified platforms.
 
@@ -83,7 +83,7 @@ The other documents in this repository are currently in Chinese.
 | 分支 | 用途 | 当前版本 |
 |---|---|---|
 | `main` | 设计/安装/使用/发布文档，不放代码 | — |
-| `publish` | 发布分支：0.8.7 候选（含侧栏入口靠右） | 0.8.7 |
+| `publish` | 发布分支：0.8.7（含侧栏入口靠右） | 0.8.7 |
 | `mac` | macOS 设备工作分支（仍为 0.7.0，待同步） | 0.7.0 |
 | `snbc_win` | Windows 设备开发分支 | 0.6.0 |
 
