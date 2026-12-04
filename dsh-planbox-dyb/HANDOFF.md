@@ -4,17 +4,17 @@
 
 ## 快照信息
 
-- 插件：`dsh-planbox-dyb` 0.8.4-mac.2（mac 实现；npm 已发布 0.8.0 来自 `snbc_win`）
-- 分支：`publish` = `mac`（0.7.0，含「侧栏入口靠右」）；`snbc_win` 仍为 0.6.0
-- 验证环境：DSH `0.2.2-rc.5`、Node 24.19.0、macOS 15.6；Windows 侧 0.8.3 同样跑过 47 + 13
-- 测试：`node test/host.test.mjs`（41 项）、`node test/client.test.mjs`（11 项）
-- 干净 profile：0.7.0 tarball 安装、`--dump-config`、宿主模块 import、卸载均已验证
-- 未包含：`node_modules`、`~/.dsh/profiles`、`~/.dsh/auto-resume` 数据、会话日志
+- 插件：`dsh-planbox-dyb` 0.9.0 开发中（npm latest 仍为 0.8.7；MIT）
+- 分支：`feat/0.9.0` 是本轮功能分支；`publish` 是 0.8.7；`mac` 仍为 0.7.0；`snbc_win` 仍为 0.6.0
+- 验证环境：Windows 侧 0.9.0 跑过 70 + 22；macOS 侧 0.8.5 已完成 0.7.0 实机验证（41 + 11），0.9.0 待验证
+- 测试：`node test/host.test.mjs`（65 项）、`node test/client.test.mjs`（20 项）
+- 干净 profile：0.8.7 npm 安装与截图资源已验证；0.9.0 待发布后验证
+- 未包含：`node_modules`、`~/.dsh/profiles`、`~/.dsh/planbox` 数据、会话日志
 
 ## 仓库与分支
 
 - CodeArts（IPD 项目 `dsh-planbox-dyb`）：`git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git`
-- `main` 只放文档；`publish` / `mac` 是 0.7.0；`snbc_win` 是 0.6.0 Windows 分支
+- `main` 只放文档；`publish` 是 0.8.7；`feat/0.9.0` 是开发分支；`mac` 是 0.7.0；`snbc_win` 是 0.6.0 Windows 分支
 - 文档改动先落 `main`，再同步 `publish` / 设备分支；发布打包从 `publish` 的 `dsh-planbox-dyb/` 目录进行
 - 新设备普通使用 / 发布取 `publish`，macOS 开发取 `mac`，Windows 开发取 `snbc_win`
 
@@ -34,7 +34,7 @@ Windows：
 powershell -ExecutionPolicy Bypass -File .\dsh-planbox-dyb\install-target.ps1 -ProfileName web
 ```
 
-`apply-profile.mjs` / `install-target.ps1` 只备份 profile 的 `package.json`、加 `link:` 依赖和 bundle、建 `node_modules` 链接，不碰其它插件。**不要**从旧设备拷 `~/.dsh/profiles`、`~/.dsh/auto-resume` 或 `~/.dsh/sessions`。
+`apply-profile.mjs` / `install-target.ps1` 只备份 profile 的 `package.json`、加 `link:` 依赖和 bundle、建 `node_modules` 链接，不碰其它插件。**不要**从旧设备拷 `~/.dsh/profiles`、`~/.dsh/planbox` 或 `~/.dsh/sessions`。
 
 ## 验证
 
@@ -43,11 +43,11 @@ node --check dsh-planbox-dyb/index.js
 node --check dsh-planbox-dyb/client.js
 node dsh-planbox-dyb/test/host.test.mjs
 node dsh-planbox-dyb/test/client.test.mjs
-dsh --profile web --dump-config | grep auto-resume-dyb
+dsh --profile web --dump-config | grep planbox-dyb
 ```
 
-- 工具 `list_pending_resumes` / `defer_resume` / `resume_pending_tasks` 可调用；
-- UI：侧栏底部时钟入口、每轮回答下「加入计划任务」、面板分区（已登记 / 异常中断 / 扫描到），底部「全部忽略」和「恢复中断」；
+- 工具 `planbox_list` / `planbox_defer` / `planbox_resume` 可调用；
+- UI：侧栏底部时钟入口、每轮回答下「加入计划任务」、面板按会话分组（组内手动/发现/中断混排，回合由旧到新），底部「全部忽略」和「中断恢复」；
 - 「建议」填进输入框但不发送；「忽略」移除；异常中断恢复后记录消失；
 - 卸载：`dsh plugin --profile web remove dsh-planbox-dyb`，再确认 `--dump-config` 里没有该条目。
 
@@ -55,7 +55,7 @@ dsh --profile web --dump-config | grep auto-resume-dyb
 
 - 仅支持 Web profile；headless 没有侧栏和面板；
 - 任何 JS 改动都要重启 DSH：client bundle 由宿主启动时读入并做 immutable 版本缓存，F5 不够；
-- 单次最多扫最近 80 个会话，异常中断默认只回溯 7 天（`DSH_AUTO_RESUME_ABNORMAL_DAYS` 可调）；
-- 与自动续跑类插件同装会重复投递，建议二选一；
-- 浏览器接口无鉴权，端口对外暴露时 `/api/auto-resume/resume` 等于一个可写入口；
-- 系统提示全局注入 `auto-resume-dyb:policy`，公共发布前建议做成可配置关闭。
+- 单次最多扫最近 80 个会话，异常中断默认只回溯 7 天（`DSH_PLANBOX_ABNORMAL_DAYS` 可调）；
+- 可与自动续跑类插件共存；已被自动续跑的异常项会从列表消失/恢复时跳过，不会重复发。
+- 浏览器接口复用 DSH 鉴权：无 token 请求返回 401；端口对外暴露时 `/api/planbox/resume` 仍是可写入口，不能裸露公网；
+- 系统提示全局注入 `planbox-dyb:policy`，公共发布前建议做成可配置关闭。

@@ -8,20 +8,21 @@ import {
   abnormalWindowMs,
   anchorOf,
   collectPending,
-  continuedAfterTurnEnd,
   createStore,
   createToolDefinitions,
+  DEFAULT_CONFIG,
   deferTask,
   deferFromSession,
   isAutoPrompt,
-  kindOf,
-  restartHintIn,
-  turnOf,
+  latestTurnOf,
+  normalizeConfig,
   normalizeSnapshot,
   lastUserText,
   markerIn,
+  restartNeededIn,
   registerRoutes,
   resumeSelected,
+  rewindRanges,
   scanCandidates,
   snippetAround,
   tailMessages,
@@ -43,12 +44,13 @@ function tempStore() {
   return createStore({ dataDir: dir });
 }
 
-function userEvent(text, source = { kind: 'user' }) {
+function userEvent(text, source = { kind: 'user' }, time = 0) {
   return {
     type: 'event',
     event: {
       type: 'user/message',
       seq: 1,
+      ...(time > 0 ? { time } : {}),
       data: { source, content: [{ type: 'text', text }] },
     },
   };
@@ -66,13 +68,13 @@ function assistantEvent(text, time = Date.now()) {
   };
 }
 
-function turnEndEvent(kind, extra = {}) {
+function turnEndEvent(kind, extra = {}, time = Date.now()) {
   return {
     type: 'event',
     event: {
       type: 'turn/end',
       seq: 3,
-      time: Date.now(),
+      time,
       data: { turn: 1, reason: { kind, ...extra } },
     },
   };
@@ -144,6 +146,218 @@ test('markerIn recognizes deferral phrases and ignores unrelated text', () => {
   assert.equal(markerIn(''), false);
 });
 
+test('keyword config normalizes, adds trigger words and can be saved', async () => {
+  assert.deepEqual(normalizeConfig({}).keywords, [...DEFAULT_CONFIG.keywords]);
+  assert.deepEqual(
+    normalizeConfig({ keywords: ['  回来检查部署 ', '回来检查部署', '回来检查部署'], excludeKeywords: ['不用重启'] }),
+    { keywords: [...DEFAULT_CONFIG.keywords, '回来检查部署'], excludeKeywords: ['不用重启'] },
+  );
+  assert.equal(markerIn('记得回来检查部署', ['回来检查部署']), true);
+  assert.equal(markerIn('记得回来检查部署'), false);
+
+  const store = tempStore();
+  store.scanCache = { at: 1, value: { items: [], scannedAt: 1 } };
+  const saved = store.saveConfig({ keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] });
+  assert.deepEqual(saved, { keywords: [...DEFAULT_CONFIG.keywords, '回来检查部署'], excludeKeywords: ['不用重启'] });
+  assert.equal(store.scanCache, null);
+  assert.deepEqual(store.config(), { keywords: [...DEFAULT_CONFIG.keywords, '回来检查部署'], excludeKeywords: ['不用重启'] });
+
+  const { ctx } = fakeHost({
+    sessions: [{ sessionId: 'k1', updatedAt: 5_000, running: false, projections: { values: { title: '自定义关键词' } } }],
+    events: { k1: [userEvent('记得回来检查部署', { kind: 'user' }, 1_000)] },
+  });
+  const scanned = await scanCandidates(ctx, store, { refresh: true, now: 6_000 });
+  assert.equal(scanned.items.length, 1);
+  assert.equal(scanned.items[0].sessionId, 'k1');
+
+  store.saveConfig({ keywords: ['回来检查部署'], excludeKeywords: ['回来检查'] });
+  const excluded = await scanCandidates(ctx, store, { refresh: true, now: 6_000 });
+  assert.equal(excluded.items.length, 0);
+});
+
+test('config routes read, save and return defaults', async () => {
+  const store = tempStore();
+  const routes = new Map();
+  const connection = {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  };
+  registerRoutes({}, store, connection);
+  const handler = routes.get('/api/planbox/config');
+  assert.ok(handler, 'config route registered');
+
+  const initial = await handler.fetch(new Request('http://localhost/api/planbox/config'));
+  assert.equal(initial.status, 200);
+  const initialData = await initial.json();
+  assert.equal(initialData.ok, true);
+  assert.deepEqual(initialData.config.keywords, [...DEFAULT_CONFIG.keywords]);
+
+  const saved = await handler.fetch(
+    new Request('http://localhost/api/planbox/config', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ keywords: ['继续收尾'], excludeKeywords: ['不用继续'] }),
+    }),
+  );
+  assert.equal(saved.status, 200);
+  const savedData = await saved.json();
+  assert.deepEqual(savedData.config, { keywords: [...DEFAULT_CONFIG.keywords, '继续收尾'], excludeKeywords: ['不用继续'] });
+  assert.deepEqual(store.config(), savedData.config);
+});
+
+test('rewind ranges hide old turns from PlanBox visibility', () => {
+  const records = [
+    { type: 'event', seq: 3, event: { type: 'turn/end', seq: 3, data: { turn: 1, reason: { kind: 'completed' } } } },
+    { type: 'event', seq: 10, event: { type: 'turn/end', seq: 10, data: { turn: 2, reason: { kind: 'completed' } } } },
+    { type: 'event', seq: 20, event: { type: 'turn/end', seq: 20, data: { turn: 3, reason: { kind: 'completed' } } } },
+    {
+      type: 'event',
+      seq: 21,
+      surfaceOp: { op: 'replace', startSeq: 8, endSeq: 12 },
+      event: { type: 'user/message', seq: 21, data: { source: { kind: 'dsh-rewind' }, content: [{ type: 'text', text: '(empty message)' }] } },
+    },
+  ];
+  assert.deepEqual(rewindRanges(records), [{ start: 8, end: 12 }]);
+  assert.equal(latestTurnOf(records), 3);
+  assert.equal(anchorOf(records)?.turn, 3);
+
+  const wireRecords = records.map((record) => ({
+    type: 'event',
+    event: { ...record.event, ...(record.surfaceOp ? { surfaceOp: record.surfaceOp } : {}) },
+  }));
+  assert.deepEqual(rewindRanges(wireRecords), [{ start: 8, end: 12 }]);
+  assert.equal(latestTurnOf(wireRecords), 3);
+});
+
+test('an anchor hidden by dsh-rewind is marked missing', async () => {
+  const records = [
+    userEvent('已被回退的消息', { kind: 'user' }, 1_000),
+    { type: 'event', seq: 10, event: { type: 'turn/end', seq: 10, data: { turn: 2, reason: { kind: 'completed' } } } },
+    {
+      type: 'event',
+      seq: 11,
+      surfaceOp: { op: 'replace', startSeq: 8, endSeq: 12 },
+      event: { type: 'user/message', seq: 11, data: { source: { kind: 'dsh-rewind' }, content: [{ type: 'text', text: '(empty message)' }] } },
+    },
+  ];
+  const { ctx } = fakeHost({
+    sessions: [{ sessionId: 's1', updatedAt: 3_000, running: false, projections: { values: { title: '回退会话' } } }],
+    events: { s1: records },
+  });
+  const store = tempStore();
+  deferTask(store, {
+    sessionId: 's1',
+    title: '回退前的任务',
+    prompt: '继续',
+    anchor: { turn: 2, seq: 9, at: 1_000, kind: 'user' },
+  });
+  const pending = await collectPending(ctx, store, { now: 10_000 });
+  assert.equal(pending.items[0].missing, true);
+});
+
+test('locate does not treat a rewound turn as visible', async () => {
+  const records = [
+    { type: 'event', seq: 3, event: { type: 'turn/end', seq: 3, data: { turn: 1, reason: { kind: 'completed' } } } },
+    { type: 'event', seq: 10, event: { type: 'turn/end', seq: 10, data: { turn: 2, reason: { kind: 'completed' } } } },
+    {
+      type: 'event',
+      seq: 11,
+      surfaceOp: { op: 'replace', startSeq: 8, endSeq: 12 },
+      event: { type: 'user/message', seq: 11, data: { source: { kind: 'dsh-rewind' }, content: [{ type: 'text', text: '(empty message)' }] } },
+    },
+  ];
+  const { ctx } = fakeHost({
+    sessions: [{ sessionId: 's1', updatedAt: 3_000, running: false }],
+    events: { s1: records },
+  });
+  const routes = new Map();
+  registerRoutes(ctx, tempStore(), {
+    fetch: { register(spec) { routes.set(spec.path, spec); return () => {}; } },
+  });
+  const handler = routes.get('/api/planbox/locate');
+  const response = await handler.fetch(new Request('http://localhost/api/planbox/locate?sessionId=s1&turn=2'));
+  const data = await response.json();
+  assert.equal(data.turnExists, false);
+  assert.equal(data.latestTurn, 1);
+});
+
+test('restartNeededIn detects 重启/需要 within ten characters and skips reverse wording', () => {
+  assert.equal(restartNeededIn('**DSH 重启：需要** —— 改了 client.js'), true);
+  assert.equal(restartNeededIn(`重启${'x'.repeat(10)}需要`), true);
+  assert.equal(restartNeededIn(`重启${'x'.repeat(11)}需要`), false);
+  assert.equal(restartNeededIn('需要重启'), true);
+  assert.equal(restartNeededIn('DSH 重启：不需要'), false);
+  assert.equal(restartNeededIn('不需要重启 DSH'), false);
+  assert.equal(restartNeededIn('不重启，但需要刷新页面'), false);
+  assert.equal(restartNeededIn('重启之前需要先备份'), false);
+  assert.equal(restartNeededIn('重启以后可能需要重新登录'), false);
+  assert.equal(restartNeededIn('重启之后需要重新加载'), true);
+  assert.equal(restartNeededIn('这里需要重启 DSH 才生效'), true);
+});
+
+test('scan auto-adds a conversation whose assistant says DSH restart is needed', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      {
+        sessionId: 'r1',
+        updatedAt: 5_000,
+        blank: false,
+        running: false,
+        projections: { values: { title: '需要重启的会话' } },
+      },
+    ],
+    events: {
+      r1: [
+        userEvent('改完给我结论', { kind: 'user' }, 1_000),
+        assistantEvent('已改完，需要重启 DSH。\n\n**DSH 重启：需要**', 4_000),
+        turnEndEvent('completed', {}, 4_500),
+      ],
+    },
+  });
+  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 6_000 });
+  assert.equal(scanned.items.length, 1);
+  assert.equal(scanned.items[0].source, 'scan');
+  assert.equal(scanned.items[0].anchor.turn, 1);
+  assert.match(scanned.items[0].prompt, /DSH 重启：需要/);
+});
+
+test('an unfinished turn with a user message after turn/start is still abnormal', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'u1', updatedAt: 30_000, running: false, projections: { values: { title: '未收尾' } } },
+    ],
+    events: {
+      u1: [turnStartEvent(), userEvent('干活', { kind: 'user' }, 1_000), assistantEvent('做到一半', 2_000)],
+    },
+  });
+  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 31_000 });
+  assert.equal(scanned.items.length, 1);
+  assert.equal(scanned.items[0].source, 'abnormal');
+});
+
+test('a corrupt data file is backed up instead of silently overwritten', () => {
+  const store = tempStore();
+  fs.writeFileSync(store.queueFile, '{ this is not json', 'utf8');
+  assert.deepEqual(store.queue(), []);
+  const files = fs.readdirSync(path.dirname(store.queueFile));
+  assert.ok(files.some((name) => name.includes('.corrupt-')), files.join(','));
+  assert.equal(fs.existsSync(store.queueFile), false);
+});
+
+test('bulk resume requires an explicit all flag', async () => {
+  const { ctx } = fakeHost();
+  const store = tempStore();
+  await assert.rejects(() => resumeSelected(ctx, store, {}), /planbox_list|all: true/);
+
+  const tools = createToolDefinitions(ctx, store);
+  const resume = tools.find((tool) => tool.name === 'planbox_resume');
+  await assert.rejects(() => resume.execute({}), /planbox_list|all: true/);
+});
+
 test('isAutoPrompt excludes our own prompts', () => {
   assert.equal(isAutoPrompt('[自动继续] DSH 已重启'), true);
   assert.equal(isAutoPrompt('  [自动继续] x'), true);
@@ -168,6 +382,164 @@ test('store adds, replaces per session, removes and dismisses', () => {
 
   store.remove([store.queue()[0].id]);
   assert.equal(store.queue().length, 0);
+});
+
+test('anchorOf points at the last real user message and turn', () => {
+  const anchor = anchorOf([
+    userEvent('继续做这个', { kind: 'user' }, 1_000),
+    assistantEvent('好', 1_500),
+    turnEndEvent('interrupted', {}, 2_000),
+    userEvent('Time sampled', { kind: 'time-context' }, 2_500),
+  ]);
+  assert.equal(anchor.turn, 1);
+  assert.equal(anchor.seq, 1);
+  assert.equal(anchor.at, 1_000);
+  assert.equal(anchor.kind, 'user');
+});
+
+test('a queue task anchored past the session latest turn is marked missing', async () => {
+  const { ctx } = fakeHost({
+    sessions: [{ sessionId: 's1', updatedAt: 3_000, running: false, projections: { values: { title: '短会话' } } }],
+    events: { s1: [userEvent('你好', { kind: 'user' }, 1_000), turnEndEvent('completed', {}, 2_000)] },
+  });
+  const store = tempStore();
+  deferTask(store, {
+    sessionId: 's1',
+    title: '旧锚点',
+    prompt: '继续',
+    anchor: { turn: 29, seq: 100, at: 1_000, kind: 'user' },
+  });
+  const pending = await collectPending(ctx, store, { now: 10_000 });
+  assert.equal(pending.items.length, 1);
+  assert.equal(pending.items[0].missing, true);
+});
+
+test('a queue task whose session disappeared is marked missing', async () => {
+  const { ctx } = fakeHost({ sessions: [] });
+  const store = tempStore();
+  deferTask(store, { sessionId: 'gone', title: '已删会话', prompt: '继续' });
+  const pending = await collectPending(ctx, store, { now: 10_000 });
+  assert.equal(pending.items.length, 1);
+  assert.equal(pending.items[0].missing, true);
+});
+
+test('manual registration wins over the same-turn automatic task in pending', async () => {
+  const { ctx } = fakeHost({ sessions: [] });
+  const store = tempStore();
+  const auto = deferTask(store, {
+    sessionId: 's1',
+    title: '自动',
+    prompt: '自动任务',
+    origin: 'model',
+    anchor: { turn: 5, seq: 50, at: 5_000, kind: 'user' },
+  });
+  assert.equal(store.queue().length, 1);
+  const manual = deferTask(store, {
+    sessionId: 's1',
+    title: '手动',
+    prompt: '手动任务',
+    anchor: { turn: 5, seq: 50, at: 5_000, kind: 'user' },
+  });
+  assert.equal(store.queue().length, 2);
+
+  const pending = await collectPending(ctx, store, { now: 6_000 });
+  assert.equal(pending.items.length, 1);
+  assert.equal(pending.items[0].id, manual.id);
+  assert.equal(pending.items[0].kind, 'manual');
+  assert.ok(store.queue().some((item) => item.id === auto.id));
+});
+
+test('collectPending lets a manual task hide same-turn auto/interrupted items', async () => {
+  const { ctx } = fakeHost();
+  const store = tempStore();
+  const manual = deferTask(store, {
+    sessionId: 's1',
+    title: '手动',
+    prompt: '手动任务',
+    anchor: { turn: 3, seq: 30, at: 3_000, kind: 'user' },
+  });
+  store.scanCache = {
+    at: Date.now(),
+    value: {
+      items: [
+        {
+          id: 'scan:s1',
+          source: 'scan',
+          sessionId: 's1',
+          title: '自动',
+          snippet: '自动任务',
+          prompt: '',
+          anchor: { turn: 3, seq: 30, at: 3_000, kind: 'user' },
+          updatedAt: 3_000,
+        },
+        {
+          id: 'abnormal:s1',
+          source: 'abnormal',
+          sessionId: 's1',
+          title: '中断',
+          snippet: '中断任务',
+          prompt: '',
+          anchor: { turn: 4, seq: 40, at: 4_000, kind: 'user' },
+          updatedAt: 4_000,
+        },
+      ],
+      scannedAt: Date.now(),
+    },
+  };
+
+  const pending = await collectPending(ctx, store, { now: Date.now() });
+  assert.deepEqual(
+    pending.items.map((item) => item.id),
+    [manual.id, 'abnormal:s1'],
+  );
+});
+
+test('manual registrations are separate per turn; automatic stays per session', () => {
+  const store = tempStore();
+  const manual = deferTask(store, {
+    sessionId: 's1',
+    title: '手动第一轮',
+    prompt: '手动任务一',
+    anchor: { turn: 1, seq: 1, at: 1_000, kind: 'user' },
+  });
+  const auto = deferTask(store, {
+    sessionId: 's1',
+    title: '自动',
+    prompt: '自动任务',
+    origin: 'model',
+    anchor: { turn: 1, seq: 1, at: 1_000, kind: 'user' },
+  });
+  assert.equal(store.queue().length, 2);
+
+  const manual2 = deferTask(store, {
+    sessionId: 's1',
+    title: '手动第二轮',
+    prompt: '手动任务二',
+    anchor: { turn: 2, seq: 5, at: 2_000, kind: 'user' },
+  });
+  assert.equal(store.queue().length, 3);
+  assert.equal(store.queue().find((item) => item.id === manual.id).anchor.turn, 1);
+  assert.equal(store.queue().find((item) => item.id === manual2.id).anchor.turn, 2);
+  assert.equal(store.queue().find((item) => item.id === auto.id).title, '自动');
+
+  const manual2Updated = deferTask(store, {
+    sessionId: 's1',
+    title: '手动第二轮（更新）',
+    prompt: '手动任务二更新',
+    anchor: { turn: 2, seq: 9, at: 3_000, kind: 'user' },
+  });
+  assert.equal(store.queue().length, 3);
+  assert.equal(store.queue().find((item) => item.id === manual2.id), undefined);
+  assert.equal(store.queue().find((item) => item.id === manual2Updated.id).anchor.seq, 9);
+
+  const manual3 = deferTask(store, {
+    sessionId: 's1',
+    title: '手动第三轮',
+    prompt: '手动任务三',
+    anchor: { turn: 3, seq: 12, at: 4_000, kind: 'user' },
+  });
+  assert.equal(store.queue().length, 4);
+  assert.equal(store.queue().find((item) => item.id === manual3.id).anchor.turn, 3);
 });
 
 test('scan finds only sessions whose latest user message still asks to continue', async () => {
@@ -216,7 +588,7 @@ test('scan finds only sessions whose latest user message still asks to continue'
   assert.equal(scanned.items[0].id, 'scan:s1');
 });
 
-test('collectPending puts registered tasks first and dedupes the same session', async () => {
+test('collectPending puts registered tasks first and keeps manual/auto records separate', async () => {
   const { ctx } = fakeHost();
   const store = tempStore();
   const entry = deferTask(store, {
@@ -228,7 +600,13 @@ test('collectPending puts registered tasks first and dedupes the same session', 
   const pending = await collectPending(ctx, store, { refresh: true, now: 10_000 });
   assert.equal(pending.queueCount, 1);
   assert.equal(pending.items[0].id, entry.id);
-  assert.equal(pending.items.filter((item) => item.sessionId === 's1').length, 1);
+  assert.deepEqual(
+    pending.items
+      .filter((item) => item.sessionId === 's1')
+      .map((item) => item.source)
+      .sort(),
+    ['queue', 'scan'],
+  );
 });
 
 test('resumeSelected prompts every task, removes queue entries and dismisses scans', async () => {
@@ -409,6 +787,61 @@ test('planbox_defer tool records the acting session id', async () => {
   assert.equal(store.queue()[0].origin, 'model');
 });
 
+test('deferFromSession honours the turn anchor sent by the manual button', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      {
+        sessionId: 'a2',
+        updatedAt: 9_000,
+        blank: false,
+        running: false,
+        projections: { values: { title: '手动锚点' } },
+      },
+    ],
+    events: {
+      a2: [
+        userEvent('第一轮', { kind: 'user' }, 1_000),
+        turnEndEvent('completed', {}, 2_000),
+        userEvent('第二轮', { kind: 'user' }, 3_000),
+        turnEndEvent('completed', {}, 4_000),
+      ],
+    },
+  });
+  const store = tempStore();
+  const entry = await deferFromSession(ctx, store, 'a2', {
+    anchor: { turn: 1, seq: 3, at: 2_000, kind: 'user' },
+  });
+  assert.equal(entry.anchor.turn, 1);
+  assert.equal(entry.anchor.seq, 3);
+});
+
+test('deferFromSession stores the latest conversation anchor', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      {
+        sessionId: 'a1',
+        updatedAt: 9_000,
+        blank: false,
+        running: false,
+        projections: { values: { title: '锚点会话' } },
+      },
+    ],
+    events: {
+      a1: [
+        userEvent('把第三步做完', { kind: 'user' }, 1_000),
+        assistantEvent('做到一半', 1_500),
+        turnEndEvent('completed', {}, 2_000),
+      ],
+    },
+  });
+  const store = tempStore();
+  const entry = await deferFromSession(ctx, store, 'a1');
+  assert.equal(entry.anchor.turn, 1);
+  assert.equal(entry.anchor.seq, 1);
+  assert.equal(entry.anchor.at, 1_000);
+  assert.equal(entry.anchor.kind, 'user');
+});
+
 test('deferFromSession derives the title and resume prompt from the session', async () => {
   const { ctx } = fakeHost();
   const store = tempStore();
@@ -498,7 +931,7 @@ test('tailMessages returns the newest user and assistant messages', () => {
   assert.equal(tail.lastType, 'assistant/message');
 });
 
-test('restart-like assistant text becomes a discovered task', async () => {
+test('restart-like assistant text alone is not a scan candidate', async () => {
   const { ctx } = fakeHost({
     sessions: [
       {
@@ -512,15 +945,14 @@ test('restart-like assistant text becomes a discovered task', async () => {
     events: {
       a1: [
         userEvent('有个问题，点击后没有跳转到对应标签页'),
-        assistantEvent('找到原因了。宿主半需要重启 DSH 才生效；客户端半刷新页面即可。两个都做一下。'),
+        assistantEvent('找到原因了。宿主半不需要重启 DSH；客户端半刷新页面即可。两个都做一下。'),
       ],
     },
   });
   const store = tempStore();
 
   const scanned = await scanCandidates(ctx, store, { refresh: true, now: 10_000 });
-  assert.equal(scanned.items.length, 1);
-  assert.equal(scanned.items[0].discovery, 'restart');
+  assert.equal(scanned.items.length, 0);
 });
 
 test('scan ignores sessions this plugin already resumed', async () => {
@@ -617,6 +1049,96 @@ test('a non-running open turn is abnormal; a running one is not', async () => {
   assert.equal(scanned.items[0].source, 'abnormal');
 });
 
+test('scan hides an interrupted turn once a newer user message follows', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'e9', updatedAt: 30_000, running: false, projections: { values: { title: '已继续' } } },
+    ],
+    events: {
+      e9: [
+        userEvent('干活', { kind: 'user' }, 1_000),
+        turnEndEvent('interrupted', {}, 2_000),
+        userEvent('继续', { kind: 'user' }, 3_000),
+      ],
+    },
+  });
+  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 40_000 });
+  assert.equal(scanned.items.length, 0);
+});
+
+test('resumeSelected skips a cached abnormal item that was already continued', async () => {
+  const { ctx, prompts } = fakeHost({
+    sessions: [
+      { sessionId: 'c1', updatedAt: 30_000, running: false, projections: { values: { title: '已继续' } } },
+    ],
+    events: {
+      c1: [
+        userEvent('干活', { kind: 'user' }, 1_000),
+        turnEndEvent('error', {}, 2_000),
+        userEvent('继续', { kind: 'user' }, 3_000),
+      ],
+    },
+  });
+  const store = tempStore();
+  store.scanCache = {
+    at: Date.now(),
+    value: {
+      items: [
+        {
+          id: 'abnormal:c1',
+          source: 'abnormal',
+          sessionId: 'c1',
+          title: '缓存里的异常',
+          snippet: '',
+          prompt: '',
+          updatedAt: 30_000,
+        },
+      ],
+      scannedAt: Date.now(),
+    },
+  };
+
+  const result = await resumeSelected(ctx, store, { ids: ['abnormal:c1'] });
+  assert.equal(result.resumed, 0);
+  assert.equal(result.failed, 1);
+  assert.match(result.results[0].error, /已跳过/);
+  assert.equal(prompts.length, 0);
+});
+
+test('resumeSelected skips an abnormal item whose session is already running', async () => {
+  const { ctx, prompts } = fakeHost({
+    sessions: [
+      { sessionId: 'c2', updatedAt: 30_000, running: true, projections: { values: { title: '自动续跑中' } } },
+    ],
+    events: {
+      c2: [userEvent('干活', { kind: 'user' }, 1_000), turnEndEvent('interrupted', {}, 2_000)],
+    },
+  });
+  const store = tempStore();
+  store.scanCache = {
+    at: Date.now(),
+    value: {
+      items: [
+        {
+          id: 'abnormal:c2',
+          source: 'abnormal',
+          sessionId: 'c2',
+          title: '运行中',
+          snippet: '',
+          prompt: '',
+          updatedAt: 30_000,
+        },
+      ],
+      scannedAt: Date.now(),
+    },
+  };
+
+  const result = await resumeSelected(ctx, store, { ids: ['abnormal:c2'] });
+  assert.equal(result.resumed, 0);
+  assert.match(result.results[0].error, /已跳过/);
+  assert.equal(prompts.length, 0);
+});
+
 test('the dismiss route accepts abnormal ids', async () => {
   const store = tempStore();
   const routes = new Map();
@@ -641,6 +1163,256 @@ test('the dismiss route accepts abnormal ids', async () => {
   );
   assert.equal(response.status, 200);
   assert.ok(store.dismissed().s1 > 0);
+});
+
+test('locate does not claim an old turn is missing when only a tail window was read', async () => {
+  const records = Array.from({ length: 5 }, (_, index) => ({
+    type: 'event',
+    event: { type: 'turn/end', seq: index + 1, data: { turn: index + 5, reason: { kind: 'completed' } } },
+  }));
+  const { ctx } = fakeHost({
+    sessions: [{ sessionId: 'long', updatedAt: 3_000, running: false }],
+    events: { long: records },
+  });
+  const store = tempStore();
+  const routes = new Map();
+  registerRoutes(ctx, store, {
+    fetch: { register(spec) { routes.set(spec.path, spec); return () => {}; } },
+  });
+  const handler = routes.get('/api/planbox/locate');
+  const oldTurn = await handler.fetch(
+    new Request('http://localhost/api/planbox/locate?sessionId=long&turn=1'),
+  );
+  const oldData = await oldTurn.json();
+  assert.equal(oldData.sessionExists, true);
+  assert.equal(oldData.turnExists, null);
+  assert.equal(oldData.latestTurn, 9);
+
+  const future = await handler.fetch(
+    new Request('http://localhost/api/planbox/locate?sessionId=long&turn=10'),
+  );
+  const futureData = await future.json();
+  assert.equal(futureData.turnExists, false);
+  assert.equal(futureData.latestTurn, 9);
+
+  const original = ctx.sessionController.events;
+  ctx.sessionController.events = async () => { throw new Error('read failed'); };
+  const failed = await handler.fetch(
+    new Request('http://localhost/api/planbox/locate?sessionId=long&turn=5'),
+  );
+  const failedData = await failed.json();
+  assert.equal(failedData.turnCheckUnavailable, true);
+  assert.equal(failedData.turnExists, null);
+  ctx.sessionController.events = original;
+});
+
+test('stale ids do not create empty undo steps', async () => {
+  const store = tempStore();
+  const routes = new Map();
+  registerRoutes({}, store, {
+    fetch: { register(spec) { routes.set(spec.path, spec); return () => {}; } },
+  });
+  const dismiss = routes.get('/api/planbox/dismiss');
+  const response = await dismiss.fetch(
+    new Request('http://localhost/api/planbox/dismiss', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ids: ['queue:missing'] }),
+    }),
+  );
+  const data = await response.json();
+  assert.equal(data.changed, 0);
+  assert.equal(data.undoCount, 0);
+  assert.equal(store.undoCount(), 0);
+});
+
+test('ignoring one queue item does not remove other scan items for the same session', async () => {
+  const store = tempStore();
+  const entry = deferTask(store, { sessionId: 'same', title: '手动', prompt: '继续' });
+  store.scanCache = {
+    at: 1_000,
+    value: {
+      items: [
+        { id: 'scan:same', sessionId: 'same', updatedAt: 900 },
+        { id: 'abnormal:same', sessionId: 'same', updatedAt: 950 },
+      ],
+      scannedAt: 1_000,
+    },
+  };
+  const routes = new Map();
+  registerRoutes({}, store, {
+    fetch: { register(spec) { routes.set(spec.path, spec); return () => {}; } },
+  });
+  const dismiss = routes.get('/api/planbox/dismiss');
+  await dismiss.fetch(
+    new Request('http://localhost/api/planbox/dismiss', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ids: [entry.id] }),
+    }),
+  );
+  assert.equal(store.scanCache.value.items.length, 2);
+});
+
+test('resumeSelected reports missing ids instead of treating them as success', async () => {
+  const { ctx } = fakeHost();
+  const store = tempStore();
+  const result = await resumeSelected(ctx, store, { ids: ['queue:missing'] });
+  assert.equal(result.resumed, 0);
+  assert.equal(result.failed, 1);
+  assert.equal(result.results[0].ok, false);
+  assert.equal(result.results[0].source, 'unknown');
+  assert.match(result.results[0].error, /不存在|已处理/);
+});
+
+test('locate route preflights session and turn existence', async () => {
+  const { ctx } = fakeHost({
+    sessions: [{ sessionId: 's1', updatedAt: 3_000, running: false, projections: { values: { title: '定位' } } }],
+    events: { s1: [userEvent('做完了', { kind: 'user' }, 1_000), turnEndEvent('completed', {}, 2_000)] },
+  });  const store = tempStore();
+  const routes = new Map();
+  const connection = {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  };
+  registerRoutes(ctx, store, connection);
+  const handler = routes.get('/api/planbox/locate');
+  assert.ok(handler, 'locate route registered');
+
+  const existing = await handler.fetch(
+    new Request('http://localhost/api/planbox/locate?sessionId=s1&turn=1'),
+  );
+  assert.equal(existing.status, 200);
+  assert.deepEqual(await existing.json(), {
+    ok: true,
+    sessionExists: true,
+    turnExists: true,
+    latestTurn: 1,
+  });
+
+  const missingTurn = await handler.fetch(
+    new Request('http://localhost/api/planbox/locate?sessionId=s1&turn=99'),
+  );
+  assert.deepEqual(await missingTurn.json(), {
+    ok: true,
+    sessionExists: true,
+    turnExists: false,
+    latestTurn: 1,
+  });
+
+  const missingSession = await handler.fetch(
+    new Request('http://localhost/api/planbox/locate?sessionId=nope&turn=1'),
+  );
+  assert.deepEqual(await missingSession.json(), {
+    ok: true,
+    sessionExists: false,
+    turnExists: false,
+    latestTurn: 0,
+  });
+});
+
+test('undo restores a queue entry and its previous dismissal state', async () => {
+  const store = tempStore();
+  const entry = deferTask(store, { sessionId: 'u1', title: '撤回任务', prompt: '继续' });
+  store.dismiss('s1', 1_000);
+  store.scanCache = {
+    at: 2_000,
+    value: {
+      items: [{ id: 'abnormal:s1', sessionId: 's1', updatedAt: 2_000 }],
+      scannedAt: 2_000,
+    },
+  };
+  const routes = new Map();
+  const connection = {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  };
+  registerRoutes({}, store, connection);
+
+  const dismiss = routes.get('/api/planbox/dismiss');
+  const response = await dismiss.fetch(
+    new Request('http://localhost/api/planbox/dismiss', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ids: [entry.id, 'abnormal:s1'] }),
+    }),
+  );
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).undoCount, 1);
+  assert.equal(store.queue().length, 0);
+  assert.equal(store.dismissed().s1, 2_000);
+  assert.equal(store.undoCount(), 1);
+
+  const undo = routes.get('/api/planbox/undo');
+  const undone = await undo.fetch(new Request('http://localhost/api/planbox/undo', { method: 'POST' }));
+  assert.equal(undone.status, 200);
+  const data = await undone.json();
+  assert.equal(data.queueRestored, 1);
+  assert.equal(data.dismissedRestored, 1);
+  assert.equal(data.undoCount, 0);
+  assert.equal(store.queue().length, 1);
+  assert.equal(store.dismissed().s1, 1_000);
+  assert.equal(store.scanCache, null);
+
+  const empty = await undo.fetch(new Request('http://localhost/api/planbox/undo', { method: 'POST' }));
+  assert.equal(empty.status, 409);
+});
+
+test('undo history is capped at 100 steps', () => {
+  const store = tempStore();
+  for (let index = 0; index < 105; index += 1) {
+    store.pushUndo({ queue: [], dismissed: [] });
+  }
+  assert.equal(store.undoCount(), 100);
+  store.popUndo();
+  assert.equal(store.undoCount(), 99);
+});
+
+test('persistent scan cache is reused across store instances and capped', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-planbox-cache-'));
+  const store = createStore({ dataDir: dir });
+  const { ctx } = fakeHost();
+  const first = await scanCandidates(ctx, store, { refresh: true, now: 4_000 });
+  assert.equal(first.items.length, 1);
+  assert.ok(fs.existsSync(store.scanFile));
+  const cached = createStore({ dataDir: dir });
+  assert.equal(Object.keys(cached.scanSessions()).length, 2);
+
+  const originalEvents = ctx.sessionController.events;
+  ctx.sessionController.events = async () => {
+    throw new Error('不该重读未变化的会话');
+  };
+  const second = await scanCandidates(ctx, cached, { now: 4_500 });
+  assert.equal(second.items.length, 1);
+  assert.equal(second.items[0].sessionId, 's1');
+
+  let reads = 0;
+  const wrapped = ctx.sessionController.events;
+  ctx.sessionController.events = async (...args) => {
+    reads += 1;
+    return wrapped(...args);
+  };
+  await scanCandidates(ctx, cached, { refresh: true, now: 4_600 });
+  assert.ok(reads > 0, 'refresh=1 must bypass the persistent cache');
+  ctx.sessionController.events = originalEvents;
+
+  const sessions = {};
+  for (let index = 0; index < 205; index += 1) {
+    sessions[`s${index}`] = { updatedAt: index + 1, at: index + 1, item: null };
+  }
+  cached.saveScanSessions(sessions);
+  assert.equal(Object.keys(cached.scanSessions()).length, 200);
+
+  cached.saveConfig({ keywords: ['检查部署'] });
+  assert.equal(fs.existsSync(cached.scanFile), false);
 });
 
 test('resumeSelected can resume an abnormal item by id', async () => {
@@ -860,23 +1632,31 @@ test('an unlimited abnormal window still lists old interrupts', async () => {
   assert.equal(scanned.items[0].source, 'abnormal');
 });
 
-test('abnormalWindowMs defaults to 7 days and honours DSH_AUTO_RESUME_ABNORMAL_DAYS', () => {
-  const saved = process.env.DSH_AUTO_RESUME_ABNORMAL_DAYS;
+test('abnormalWindowMs defaults to 7 days and honours planbox/legacy env', () => {
+  const saved = process.env.DSH_PLANBOX_ABNORMAL_DAYS;
+  const savedLegacy = process.env.DSH_AUTO_RESUME_ABNORMAL_DAYS;
   try {
+    delete process.env.DSH_PLANBOX_ABNORMAL_DAYS;
     delete process.env.DSH_AUTO_RESUME_ABNORMAL_DAYS;
     assert.equal(abnormalWindowMs(), 7 * DAY_MS);
 
-    process.env.DSH_AUTO_RESUME_ABNORMAL_DAYS = '3';
+    process.env.DSH_PLANBOX_ABNORMAL_DAYS = '3';
     assert.equal(abnormalWindowMs(), 3 * DAY_MS);
 
-    process.env.DSH_AUTO_RESUME_ABNORMAL_DAYS = '0';
+    process.env.DSH_PLANBOX_ABNORMAL_DAYS = '0';
     assert.equal(abnormalWindowMs(), Number.POSITIVE_INFINITY);
 
-    process.env.DSH_AUTO_RESUME_ABNORMAL_DAYS = '不知道';
+    process.env.DSH_PLANBOX_ABNORMAL_DAYS = '不知道';
     assert.equal(abnormalWindowMs(), 7 * DAY_MS);
+
+    delete process.env.DSH_PLANBOX_ABNORMAL_DAYS;
+    process.env.DSH_AUTO_RESUME_ABNORMAL_DAYS = '2';
+    assert.equal(abnormalWindowMs(), 2 * DAY_MS);
   } finally {
-    if (saved === undefined) delete process.env.DSH_AUTO_RESUME_ABNORMAL_DAYS;
-    else process.env.DSH_AUTO_RESUME_ABNORMAL_DAYS = saved;
+    if (saved === undefined) delete process.env.DSH_PLANBOX_ABNORMAL_DAYS;
+    else process.env.DSH_PLANBOX_ABNORMAL_DAYS = saved;
+    if (savedLegacy === undefined) delete process.env.DSH_AUTO_RESUME_ABNORMAL_DAYS;
+    else process.env.DSH_AUTO_RESUME_ABNORMAL_DAYS = savedLegacy;
   }
 });
 
@@ -1056,205 +1836,33 @@ test('resume consumes both kinds of records in batch', async () => {
   assert.ok(store.dismissed().e1 > 0); // 异常项写入忽略记录
 });
 
-test('continuedAfterTurnEnd spots a new user message after the interruption', () => {
-  assert.equal(continuedAfterTurnEnd([userEvent('干活'), turnEndEvent('error')]), false);
-  assert.equal(
-    continuedAfterTurnEnd([userEvent('干活'), turnEndEvent('error'), userEvent('继续')]),
-    true,
-  );
-  // 注入的上下文不算
-  assert.equal(
-    continuedAfterTurnEnd([
-      userEvent('干活'),
-      turnEndEvent('error'),
-      userEvent('runtime context', { kind: 'runtime-context' }),
-    ]),
-    false,
-  );
-  // 新回合已经开始
-  assert.equal(
-    continuedAfterTurnEnd([userEvent('干活'), turnEndEvent('error'), turnStartEvent()]),
-    false,
-  );
-});
-
-test('an interrupted session that was already continued is not listed', async () => {
-  const { ctx } = fakeHost({
-    sessions: [
-      { sessionId: 'k1', updatedAt: 20_000, running: false, projections: { values: { title: '已继续' } } },
-      { sessionId: 'k2', updatedAt: 21_000, running: false, projections: { values: { title: '仍中断' } } },
-    ],
-    events: {
-      k1: [userEvent('干活'), turnEndEvent('error'), userEvent('继续')],
-      k2: [userEvent('干活'), turnEndEvent('error')],
-    },
-  });
-  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 22_000 });
-  assert.deepEqual(
-    scanned.items.map((item) => item.sessionId),
-    ['k2'],
-  );
-});
-
-test('restoring an already-continued interrupted item is skipped', async () => {
+test('by-id resume applies the built-in exclusion keywords', async () => {
   const { ctx, prompts } = fakeHost({
     sessions: [
-      { sessionId: 'k3', updatedAt: 20_000, running: false, projections: { values: { title: '已继续' } } },
+      { sessionId: 'x1', updatedAt: 30_000, running: false, projections: { values: { title: '排除词' } } },
     ],
-    events: { k3: [userEvent('干活'), turnEndEvent('error'), userEvent('继续')] },
+    events: { x1: [userEvent('其实不用重启后继续，我已经改完了')] },
   });
   const store = tempStore();
-  const result = await resumeSelected(ctx, store, { ids: ['abnormal:k3'] });
-  assert.equal(result.resumed, 1);
-  assert.equal(result.results[0].skipped, true);
-  assert.equal(prompts.length, 0); // 没有重复投递
-  assert.ok(store.dismissed().k3 > 0);
+
+  const scanned = await scanCandidates(ctx, store, { refresh: true, now: 31_000 });
+  assert.equal(scanned.items.length, 0);
+
+  const result = await resumeSelected(ctx, store, { ids: ['scan:x1'] });
+  assert.equal(prompts.length, 0);
+  assert.equal(result.resumed, 0);
 });
 
-test('manual and model registrations coexist for the same session', () => {
-  const store = tempStore();
-  deferTask(store, { sessionId: 's1', title: '手动', prompt: 'a' });
-  deferTask(store, { sessionId: 's1', title: '模型', prompt: 'b', origin: 'model' });
-  assert.equal(store.queue().length, 2);
-  deferTask(store, { sessionId: 's1', title: '模型2', prompt: 'c', origin: 'model' });
-  assert.equal(store.queue().length, 2); // 同类只留最新
-  assert.ok(store.queue().some((item) => item.title === '模型2'));
-});
-
-test('deferring records the conversation anchor', async () => {
-  const { ctx } = fakeHost({
-    sessions: [{ sessionId: 's1', updatedAt: 5_000, running: false, projections: { values: { title: '锚点' } } }],
-    events: { s1: [userEvent('做一半'), turnStartEvent(), assistantEvent('继续做第二步')] },
-  });
-  const store = tempStore();
-  const tools = createToolDefinitions(ctx, store);
-  const defer = tools.find((tool) => tool.name === 'planbox_defer');
-  const value = await defer.execute({ title: '锚点任务', prompt: '继续' }, { agent: { id: 's1' } });
-  assert.equal(value.ok, true);
-
-  const entry = store.queue().find((item) => item.id === value.id);
-  assert.ok(entry.anchor, 'anchor recorded');
-  assert.equal(entry.anchor.turn, 2);
-  assert.ok(entry.anchor.seq > 0);
-});
-
-test('the pending route serves the cached scan first', async () => {
-  const { ctx } = fakeHost();
-  const store = tempStore();
-  const routes = new Map();
-  registerRoutes(ctx, store, {
-    fetch: {
-      register(spec) {
-        routes.set(spec.path, spec);
-        return () => {};
-      },
-    },
-  });
-  const handler = routes.get('/api/planbox/pending');
-  const request = (query) => new Request(`http://localhost/api/planbox/pending${query}`);
-
-  const warm = await (await handler.fetch(request('?refresh=1'))).json();
-  assert.equal(warm.cached, undefined);
-  const cached = await (await handler.fetch(request(''))).json();
-  assert.equal(cached.cached, true);
-  assert.equal(cached.scannedAt, warm.scannedAt);
-});
-
-test('restartHintIn matches either order and skips 不需要', () => {
-  assert.equal(restartHintIn('宿主半需要重启 DSH 才生效'), true);
-  assert.equal(restartHintIn('重启 DSH 需要重新加载客户端'), true);
-  assert.equal(restartHintIn('这里不需要重启'), false);
-  assert.equal(restartHintIn('重启之后再说，不需要等待'), false);
-  assert.equal(restartHintIn(`重启${'x'.repeat(10)}需要`), true); // 默认间隔 10
-  assert.equal(restartHintIn(`重启${'x'.repeat(12)}需要`), false);
-  assert.equal(restartHintIn(`重启${'x'.repeat(12)}需要`, 12), true);
-});
-
-test('manual registrations keep one row per turn, discovered one per session', () => {
-  const store = tempStore();
-  const turnAnchor = (turn) => ({ turn, seq: turn * 10, at: 1, messageId: `m${turn}` });
-
-  deferTask(store, { sessionId: 's1', title: '第2轮', prompt: 'a', anchor: turnAnchor(2) });
-  deferTask(store, { sessionId: 's1', title: '第3轮', prompt: 'b', anchor: turnAnchor(3) });
-  assert.equal(store.queue().length, 2); // 不同回合各保留一条
-
-  deferTask(store, { sessionId: 's1', title: '第3轮-新', prompt: 'c', anchor: turnAnchor(3) });
-  assert.equal(store.queue().length, 2); // 同回合只留最新
-  assert.ok(store.queue().some((item) => item.title === '第3轮-新'));
-
-  deferTask(store, { sessionId: 's2', title: '发现1', prompt: 'd', origin: 'model', anchor: turnAnchor(1) });
-  deferTask(store, { sessionId: 's2', title: '发现2', prompt: 'e', origin: 'model', anchor: turnAnchor(5) });
-  assert.equal(store.queue().filter((item) => item.sessionId === 's2').length, 1);
-  assert.equal(store.queue().find((item) => item.sessionId === 's2').title, '发现2');
-});
-
-test('kindOf and turnOf classify task records', () => {
-  assert.equal(kindOf({ source: 'queue', origin: 'manual' }), 'manual');
-  assert.equal(kindOf({ source: 'queue', origin: 'model' }), 'discovered');
-  assert.equal(kindOf({ source: 'scan' }), 'discovered');
-  assert.equal(kindOf({ source: 'abnormal' }), 'interrupted');
-  assert.equal(turnOf({ anchor: { turn: 4 } }), 4);
-  assert.equal(turnOf({ anchor: null }), 0);
-  assert.equal(turnOf({}), 0);
-});
-
-test('anchorOf takes the turn from step events when turn/start is outside the window', () => {
-  const records = [
-    userEvent('继续'),
-    {
-      type: 'event',
-      event: { type: 'step/start', seq: 7, time: 1_000, data: { turn: 12, step: 1 } },
-    },
-    assistantEvent('做完了'),
-  ];
-  const anchor = anchorOf(records);
-  assert.equal(anchor.turn, 12);
-  assert.ok(anchor.seq > 0);
-});
-
-test('restart hints skip backwards-looking wording', () => {
-  assert.equal(restartHintIn('重启之前需要先备份'), false);
-  assert.equal(restartHintIn('重启以后可能需要重新登录'), false);
-  assert.equal(restartHintIn('重启之后需要重新加载'), true);
-  assert.equal(restartHintIn('重启完继续做下一步'), false); // 不是「需要」句式
-});
-
-test('an unfinished turn is not treated as continued', () => {
-  // 真实顺序：turn/start 之后才是这条用户消息
-  const records = [turnStartEvent(), userEvent('干活'), assistantEvent('做到一半')];
-  assert.equal(continuedAfterTurnEnd(records), false);
-});
-
-test('an unfinished turn still shows up as abnormally interrupted', async () => {
-  const { ctx } = fakeHost({
+test('resume by id never resumes a mismatched task', async () => {
+  const { ctx, prompts } = fakeHost({
     sessions: [
-      { sessionId: 'u1', updatedAt: 30_000, running: false, projections: { values: { title: '未收尾' } } },
+      { sessionId: 'y1', updatedAt: 30_000, running: false, projections: { values: { title: '已恢复' } } },
     ],
-    events: { u1: [turnStartEvent(), userEvent('干活'), assistantEvent('做到一半')] },
+    events: { y1: [userEvent('干活'), assistantEvent('做完了'), turnEndEvent('completed')] },
   });
-  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 31_000 });
-  assert.deepEqual(
-    scanned.items.map((item) => item.sessionId),
-    ['u1'],
-  );
-  assert.equal(scanned.items[0].source, 'abnormal');
-});
-
-test('a corrupt data file is backed up instead of silently overwritten', () => {
   const store = tempStore();
-  fs.writeFileSync(store.queueFile, '{ this is not json', 'utf8');
-  assert.deepEqual(store.queue(), []);
-  const files = fs.readdirSync(path.dirname(store.queueFile));
-  assert.ok(files.some((name) => name.includes('.corrupt-')), files.join(','));
-  assert.equal(fs.existsSync(store.queueFile), false);
-});
 
-test('bulk resume requires an explicit all flag', async () => {
-  const { ctx } = fakeHost();
-  const store = tempStore();
-  await assert.rejects(() => resumeSelected(ctx, store, {}), /planbox_list|all: true/);
-
-  const tools = createToolDefinitions(ctx, store);
-  const resume = tools.find((tool) => tool.name === 'planbox_resume');
-  await assert.rejects(() => resume.execute({}), /planbox_list|all: true/);
+  const result = await resumeSelected(ctx, store, { ids: ['abnormal:y1'] });
+  assert.equal(prompts.length, 0);
+  assert.equal(result.resumed, 0);
 });

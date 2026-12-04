@@ -2,7 +2,7 @@
  * dsh-planbox-dyb — 浏览器侧。
  *
  * 侧栏底部一个“计划任务”入口：列出已登记的计划任务和扫描到的“等重启后继续”会话。
- * 面板只做审核：建议 / 查看 / 忽略；底部的「恢复中断」只对异常中断项投递一句「继续」。
+ * 面板只做审核：建议 / 查看 / 忽略；底部的「中断恢复」只对异常中断项投递一句「继续」。
  * 面板浮在侧栏上方，点遮罩或 Esc 关闭。
  */
 window.__ModuleLoader__.load({
@@ -15,40 +15,55 @@ window.__ModuleLoader__.load({
 		const NS = "planbox";
 		const API = "/api/planbox";
 		const POLL_MS = 60_000;
-		const CLIENT_VERSION = "0.8.4-mac.2";
+		const CLIENT_VERSION = "0.9.0-mac";
 
 		const FALLBACK = {
 			open: "计划任务",
 			title: "计划任务",
 			close: "关闭",
 			refresh: "重新扫描",
+			settings: "设置",
+			settingsTitle: "关键词设置",
+			keywords: "触发词",
+			excludeKeywords: "排除词",
+			keywordsHint: "每行一个；追加到内置触发规则，不会移除默认词。",
+			excludeHint: "每行一个；命中这些词的扫描结果不登记；手动/模型登记不受影响。",
+			settingsSaved: "关键词已保存，下一次扫描生效",
+			settingsLoadFailed: "读取关键词失败：{message}",
+			settingsSaveFailed: "保存关键词失败：{message}",
+			save: "保存",
+			resetKeywords: "恢复默认",
+			back: "返回",
 			empty: "没有发现计划任务。在会话里说“重启后继续”，或点回答下方的「加入计划任务」登记。",
 			hint: "扫描会话中…",
-			queueTag: "已登记",
-			scanTag: "扫描到",
-			abnormalTag: "异常中断",
-			registeredSection: "已登记（{n}）",
-			abnormalSection: "异常中断（{n}）",
-			pinnedSection: "正在查看",
-			scannedSection: "扫描到（{n}）",
+			queueTag: "手动",
+			scanTag: "发现",
+			abnormalTag: "中断",
+			registeredSection: "手动（{n}）",
+			abnormalSection: "中断（{n}）",
+			pinnedSection: "当前详情",
+			scannedSection: "发现（{n}）",
+			sessionCount: "{n} 条",
 			running: "运行中",
+			anchorTurn: "第 {turn} 轮",
+			anchorTurnSeq: "第 {turn} 轮 · #{seq}",
+			anchorSeq: "消息 #{seq}",
+			jumping: "跳转中",
+			missing: "缺失",
+			turnCheckUnavailable: "无法预检回合，按原锚点打开",
 			resume: "继续",
 			view: "详情",
+			detailEmpty: "无更多详情",
 			resumeAll: "中断恢复",
+			undo: "撤回忽略",
+			undoing: "撤回中",
+			undoFailed: "撤回失败：{message}",
+			nothingToUndo: "没有可撤回的忽略操作",
+			ignoredAll: "已忽略 {n} 项，可点“撤回忽略”恢复",
 			ignoreAll: "全部忽略",
 			ignoreAllConfirm: "确定忽略全部 {n} 项？扫描/中断项会写入忽略记录。",
 			ignoreAllOk: "确定",
 			noInterrupted: "没有可恢复的异常中断项",
-			turnLabel: "第 {n} 轮",
-			jumping: "跳转中…",
-			detailPrompt: "说明",
-			detailSteps: "下一步",
-			detailFiles: "文件",
-			detailVerify: "验证",
-			detailFailed: "上次失败",
-			detailSnippet: "详情",
-			turnWithSeq: "第 {n} 轮 · #{seq}",
-			openedAt: "已打开第 {n} 轮对话",
 			resuming: "正在继续…",
 			processing: "正在处理…",
 			dismiss: "忽略",
@@ -71,8 +86,6 @@ window.__ModuleLoader__.load({
 			fillAppendText: "是否从下一行开始填入建议？",
 			fillOk: "确定",
 			fillCancel: "取消",
-			fillDone: "已填入建议",
-			fillCopied: "无法直接填入，已复制到剪贴板",
 			fillFailed: "填入失败：{message}",
 		};
 
@@ -83,34 +96,49 @@ window.__ModuleLoader__.load({
 			title: "Plan tasks",
 			close: "Close",
 			refresh: "Rescan",
+			settings: "Settings",
+			settingsTitle: "Keyword settings",
+			keywords: "Trigger words",
+			excludeKeywords: "Exclude words",
+			keywordsHint: "One per line; appended to the built-in trigger rules (defaults stay active).",
+			excludeHint: "One per line; matching scan results are skipped. Manual/model registrations are not affected.",
+			settingsSaved: "Keywords saved; the next scan uses them",
+			settingsLoadFailed: "Could not load keywords: {message}",
+			settingsSaveFailed: "Could not save keywords: {message}",
+			save: "Save",
+			resetKeywords: "Reset defaults",
+			back: "Back",
 			empty:
 				"No pending tasks found. Say “continue after restart” in a session, or use “Add to pending” under a reply.",
 			hint: "Scanning sessions…",
-			queueTag: "Registered",
+			queueTag: "Manual",
 			scanTag: "Found",
-			abnormalTag: "Abnormally interrupted",
-			registeredSection: "Registered ({n})",
-			abnormalSection: "Abnormally interrupted ({n})",
+			abnormalTag: "Interrupted",
+			registeredSection: "Manual ({n})",
+			abnormalSection: "Interrupted ({n})",
 			pinnedSection: "Viewing",
-			scannedSection: "Scanned ({n})",
+			scannedSection: "Found ({n})",
+			sessionCount: "{n} items",
 			running: "Running",
+			anchorTurn: "Turn {turn}",
+			anchorTurnSeq: "Turn {turn} · #{seq}",
+			anchorSeq: "Message #{seq}",
+			jumping: "Jumping",
+			missing: "Missing",
+			turnCheckUnavailable: "Could not preflight the turn; opening the original anchor",
 			resume: "Resume",
 			view: "Details",
+			detailEmpty: "No more details",
 			resumeAll: "Restore interrupted",
+			undo: "Undo ignore",
+			undoing: "Undoing",
+			undoFailed: "Undo failed: {message}",
+			nothingToUndo: "No ignore operation to undo",
+			ignoredAll: "Ignored {n} item(s); use “Undo ignore” to restore",
 			ignoreAll: "Ignore all",
 			ignoreAllConfirm: "Ignore all {n}? Scanned and interrupted items will be hidden.",
 			ignoreAllOk: "Confirm",
 			noInterrupted: "No interrupted sessions to restore",
-			turnLabel: "Turn {n}",
-			jumping: "Jumping…",
-			detailPrompt: "Prompt",
-			detailSteps: "Next steps",
-			detailFiles: "Files",
-			detailVerify: "Verify",
-			detailFailed: "Last failure",
-			detailSnippet: "Details",
-			turnWithSeq: "Turn {n} · #{seq}",
-			openedAt: "Opened turn {n}",
 			resuming: "Resuming…",
 			processing: "Processing…",
 			dismiss: "Dismiss",
@@ -133,8 +161,6 @@ window.__ModuleLoader__.load({
 			fillAppendText: "Append the suggestion below the existing text?",
 			fillOk: "Append",
 			fillCancel: "Cancel",
-			fillDone: "Suggestion filled",
-			fillCopied: "Copied to clipboard instead",
 			fillFailed: "Fill failed: {message}",
 		};
 
@@ -181,6 +207,20 @@ window.__ModuleLoader__.load({
 			return t("daysAgo", { n: Math.round(hours / 24) });
 		}
 
+		function splitKeywordLines(value) {
+			return String(value ?? "")
+				.split(/\r?\n/)
+				.map((entry) => entry.trim())
+				.filter((entry) => entry !== "");
+		}
+
+		function joinKeywordLines(value) {
+			return (Array.isArray(value) ? value : [])
+				.map((entry) => String(entry ?? "").trim())
+				.filter((entry) => entry !== "")
+				.join("\n");
+		}
+
 		const ICON = h(
 			"svg",
 			{ viewBox: "0 0 16 16", width: 16, height: 16, fill: "none", "aria-hidden": true },
@@ -217,6 +257,18 @@ window.__ModuleLoader__.load({
 			}),
 		);
 
+		const GEAR_ICON = h(
+			"svg",
+			{ viewBox: "0 0 16 16", width: 13, height: 13, fill: "none", "aria-hidden": true },
+			h("circle", { cx: 8, cy: 8, r: 2.1, stroke: "currentColor", strokeWidth: 1.3 }),
+			h("path", {
+				d: "M6.8 1.9h2.4l.4 1.5 1.3.8 1.5-.4.9 2.1-1.1 1.1v1.4l1.1 1.1-.9 2.1-1.5-.4-1.3.8-.4 1.5H6.8l-.4-1.5-1.3-.8-1.5.4-.9-2.1L3.8 8V6.6L2.7 5.5l.9-2.1 1.5.4 1.3-.8.4-1.1z",
+				stroke: "currentColor",
+				strokeWidth: 1.1,
+				strokeLinejoin: "round",
+			}),
+		);
+
 		const STYLE_TEXT = [
 			".dpb-trigger{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;min-width:30px;margin-left:auto;padding:0 8px;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary,#9aa0a6);font:inherit;font-size:12px;cursor:pointer;transition:background .12s,color .12s;flex:none}",
 			".dpb-trigger:hover{background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.08));color:var(--dsw-alias-label-primary,#e8eaed)}",
@@ -231,9 +283,6 @@ window.__ModuleLoader__.load({
 			".dpb-tail-btn[data-state=\"error\"]{color:#ff9a9d;border-color:rgba(255,154,157,.5)}",
 			".dpb-badge{position:absolute;top:-4px;right:-4px;min-width:15px;height:15px;padding:0 4px;border-radius:999px;background:#e5484d;color:#fff;font-size:10px;line-height:15px;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px var(--dsw-alias-bg-layer-1,#1e1e1f)}",
 			".dpb-backdrop{position:fixed;inset:0;background:transparent;z-index:79}",
-			".dpb-toast{position:fixed;left:12px;bottom:100px;z-index:81;padding:7px 10px;border-radius:8px;background:var(--dsw-alias-bg-layer-1,#1e1e1f);border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.12));box-shadow:0 8px 24px rgba(0,0,0,.35);font-size:12px;color:var(--dsw-alias-label-primary,#e8eaed)}",
-			".dpb-toast.ok{color:#8fd18f}",
-			".dpb-toast.bad{color:#ff9a9d}",
 			".dpb-modal-backdrop{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45)}",
 			".dpb-modal{width:min(360px,calc(100vw - 40px));padding:16px 18px 12px;border-radius:12px;background:var(--dsw-alias-bg-layer-1,#1e1e1f);border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.14));box-shadow:0 18px 46px rgba(0,0,0,.5);color:var(--dsw-alias-label-primary,#e8eaed);font-size:13px;box-sizing:border-box}",
 			".dpb-modal-title{font-weight:600;margin-bottom:6px}",
@@ -254,9 +303,20 @@ window.__ModuleLoader__.load({
 			".dpb-iconbtn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary,#9aa0a6);cursor:pointer}",
 			".dpb-iconbtn:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.08));color:var(--dsw-alias-label-primary,#e8eaed)}",
 			".dpb-iconbtn:disabled{opacity:.4;cursor:default}",
+			'.dpb-iconbtn[data-active="true"]{background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.08));color:var(--dsw-alias-label-primary,#e8eaed)}',
+			".dpb-settings{display:flex;flex-direction:column;gap:12px;padding:6px 4px 8px}",
+			".dpb-field{display:flex;flex-direction:column;gap:5px}",
+			".dpb-field-label{font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary,#e8eaed)}",
+			".dpb-field textarea{width:100%;min-height:86px;resize:vertical;box-sizing:border-box;padding:8px 9px;border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.16));border-radius:8px;background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.04));color:var(--dsw-alias-label-primary,#e8eaed);font:inherit;font-size:12px;line-height:18px}",
+			".dpb-field textarea:focus{outline:2px solid var(--dsw-alias-state-business-primary,#4c8dff);outline-offset:0;border-color:transparent}",
+			".dpb-field-hint{font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary,#8b8f95)}",
+			".dpb-settings-actions{display:flex;align-items:center;gap:8px;padding-top:2px}",
+			".dpb-settings-actions .dpb-spacer{flex:1}",
+			".dpb-settings .dpb-error{margin:0}",
 			".dpb-body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:6px}",
 			".dpb-hint{padding:22px 12px;font-size:12px;line-height:19px;color:var(--dsw-alias-label-tertiary,#8b8f95);text-align:center}",
 			".dpb-error{margin:6px 6px 0;padding:7px 9px;border-radius:8px;background:rgba(229,72,77,.14);color:#ff9a9d;font-size:12px;line-height:18px;word-break:break-word}",
+			".dpb-notice{margin:6px 6px 0;padding:7px 9px;border-radius:8px;background:rgba(245,166,35,.12);color:#e8c67a;font-size:12px;line-height:18px}",
 			".dpb-row{display:flex;align-items:flex-start;gap:8px;padding:8px;border-radius:9px;cursor:pointer}",
 			".dpb-row:hover{background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.05))}",
 			"@media (pointer:coarse){.dpb-trigger{height:34px;min-width:34px;padding:0 10px}.dpb-mini{height:30px;padding:0 10px;font-size:12px}.dpb-tail-btn{padding:5px 12px;font-size:12.5px}}",
@@ -269,20 +329,27 @@ window.__ModuleLoader__.load({
 			".dpb-tag.queue{background:rgba(76,141,255,.18);color:#9dbcff}",
 			".dpb-tag.abnormal{background:rgba(229,72,77,.16);color:#ff9a9d}",
 			".dpb-tag.scan{background:rgba(255,196,0,.16);color:#e7c063}",
+			".dpb-jumping{flex:none;display:inline-flex;align-items:center;gap:3px;font-size:10px;line-height:15px;color:var(--dsw-alias-state-business-primary,#4c8dff)}",
+			".dpb-missing{flex:none;padding:1px 5px;border-radius:4px;background:rgba(229,72,77,.16);color:#ff9a9d;font-size:10px;line-height:15px}",
+			".dpb-dots{display:inline-flex;gap:1px}",
+			".dpb-dots i{width:2px;height:2px;border-radius:50%;background:currentColor;animation:dpb-jumping-dot 1.1s infinite ease-in-out}",
+			".dpb-dots i:nth-child(2){animation-delay:.18s}",
+			".dpb-dots i:nth-child(3){animation-delay:.36s}",
+			"@keyframes dpb-jumping-dot{0%,80%,100%{opacity:.2}40%{opacity:1}}",
 			".dpb-section{padding:9px 9px 3px;font-size:10.5px;line-height:15px;letter-spacing:.03em;color:var(--dsw-alias-label-tertiary,#8b8f95)}",
+			".dpb-session{margin:0 0 6px;padding:0 4px 4px;border-left:2px solid var(--dsw-alias-border-secondary,rgba(255,255,255,.08))}",
+			".dpb-session-head{display:flex;align-items:center;gap:6px;padding:5px 5px 3px;font-size:10.5px;line-height:15px;color:var(--dsw-alias-label-secondary,#b6bac0)}",
+			".dpb-session-title{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}",
+			".dpb-session-count{flex:none;color:var(--dsw-alias-label-tertiary,#8b8f95);font-variant-numeric:tabular-nums}",
 			".dpb-section-pinned{color:var(--dsw-alias-state-business-primary,#4c8dff);font-weight:600}",
 			".dpb-section-abnormal{color:#ff9a9d}",
 			".dpb-next{font-size:11px;line-height:16px;color:#9dbcff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
 			".dpb-snippet{font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-secondary,#b6bac0);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}",
 			".dpb-meta{display:flex;align-items:center;gap:5px;font-size:10.5px;line-height:15px;color:var(--dsw-alias-label-tertiary,#8b8f95);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+			".dpb-detail{margin-top:7px;padding:8px 9px;border-radius:8px;background:rgba(128,128,128,.1);font-size:11.5px;line-height:18px;color:var(--dsw-alias-label-secondary,#b6bac0);white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto;cursor:text}",
+			".dpb-detail-anchor{margin-top:6px;color:var(--dsw-alias-label-tertiary,#8b8f95);font-size:10.5px}",
+			".dpb-anchor{flex:none;color:var(--dsw-alias-state-business-primary,#4c8dff)}",
 			".dpb-dot{opacity:.6}",
-			".dpb-group{padding:10px 9px 3px;font-size:11px;line-height:16px;font-weight:600;letter-spacing:.02em;color:var(--dsw-alias-label-secondary,#b6bac0);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
-			".dpb-jumping{margin-left:6px;font-size:10px;color:var(--dsw-alias-state-business-primary,#4c8dff)}",
-			".dpb-detail{margin-top:6px;padding:7px 8px;border-radius:8px;background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.05));display:flex;flex-direction:column;gap:5px}",
-			".dpb-detail-line{display:flex;gap:6px;font-size:11.5px;line-height:17px}",
-			".dpb-detail-label{flex:none;color:var(--dsw-alias-label-tertiary,#8b8f95)}",
-			".dpb-detail-value{flex:1 1 auto;min-width:0;color:var(--dsw-alias-label-secondary,#b6bac0);white-space:pre-wrap;overflow-wrap:anywhere}",
-			".dpb-anchor{margin-left:6px;padding:0 5px;border-radius:5px;background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.08));color:var(--dsw-alias-label-secondary,#b6bac0);font-size:10px;line-height:15px}",
 			".dpb-row-actions{flex:none;display:flex;align-items:center;gap:2px}",
 			".dpb-mini{padding:0 7px;height:24px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary,#9aa0a6);font:inherit;font-size:11px;cursor:pointer}",
 			".dpb-mini:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.09));color:var(--dsw-alias-label-primary,#e8eaed)}",
@@ -314,77 +381,6 @@ window.__ModuleLoader__.load({
 			return () => {
 				if (tag.parentNode !== null) tag.parentNode.removeChild(tag);
 			};
-		}
-
-		// 最近从计划任务点开过的会话，面板据此优先排序。
-		const recentSessions = [];
-
-		function rememberSession(sessionId) {
-			const index = recentSessions.indexOf(sessionId);
-			if (index !== -1) recentSessions.splice(index, 1);
-			recentSessions.unshift(sessionId);
-		}
-
-		function turnLabels(turn) {
-			return [
-				`跳转到第 ${turn} 轮`,
-				`加载并跳转到第 ${turn} 轮`,
-				`Jump to turn ${turn}`,
-				`Load and jump to turn ${turn}`,
-			];
-		}
-
-		function findTurnButton(turn) {
-			if (typeof document === "undefined") return null;
-			for (const label of turnLabels(turn)) {
-				const element = document.querySelector(`button[aria-label="${label}"]`);
-				if (element !== null) return element;
-			}
-			return null;
-		}
-
-		/** 兜底：从目标回合尾部回溯到本回合第一个节点并滚动过去。 */
-		function scrollToTurnStart(turn) {
-			if (typeof document === "undefined") return false;
-			const tails = [...document.querySelectorAll("[data-turn-tail]")];
-			const tail = tails.find((element) => element.getAttribute("data-turn-tail") === String(turn));
-			if (tail === undefined) return false;
-			let first = tail;
-			while (
-				first.previousElementSibling !== null &&
-				!first.previousElementSibling.hasAttribute("data-turn-tail")
-			) {
-				first = first.previousElementSibling;
-			}
-			first.scrollIntoView({ block: "start", behavior: "smooth" });
-			return true;
-		}
-
-		/** 定位到某一回合：优先点 DSH 自带的轮次导航按钮，最多重试约 2.4 秒。 */
-		async function jumpToTurn(turn, done) {
-			const deadline = Date.now() + 2400;
-			try {
-				while (Date.now() < deadline) {
-					const button = findTurnButton(turn);
-					if (button !== null) {
-						button.click();
-						return;
-					}
-					const nav = document.querySelector('nav[aria-label="轮次导航"]')
-						?? document.querySelector('nav[aria-label="Turn navigation"]');
-					if (nav !== null) {
-						nav.scrollTop = nav.scrollHeight;
-						nav.scrollTop = 0;
-					}
-					if (scrollToTurnStart(turn)) return;
-					await new Promise((resolve) => window.setTimeout(resolve, 120));
-				}
-				scrollToTurnStart(turn);
-			} catch (cause) {
-				/* 定位失败不影响跳转 */
-			} finally {
-				if (typeof done === "function") done();
-			}
 		}
 
 		let pluginCtx = null;
@@ -429,23 +425,121 @@ window.__ModuleLoader__.load({
 			});
 		}
 		// 会话切换可能导致组件的宿主重新挂载；把面板开关和置顶项记在模块级，避免“查看”后面板消失。
-		const panelState = { open: false, pinnedId: null };
+		const panelState = {
+			open: false,
+			pinnedId: null,
+			jumpingId: null,
+			notice: null,
+			missingIds: new Set(),
+			missingAt: new Map(),
+		};
+		const MISSING_KEY = "dsh-planbox-dyb:missing";
+		// 缺失标记 10 分钟过期；并且只保留仍在列表里的条目，避免挂到同会话的新条目上。
+		const MISSING_TTL_MS = 10 * 60 * 1000;
 
-		function tagFor(item) {
-			if (item.source === "abnormal") return { key: "abnormalTag", className: "abnormal" };
-			if (item.source === "queue" && item.origin !== "model") {
-				return { key: "queueTag", className: "queue" };
+		function readStoredMissing() {
+			const now = Date.now();
+			try {
+				const raw = window.localStorage?.getItem(MISSING_KEY);
+				const values = raw === null || raw === undefined ? [] : JSON.parse(raw);
+				const ids = new Set();
+				const at = new Map();
+				for (const entry of Array.isArray(values) ? values : []) {
+					const id = typeof entry === "string" ? entry : entry?.id;
+					if (typeof id !== "string") continue;
+					const stamp = typeof entry === "string" ? now : Number(entry.at ?? 0) || now;
+					if (now - stamp > MISSING_TTL_MS) continue;
+					ids.add(id);
+					at.set(id, stamp);
+				}
+				panelState.missingAt = at;
+				return ids;
+			} catch {
+				return new Set();
 			}
-			return { key: "scanTag", className: "scan" };
 		}
 
-		/** 条目的对话锚点文案：「第 N 轮 · #seq」。 */
-		function anchorLabel(item, t) {
-			const anchor = item && item.anchor;
-			if (!anchor || !anchor.turn) return "";
-			return anchor.seq
-				? t("turnWithSeq", { n: anchor.turn, seq: anchor.seq })
-				: t("turnLabel", { n: anchor.turn });
+		function writeStoredMissing(ids) {
+			try {
+				const now = Date.now();
+				const rows = [...ids]
+					.slice(-100)
+					.map((id) => ({ id, at: panelState.missingAt?.get(id) ?? now }));
+				window.localStorage?.setItem(MISSING_KEY, JSON.stringify(rows));
+			} catch {
+				/* localStorage 不可用时只保留本次面板状态 */
+			}
+		}
+
+		panelState.missingIds = readStoredMissing();
+		const RECENT_KEY = "dsh-planbox-dyb:recent-sessions";
+
+		function readRecentSessions() {
+			const recent = new Map();
+			try {
+				const raw = globalThis.localStorage?.getItem(RECENT_KEY);
+				if (typeof raw !== "string" || raw === "") return recent;
+				const parsed = JSON.parse(raw);
+				for (const [sessionId, at] of Object.entries(parsed ?? {})) {
+					const value = Number(at);
+					if (typeof sessionId === "string" && Number.isFinite(value)) recent.set(sessionId, value);
+				}
+			} catch {
+				/* 读取失败就按内存顺序 */
+			}
+			return recent;
+		}
+
+		const recentSessions = readRecentSessions();
+
+		function markSessionOpened(sessionId) {
+			if (typeof sessionId !== "string" || sessionId === "") return;
+			recentSessions.set(sessionId, Date.now());
+			try {
+				globalThis.localStorage?.setItem(
+					RECENT_KEY,
+					JSON.stringify(Object.fromEntries(recentSessions)),
+				);
+			} catch {
+				/* 存不下就只保留内存顺序 */
+			}
+		}
+
+		function emitJumping() {
+			if (
+				typeof window !== "undefined" &&
+				typeof window.dispatchEvent === "function" &&
+				typeof CustomEvent !== "undefined"
+			) {
+				window.dispatchEvent(new CustomEvent("dsh-planbox-dyb:jumping"));
+			}
+		}
+
+		function setJumping(id) {
+			panelState.jumpingId = id;
+			emitJumping();
+		}
+
+		function finishJump(id) {
+			if (panelState.jumpingId !== id) return;
+			panelState.jumpingId = null;
+			emitJumping();
+		}
+
+		function kindOfItem(item) {
+			if (item?.kind === "manual" || item?.kind === "auto" || item?.kind === "interrupted") {
+				return item.kind;
+			}
+			if (item?.source === "abnormal") return "interrupted";
+			if (item?.source === "queue" && item?.origin !== "model") return "manual";
+			return "auto";
+		}
+
+		function tagFor(item) {
+			const kind = kindOfItem(item);
+			if (kind === "interrupted") return { key: "abnormalTag", className: "abnormal" };
+			if (kind === "manual") return { key: "queueTag", className: "queue" };
+			return { key: "scanTag", className: "scan" };
 		}
 
 		/** 结构化快照的第一条下一步 + 完整悬停内容。 */
@@ -463,85 +557,186 @@ window.__ModuleLoader__.load({
 			const failed = snapshot.lastFailedCommand ? `\n上次失败：${snapshot.lastFailedCommand}` : '';
 			return {
 				text: `下一步：${snapshot.nextSteps[0]}${more > 0 ? `（+${more}）` : ''}`,
+				steps: snapshot.nextSteps.map((step, index) => `${index + 1}. ${step}`).join('\n'),
 				full: snapshot.nextSteps.map((step, index) => `${index + 1}. ${step}`).join('\n') + files + verify + failed,
 			};
 		}
 
-		/** 会话分组：最近点开过的会话优先，其余按最近任务更新时间。 */
-		function groupBySession(items, recentSessions) {
-			const groups = new Map();
-			for (const item of items) {
-				const key = item.sessionId;
-				if (!groups.has(key)) groups.set(key, { sessionId: key, title: item.title, items: [] });
-				groups.get(key).items.push(item);
+		/** 任务对应的最近一次对话：第 N 轮 / 消息 #seq。 */
+		function anchorText(t, item) {
+			const anchor = item?.anchor;
+			if (anchor === null || anchor === undefined) return "";
+			if (anchor.turn > 0 && anchor.seq > 0) {
+				return t("anchorTurnSeq", { turn: anchor.turn, seq: anchor.seq });
 			}
-			const list = [...groups.values()];
-			for (const group of list) {
-				group.items.sort(
-					(left, right) =>
-						Number(left.turn ?? 0) - Number(right.turn ?? 0) ||
-						Number(left.updatedAt ?? 0) - Number(right.updatedAt ?? 0),
-				);
-			}
-			const recentIndex = (sessionId) => {
-				const index = recentSessions.indexOf(sessionId);
-				return index === -1 ? Number.MAX_SAFE_INTEGER : index;
-			};
-			list.sort((left, right) => {
-				const byRecent = recentIndex(left.sessionId) - recentIndex(right.sessionId);
-				if (byRecent !== 0) return byRecent;
-				const leftAt = Math.max(...left.items.map((item) => Number(item.updatedAt ?? 0)));
-				const rightAt = Math.max(...right.items.map((item) => Number(item.updatedAt ?? 0)));
-				return rightAt - leftAt;
-			});
-			return list;
+			if (anchor.turn > 0) return t("anchorTurn", { turn: anchor.turn });
+			if (anchor.seq > 0) return t("anchorSeq", { seq: anchor.seq });
+			return "";
 		}
 
-		/** 行内展开的完整信息。 */
-		function detailLines(item, t) {
-			const snapshot = item.snapshot ?? null;
-			const lines = [];
-			if (typeof item.prompt === "string" && item.prompt !== "") {
-				lines.push({ key: "prompt", label: t("detailPrompt"), value: item.prompt });
+		/** 已渲染时滚到回合开头：从 turn-tail 往前找到上一回合边界后的第一个节点。 */
+		function scrollTurnStart(turn, root = document) {
+			const scope = root ?? document;
+			const tail = scope.querySelector?.(`[data-turn-tail="${turn}"]`);
+			if (tail === null || tail === undefined) return false;
+			let first = tail;
+			let node = tail;
+			while (node.previousElementSibling !== null) {
+				const previous = node.previousElementSibling;
+				if (previous.matches?.("[data-turn-tail]")) break;
+				first = previous;
+				node = previous;
 			}
-			if (snapshot && Array.isArray(snapshot.nextSteps) && snapshot.nextSteps.length > 0) {
-				lines.push({
-					key: "steps",
-					label: t("detailSteps"),
-					value: snapshot.nextSteps.map((step, index) => `${index + 1}. ${step}`).join("\n"),
-				});
+			first.scrollIntoView({ block: "start", behavior: "auto" });
+			return true;
+		}
+
+		/** 回合导航是虚拟列表；目标回合不在可视区时先滚动导航轨，再点它的按钮。 */
+		function nudgeTurnRail(root, turn) {
+			const buttons = [...root.querySelectorAll("button[data-index][aria-label]")];
+			if (buttons.length === 0) return false;
+			let scroller = buttons[0].parentElement;
+			while (scroller !== null) {
+				const overflow =
+					typeof getComputedStyle === "function"
+						? getComputedStyle(scroller).overflowY
+						: scroller.style.overflowY;
+				if (
+					scroller.scrollHeight > scroller.clientHeight &&
+					(overflow === "auto" || overflow === "scroll")
+				) {
+					break;
+				}
+				scroller = scroller.parentElement;
 			}
-			if (snapshot && Array.isArray(snapshot.filesTouched) && snapshot.filesTouched.length > 0) {
-				lines.push({ key: "files", label: t("detailFiles"), value: snapshot.filesTouched.join("、") });
+			if (scroller === null || scroller.clientHeight === 0) return false;
+			let offset = null;
+			for (const button of buttons) {
+				const label = button.getAttribute("aria-label") || "";
+				const labelTurn = /第\s*(\d+)\s*轮/.exec(label) ?? /turn\s+(\d+)/i.exec(label);
+				const index = Number(button.getAttribute("data-index"));
+				if (labelTurn !== null && Number.isFinite(index)) {
+					offset = Number(labelTurn[1]) - index;
+					break;
+				}
 			}
-			if (snapshot && snapshot.verifyCommand) {
-				lines.push({ key: "verify", label: t("detailVerify"), value: snapshot.verifyCommand });
+			if (offset === null) return false;
+			const targetIndex = turn - offset;
+			const targetTop = Math.max(
+				0,
+				Math.min(
+					scroller.scrollHeight - scroller.clientHeight,
+					targetIndex * 10 + 6 - scroller.clientHeight / 2,
+				),
+			);
+			scroller.scrollTop = targetTop;
+			return true;
+		}
+
+		/** 打开会话后尽量定位到锚点回合开头；只在新会话挂载后操作，避免误点旧会话的导航。 */
+		function revealTurn(turn, sessionId, onDone) {
+			let settled = false;
+			const done = (found) => {
+				if (settled) return;
+				settled = true;
+				if (typeof onDone === "function") onDone(found === true);
+			};
+			if (!(turn > 0) || typeof document === "undefined") {
+				done(true);
+				return;
 			}
-			if (snapshot && snapshot.lastFailedCommand) {
-				lines.push({ key: "failed", label: t("detailFailed"), value: snapshot.lastFailedCommand });
-			}
-			if (lines.length === 0) {
-				lines.push({ key: "snippet", label: t("detailSnippet"), value: item.snippet ?? "" });
-			}
-			return lines;
+			let attempts = 0;
+			let railNudged = false;
+			const tick = () => {
+				if (settled) return;
+				const matches = sessionId
+					? document.querySelectorAll(`[data-conversation-session="${sessionId}"]`)
+					: [];
+				const root = sessionId
+					? [...matches].find(
+							(element) =>
+								element.querySelector("[data-turn-tail], button[data-index]") !== null,
+						) ?? null
+					: document;
+				if (sessionId && root === null) {
+					attempts += 1;
+					if (attempts < 30) globalThis.setTimeout(tick, 120);
+					else done(false);
+					return;
+				}
+				const buttons = root.querySelectorAll("button[data-index][aria-label]");
+				for (const button of buttons) {
+					if (button.disabled || button.getAttribute("aria-busy") === "true") continue;
+					const label = button.getAttribute("aria-label") || "";
+					if (
+						label.includes(`第 ${turn} 轮`) ||
+						new RegExp(`\\bturn ${turn}\\b`, "i").test(label)
+					) {
+						button.click();
+						// 按钮触发的是 DSH 自己的加载/滚动，留一点时间让指示器覆盖这段等待。
+						globalThis.setTimeout(() => done(true), 1_200);
+						return;
+					}
+				}
+				if (!railNudged && nudgeTurnRail(root, turn)) {
+					railNudged = true;
+					attempts += 1;
+					globalThis.setTimeout(tick, 180);
+					return;
+				}
+				if (scrollTurnStart(turn, root)) {
+					done(true);
+					return;
+				}
+				attempts += 1;
+				if (attempts < 30) globalThis.setTimeout(tick, 120);
+				else done(false);
+			};
+			globalThis.setTimeout(tick, 180);
 		}
 
 		function Row(props) {
-			const { item, t, busy, expanded, jumping, onOpen, onDismiss, onSuggest, onToggleDetail } = props;
+			const {
+				item,
+				t,
+				busy,
+				pinned,
+				hideTitle,
+				jumping,
+				missing,
+				expanded = false,
+				onOpen,
+				onDismiss,
+				onSuggest,
+				onDetail,
+			} = props;
 			const queue = item.source === "queue";
 			const tag = tagFor(item);
 			const detail = queue ? item.snippet || item.prompt : item.snippet;
-			const open = () => onOpen(item.sessionId, item.id);
+			const full = queue ? item.prompt : item.snippet;
+			const anchor = anchorText(t, item);
+			const detailTime = item.anchor?.at ? new Date(item.anchor.at).toLocaleString() : "";
 			const next = nextStep(item);
-			const toggleDetail = (event) => {
-				if (event) event.stopPropagation();
-				if (typeof onToggleDetail === "function") onToggleDetail(item.id);
+			const detailParts = [];
+			if (full !== "") detailParts.push(full);
+			if (next !== null) detailParts.push(next.steps);
+			if (item.snapshot?.filesTouched?.length) {
+				detailParts.push(`涉及文件：\n${item.snapshot.filesTouched.join("\n")}`);
+			}
+			if (item.snapshot?.verifyCommand) detailParts.push(`验证：${item.snapshot.verifyCommand}`);
+			if (item.snapshot?.lastFailedCommand) {
+				detailParts.push(`上次失败：${item.snapshot.lastFailedCommand}`);
+			}
+			const detailText = detailParts.join("\n\n");
+			const toggle = () => {
+				if (typeof onDetail === "function") onDetail(item);
 			};
+			const open = () => onOpen(item.sessionId, item.id, item.anchor);
 			return h(
 				"div",
 				{
 					className: "dpb-row",
-					"data-expanded": expanded ? "true" : undefined,
+					"data-pinned": pinned ? "true" : undefined,
 					role: "button",
 					tabIndex: 0,
 					"aria-label": t("view"),
@@ -558,34 +753,45 @@ window.__ModuleLoader__.load({
 					h(
 						"div",
 						{ className: "dpb-row-head" },
-						h("span", { className: "dpb-title" }, item.title),
+						hideTitle ? null : h("span", { className: "dpb-title" }, item.title),
 						h("span", { className: "dpb-tag " + tag.className }, t(tag.key)),
-						jumping ? h("span", { className: "dpb-jumping" }, t("jumping")) : null,
+						missing ? h("span", { className: "dpb-missing", title: t("missing") }, t("missing")) : null,
+						jumping
+							? h(
+									"span",
+									{ className: "dpb-jumping", "aria-live": "polite" },
+									t("jumping"),
+									h(
+										"span",
+										{ className: "dpb-dots", "aria-hidden": "true" },
+										h("i", null),
+										h("i", null),
+										h("i", null),
+									),
+								)
+							: null,
 					),
 					detail ? h("div", { className: "dpb-snippet" }, detail) : null,
-					next ? h("div", { className: "dpb-next", title: next.full }, next.text) : null,
+					next ? h("div", { className: "dpb-next" }, next.text) : null,
 					h(
 						"div",
 						{ className: "dpb-meta" },
+						anchor !== "" ? h("span", { className: "dpb-anchor" }, anchor) : null,
 						h("span", null, ago(t, item.updatedAt)),
-						anchorLabel(item, t) !== ""
-							? h("span", { className: "dpb-anchor" }, anchorLabel(item, t))
-							: null,
 						item.running ? h("span", { className: "dpb-dot" }, "·") : null,
 						item.running ? h("span", null, t("running")) : null,
 					),
 					expanded
 						? h(
 								"div",
-								{ className: "dpb-detail", onClick: (event) => event.stopPropagation() },
-								detailLines(item, t).map((line) =>
-									h(
-										"div",
-										{ className: "dpb-detail-line", key: line.key },
-										h("span", { className: "dpb-detail-label" }, line.label),
-										h("span", { className: "dpb-detail-value" }, line.value),
-									),
-								),
+								{
+									className: "dpb-detail",
+									onClick: (event) => event.stopPropagation(),
+								},
+								h("div", { className: "dpb-detail-text" }, detailText === "" ? t("detailEmpty") : detailText),
+								detailTime !== ""
+									? h("div", { className: "dpb-detail-anchor" }, detailTime)
+									: null,
 							)
 						: null,
 				),
@@ -612,10 +818,12 @@ window.__ModuleLoader__.load({
 						{
 							type: "button",
 							className: "dpb-mini",
-							"aria-expanded": expanded ? "true" : "false",
 							title: t("view"),
 							"aria-label": t("view"),
-							onClick: toggleDetail,
+							onClick: (event) => {
+								event.stopPropagation();
+								toggle();
+							},
 						},
 						t("view"),
 					),
@@ -640,33 +848,124 @@ window.__ModuleLoader__.load({
 
 		/** 「中断恢复」只处理异常中断项。 */
 		function restorableItems(items) {
-			return items.filter((item) => item.source === "abnormal");
+			return items.filter((item) => kindOfItem(item) === "interrupted");
+		}
+
+		/** 按会话聚合，手动/发现/中断混排；最近点开过的会话优先，其余按任务最近更新。 */
+		function groupSessions(items, recent = recentSessions) {
+			const groups = new Map();
+			for (const item of items) {
+				const key = item.sessionId ?? "";
+				const group = groups.get(key);
+				if (group === undefined) groups.set(key, [item]);
+				else group.push(item);
+			}
+			const latest = (group) => Math.max(...group.map((item) => Number(item.updatedAt ?? 0)));
+			return [...groups.entries()]
+				.map(([sessionId, group]) => ({
+					sessionId,
+					title: String(group[0]?.title ?? ""),
+					openedAt: Number(recent?.get(sessionId) ?? 0),
+					items: group.sort(
+						(left, right) =>
+							Number(left.anchor?.turn ?? 0) - Number(right.anchor?.turn ?? 0) ||
+							Number(left.anchor?.at ?? left.updatedAt ?? 0) -
+								Number(right.anchor?.at ?? right.updatedAt ?? 0) ||
+							Number(left.updatedAt ?? 0) - Number(right.updatedAt ?? 0),
+					),
+				}))
+				.sort(
+					(left, right) =>
+						(right.openedAt || latest(right.items)) - (left.openedAt || latest(left.items)),
+				);
+		}
+
+		/** 把正在查看的任务单独置顶，其余按会话聚合。 */
+		function orderPending(items, pinnedId) {
+			const pinned = items.find((item) => item.id === pinnedId) ?? null;
+			const rest = pinned === null ? items : items.filter((item) => item.id !== pinnedId);
+			return { pinned, sessions: groupSessions(rest) };
 		}
 
 		function Panel(props) {
-			const {
-				t,
-				items,
-				loading,
-				busy,
-				busyAction,
-				error,
-				result,
-				recentSessions,
-				jumpingId,
-				expandedId,
-				onClose,
-				onRefresh,
-				onResume,
-				onOpen,
-				onDismiss,
-				onSuggest,
-				onDismissAll,
-				onToggleDetail,
-			} = props;
-			const [confirmDismiss, setConfirmDismiss] = React.useState(false);
+			const { t, items, loading, busy, busyAction, error, result, notice, missingIds, pinnedId, jumpingId, undoCount, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll, onUndo } = props;
+			const [detailId, setDetailId] = React.useState(null);
+			const [settingsOpen, setSettingsOpen] = React.useState(false);
+			const [settingsBusy, setSettingsBusy] = React.useState(false);
+			const [settingsLoaded, setSettingsLoaded] = React.useState(false);
+			const [settingsError, setSettingsError] = React.useState(null);
+			const [settingsDraft, setSettingsDraft] = React.useState({ keywords: "", excludeKeywords: "" });
+			const [settingsDefaults, setSettingsDefaults] = React.useState({ keywords: "", excludeKeywords: "" });
+			const [settingsNotice, setSettingsNotice] = React.useState(null);
 			// 「中断恢复」只处理异常中断项，其余任务由用户自己审核。
 			const interrupted = restorableItems(items);
+
+			React.useEffect(() => {
+				if (detailId !== null && !items.some((item) => item.id === detailId)) {
+					setDetailId(null);
+				}
+			}, [detailId, items]);
+
+			const toggleDetail = React.useCallback((item) => {
+				setDetailId((current) => (current === item.id ? null : item.id));
+			}, []);
+
+			const linesOf = (value) => joinKeywordLines(value);
+
+			const openSettings = React.useCallback(async () => {
+				setSettingsOpen(true);
+				setSettingsNotice(null);
+				setSettingsError(null);
+				setSettingsBusy(true);
+				setSettingsLoaded(false);
+				try {
+					const data = await request(`${API}/config`);
+					const config = data?.config ?? {};
+					const defaults = data?.defaults ?? {};
+					setSettingsDraft({
+						keywords: linesOf(config.keywords),
+						excludeKeywords: linesOf(config.excludeKeywords),
+					});
+					setSettingsDefaults({
+						keywords: linesOf(defaults.keywords),
+						excludeKeywords: linesOf(defaults.excludeKeywords),
+					});
+					setSettingsLoaded(true);
+				} catch (cause) {
+					setSettingsError(t("settingsLoadFailed", { message: String(cause?.message ?? cause) }));
+				} finally {
+					setSettingsBusy(false);
+				}
+			}, [t]);
+
+			const saveSettings = React.useCallback(async () => {
+				if (settingsBusy || !settingsLoaded) return;
+				setSettingsBusy(true);
+				setSettingsError(null);
+				setSettingsNotice(null);
+				const parseLines = (value) => splitKeywordLines(value);
+				try {
+					const data = await request(`${API}/config`, {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify({
+							keywords: parseLines(settingsDraft.keywords),
+							excludeKeywords: parseLines(settingsDraft.excludeKeywords),
+						}),
+					});
+					const config = data?.config ?? {};
+					setSettingsDraft({
+						keywords: linesOf(config.keywords),
+						excludeKeywords: linesOf(config.excludeKeywords),
+					});
+					setSettingsNotice(t("settingsSaved"));
+					onRefresh();
+				} catch (cause) {
+					setSettingsError(t("settingsSaveFailed", { message: String(cause?.message ?? cause) }));
+				} finally {
+					setSettingsBusy(false);
+				}
+			}, [onRefresh, settingsBusy, settingsDraft.excludeKeywords, settingsDraft.keywords, settingsLoaded, t]);
 
 			React.useEffect(() => {
 				const onKeyDown = (event) => {
@@ -685,32 +984,114 @@ window.__ModuleLoader__.load({
 			} else if (items.length === 0) {
 				body = h("div", { className: "dpb-hint" }, t("empty"));
 			} else {
-				// 按会话分组：同一会话内手动、发现、中断混排，按回合由旧到新。
-				const groups = groupBySession(items, recentSessions ?? []);
+				const { pinned, sessions } = orderPending(items, pinnedId);
 				const nodes = [];
-				for (const group of groups) {
+				if (pinned !== null) {
 					nodes.push(
-						h("div", { className: "dpb-group", key: "group-" + group.sessionId }, group.title),
+						h(
+							"div",
+							{ className: "dpb-section dpb-section-pinned", key: "section-pinned" },
+							t("pinnedSection"),
+						),
 					);
+					nodes.push(
+						h(Row, {
+							key: pinned.id,
+							item: pinned,
+							t,
+							busy,
+							pinned: true,
+							missing: pinned.missing === true || missingIds.has(pinned.id),
+							jumping: jumpingId === pinned.id,
+							expanded: detailId === pinned.id,
+							onOpen,
+							onDismiss,
+							onSuggest,
+							onDetail: toggleDetail,
+						}),
+					);
+				}
+				for (let index = 0; index < sessions.length; index += 1) {
+					const group = sessions[index];
+					const groupNodes = [
+						h(
+							"div",
+							{ className: "dpb-session-head", key: "head" },
+							h("span", { className: "dpb-session-title" }, group.title === "" ? t("title") : group.title),
+							h("span", { className: "dpb-session-count" }, t("sessionCount", { n: group.items.length })),
+						),
+					];
 					for (const item of group.items) {
-						nodes.push(
+						groupNodes.push(
 							h(Row, {
 								key: item.id,
 								item,
 								t,
 								busy,
-								expanded: expandedId === item.id,
+								hideTitle: true,
+								missing: item.missing === true || missingIds.has(item.id),
 								jumping: jumpingId === item.id,
+								expanded: detailId === item.id,
 								onOpen,
 								onDismiss,
 								onSuggest,
-								onToggleDetail,
+								onDetail: toggleDetail,
 							}),
 						);
 					}
+					nodes.push(
+						h(
+							"div",
+							{ className: "dpb-session", key: `session-${index}` },
+							groupNodes,
+						),
+					);
 				}
 				body = nodes;
 			}
+
+			const settingsBody = h(
+				"div",
+				{ className: "dpb-settings" },
+				h(
+					"div",
+					{ className: "dpb-field" },
+					h("label", { className: "dpb-field-label", htmlFor: "dpb-keywords" }, t("keywords")),
+					h("textarea", {
+						id: "dpb-keywords",
+						value: settingsDraft.keywords,
+						disabled: settingsBusy,
+						rows: 5,
+						placeholder: "重启后继续\n重启完再继续",
+						onChange: (event) =>
+							setSettingsDraft((current) => ({ ...current, keywords: event.target.value })),
+					}),
+					h("div", { className: "dpb-field-hint" }, t("keywordsHint")),
+				),
+				h(
+					"div",
+					{ className: "dpb-field" },
+					h(
+						"label",
+						{ className: "dpb-field-label", htmlFor: "dpb-exclude-keywords" },
+						t("excludeKeywords"),
+					),
+					h("textarea", {
+						id: "dpb-exclude-keywords",
+						value: settingsDraft.excludeKeywords,
+						disabled: settingsBusy,
+						rows: 4,
+						placeholder: "不用重启\n无需重启",
+						onChange: (event) =>
+							setSettingsDraft((current) => ({ ...current, excludeKeywords: event.target.value })),
+					}),
+					h("div", { className: "dpb-field-hint" }, t("excludeHint")),
+				),
+				settingsError === null ? null : h("div", { className: "dpb-error" }, settingsError),
+				settingsNotice === null
+					? null
+					: h("div", { className: "dpb-result ok" }, settingsNotice),
+			);
 
 			return h(
 				React.Fragment,
@@ -721,9 +1102,6 @@ window.__ModuleLoader__.load({
 					{
 						className: "dpb-panel",
 						role: "dialog",
-						onClick: () => {
-							if (confirmDismiss) setConfirmDismiss(false);
-						},
 						"aria-modal": "false",
 						"aria-label": t("title"),
 					},
@@ -731,8 +1109,23 @@ window.__ModuleLoader__.load({
 						"div",
 						{ className: "dpb-head" },
 						h("span", { className: "dpb-head-icon" }, ICON),
-						h("span", { className: "dpb-head-title" }, t("title")),
-						h("span", { className: "dpb-count" }, items.length),
+						h("span", { className: "dpb-head-title" }, settingsOpen ? t("settingsTitle") : t("title")),
+						settingsOpen ? null : h("span", { className: "dpb-count" }, items.length),
+						h(
+							"button",
+							{
+								type: "button",
+								className: "dpb-iconbtn",
+								title: t("settings"),
+								"aria-label": t("settings"),
+								"data-active": settingsOpen ? "true" : undefined,
+								onClick: () => {
+									if (settingsOpen) setSettingsOpen(false);
+									else void openSettings();
+								},
+							},
+							GEAR_ICON,
+						),
 						h(
 							"button",
 							{
@@ -740,7 +1133,7 @@ window.__ModuleLoader__.load({
 								className: "dpb-iconbtn",
 								title: t("refresh"),
 								"aria-label": t("refresh"),
-								disabled: loading || busy,
+								disabled: settingsOpen || loading || busy,
 								onClick: onRefresh,
 							},
 							REFRESH_ICON,
@@ -757,75 +1150,118 @@ window.__ModuleLoader__.load({
 							CLOSE_ICON,
 						),
 					),
-					result === null
+					result === null || settingsOpen
 						? null
 						: h(
 								"div",
 								{ className: "dpb-result " + (result.bad ? "bad" : "ok") },
 								result.text,
 							),
-					error === null ? null : h("div", { className: "dpb-error" }, error),
-					h("div", { className: "dpb-body" }, body),
-					confirmDismiss
+					error === null || settingsOpen ? null : h("div", { className: "dpb-error" }, error),
+					notice === null || settingsOpen ? null : h("div", { className: "dpb-notice" }, notice),
+					h("div", { className: "dpb-body" }, settingsOpen ? settingsBody : body),
+					settingsOpen
 						? h(
 								"div",
-								{ className: "dpb-confirm" },
-								h("span", { className: "dpb-confirm-text" }, t("ignoreAllConfirm", { n: items.length })),
+								{ className: "dpb-foot" },
 								h(
-									"button",
-									{
-										type: "button",
-										className: "dpb-mini",
-										onClick: () => setConfirmDismiss(false),
-									},
-									t("fillCancel"),
-								),
-								h(
-									"button",
-									{
-										type: "button",
-										className: "dpb-mini danger",
-										onClick: () => {
-											setConfirmDismiss(false);
-											onDismissAll(items.map((item) => item.id));
+									"div",
+									{ className: "dpb-foot-actions" },
+									h(
+										"button",
+										{
+											type: "button",
+											className: "dpb-secondary",
+											disabled: settingsBusy,
+											onClick: () => setSettingsOpen(false),
 										},
-									},
-									t("ignoreAllOk"),
+										t("back"),
+									),
+									h(
+										"button",
+										{
+											type: "button",
+											className: "dpb-secondary",
+											disabled: settingsBusy || !settingsLoaded,
+											onClick: () => setSettingsDraft({ ...settingsDefaults }),
+										},
+										t("resetKeywords"),
+									),
+									h(
+										"button",
+										{
+											type: "button",
+											className: "dpb-primary",
+											disabled: settingsBusy || !settingsLoaded,
+											onClick: () => void saveSettings(),
+										},
+										settingsBusy ? t("processing") : t("save"),
+									),
 								),
 							)
-						: null,
-					h(
-						"div",
-						{ className: "dpb-foot" },
-						h("span", { className: "dpb-summary" }, t("selected", { n: items.length })),
-						h(
-							"div",
-							{ className: "dpb-foot-actions" },
-							h(
-								"button",
-								{
-									type: "button",
-									className: "dpb-secondary",
-									disabled: busy || items.length === 0,
-									onClick: () => setConfirmDismiss(true),
-								},
-								t("ignoreAll"),
+						: h(
+								"div",
+								{ className: "dpb-foot" },
+								h("span", { className: "dpb-summary" }, t("selected", { n: items.length })),
+								h(
+									"div",
+									{ className: "dpb-foot-actions" },
+									busyAction === "undo"
+										? h(
+												"span",
+												{ className: "dpb-jumping dpb-undoing", "aria-live": "polite" },
+												t("undoing"),
+												h(
+													"span",
+													{ className: "dpb-dots", "aria-hidden": "true" },
+													h("i", null),
+													h("i", null),
+													h("i", null),
+												),
+											)
+										: null,
+									h(
+										"button",
+										{
+											type: "button",
+											className: "dpb-secondary",
+											disabled: busy || undoCount === 0,
+											title: undoCount === 0 ? t("nothingToUndo") : undefined,
+											onClick: () => onUndo(),
+										},
+										t("undo"),
+									),
+									h(
+										"button",
+										{
+											type: "button",
+											className: "dpb-secondary",
+											disabled: busy || items.length === 0,
+											onClick: () => onDismissAll(items.map((item) => item.id)),
+										},
+										t("ignoreAll"),
+									),
+									h(
+										"button",
+										{
+											type: "button",
+											className: "dpb-primary",
+											disabled: busy || interrupted.length === 0,
+											title: interrupted.length === 0 ? t("noInterrupted") : undefined,
+											onClick: () => onResume(interrupted.map((item) => item.id)),
+										},
+										busy
+											? t(
+													busyAction === "dismiss"
+														? "processing"
+														: busyAction === "undo"
+															? "undoing"
+															: "resuming",
+												)
+											: `${t("resumeAll")}${interrupted.length === 0 ? "" : `（${interrupted.length}）`}`,
+									),
+								),
 							),
-							h(
-								"button",
-								{
-									type: "button",
-									className: "dpb-primary",
-									disabled: busy || interrupted.length === 0,
-									title: interrupted.length === 0 ? t("noInterrupted") : undefined,
-									onClick: () => onResume(interrupted.map((item) => item.id)),
-								},
-								busy
-									? t(busyAction === "dismiss" ? "processing" : "resuming")
-									: `${t("resumeAll")}${interrupted.length === 0 ? "" : `（${interrupted.length}）`}`,
-							),
-						),
-					),
 				),
 			);
 		}
@@ -839,11 +1275,16 @@ window.__ModuleLoader__.load({
 			const busy = busyAction !== null;
 			const [error, setError] = React.useState(null);
 			const [result, setResult] = React.useState(null);
+			const [notice, setNotice] = React.useState(panelState.notice);
+			const [missingIds, setMissingIds] = React.useState(() => new Set(panelState.missingIds));
 			const [pinnedId, setPinnedId] = React.useState(panelState.pinnedId);
-			const [expandedId, setExpandedId] = React.useState(null);
-			const [jumpingId, setJumpingId] = React.useState(null);
+			const [undoCount, setUndoCount] = React.useState(0);
 			// 「建议」：pendingFill 非空时弹确认框。
 			const [pendingFill, setPendingFill] = React.useState(null);
+			const [jumpingId, setJumpingState] = React.useState(panelState.jumpingId);
+			const [, bumpRecent] = React.useState(0);
+			const loadSeq = React.useRef(0);
+			const busyRef = React.useRef(false);
 
 			React.useEffect(() => {
 				panelState.open = open;
@@ -853,41 +1294,104 @@ window.__ModuleLoader__.load({
 				panelState.pinnedId = pinnedId;
 			}, [pinnedId]);
 
+			React.useEffect(() => {
+				panelState.notice = notice;
+			}, [notice]);
+
+			React.useEffect(() => {
+				panelState.missingIds = missingIds;
+			}, [missingIds]);
+
+			React.useEffect(() => {
+				const syncJumping = () => setJumpingState(panelState.jumpingId);
+				window.addEventListener("dsh-planbox-dyb:jumping", syncJumping);
+				return () => window.removeEventListener("dsh-planbox-dyb:jumping", syncJumping);
+			}, []);
+
+			const markJumping = React.useCallback((id) => {
+				panelState.jumpingId = id;
+				setJumpingState(id);
+				emitJumping();
+			}, []);
+
+			const markMissing = React.useCallback((id) => {
+				if (id === null || id === undefined) return;
+				panelState.missingAt.set(id, Date.now());
+				if (!panelState.missingIds.has(id)) {
+					const next = new Set(panelState.missingIds);
+					next.add(id);
+					panelState.missingIds = next;
+					writeStoredMissing(next);
+				}
+				setMissingIds((previous) => (previous.has(id) ? previous : new Set(panelState.missingIds)));
+			}, []);
+
+			const clearMissing = React.useCallback((id) => {
+				if (id === null || id === undefined || !panelState.missingIds.has(id)) return;
+				const next = new Set(panelState.missingIds);
+				next.delete(id);
+				panelState.missingIds = next;
+				panelState.missingAt.delete(id);
+				writeStoredMissing(next);
+				setMissingIds(new Set(next));
+			}, []);
+
+			const clearJumping = React.useCallback((id) => {
+				finishJump(id);
+			}, []);
+
 			const closePanel = React.useCallback(() => {
 				panelState.open = false;
 				panelState.pinnedId = null;
+				panelState.jumpingId = null;
+				panelState.notice = null;
 				setOpen(false);
 				setPinnedId(null);
+				setJumpingState(null);
+				setNotice(null);
 			}, []);
 
 			const muted = React.useRef(false);
 
-			const loadSeq = React.useRef(0);
-
-			/**
-			 * 拉取列表。`silent` 时不动 loading 骨架，用于后台刷新。
-			 * 过期响应按代际丢弃，避免旧结果回填列表和数字。
-			 */
 			const load = React.useCallback(
-				async (refresh, silent) => {
-					if (muted.current) return;
+				async (refresh) => {
+					if (muted.current || busyRef.current) return;
 					const seq = loadSeq.current + 1;
 					loadSeq.current = seq;
-					if (!silent) setLoading(true);
+					setLoading(true);
 					try {
 						const data = await request(`${API}/pending${refresh ? "?refresh=1" : ""}`);
-						if (seq !== loadSeq.current) return;
+						if (seq !== loadSeq.current || muted.current) return;
 						setItems(Array.isArray(data.items) ? data.items : []);
+						setUndoCount(Number(data.undoCount) || 0);
 						setError(data.scanError ? t("scanFailed", { message: data.scanError }) : null);
 					} catch (cause) {
-						if (seq !== loadSeq.current) return;
-						setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
+						if (seq === loadSeq.current && !muted.current) {
+							setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
+						}
 					} finally {
-						if (!silent && seq === loadSeq.current) setLoading(false);
+						setLoading(false);
 					}
 				},
 				[t],
 			);
+
+			// 条目消失（忽略/恢复/过期）后同步清掉它的缺失标记。
+			React.useEffect(() => {
+				const live = new Set(items.map((item) => item.id));
+				let changed = false;
+				for (const id of [...panelState.missingIds]) {
+					if (!live.has(id)) {
+						panelState.missingIds.delete(id);
+						panelState.missingAt.delete(id);
+						changed = true;
+					}
+				}
+				if (changed) {
+					writeStoredMissing(panelState.missingIds);
+					setMissingIds(new Set(panelState.missingIds));
+				}
+			}, [items]);
 
 			React.useEffect(() => {
 				muted.current = false;
@@ -917,6 +1421,8 @@ window.__ModuleLoader__.load({
 					if (busy) return;
 					const wanted = Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : [];
 					if (wanted.length === 0) return;
+					busyRef.current = true;
+					loadSeq.current += 1;
 					setBusyAction("resume");
 					setResult(null);
 					try {
@@ -948,6 +1454,7 @@ window.__ModuleLoader__.load({
 					} catch (cause) {
 						setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
 					} finally {
+						busyRef.current = false;
 						setBusyAction(null);
 					}
 				},
@@ -959,20 +1466,24 @@ window.__ModuleLoader__.load({
 				async (id) => {
 					if (busy) return;
 					const snapshot = items;
+					busyRef.current = true;
+					loadSeq.current += 1;
 					setBusyAction("dismiss");
 					setResult(null);
 					setItems((previous) => previous.filter((item) => item.id !== id));
 					setPinnedId((current) => (current === id ? null : current));
 					try {
-						await request(`${API}/dismiss`, {
+						const data = await request(`${API}/dismiss`, {
 							method: "POST",
 							headers: { "content-type": "application/json" },
 							body: JSON.stringify({ ids: [id] }),
 						});
+						setUndoCount(Number(data.undoCount) || 0);
 					} catch (cause) {
 						setItems(snapshot);
 						setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
 					} finally {
+						busyRef.current = false;
 						setBusyAction(null);
 					}
 				},
@@ -986,36 +1497,95 @@ window.__ModuleLoader__.load({
 					const wanted = Array.isArray(ids) ? ids : [];
 					if (wanted.length === 0) return;
 					const snapshot = items;
+					busyRef.current = true;
+					loadSeq.current += 1;
 					setBusyAction("dismiss");
 					setResult(null);
 					setItems([]);
 					setPinnedId(null);
 					try {
-						await request(`${API}/dismiss`, {
+						const data = await request(`${API}/dismiss`, {
 							method: "POST",
 							headers: { "content-type": "application/json" },
 							body: JSON.stringify({ ids: wanted }),
 						});
+						setUndoCount(Number(data.undoCount) || 0);
+						setResult({ bad: false, text: t("ignoredAll", { n: wanted.length }) });
 					} catch (cause) {
 						setItems(snapshot);
 						setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
 					} finally {
+						busyRef.current = false;
 						setBusyAction(null);
 					}
 				},
 				[busy, items, t],
 			);
 
+			const undo = React.useCallback(
+				async () => {
+					if (busy || undoCount === 0) return;
+					busyRef.current = true;
+					loadSeq.current += 1;
+					setBusyAction("undo");
+					setResult(null);
+					let restored = false;
+					try {
+						await request(`${API}/undo`, { method: "POST" });
+						restored = true;
+					} catch (cause) {
+						setError(t("undoFailed", { message: String(cause?.message ?? cause) }));
+					}
+					busyRef.current = false;
+					try {
+						if (restored) await load(true);
+					} finally {
+						setBusyAction(null);
+					}
+				},
+				[busy, load, t, undoCount],
+			);
+
 			const openSession = React.useCallback(
-				(sessionId, itemId) => {
-					const target = items.find((entry) => entry.id === itemId) ?? null;
-					const turn = Number(target?.anchor?.turn ?? 0);
+				async (sessionId, itemId, anchor) => {
 					// 会话切换可能让组件重挂载，先把“面板开着 + 看的是哪条”同步写进模块状态。
 					panelState.open = true;
 					panelState.pinnedId = itemId ?? null;
 					setPinnedId(itemId ?? null);
-					rememberSession(sessionId);
-
+					setNotice(null);
+					panelState.notice = null;
+					if (itemId !== null && itemId !== undefined) markJumping(itemId);
+					let targetTurn = Number(anchor?.turn ?? 0) || 0;
+					let turnWasMissing = false;
+					try {
+						const query = new URLSearchParams({ sessionId });
+						if (targetTurn > 0) query.set("turn", String(targetTurn));
+						const located = await request(`${API}/locate?${query.toString()}`);
+						if (located?.sessionExists === false) {
+							markMissing(itemId);
+							if (itemId !== null && itemId !== undefined) clearJumping(itemId);
+							return;
+						}
+						// 会话恢复后先清掉旧的缺失标记；如果回合仍缺，下面会重新标记。
+						if (located?.sessionExists === true) clearMissing(itemId);
+						if (located?.turnCheckUnavailable === true) {
+							// 预检不可用只提示，不据此判定缺失。
+							const message = t("turnCheckUnavailable");
+							panelState.notice = message;
+							setNotice(message);
+						} else if (targetTurn > 0 && located?.turnExists === null) {
+							// 尾部窗口证明不了，交给下面按原回合尝试定位；不提前标缺失。
+						} else if (targetTurn > 0 && located?.turnExists === false) {
+							turnWasMissing = true;
+							markMissing(itemId);
+							targetTurn = Number(located?.latestTurn ?? 0) || 0;
+						}
+					} catch (cause) {
+						/* 预检失败不代表缺失：继续按原回合打开 */
+					}
+					// 最近点开过的会话排到最前；切换可能导致组件重挂载，顺序也写进模块级缓存。
+					markSessionOpened(sessionId);
+					bumpRecent((value) => value + 1);
 					let workspace = null;
 					try {
 						workspace = pluginCtx?.get?.("uiWorkspace") ?? null;
@@ -1025,22 +1595,25 @@ window.__ModuleLoader__.load({
 					if (workspace !== null && typeof workspace.openSession === "function") {
 						try {
 							workspace.openSession(sessionId);
-						} catch (cause) {
-							window.location.assign(`/?session=${encodeURIComponent(sessionId)}`);
+							revealTurn(targetTurn, sessionId, (found) => {
+								if (found) {
+									if (!turnWasMissing) clearMissing(itemId);
+								} else if (targetTurn > 0 && turnWasMissing) {
+									// 预检已确认缺失才落持久标记；定位超时可能只是加载慢。
+									markMissing(itemId);
+								}
+								if (itemId !== null && itemId !== undefined) clearJumping(itemId);
+							});
 							return;
+						} catch (cause) {
+							/* 回退到 URL 跳转 */
 						}
-					} else {
-						window.location.assign(`/?session=${encodeURIComponent(sessionId)}`);
-						return;
 					}
-					if (turn > 0) {
-						setJumpingId(itemId ?? null);
-						void jumpToTurn(turn, () => setJumpingId(null));
-					}
+					if (itemId !== null && itemId !== undefined) clearJumping(itemId);
+					window.location.assign(`/?session=${encodeURIComponent(sessionId)}`);
 				},
-				[items],
+				[t, markJumping, markMissing, clearMissing, clearJumping],
 			);
-
 			const copySuggestion = React.useCallback(
 				async (text) => {
 					try {
@@ -1065,6 +1638,8 @@ window.__ModuleLoader__.load({
 					const workspace = clientService("uiWorkspace");
 					if (workspace && typeof workspace.openSession === "function") {
 						try {
+							markSessionOpened(item.sessionId);
+							bumpRecent((value) => value + 1);
 							workspace.openSession(item.sessionId);
 						} catch (cause) {
 							/* 切不过去也继续尝试填当前会话 */
@@ -1089,7 +1664,9 @@ window.__ModuleLoader__.load({
 							prompt: text,
 							whenDraftExists: "keep",
 						});
-						if (first === "applied") return;
+						if (first === "applied") {
+							return;
+						}
 						if (first !== "preserved") throw new Error(String(first));
 						setPendingFill({
 							apply: () =>
@@ -1110,7 +1687,10 @@ window.__ModuleLoader__.load({
 				setPendingFill(null);
 				if (pending === null) return;
 				try {
-					pending.apply();
+					const result = pending.apply();
+					if (result !== "applied") {
+						setError(t("fillFailed", { message: String(result) }));
+					}
 				} catch (cause) {
 					setError(t("fillFailed", { message: String(cause?.message ?? cause) }));
 				}
@@ -1136,10 +1716,7 @@ window.__ModuleLoader__.load({
 							if (open) closePanel();
 							else {
 								setOpen(true);
-								void load(false);
-								window.setTimeout(() => {
-									void load(false, true);
-								}, 1200);
+								void load(true);
 							}
 						},
 					},
@@ -1204,18 +1781,19 @@ window.__ModuleLoader__.load({
 								busyAction,
 								error,
 								result,
+								notice,
+								missingIds,
 								pinnedId,
+								jumpingId,
+								undoCount,
 								onClose: closePanel,
 								onRefresh: () => load(true),
 								onOpen: openSession,
 								onDismiss: dismiss,
-								recentSessions,
-								jumpingId,
-								expandedId,
-								onToggleDetail: (id) => setExpandedId((current) => (current === id ? null : id)),
 								onSuggest: suggest,
 								onResume: restore,
 								onDismissAll: dismissAll,
+								onUndo: undo,
 							}),
 							document.body,
 						)
@@ -1228,6 +1806,8 @@ window.__ModuleLoader__.load({
 			const [state, setState] = React.useState("idle");
 			const timer = React.useRef(0);
 			const sessionId = props.sessionId;
+			const turn = Number(props.turn?.turn ?? props.turn ?? 0) || 0;
+			const seq = Number(props.seq ?? 0) || 0;
 
 			React.useEffect(
 				() => () => {
@@ -1247,8 +1827,9 @@ window.__ModuleLoader__.load({
 						headers: { "content-type": "application/json" },
 						body: JSON.stringify({
 							sessionId,
-							turn: typeof props.turn === "number" ? props.turn : undefined,
-							seq: typeof props.seq === "number" ? props.seq : undefined,
+							...(turn > 0
+								? { anchor: { turn, seq, at: Date.now(), kind: "user" } }
+								: {}),
 						}),
 					});
 					setState("done");
@@ -1343,15 +1924,21 @@ window.__ModuleLoader__.load({
 			apply,
 			__test: {
 				AutoResumeAction,
-				anchorLabel,
 				Row,
 				Panel,
-				groupBySession,
-				detailLines,
-				turnLabels,
+				groupSessions,
+				orderPending,
 				tagFor,
 				restorableItems,
+				anchorText,
+				revealTurn,
+				scrollTurnStart,
+				nudgeTurnRail,
 				nextStep,
+				splitKeywordLines,
+				joinKeywordLines,
+				readStoredMissing,
+				writeStoredMissing,
 			},
 		};
 	},

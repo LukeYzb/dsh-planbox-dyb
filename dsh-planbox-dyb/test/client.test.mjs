@@ -36,6 +36,9 @@ function loadClientModule() {
     querySelector() {
       return null;
     },
+    querySelectorAll() {
+      return [];
+    },
     createElement(tag) {
       return {
         tag,
@@ -50,7 +53,22 @@ function loadClientModule() {
       },
     },
   };
-  const window = { __ModuleLoader__: { load(definition) { window.definition = definition; } } };
+  const storage = new Map();
+  const window = {
+    __ModuleLoader__: {
+      load(definition) {
+        window.definition = definition;
+      },
+    },
+    localStorage: {
+      getItem(key) {
+        return storage.has(key) ? storage.get(key) : null;
+      },
+      setItem(key, value) {
+        storage.set(key, String(value));
+      },
+    },
+  };
   const run = new Function('window', 'document', source);
   run(window, fakeDocument);
   assert.ok(window.definition, 'client module registered through window.__ModuleLoader__');
@@ -62,16 +80,17 @@ function loadClientModule() {
     throw new Error(`unexpected module ${id}`);
   });
 
-  return { module, appended, fakeDocument };
+  return { module, appended, fakeDocument, window };
 }
 
 
 /** 带 hooks 的假 React + 强制 open=true：用来真正执行组件体，抓未定义引用这类运行时错误。 */
-function loadForRender(source) {
-  const patched = source.replace(
+function loadForRender(source, patches = []) {
+  let patched = source.replace(
     'const [open, setOpen] = React.useState(panelState.open);',
     'const [open, setOpen] = React.useState(true);',
   );
+  for (const [from, to] of patches) patched = patched.replace(from, to);
   const window = {
     __ModuleLoader__: {
       load(definition) {
@@ -130,7 +149,7 @@ test('client module declares the expected injection points', () => {
   assert.equal(typeof module.apply, 'function');
 });
 
-test('tagFor shows only manual registration as 已登记', () => {
+test('tagFor shows only manual registration as 手动', () => {
   const { module } = loadClientModule();
   const tagFor = module.__test?.tagFor;
   assert.equal(typeof tagFor, 'function');
@@ -150,46 +169,70 @@ test('tagFor shows only manual registration as 已登记', () => {
   });
 });
 
-test('groupBySession groups by session, orders by turn and recent visits', () => {
+test('groupSessions mixes manual/auto/interrupted per session, oldest turn first', () => {
   const { module } = loadClientModule();
-  const { groupBySession } = module.__test;
+  const groupSessions = module.__test?.groupSessions;
+  assert.equal(typeof groupSessions, 'function');
 
-  const items = [
-    { id: 'a', sessionId: 's1', turn: 3, updatedAt: 3, title: '会话一' },
-    { id: 'b', sessionId: 's2', turn: 1, updatedAt: 5, title: '会话二' },
-    { id: 'c', sessionId: 's1', turn: 1, updatedAt: 1, title: '会话一' },
-  ];
-  const groups = groupBySession(items, []);
-  assert.deepEqual(groups.map((group) => group.sessionId), ['s2', 's1']);
-  assert.deepEqual(groups[1].items.map((item) => item.id), ['c', 'a']);
+  const groups = groupSessions([
+    { id: 'manual-s1-t3', source: 'queue', origin: 'manual', sessionId: 's1', title: '会话 A', anchor: { turn: 3, at: 3_000 }, updatedAt: 300 },
+    { id: 'auto-s1', source: 'scan', sessionId: 's1', title: '会话 A', anchor: { turn: 3, at: 3_000 }, updatedAt: 500 },
+    { id: 'interrupt-s1', source: 'abnormal', sessionId: 's1', title: '会话 A', anchor: { turn: 5, at: 5_000 }, updatedAt: 400 },
+    { id: 'manual-s2-t1', source: 'queue', origin: 'manual', sessionId: 's2', title: '会话 B', anchor: { turn: 1, at: 1_000 }, updatedAt: 100 },
+  ]);
 
-  const recent = groupBySession(items, ['s1']);
-  assert.equal(recent[0].sessionId, 's1'); // 最近点开的会话优先
+  assert.deepEqual(
+    groups.map((group) => group.sessionId),
+    ['s1', 's2'],
+  );
+  assert.deepEqual(
+    groups[0].items.map((item) => item.id),
+    ['manual-s1-t3', 'auto-s1', 'interrupt-s1'],
+  );
+  assert.deepEqual(
+    groups[1].items.map((item) => item.id),
+    ['manual-s2-t1'],
+  );
 });
 
-test('detailLines renders prompt and snapshot fields', () => {
+test('groupSessions puts the most recently opened session first', () => {
   const { module } = loadClientModule();
-  const { detailLines } = module.__test;
-  const t = (key) => key;
-  const item = {
-    id: 'queue:1',
-    source: 'queue',
-    prompt: '把样式补完',
-    snippet: '摘要',
-    snapshot: {
-      nextSteps: ['第一步', '第二步'],
-      filesTouched: ['client.js'],
-      verifyCommand: 'npm test',
-      lastFailedCommand: 'node x.mjs',
-    },
-  };
-  const lines = detailLines(item, t);
-  const byKey = Object.fromEntries(lines.map((line) => [line.key, line.value]));
-  assert.equal(byKey.prompt, '把样式补完');
-  assert.match(byKey.steps, /1\. 第一步/);
-  assert.equal(byKey.files, 'client.js');
-  assert.equal(byKey.verify, 'npm test');
-  assert.equal(byKey.failed, 'node x.mjs');
+  const groups = module.__test.groupSessions(
+    [
+      { id: 's1', source: 'queue', origin: 'manual', sessionId: 's1', title: '较早的任务会话', updatedAt: 1_000 },
+      { id: 's2', source: 'queue', origin: 'manual', sessionId: 's2', title: '较新的任务会话', updatedAt: 2_000 },
+    ],
+    new Map([['s1', 5_000]]),
+  );
+  assert.deepEqual(
+    groups.map((group) => group.sessionId),
+    ['s1', 's2'],
+  );
+});
+
+test('orderPending pins the viewed item above session groups', () => {
+  const { module } = loadClientModule();
+  const orderPending = module.__test?.orderPending;
+  assert.equal(typeof orderPending, 'function');
+
+  const items = [
+    { id: 'manual-s1', source: 'queue', origin: 'manual', sessionId: 's1', title: '会话 A', anchor: { turn: 2 }, updatedAt: 200 },
+    { id: 'auto-s1', source: 'scan', sessionId: 's1', title: '会话 A', anchor: { turn: 3 }, updatedAt: 300 },
+    { id: 'interrupt-s1', source: 'abnormal', sessionId: 's1', title: '会话 A', anchor: { turn: 4 }, updatedAt: 400 },
+  ];
+  const ordered = orderPending(items, 'auto-s1');
+  assert.equal(ordered.pinned.id, 'auto-s1');
+  assert.deepEqual(
+    ordered.sessions[0].items.map((item) => item.id),
+    ['manual-s1', 'interrupt-s1'],
+  );
+
+  const none = orderPending(items, null);
+  assert.equal(none.pinned, null);
+  assert.equal(
+    none.sessions.reduce((sum, group) => sum + group.items.length, 0),
+    items.length,
+  );
 });
 
 test('Row renders both row actions without relying on missing props', () => {
@@ -210,9 +253,9 @@ test('Row renders both row actions without relying on missing props', () => {
 
   const tree = Row({ item, t, busy: true, onOpen() {}, onDismiss() {} });
   assert.equal(tree.type, 'div');
-  assert.equal(tree.props['data-expanded'], undefined);
-  const expandedTree = Row({ item, t, busy: false, expanded: true, onOpen() {}, onDismiss() {} });
-  assert.equal(expandedTree.props['data-expanded'], 'true');
+  assert.equal(tree.props['data-pinned'], undefined);
+  const pinnedTree = Row({ item, t, busy: false, pinned: true, onOpen() {}, onDismiss() {} });
+  assert.equal(pinnedTree.props['data-pinned'], 'true');
   const actions = tree.children[1];
   assert.equal(actions.props.className, 'dpb-row-actions');
   assert.deepEqual(
@@ -221,6 +264,32 @@ test('Row renders both row actions without relying on missing props', () => {
   );
   assert.equal(actions.children[0].props.disabled, true); // 忙碌时「建议」也禁用
   assert.equal(actions.children[2].props.disabled, true);
+});
+
+
+test('Row shows the conversation anchor in its meta line', () => {
+  const { module } = loadClientModule();
+  const Row = module.__test.Row;
+  const t = (key) => key;
+  const tree = Row({
+    item: {
+      id: 'queue:1',
+      source: 'queue',
+      sessionId: 'session-1',
+      title: '任务',
+      prompt: '续跑说明',
+      updatedAt: Date.now(),
+      anchor: { turn: 3, seq: 12, at: Date.now() },
+    },
+    t,
+    busy: false,
+    onOpen() {},
+    onDismiss() {},
+  });
+  const meta = tree.children[0].children[3];
+  assert.equal(meta.props.className, 'dpb-meta');
+  assert.equal(meta.children[0].props.className, 'dpb-anchor');
+  assert.deepEqual(meta.children[0].children, ['anchorTurnSeq']);
 });
 
 
@@ -285,7 +354,7 @@ test('apply registers the footer entry and the turn-tail entry', () => {
   assert.match(appended[0].textContent, /\.dpb-tail-btn/);
 });
 
-test('clicking the row opens the session while row actions stay isolated', () => {
+test('clicking the row opens the session while the detail button toggles details', () => {
   const { module } = loadClientModule();
   const Row = module.__test?.Row;
   assert.equal(typeof Row, 'function');
@@ -302,20 +371,23 @@ test('clicking the row opens the session while row actions stay isolated', () =>
   };
   const opened = [];
   const dismissed = [];
+  const details = [];
   const tree = Row({
     item,
     t,
     onOpen: (sessionId, id) => opened.push([sessionId, id]),
     onDismiss: (id) => dismissed.push(id),
+    onDetail: (target) => details.push(target.id),
   });
 
   assert.equal(tree.props.role, 'button');
   assert.equal(tree.props.tabIndex, 0);
   assert.equal(tree.props['aria-label'], 'view');
 
-  // 点整行 = 点「查看」
+  // 点整行仍跳会话
   tree.props.onClick({});
   assert.deepEqual(opened, [['session-1', 'queue:1']]);
+  assert.deepEqual(details, []);
 
   // 键盘：Enter / 空格触发，其它键不拦截
   let prevented = 0;
@@ -338,26 +410,150 @@ test('clicking the row opens the session while row actions stay isolated', () =>
     onOpen: (sessionId, id) => opened.push([sessionId, id]),
     onDismiss: (id) => dismissed.push(id),
     onSuggest: (target) => suggested.push(target.id),
+    onDetail: (target) => details.push(target.id),
   }).children[1];
   withSuggest.children[0].props.onClick({ stopPropagation: () => stopped.push('suggest') });
   assert.deepEqual(suggested, ['queue:1']);
 
-  const toggled = [];
-  const withDetail = Row({
-    item,
-    t,
-    onOpen: (sessionId, id) => opened.push([sessionId, id]),
-    onDismiss: (id) => dismissed.push(id),
-    onSuggest: (target) => suggested.push(target.id),
-    onToggleDetail: (id) => toggled.push(id),
-  }).children[1];
-  withDetail.children[1].props.onClick({ stopPropagation: () => stopped.push('detail') });
+  actions.children[1].props.onClick({ stopPropagation: () => stopped.push('view') });
   actions.children[2].props.onClick({ stopPropagation: () => stopped.push('dismiss') });
 
-  assert.deepEqual(stopped, ['suggest', 'detail', 'dismiss']);
-  assert.deepEqual(toggled, ['queue:1']); // 「详情」只展开，不跳转
+  assert.deepEqual(stopped, ['suggest', 'view', 'dismiss']);
   assert.deepEqual(dismissed, ['queue:1']);
-  assert.equal(opened.length, 3); // 行内按钮都不会误触发整行跳转
+  assert.deepEqual(details, ['queue:1']);
+  assert.equal(opened.length, 3);
+});
+
+test('anchorText labels the task conversation anchor', () => {
+  const { module } = loadClientModule();
+  const { anchorText } = module.__test;
+  const t = (key, vars) => `${key}:${JSON.stringify(vars ?? {})}`;
+
+  assert.equal(anchorText(t, { anchor: { turn: 3, seq: 12 } }), 'anchorTurnSeq:{"turn":3,"seq":12}');
+  assert.equal(anchorText(t, { anchor: { turn: 3 } }), 'anchorTurn:{"turn":3}');
+  assert.equal(anchorText(t, { anchor: { seq: 12 } }), 'anchorSeq:{"seq":12}');
+  assert.equal(anchorText(t, {}), '');
+});
+
+test('scrollTurnStart scrolls the first node after the previous turn boundary', () => {
+  const { module, fakeDocument } = loadClientModule();
+  let scrolled = null;
+  const first = {
+    previousElementSibling: null,
+    scrollIntoView: () => {
+      scrolled = 'first';
+    },
+  };
+  const middle = {
+    previousElementSibling: first,
+    matches: () => false,
+  };
+  const tail = {
+    previousElementSibling: middle,
+    matches: () => false,
+  };
+  fakeDocument.querySelector = () => tail;
+
+  assert.equal(module.__test.scrollTurnStart(3), true);
+  assert.equal(scrolled, 'first');
+});
+
+test('revealTurn clicks the matching DSH turn navigator button', () => {
+  const { module, fakeDocument } = loadClientModule();
+  const previousSetTimeout = globalThis.setTimeout;
+  let clicked = 0;
+  let finished = 0;
+  fakeDocument.querySelector = () => null;
+  fakeDocument.querySelectorAll = () => [
+    {
+      getAttribute: () => '跳转到第 3 轮',
+      click: () => {
+        clicked += 1;
+      },
+    },
+  ];
+  globalThis.setTimeout = (callback) => {
+    callback();
+    return 0;
+  };
+  try {
+    module.__test.revealTurn(3, undefined, () => {
+      finished += 1;
+    });
+    assert.equal(clicked, 1);
+    assert.equal(finished, 1);
+  } finally {
+    globalThis.setTimeout = previousSetTimeout;
+  }
+});
+
+test('revealTurn reports failure when the target session never renders', () => {
+  const { module, fakeDocument } = loadClientModule();
+  const previousSetTimeout = globalThis.setTimeout;
+  let result = null;
+  fakeDocument.querySelector = () => null;
+  fakeDocument.querySelectorAll = () => [];
+  globalThis.setTimeout = (callback) => {
+    callback();
+    return 0;
+  };
+  try {
+    module.__test.revealTurn(3, 'missing-session', (found) => {
+      result = found;
+    });
+    assert.equal(result, false);
+  } finally {
+    globalThis.setTimeout = previousSetTimeout;
+  }
+});
+
+test('nudgeTurnRail scrolls the virtual turn rail toward the target turn', () => {
+  const { module } = loadClientModule();
+  const scroller = {
+    scrollHeight: 1_000,
+    clientHeight: 100,
+    scrollTop: 0,
+    style: { overflowY: 'auto' },
+    parentElement: null,
+  };
+  const button = {
+    parentElement: scroller,
+    getAttribute(name) {
+      if (name === 'data-index') return '60';
+      if (name === 'aria-label') return '跳转到第 61 轮';
+      return null;
+    },
+  };
+  const root = {
+    querySelectorAll: () => [button],
+  };
+  assert.equal(module.__test.nudgeTurnRail(root, 69), true);
+  assert.ok(scroller.scrollTop > 0);
+});
+
+test('Row shows the animated jumping indicator next to the tag', () => {
+  const { module } = loadClientModule();
+  const tree = module.__test.Row({
+    item: {
+      id: 'queue:1',
+      source: 'queue',
+      origin: 'manual',
+      sessionId: 'session-1',
+      title: '任务',
+      prompt: '说明',
+      updatedAt: Date.now(),
+    },
+    t: (key) => key,
+    busy: false,
+    jumping: true,
+    onOpen() {},
+    onDismiss() {},
+  });
+  const head = tree.children[0].children[0];
+  const jumping = head.children.find((child) => child?.props?.className === 'dpb-jumping');
+  assert.ok(jumping);
+  assert.equal(jumping.children[0], 'jumping');
+  assert.equal(jumping.children[1].props.className, 'dpb-dots');
 });
 
 test('restorableItems only picks abnormally interrupted sessions', () => {
@@ -433,15 +629,85 @@ test('Row surfaces the first next step when a snapshot exists', () => {
   assert.match(next.full, /文件：client\.js/);
   assert.match(next.full, /验证：node test\/host\.test\.mjs/);
 
-  const row = Row({ item, t, onOpen() {}, onDismiss() {} });
+  const row = Row({ item, t, expanded: true, onOpen() {}, onDismiss() {} });
   const nextNode = row.children[0].children.find(
     (child) => child && child.props && child.props.className === 'dpb-next',
   );
   assert.ok(nextNode, 'next-step line is rendered');
-  assert.equal(nextNode.props.title, next.full);
+  const detailNode = row.children[0].children.find(
+    (child) => child && child.props && child.props.className === 'dpb-detail',
+  );
+  assert.ok(detailNode, 'details are rendered on demand');
+  assert.match(detailNode.children[0].children.join(''), /2\. 重跑测试/);
 
   assert.equal(nextStep({ ...base, snapshot: null }), null);
   assert.equal(nextStep({ ...base, snapshot: { nextSteps: [] } }), null);
+});
+
+test('keyword textarea helpers trim, drop blanks and join with newlines', () => {
+  const { module } = loadClientModule();
+  const { splitKeywordLines, joinKeywordLines } = module.__test;
+  const nl = String.fromCharCode(10);
+  assert.deepEqual(splitKeywordLines(' 重启后继续' + nl + nl + '不用重启 ' + String.fromCharCode(13) + nl), ['重启后继续', '不用重启']);
+  assert.equal(joinKeywordLines([' 重启后继续 ', '', '不用重启']), '重启后继续' + nl + '不用重启');
+  assert.deepEqual(splitKeywordLines(null), []);
+  assert.equal(joinKeywordLines(null), '');
+});
+
+test('the keyword settings view renders two textareas', () => {
+  const module = loadForRender(source, [
+    [
+      'const [settingsOpen, setSettingsOpen] = React.useState(false);',
+      'const [settingsOpen, setSettingsOpen] = React.useState(true);',
+    ],
+  ]);
+  const Action = module.__test.AutoResumeAction;
+  const tree = Action({ wide: true });
+  const found = [];
+  const visit = (node) => {
+    if (node === null || node === undefined) return;
+    if (Array.isArray(node)) {
+      for (const child of node) visit(child);
+      return;
+    }
+    if (typeof node !== 'object') return;
+    if (node.type === 'textarea') found.push(node);
+    if (typeof node.type === 'function') {
+      visit(node.type(node.props));
+      return;
+    }
+    for (const child of node.children ?? []) visit(child);
+  };
+  visit(tree);
+  assert.equal(found.length, 2);
+  assert.ok(found.every((node) => typeof node.props?.value === 'string'));
+});
+
+test('Row shows the red missing badge next to the type tag', () => {
+  const { module } = loadClientModule();
+  const item = {
+    id: 'queue:missing',
+    source: 'queue',
+    origin: 'manual',
+    sessionId: 'gone',
+    title: '已删会话',
+    prompt: '继续',
+    snippet: '继续',
+    updatedAt: 1,
+  };
+  const tree = module.__test.Row({
+    item,
+    t: (key) => key,
+    missing: true,
+    onOpen() {},
+    onDismiss() {},
+  });
+  const rowHead = tree.children[0].children[0];
+  const badge = rowHead.children.find(
+    (child) => child && child.props && child.props.className === 'dpb-missing',
+  );
+  assert.ok(badge, 'missing badge rendered');
+  assert.equal(badge.children[0], 'missing');
 });
 
 test('the sidebar entry and its panel render without throwing', () => {
@@ -453,54 +719,7 @@ test('the sidebar entry and its panel render without throwing', () => {
   assert.doesNotThrow(() => renderTree(Action({ wide: true })));
 });
 
-test('anchorLabel renders the conversation turn and message seq', () => {
-  const { module } = loadClientModule();
-  const { anchorLabel } = module.__test;
-  const t = (key, params) =>
-    key === 'turnWithSeq' ? `第 ${params.n} 轮 · #${params.seq}` : `第 ${params.n} 轮`;
-
-  assert.equal(anchorLabel({ anchor: { turn: 2, seq: 12 } }, t), '第 2 轮 · #12');
-  assert.equal(anchorLabel({ anchor: { turn: 3, seq: 0 } }, t), '第 3 轮');
-  assert.equal(anchorLabel({ anchor: null }, t), '');
-  assert.equal(anchorLabel({}, t), '');
-});
-
-test('Row renders the anchor chip when the item has one', () => {
-  const { module } = loadClientModule();
-  const Row = module.__test.Row;
-  const t = (key) => (key === 'turnWithSeq' ? '第 2 轮 · #12' : key);
-  const item = {
-    id: 'queue:1',
-    source: 'queue',
-    origin: 'manual',
-    sessionId: 's1',
-    title: '标题',
-    prompt: '说明',
-    snippet: '详情',
-    updatedAt: 1,
-    anchor: { turn: 2, seq: 12, at: 1, messageId: 'm1' },
-  };
-  const tree = Row({ item, t, onOpen() {}, onDismiss() {} });
-  const meta = tree.children[0].children.find(
-    (child) => child && child.props && child.props.className === 'dpb-meta',
-  );
-  assert.ok(meta, 'meta row exists');
-  const chip = meta.children.find(
-    (child) => child && child.props && child.props.className === 'dpb-anchor',
-  );
-  assert.ok(chip, 'anchor chip rendered');
-  assert.equal(chip.children[0], '第 2 轮 · #12');
-});
-
-test('turnLabels covers Chinese and English turn navigation labels', () => {
-  const { module } = loadClientModule();
-  const labels = module.__test.turnLabels(7);
-  assert.ok(labels.includes('跳转到第 7 轮'));
-  assert.ok(labels.includes('加载并跳转到第 7 轮'));
-  assert.ok(labels.some((label) => /turn 7/i.test(label)));
-});
-
-test('Row shows the jumping indicator while navigating', () => {
+test('expanded detail does not repeat snapshot metadata', () => {
   const { module } = loadClientModule();
   const Row = module.__test.Row;
   const t = (key) => key;
@@ -511,15 +730,37 @@ test('Row shows the jumping indicator while navigating', () => {
     sessionId: 's1',
     title: '标题',
     prompt: '说明',
-    snippet: '详情',
+    snippet: '摘要',
     updatedAt: 1,
-    anchor: { turn: 2, seq: 5 },
+    snapshot: {
+      nextSteps: ['补样式', '重跑测试'],
+      filesTouched: ['client.js'],
+      verifyCommand: 'npm test',
+      lastFailedCommand: 'node broken.mjs',
+    },
   };
-  const tree = Row({ item, t, jumping: true, onOpen() {}, onDismiss() {} });
-  const head = tree.children[0].children[0];
-  const chip = head.children.find(
-    (child) => child && child.props && child.props.className === 'dpb-jumping',
+  const tree = Row({ item, t, expanded: true, onOpen() {}, onDismiss() {} });
+  const main = tree.children[0];
+  const detail = main.children.find(
+    (child) => child && child.props && child.props.className === 'dpb-detail',
   );
-  assert.ok(chip, 'jumping chip rendered');
-  assert.equal(chip.children[0], 'jumping');
+  assert.ok(detail, 'detail block rendered');
+  const text = detail.children[0].children[0];
+  const count = (needle) => text.split(needle).length - 1;
+  assert.equal(count('验证'), 1, text);
+  assert.equal(count('上次失败'), 1, text);
+  assert.equal(count('client.js'), 1, text);
+});
+
+test('missing badges expire and legacy string entries still load', () => {
+  const { module, window } = loadClientModule();
+  const { readStoredMissing } = module.__test;
+  const key = 'dsh-planbox-dyb:missing';
+
+  window.localStorage.setItem(key, JSON.stringify([{ id: 'old', at: 1 }]));
+  assert.equal(readStoredMissing().size, 0);
+
+  window.localStorage.setItem(key, JSON.stringify(['legacy-id']));
+  const legacy = readStoredMissing();
+  assert.equal(legacy.has('legacy-id'), true);
 });
