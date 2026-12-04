@@ -18,6 +18,25 @@
 - 功能先落 `snbc_win`，Windows 通过后交 macOS 验证；Mac 拉 `snbc_win` 合并到 `mac` 修改/验证；通过后合并 `mac` 到 `main`，从 `main` 的 `dsh-planbox-dyb/` 打包
 - 普通使用/发布取 `main`，Windows 开发取 `snbc_win`，macOS 验证取 `mac`
 
+## 分支同步
+
+```bash
+# Windows 开发
+git fetch origin
+git switch snbc_win
+git pull --ff-only
+
+# Mac 验证：先合并最新 snbc_win
+git switch mac
+git pull --ff-only
+git merge origin/snbc_win
+
+# Mac 通过后合并到 main，并从 main 打包
+git switch main
+git pull --ff-only
+git merge --no-ff mac
+```
+
 ## 安装
 
 macOS / Linux：

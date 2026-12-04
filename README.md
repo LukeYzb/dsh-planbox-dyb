@@ -60,7 +60,7 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 | [OPERATIONS.md](./OPERATIONS.md) | 运行组成、配置、日志排查、安全隐私、兼容性 |
 | [RELEASE.md](./RELEASE.md) | 发布状态、验证记录、剩余检查清单、打包流程 |
 | [CHANGELOG.md](./CHANGELOG.md) | 版本变更 |
-| [BRANCH-LOG.md](./BRANCH-LOG.md) | 0.9.0 分支逐次修改与同步命令 |
+| [dsh-planbox-dyb/HANDOFF.md](./dsh-planbox-dyb/HANDOFF.md) | 分支拓扑、同步命令、设备交接 |
 | [NEW-DEVICE.md](./NEW-DEVICE.md) | 新设备接入（SSH、clone、安装、验证） |
 | [ORIGIN.md](./ORIGIN.md) | 来源、公开时间线、原创性与权属说明 |
 | [CONTRIBUTING.md](./CONTRIBUTING.md) | 贡献许可、DCO、测试要求 |
