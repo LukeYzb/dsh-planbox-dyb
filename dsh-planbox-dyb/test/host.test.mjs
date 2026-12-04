@@ -16,6 +16,8 @@ import {
   DEFAULT_CONFIG,
   deferTask,
   deferFromSession,
+  detectResumePlugins,
+  filterUnchangedAnchors,
   fuzzyKeywordIn,
   idleState,
   isAutoPrompt,
@@ -2256,6 +2258,7 @@ test('boot auto-resume runs once per process', async () => {
     bootId: 'boot-1',
     listed: { items: [] },
     pending,
+    resumable: pending.items,
     resume: async () => {
       resumed += 1;
       return { resumed: 1, failed: 0 };
@@ -2268,6 +2271,7 @@ test('boot auto-resume runs once per process', async () => {
     bootId: 'boot-1',
     listed: { items: [] },
     pending,
+    resumable: pending.items,
     resume: async () => {
       resumed += 1;
       return { resumed: 1, failed: 0 };
@@ -2395,4 +2399,71 @@ test('auto restart skips busy sessions and empty lists', async () => {
   assert.deepEqual(exits, []);
   assert.equal(pendingFingerprint([{ id: 'a', updatedAt: 1 }]), pendingFingerprint([{ id: 'a', updatedAt: 1 }]));
   assert.notEqual(pendingFingerprint([{ id: 'a', updatedAt: 1 }]), pendingFingerprint([{ id: 'a', updatedAt: 2 }]));
+});
+
+test('detectResumePlugins finds other resume bundles only', () => {
+  assert.deepEqual(
+    detectResumePlugins(['dsh-planbox-dyb', 'dsh-auto-resume', 'dsh-continue-helper', 'unrelated']),
+    ['dsh-auto-resume', 'dsh-continue-helper'],
+  );
+  assert.deepEqual(detectResumePlugins(undefined), []);
+  assert.deepEqual(detectResumePlugins(['plain-name']), []);
+});
+
+test('auto features stay disabled when another resume plugin is installed', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  store.conflictPlugins = ['dsh-auto-resume'];
+
+  const boot = await autoResumeOnBoot({}, store, {
+    bootId: 'boot-conflict',
+    listed: { items: [] },
+    pending: { items: [{ id: 'scan:a', updatedAt: 1 }] },
+    resume: async () => {
+      throw new Error('must not resume when another plugin is present');
+    },
+  });
+  assert.equal(boot.skipped, 'conflict');
+  assert.deepEqual(boot.plugins, ['dsh-auto-resume']);
+
+  const tick = await autoRestartTick({}, store, { now: 10_000_000 });
+  assert.equal(tick.action, 'conflict');
+});
+
+test('auto-resume skips sessions that already moved past their anchor', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [
+    { id: 'scan:a', sessionId: 'a', anchor: { seq: 5 }, updatedAt: 1 },
+    { id: 'scan:b', sessionId: 'b', anchor: { seq: 5 }, updatedAt: 2 },
+  ];
+  let resumedIds = null;
+  const result = await autoResumeOnBoot({}, store, {
+    bootId: 'boot-anchor',
+    listed: { items: [] },
+    pending: { items },
+    events: async (sessionId) => ({
+      records:
+        sessionId === 'a'
+          ? [{ event: { seq: 5 } }]
+          : [{ event: { seq: 5 } }, { event: { seq: 9 } }],
+    }),
+    resume: async (_ctx, _store, opts) => {
+      resumedIds = opts.ids;
+      return { resumed: opts.ids.length, failed: 0 };
+    },
+  });
+  assert.deepEqual(resumedIds, ['scan:a']);
+  assert.equal(result.resumed, 1);
+});
+
+test('filterUnchangedAnchors keeps sessions whose events are unreadable', async () => {
+  const kept = await filterUnchangedAnchors({}, [
+    { id: 'scan:x', sessionId: 'x', anchor: { seq: 3 } },
+  ], {
+    events: async () => {
+      throw new Error('unavailable');
+    },
+  });
+  assert.deepEqual(kept, []);
 });

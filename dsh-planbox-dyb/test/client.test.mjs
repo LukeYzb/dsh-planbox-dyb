@@ -861,3 +861,56 @@ test('panel renders the auto-continue switch with aria state', () => {
     assert.equal(typeof switches[0].props.onClick, 'function');
   }
 });
+
+test('panel shows a conflict banner when another resume plugin is installed', () => {
+  const module = loadForRender(source);
+  const Panel = module.__test.Panel;
+  const base = {
+    t: (key) => key,
+    items: [],
+    loading: false,
+    busy: null,
+    busyAction: null,
+    error: null,
+    result: null,
+    notice: null,
+    missingIds: new Set(),
+    pinnedId: null,
+    jumpingId: null,
+    undoCount: 0,
+    onClose() {},
+    onRefresh() {},
+    onResume() {},
+    onOpen() {},
+    onDismiss() {},
+    onSuggest() {},
+    onDismissAll() {},
+    onUndo() {},
+    onToggleAutoResume() {},
+  };
+  const findBanner = (node, found = []) => {
+    if (node === null || node === undefined) return found;
+    if (Array.isArray(node)) {
+      for (const child of node) findBanner(child, found);
+      return found;
+    }
+    if (typeof node !== 'object') return found;
+    if (node.props?.className === 'dpb-banner') found.push(node);
+    for (const child of node.children ?? []) findBanner(child, found);
+    return found;
+  };
+  const tree = Panel({
+    ...base,
+    auto: {
+      autoResume: true,
+      idleMinutes: 10,
+      supervisor: false,
+      pendingRestart: false,
+      restartBlocked: false,
+      conflictPlugins: ['dsh-auto-resume'],
+    },
+  });
+  const banners = findBanner(tree);
+  assert.equal(banners.length, 1);
+  assert.equal(banners[0].children[0], 'autoConflict');
+});

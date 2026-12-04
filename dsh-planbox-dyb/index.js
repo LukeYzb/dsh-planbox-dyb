@@ -1699,6 +1699,64 @@ function writeAutoRun(store, value) {
   }
 }
 
+/**
+ * 检测可能和本插件抢着续跑的其他插件。
+ * @param {string[]} bundles - profile 已加载的 bundle 名。
+ * @param {string} [self] - 本插件包名。
+ * @returns {string[]} 疑似续跑插件。
+ */
+export function detectResumePlugins(bundles, self = 'dsh-planbox-dyb') {
+  return (Array.isArray(bundles) ? bundles : []).filter(
+    (name) =>
+      typeof name === 'string' &&
+      name !== self &&
+      /(auto[-_]?resume|auto[-_]?continue|resume|continue)/i.test(name),
+  );
+}
+
+/**
+ * 只保留“锚点之后没有任何新消息”的条目：别的插件已经续跑过的会话直接跳过。
+ * @param {object} ctx - 宿主上下文。
+ * @param {object[]} items - 待续条目。
+ * @param {object} [options] - 测试注入（events）。
+ * @returns {Promise<object[]>} 仍可安全续跑的条目。
+ */
+export async function filterUnchangedAnchors(ctx, items, options = {}) {
+  const list = Array.isArray(items) ? items : [];
+  const events = options.events ?? ((sessionId) =>
+    ctx.sessionController.events(
+      { address: { kind: 'session', sessionId }, maxMessages: 80 },
+      withTimeout(undefined, 8_000),
+    ));
+  const bySession = new Map();
+  for (const item of list) {
+    const sessionId = item?.sessionId;
+    if (typeof sessionId !== 'string' || sessionId === '') continue;
+    if (!bySession.has(sessionId)) bySession.set(sessionId, []);
+    bySession.get(sessionId).push(item);
+  }
+  const keep = [];
+  for (const [sessionId, group] of bySession) {
+    let latestSeq = 0;
+    try {
+      const page = await events(sessionId);
+      for (const record of page?.records ?? []) {
+        const seq = Number(record?.event?.seq ?? record?.seq ?? 0);
+        if (seq > latestSeq) latestSeq = seq;
+      }
+    } catch {
+      // 读不到会话时保守跳过，避免和别的插件抢着发。
+      continue;
+    }
+    for (const item of group) {
+      const anchorSeq = Number(item?.anchor?.seq ?? 0);
+      if (anchorSeq > 0 && latestSeq > anchorSeq) continue;
+      keep.push(item);
+    }
+  }
+  return keep;
+}
+
 /** 待续任务指纹：id + updatedAt，用来避免同一批任务反复重启。 */
 export function pendingFingerprint(items) {
   if (!Array.isArray(items)) return '';
@@ -1740,6 +1798,9 @@ async function waitForSessions(ctx, options = {}) {
 export async function autoResumeOnBoot(ctx, store, options = {}) {
   const config = store.config();
   if (config.autoResume !== true) return { skipped: 'disabled' };
+  if (Array.isArray(store.conflictPlugins) && store.conflictPlugins.length > 0) {
+    return { skipped: 'conflict', plugins: store.conflictPlugins };
+  }
   const bootId = options.bootId ?? PROCESS_BOOT_ID;
   const state = readAutoRun(store);
   if (state.bootId === bootId) return { skipped: 'already-ran' };
@@ -1757,8 +1818,20 @@ export async function autoResumeOnBoot(ctx, store, options = {}) {
       writeAutoRun(store, { bootId, ranAt: Date.now(), status: 'empty', fingerprint: '' });
       return { resumed: 0, failed: 0, items: 0 };
     }
+    const resumable = Object.hasOwn(options, 'resumable')
+      ? options.resumable
+      : await filterUnchangedAnchors(ctx, items, options);
+    if (!Array.isArray(resumable) || resumable.length === 0) {
+      writeAutoRun(store, {
+        bootId,
+        ranAt: Date.now(),
+        status: 'skipped-advanced',
+        fingerprint: pendingFingerprint(items),
+      });
+      return { resumed: 0, failed: 0, items: items.length, skipped: 'advanced' };
+    }
     const resume = options.resume ?? resumeSelected;
-    const result = await resume(ctx, store, { all: true });
+    const result = await resume(ctx, store, { ids: resumable.map((item) => item.id), all: false });
     writeAutoRun(store, {
       bootId,
       ranAt: Date.now(),
@@ -1828,6 +1901,9 @@ function spawnRelaunchScript() {
 export async function autoRestartTick(ctx, store, options = {}) {
   const config = store.config();
   if (config.autoResume !== true) return { action: 'disabled' };
+  if (Array.isArray(store.conflictPlugins) && store.conflictPlugins.length > 0) {
+    return { action: 'conflict', plugins: store.conflictPlugins };
+  }
   const now = Number(options.now ?? Date.now());
   const state = readAutoRun(store);
   if (typeof state.pendingFingerprint === 'string' && state.pendingFingerprint !== '') {
@@ -2084,6 +2160,7 @@ export function registerRoutes(ctx, store, connection) {
             supervisor: process.env.DSH_PLANBOX_SUPERVISOR === '1',
             pendingRestart: typeof auto.pendingFingerprint === 'string' && auto.pendingFingerprint !== '',
             restartBlocked: auto.restartBlocked === true,
+            conflictPlugins: Array.isArray(store.conflictPlugins) ? store.conflictPlugins : [],
           });
         } catch (error) {
           return json(500, { ok: false, message: String(error?.message ?? error) });
@@ -2479,6 +2556,9 @@ export function createToolDefinitions(ctx, store) {
  */
 export function apply(ctx) {
   const store = createStore({ dataDir: process.env.DSH_PLANBOX_DIR || undefined });
+  // 市面上已有续跑类插件：检测到就停用自动继续，避免两边同时给同一会话发续跑提示。
+  const profileContext = ctx.get?.('profileContext');
+  store.conflictPlugins = detectResumePlugins(profileContext?.startedBundles);
   const connection = ctx.get?.('connection') ?? ctx.connection;
 
   if (connection?.fetch?.register) {

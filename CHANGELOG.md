@@ -19,6 +19,7 @@
 - 配置升级到 v5：`autoResume`、`idleMinutes`；`POST /api/planbox/config` 改为字段级合并，只改开关不会覆盖关键词；
 - 重启路径：`DSH_PLANBOX_SUPERVISOR=1` 时以退出码 75 交给 `scripts/planbox-supervise.sh|.ps1` 拉起；否则用内置 `scripts/planbox-relaunch.mjs`（等旧进程退出后按原 argv 重启）；
 - `auto-run.json` 防循环：`bootId`（每进程一次）、`fingerprint`（同批任务只重启一次）、`restartBlocked`；
+- 冲突避免：检测到其它续跑插件时自动继续停用；锚点之后已有新消息的会话跳过，避免重复发送；
 - 首次开启弹确认（费用与重启说明）；无可用重启方式时面板显示横幅。
 
 ### 修复
