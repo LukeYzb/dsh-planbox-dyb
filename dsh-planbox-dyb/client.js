@@ -221,6 +221,12 @@ window.__ModuleLoader__.load({
 				.join("\n");
 		}
 
+		function resumeButtonLabel(t, busy, busyAction, count) {
+			if (busy && busyAction === "resume") return t("resuming");
+			if (busy && busyAction === "dismiss") return t("processing");
+			return `${t("resumeAll")}${count > 0 ? `（${count}）` : ""}`;
+		}
+
 		const ICON = h(
 			"svg",
 			{ viewBox: "0 0 16 16", width: 16, height: 16, fill: "none", "aria-hidden": true },
@@ -1224,15 +1230,7 @@ window.__ModuleLoader__.load({
 											title: interrupted.length === 0 ? t("noInterrupted") : undefined,
 											onClick: () => onResume(interrupted.map((item) => item.id)),
 										},
-										busy
-											? t(
-													busyAction === "dismiss"
-														? "processing"
-														: busyAction === "undo"
-															? "undoing"
-															: "resuming",
-												)
-											: `${t("resumeAll")}${interrupted.length === 0 ? "" : `（${interrupted.length}）`}`,
+										resumeButtonLabel(t, busy, busyAction, interrupted.length),
 									),
 								),
 							),
@@ -1907,6 +1905,7 @@ window.__ModuleLoader__.load({
 				nextStep,
 				splitKeywordLines,
 				joinKeywordLines,
+				resumeButtonLabel,
 			},
 		};
 	},
