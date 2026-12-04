@@ -30,13 +30,13 @@ dsh plugin --profile web add dsh-planbox-dyb
 
 ## 界面示意
 
-以下为 0.8.7 模拟数据界面示意，不是实机会话截图；0.9.0 的设置/撤回尚未展示。
+以下为 0.9.0 模拟数据界面示意，不是实机会话截图。
 
-![面板总览](assets/screenshots/01-panel.png)
+![面板总览](assets/screenshots/01-panel.zh.png)
 
-![详情展开](assets/screenshots/02-detail.png)
+![详情展开](assets/screenshots/02-detail.zh.png)
 
-![建议填入](assets/screenshots/03-suggestion.png)
+![建议填入](assets/screenshots/03-suggestion.zh.png)
 
 面板里的三类任务：
 
@@ -87,6 +87,16 @@ Restart DSH and refresh the page.
 5. Click **Restore interrupted** to send `继续` to **every interrupted task currently listed**; delivered records are removed, and completion is not tracked.
 6. **Dismiss** / **Ignore all** both add a persistent undo step (up to 100); use **Undo** in the footer to restore the last one. Ignore-all no longer asks for confirmation.
 7. Click the gear to edit trigger words and exclude words (one per line). They are saved to `~/.dsh/planbox/config.json` and apply on the next scan; jump preflight keeps missing sessions in place and falls back to the latest turn when an anchor is gone.
+
+### Interface illustration
+
+Synthetic data, not a real session capture.
+
+![Plan tasks overview](assets/screenshots/01-panel.en.png)
+
+![Task details](assets/screenshots/02-detail.en.png)
+
+![Filled suggestion](assets/screenshots/03-suggestion.en.png)
 
 ### Panel
 
