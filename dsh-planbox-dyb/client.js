@@ -426,6 +426,27 @@ window.__ModuleLoader__.load({
 		}
 		// 会话切换可能导致组件的宿主重新挂载；把面板开关和置顶项记在模块级，避免“查看”后面板消失。
 		const panelState = { open: false, pinnedId: null, jumpingId: null, notice: null, missingIds: new Set() };
+		const MISSING_KEY = "dsh-planbox-dyb:missing";
+
+		function readStoredMissing() {
+			try {
+				const raw = window.localStorage?.getItem(MISSING_KEY);
+				const values = raw === null || raw === undefined ? [] : JSON.parse(raw);
+				return new Set(Array.isArray(values) ? values.filter((id) => typeof id === "string") : []);
+			} catch {
+				return new Set();
+			}
+		}
+
+		function writeStoredMissing(ids) {
+			try {
+				window.localStorage?.setItem(MISSING_KEY, JSON.stringify([...ids].slice(-100)));
+			} catch {
+				/* localStorage 不可用时只保留本次面板状态 */
+			}
+		}
+
+		panelState.missingIds = readStoredMissing();
 		const RECENT_KEY = "dsh-planbox-dyb:recent-sessions";
 
 		function readRecentSessions() {
@@ -1273,6 +1294,7 @@ window.__ModuleLoader__.load({
 					const next = new Set(panelState.missingIds);
 					next.add(id);
 					panelState.missingIds = next;
+					writeStoredMissing(next);
 				}
 				setMissingIds((previous) => (previous.has(id) ? previous : new Set(panelState.missingIds)));
 			}, []);
@@ -1282,6 +1304,7 @@ window.__ModuleLoader__.load({
 				const next = new Set(panelState.missingIds);
 				next.delete(id);
 				panelState.missingIds = next;
+				writeStoredMissing(next);
 				setMissingIds(new Set(next));
 			}, []);
 
