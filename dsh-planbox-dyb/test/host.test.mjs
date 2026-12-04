@@ -8,6 +8,8 @@ import { execFileSync } from 'node:child_process';
 import {
   abnormalWindowMs,
   anchorOf,
+  autoResumeOnBoot,
+  autoRestartTick,
   collectPending,
   createStore,
   createToolDefinitions,
@@ -15,6 +17,7 @@ import {
   deferTask,
   deferFromSession,
   fuzzyKeywordIn,
+  idleState,
   isAutoPrompt,
   hardenDataDir,
   negatedRestart,
@@ -23,6 +26,7 @@ import {
   normalizeConfig,
   normalizeSnapshot,
   lastUserText,
+  pendingFingerprint,
   markerIn,
   restartFollowupIn,
   restartNeededIn,
@@ -156,7 +160,7 @@ test('keyword config normalizes, adds trigger words and can be saved', async () 
   assert.deepEqual(normalizeConfig({}).keywords, [...DEFAULT_CONFIG.keywords]);
   assert.deepEqual(
     normalizeConfig({ keywords: ['  回来检查部署 ', '回来检查部署', '回来检查部署'], excludeKeywords: ['不用重启'] }),
-    { keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] },
+    { autoResume: false, idleMinutes: 10, keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] },
   );
   assert.equal(markerIn('记得回来检查部署', ['回来检查部署']), true);
   assert.equal(markerIn('记得回来检查部署'), false);
@@ -164,9 +168,19 @@ test('keyword config normalizes, adds trigger words and can be saved', async () 
   const store = tempStore();
   store.scanCache = { at: 1, value: { items: [], scannedAt: 1 } };
   const saved = store.saveConfig({ keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] });
-  assert.deepEqual(saved, { keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] });
+  assert.deepEqual(saved, {
+    autoResume: false,
+    idleMinutes: 10,
+    keywords: ['回来检查部署'],
+    excludeKeywords: ['不用重启'],
+  });
   assert.equal(store.scanCache, null);
-  assert.deepEqual(store.config(), { keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] });
+  assert.deepEqual(store.config(), {
+    autoResume: false,
+    idleMinutes: 10,
+    keywords: ['回来检查部署'],
+    excludeKeywords: ['不用重启'],
+  });
 
   const { ctx } = fakeHost({
     sessions: [{ sessionId: 'k1', updatedAt: 5_000, running: false, projections: { values: { title: '自定义关键词' } } }],
@@ -196,7 +210,7 @@ test('legacy keyword defaults migrate to the new fuzzy defaults', () => {
   assert.equal(config.keywords.includes('重启好以后继续'), false);
   assert.equal(config.keywords.includes('我的自定义词'), true);
   const persisted = JSON.parse(fs.readFileSync(store.configFile, 'utf8'));
-  assert.equal(persisted.version, 4);
+  assert.equal(persisted.version, 5);
 });
 
 test('v2 config keeps custom keywords while dropping the broad 不重启 default', () => {
@@ -213,7 +227,7 @@ test('v2 config keeps custom keywords while dropping the broad 不重启 default
   const config = store.config();
   assert.deepEqual(config.keywords, ['我的自定义词']);
   assert.deepEqual(config.excludeKeywords, ['我的排除词']);
-  assert.equal(JSON.parse(fs.readFileSync(store.configFile, 'utf8')).version, 4);
+  assert.equal(JSON.parse(fs.readFileSync(store.configFile, 'utf8')).version, 5);
 });
 
 test('positive restart after 不要紧 is not hidden by broad exclusions', async () => {
@@ -284,7 +298,12 @@ test('config routes read, save and return defaults', async () => {
   );
   assert.equal(saved.status, 200);
   const savedData = await saved.json();
-  assert.deepEqual(savedData.config, { keywords: ['继续收尾'], excludeKeywords: ['不用继续'] });
+  assert.deepEqual(savedData.config, {
+    autoResume: false,
+    idleMinutes: 10,
+    keywords: ['继续收尾'],
+    excludeKeywords: ['不用继续'],
+  });
   assert.deepEqual(store.config(), savedData.config);
 });
 
@@ -2208,4 +2227,172 @@ test('pre-restart 别/勿 negations and 别处/别人 compounds', () => {
   assert.equal(restartFollowupIn('千万别忘了重启后验证'), true);
   assert.equal(restartFollowupIn('重启后到别处验证一下'), true);
   assert.equal(restartFollowupIn('重启后让别人验证'), true);
+});
+
+test('auto config defaults, clamps and merges field by field', () => {
+  const base = normalizeConfig({});
+  assert.equal(base.autoResume, false);
+  assert.equal(base.idleMinutes, 10);
+  assert.equal(normalizeConfig({ idleMinutes: 0 }).idleMinutes, 1);
+  assert.equal(normalizeConfig({ idleMinutes: 999 }).idleMinutes, 120);
+  assert.equal(normalizeConfig({ idleMinutes: 'abc' }).idleMinutes, 10);
+
+  const store = tempStore();
+  store.saveConfig({ keywords: ['自定义词'], autoResume: true });
+  const afterSwitch = store.saveConfig({ autoResume: false });
+  assert.deepEqual(afterSwitch.keywords, ['自定义词']);
+  assert.equal(afterSwitch.excludeKeywords.length, 0);
+  const afterKeywords = store.saveConfig({ keywords: ['另一个'] });
+  assert.equal(afterKeywords.autoResume, false);
+  assert.deepEqual(afterKeywords.keywords, ['另一个']);
+});
+
+test('boot auto-resume runs once per process', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  let resumed = 0;
+  const pending = { items: [{ id: 'scan:a', updatedAt: 10 }] };
+  const first = await autoResumeOnBoot({}, store, {
+    bootId: 'boot-1',
+    listed: { items: [] },
+    pending,
+    resume: async () => {
+      resumed += 1;
+      return { resumed: 1, failed: 0 };
+    },
+  });
+  assert.equal(first.resumed, 1);
+  assert.equal(resumed, 1);
+
+  const second = await autoResumeOnBoot({}, store, {
+    bootId: 'boot-1',
+    listed: { items: [] },
+    pending,
+    resume: async () => {
+      resumed += 1;
+      return { resumed: 1, failed: 0 };
+    },
+  });
+  assert.equal(second.skipped, 'already-ran');
+  assert.equal(resumed, 1);
+
+  const third = await autoResumeOnBoot({}, store, {
+    bootId: 'boot-2',
+    listed: { items: [] },
+    pending: { items: [] },
+    resume: async () => ({ resumed: 0, failed: 0 }),
+  });
+  assert.equal(third.items, 0);
+});
+
+test('boot auto-resume stays off when the switch is off', async () => {
+  const store = tempStore();
+  const result = await autoResumeOnBoot({}, store, {
+    bootId: 'boot-off',
+    listed: { items: [] },
+    pending: { items: [{ id: 'scan:a', updatedAt: 1 }] },
+    resume: async () => ({ resumed: 1, failed: 0 }),
+  });
+  assert.equal(result.skipped, 'disabled');
+});
+
+test('idleState requires no running session and enough quiet time', () => {
+  const now = 10_000_000;
+  assert.equal(idleState({ items: [{ running: true, updatedAt: 1 }] }, now, 10).idle, false);
+  assert.equal(idleState({ items: [{ running: false, updatedAt: now - 60_000 }] }, now, 10).idle, false);
+  assert.equal(idleState({ items: [{ running: false, updatedAt: now - 20 * 60_000 }] }, now, 10).idle, true);
+  assert.equal(idleState({ items: [] }, now, 10).idle, true);
+});
+
+test('auto restart prefers supervisor and fires once per fingerprint', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const exits = [];
+  const items = [{ id: 'scan:r1', updatedAt: 5 }];
+  const options = {
+    now: 10_000_000,
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items },
+    exit: (code) => exits.push(code),
+  };
+
+  const previous = process.env.DSH_PLANBOX_SUPERVISOR;
+  process.env.DSH_PLANBOX_SUPERVISOR = '1';
+  try {
+    const first = await autoRestartTick({}, store, options);
+    assert.equal(first.action, 'restart-supervisor');
+    assert.deepEqual(exits, [75]);
+    const second = await autoRestartTick({}, store, options);
+    assert.equal(second.action, 'pending');
+    assert.deepEqual(exits, [75]);
+  } finally {
+    if (previous === undefined) delete process.env.DSH_PLANBOX_SUPERVISOR;
+    else process.env.DSH_PLANBOX_SUPERVISOR = previous;
+  }
+});
+
+test('auto restart falls back to the builtin relauncher', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const exits = [];
+  let spawned = 0;
+  const pending = { items: [{ id: 'scan:b1', updatedAt: 7 }] };
+  const options = {
+    now: 10_000_000,
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending,
+    exit: (code) => exits.push(code),
+    spawnRelaunch: () => {
+      spawned += 1;
+      return true;
+    },
+  };
+  const result = await autoRestartTick({}, store, options);
+  assert.equal(result.action, 'restart-builtin');
+  assert.equal(spawned, 1);
+  assert.deepEqual(exits, [0]);
+
+  const again = await autoRestartTick({}, store, options);
+  assert.equal(again.action, 'pending');
+});
+
+test('auto restart stops when no restart path is available', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const exits = [];
+  const result = await autoRestartTick({}, store, {
+    now: 10_000_000,
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items: [{ id: 'scan:c1', updatedAt: 3 }] },
+    exit: (code) => exits.push(code),
+    spawnRelaunch: () => false,
+  });
+  assert.equal(result.action, 'no-restart-path');
+  assert.deepEqual(exits, []);
+  const state = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
+  assert.equal(state.restartBlocked, true);
+});
+
+test('auto restart skips busy sessions and empty lists', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const exits = [];
+  const busy = await autoRestartTick({}, store, {
+    now: 10_000_000,
+    listed: { items: [{ running: true, updatedAt: 1 }] },
+    pending: { items: [{ id: 'scan:d1', updatedAt: 1 }] },
+    exit: (code) => exits.push(code),
+  });
+  assert.equal(busy.action, 'busy');
+
+  const empty = await autoRestartTick({}, store, {
+    now: 10_000_000,
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items: [] },
+    exit: (code) => exits.push(code),
+  });
+  assert.equal(empty.action, 'empty');
+  assert.deepEqual(exits, []);
+  assert.equal(pendingFingerprint([{ id: 'a', updatedAt: 1 }]), pendingFingerprint([{ id: 'a', updatedAt: 1 }]));
+  assert.notEqual(pendingFingerprint([{ id: 'a', updatedAt: 1 }]), pendingFingerprint([{ id: 'a', updatedAt: 2 }]));
 });

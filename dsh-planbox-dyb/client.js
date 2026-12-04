@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({
 		const NS = "planbox";
 		const API = "/api/planbox";
 		const POLL_MS = 60_000;
-		const CLIENT_VERSION = "0.9.0";
+		const CLIENT_VERSION = "0.9.1";
 
 		const FALLBACK = {
 			open: "计划任务",
@@ -30,6 +30,16 @@ window.__ModuleLoader__.load({
 			excludeHint: "每行一个；命中这些词的扫描结果不登记；手动/模型登记不受影响。",
 			settingsLoadFailed: "读取关键词失败：{message}",
 			settingsSaveFailed: "保存关键词失败：{message}",
+			autoResume: "自动继续",
+			autoResumeHint: "打开后：DSH 空闲时自动重启，重启后自动续跑待续任务",
+			autoResumeConfirmTitle: "开启自动继续？",
+			autoResumeConfirm:
+				"开启后会唤醒会话，可能产生模型调用和费用；DSH 空闲超过 {minutes} 分钟后会自动重启并续跑。",
+			autoResumeConfirmOk: "开启",
+			autoResumeConfirmCancel: "取消",
+			autoRestarting: "已请求重启，正在重启…",
+			autoRestartBlocked: "当前启动方式不支持自动重启，只会重启后续跑；请用 scripts/planbox-supervise.sh web 启动",
+			autoResumeFailed: "切换自动继续失败：{message}",
 			save: "保存",
 			saved: "已保存",
 			resetKeywords: "恢复默认",
@@ -103,6 +113,16 @@ window.__ModuleLoader__.load({
 			excludeHint: "One per line; matching scan results are skipped. Manual/model registrations are not affected.",
 			settingsLoadFailed: "Could not load keywords: {message}",
 			settingsSaveFailed: "Could not save keywords: {message}",
+			autoResume: "Auto-continue",
+			autoResumeHint: "When on: restart DSH after it has been idle, then resume pending tasks automatically.",
+			autoResumeConfirmTitle: "Turn on auto-continue?",
+			autoResumeConfirm:
+				"This wakes sessions and may incur model calls and cost. DSH restarts automatically after {minutes} idle minutes and then resumes pending tasks.",
+			autoResumeConfirmOk: "Turn on",
+			autoResumeConfirmCancel: "Cancel",
+			autoRestarting: "Restart requested; restarting…",
+			autoRestartBlocked: "This launch mode cannot auto-restart; only post-restart auto-resume works. Start with scripts/planbox-supervise.sh web.",
+			autoResumeFailed: "Could not toggle auto-continue: {message}",
 			save: "Save",
 			saved: "Saved",
 			resetKeywords: "Reset defaults",
@@ -356,6 +376,16 @@ window.__ModuleLoader__.load({
 			".dpb-anchor{flex:none;color:var(--dsw-alias-state-business-primary,#4c8dff)}",
 			".dpb-dot{opacity:.6}",
 			".dpb-row-actions{flex:none;display:flex;align-items:center;gap:2px}",
+			".dpb-switch{display:inline-flex;align-items:center;height:20px;padding:0;border:0;background:transparent;cursor:pointer;flex:none}",
+			".dpb-switch-track{position:relative;width:30px;height:17px;border-radius:999px;background:rgba(128,128,128,.35);transition:background .15s}",
+			".dpb-switch[aria-checked=\"true\"] .dpb-switch-track{background:var(--dsw-alias-accent,#4c8bf5)}",
+			".dpb-switch-knob{position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#fff;transition:transform .15s}",
+			".dpb-switch[aria-checked=\"true\"] .dpb-switch-knob{transform:translateX(13px)}",
+			".dpb-banner{margin:0 12px 8px;padding:7px 9px;border-radius:8px;background:rgba(255,170,0,.12);color:var(--dsw-alias-label-secondary,#b6bac0);font-size:11.5px;line-height:17px}",
+			".dpb-confirm{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35)}",
+			".dpb-confirm-card{width:min(320px,calc(100% - 40px));padding:14px;border-radius:12px;background:var(--dsw-alias-bg-layer-1,#1e1e1f);border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.12));font-size:12.5px;line-height:18px}",
+			".dpb-confirm-title{font-weight:600;margin-bottom:6px}",
+			".dpb-confirm-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}",
 			".dpb-mini{padding:0 7px;height:24px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary,#9aa0a6);font:inherit;font-size:11px;cursor:pointer}",
 			".dpb-mini:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.09));color:var(--dsw-alias-label-primary,#e8eaed)}",
 			".dpb-mini:disabled{opacity:.45;cursor:default}",
@@ -924,7 +954,8 @@ window.__ModuleLoader__.load({
 		}
 
 		function Panel(props) {
-			const { t, items, loading, busy, busyAction, error, result, notice, missingIds, pinnedId, jumpingId, undoCount, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll, onUndo } = props;
+			const { t, items, loading, busy, busyAction, error, result, notice, missingIds, pinnedId, jumpingId, undoCount, auto, onToggleAutoResume, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll, onUndo } = props;
+			const [confirmAuto, setConfirmAuto] = React.useState(false);
 			const [detailId, setDetailId] = React.useState(null);
 			const [settingsOpen, setSettingsOpen] = React.useState(false);
 			const [settingsBusy, setSettingsBusy] = React.useState(false);
@@ -1154,6 +1185,24 @@ window.__ModuleLoader__.load({
 						h("span", { className: "dpb-head-icon" }, ICON),
 						h("span", { className: "dpb-head-title" }, settingsOpen ? t("settingsTitle") : t("title")),
 						settingsOpen ? null : h("span", { className: "dpb-count" }, items.length),
+						settingsOpen
+							? null
+							: h(
+									"button",
+									{
+										type: "button",
+										className: "dpb-switch",
+										role: "switch",
+										"aria-checked": auto?.autoResume === true ? "true" : "false",
+										"aria-label": t("autoResume"),
+										title: t("autoResumeHint"),
+										onClick: () => {
+											if (auto?.autoResume === true) void onToggleAutoResume?.(false);
+											else setConfirmAuto(true);
+										},
+									},
+									h("span", { className: "dpb-switch-track" }, h("span", { className: "dpb-switch-knob" })),
+								),
 						h(
 							"button",
 							{
@@ -1193,6 +1242,49 @@ window.__ModuleLoader__.load({
 							CLOSE_ICON,
 						),
 					),
+					settingsOpen
+						? null
+						: auto?.pendingRestart === true
+							? h("div", { className: "dpb-banner" }, t("autoRestarting"))
+							: auto?.restartBlocked === true && auto?.autoResume === true
+								? h("div", { className: "dpb-banner" }, t("autoRestartBlocked"))
+								: null,
+					confirmAuto
+						? h(
+								"div",
+								{ className: "dpb-confirm", onClick: () => setConfirmAuto(false) },
+								h(
+									"div",
+									{
+										className: "dpb-confirm-card",
+										onClick: (event) => event.stopPropagation(),
+									},
+									h("div", { className: "dpb-confirm-title" }, t("autoResumeConfirmTitle")),
+									h("div", null, t("autoResumeConfirm", { minutes: auto?.idleMinutes ?? 10 })),
+									h(
+										"div",
+										{ className: "dpb-confirm-actions" },
+										h(
+											"button",
+											{ type: "button", className: "dpb-mini", onClick: () => setConfirmAuto(false) },
+											t("autoResumeConfirmCancel"),
+										),
+										h(
+											"button",
+											{
+												type: "button",
+												className: "dpb-primary dpb-mini",
+												onClick: () => {
+													setConfirmAuto(false);
+													void onToggleAutoResume?.(true);
+												},
+											},
+											t("autoResumeConfirmOk"),
+										),
+									),
+								),
+							)
+						: null,
 					result === null || settingsOpen
 						? null
 						: h(
@@ -1311,6 +1403,13 @@ window.__ModuleLoader__.load({
 			const t = React.useMemo(() => translator(props.t), [props.t]);
 			const [open, setOpen] = React.useState(panelState.open);
 			const [items, setItems] = React.useState([]);
+			const [auto, setAuto] = React.useState({
+				autoResume: false,
+				idleMinutes: 10,
+				supervisor: false,
+				pendingRestart: false,
+				restartBlocked: false,
+			});
 			const [loading, setLoading] = React.useState(false);
 			const [busyAction, setBusyAction] = React.useState(null);
 			const busy = busyAction !== null;
@@ -1434,6 +1533,13 @@ window.__ModuleLoader__.load({
 						const data = await request(`${API}/pending${refresh ? "?refresh=1" : ""}`);
 						if (seq !== loadSeq.current || muted.current) return;
 						setItems(Array.isArray(data.items) ? data.items : []);
+						setAuto({
+							autoResume: data.autoResume === true,
+							idleMinutes: Number(data.idleMinutes) || 10,
+							supervisor: data.supervisor === true,
+							pendingRestart: data.pendingRestart === true,
+							restartBlocked: data.restartBlocked === true,
+						});
 						setUndoCount(Number(data.undoCount) || 0);
 						setError(data.scanError ? t("scanFailed", { message: data.scanError }) : null);
 					} catch (cause) {
@@ -1571,6 +1677,25 @@ window.__ModuleLoader__.load({
 					}
 				},
 				[busy, items, t],
+			);
+
+			const toggleAutoResume = React.useCallback(
+				async (next) => {
+					const previous = auto.autoResume;
+					setAuto((state) => ({ ...state, autoResume: next }));
+					try {
+						const data = await request(`${API}/config`, {
+							method: "POST",
+							headers: { "content-type": "application/json" },
+							body: JSON.stringify({ autoResume: next }),
+						});
+						setAuto((state) => ({ ...state, autoResume: data?.config?.autoResume === true }));
+					} catch (cause) {
+						setAuto((state) => ({ ...state, autoResume: previous }));
+						setError(t("autoResumeFailed", { message: String(cause?.message ?? cause) }));
+					}
+				},
+				[auto.autoResume, t],
 			);
 
 			const undo = React.useCallback(
@@ -1837,6 +1962,8 @@ window.__ModuleLoader__.load({
 								pinnedId,
 								jumpingId,
 								undoCount,
+								auto,
+								onToggleAutoResume: toggleAutoResume,
 								onClose: closePanel,
 								onRefresh: () => load(true),
 								onOpen: openSession,

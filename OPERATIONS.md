@@ -57,6 +57,20 @@
 | `DSH_PLANBOX_RESTART_HOURS` | `24` | 助手“重启+需要”结论自动收集窗口；`0` 不限 |
 | `DSH_PLANBOX_RESTART_GAP` | `10` | 「重启」「需要」最大间隔字符数（0–20） |
 
+## 自动继续与重启
+
+`config.json` 的 `autoResume` / `idleMinutes` 控制自动继续：
+
+- `autoResume`（默认 `false`）：开启后启动时自动续跑一次，并在空闲时请求重启；
+- `idleMinutes`（默认 `10`，1–120）：多久没有会话活动算空闲。
+
+重启路径：
+
+1. **守护模式（推荐）**：`scripts/planbox-supervise.sh web` 设置 `DSH_PLANBOX_SUPERVISOR=1`，插件退出码 75 → 脚本拉起；
+2. **内置重启器**：普通 `dsh web` 启动时，插件拉起 `scripts/planbox-relaunch.mjs`，等旧进程退出后按原 argv/cwd/env 重启，日志写入 `~/.dsh/planbox/relaunch.log`。
+
+防循环：`auto-run.json` 记录 `bootId`、`fingerprint`；同一进程只续跑一次，同一批任务只重启一次。
+
 ## 扫描与性能
 
 - 扫描最近 `80` 个会话，按 `updatedAt` 倒序；

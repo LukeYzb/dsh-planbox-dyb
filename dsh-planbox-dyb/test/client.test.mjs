@@ -808,3 +808,56 @@ test('pruneMissingState drops vanished, refreshed and expired badges', () => {
   );
   assert.equal(expired.ids.size, 0);
 });
+
+test('panel renders the auto-continue switch with aria state', () => {
+  const module = loadForRender(source);
+  const Panel = module.__test.Panel;
+  const base = {
+    t: (key) => key,
+    items: [],
+    loading: false,
+    busy: null,
+    busyAction: null,
+    error: null,
+    result: null,
+    notice: null,
+    missingIds: new Set(),
+    pinnedId: null,
+    jumpingId: null,
+    undoCount: 0,
+    onClose() {},
+    onRefresh() {},
+    onResume() {},
+    onOpen() {},
+    onDismiss() {},
+    onSuggest() {},
+    onDismissAll() {},
+    onUndo() {},
+    onToggleAutoResume() {},
+  };
+  const findSwitch = (node, found = []) => {
+    if (node === null || node === undefined) return found;
+    if (Array.isArray(node)) {
+      for (const child of node) findSwitch(child, found);
+      return found;
+    }
+    if (typeof node !== 'object') return found;
+    if (node.props?.role === 'switch') found.push(node);
+    for (const child of node.children ?? []) findSwitch(child, found);
+    return found;
+  };
+
+  for (const [flag, expected] of [
+    [false, 'false'],
+    [true, 'true'],
+  ]) {
+    const tree = Panel({
+      ...base,
+      auto: { autoResume: flag, idleMinutes: 10, supervisor: true, pendingRestart: false, restartBlocked: false },
+    });
+    const switches = findSwitch(tree);
+    assert.equal(switches.length, 1);
+    assert.equal(switches[0].props['aria-checked'], expected);
+    assert.equal(typeof switches[0].props.onClick, 'function');
+  }
+});

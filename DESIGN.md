@@ -96,6 +96,26 @@ section `planbox-dyb:policy`（order 700）：要求模型在必须重启才能�
 4. 同一会话并发继续会被拒绝（“该会话正在继续中”），不同会话可并行；
 5. 不判断任务是否完成、不维护 `pending/resuming/done/failed`，进度由用户自己审核。
 
+## 6.1 自动继续（0.9.1）
+
+`~/.dsh/planbox/auto-run.json` 保存自动继续状态：
+
+```json
+{
+  "bootId": "进程标识",
+  "status": "running|done|empty|error",
+  "resumed": 0,
+  "failed": 0,
+  "fingerprint": "任务指纹",
+  "pendingFingerprint": "等待重启的指纹",
+  "restartBlocked": false
+}
+```
+
+- `bootId` = `pid + 进程启动时间`：同一进程只自动续跑一次（热重载不变）；
+- `fingerprint` = 待续条目 `id + updatedAt` 的哈希：同一批任务只重启一次；
+- 重启路径：`DSH_PLANBOX_SUPERVISOR=1` 时 `appExit(75)`；否则拉起 `scripts/planbox-relaunch.mjs` 后 `appExit(0)`。
+
 ## 7. 边界与已知约束
 
 - DSH 仍是 developer preview，插件依赖 `sessionController`、`uiWorkspace.openSession`、slots 等接口；升级 DSH 后先跑测试；

@@ -11,7 +11,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 
 export const name = 'planbox-dyb';
 export const inject = ['connection', 'tools', 'sessionController'];
@@ -114,13 +116,15 @@ export const DEFAULT_CONFIG = Object.freeze({
     'continue after restart',
   ]),
   excludeKeywords: Object.freeze([]),
+  autoResume: false,
+  idleMinutes: 10,
 });
 
 const FUZZY_GAP = 10;
 
 const CONFIG_LIMIT = 40;
 const CONFIG_WORD_LIMIT = 80;
-const CONFIG_VERSION = 4;
+const CONFIG_VERSION = 5;
 /** 旧版本里过宽的默认排除词；模糊匹配会误伤“不用担心，重启后继续”。 */
 const LEGACY_DEFAULT_EXCLUDES = Object.freeze([
   '不重启',
@@ -165,7 +169,13 @@ export function normalizeConfig(input = {}) {
   };
   const customKeywords = words(input?.keywords);
   const customExcludes = words(input?.excludeKeywords);
+  const idleRaw = Number(input?.idleMinutes);
+  const idleMinutes = Number.isFinite(idleRaw)
+    ? Math.min(120, Math.max(1, Math.floor(idleRaw)))
+    : DEFAULT_CONFIG.idleMinutes;
   return {
+    autoResume: input?.autoResume === true,
+    idleMinutes,
     // 用户保存的词表优先；留空才使用默认词，避免保存后又被默认词覆盖。
     keywords:
       customKeywords.length > 0
@@ -703,9 +713,9 @@ export function createStore(options = {}) {
       return migrated;
     },
 
-    /** 保存关键词配置，并让下一次扫描丢弃旧结果。 */
+    /** 保存配置（字段级合并，只传一部分不会重置其它字段），并让下一次扫描丢弃旧结果。 */
     saveConfig(value) {
-      const next = normalizeConfig(value);
+      const next = normalizeConfig({ ...store.config(), ...(value ?? {}) });
       writeJsonAtomic(configFile, { version: CONFIG_VERSION, ...next });
       store.invalidateScan();
       return next;
@@ -1661,6 +1671,213 @@ export async function resumeSelected(ctx, store, options = {}) {
   return { resumed, failed: results.length - resumed, results };
 }
 
+// ---------------------------------------------------------------------------
+// 自动继续：启动后自动续跑 + 空闲自动重启
+// ---------------------------------------------------------------------------
+
+/** 本进程的启动标识；插件热重载不会改变它，避免同一进程重复续跑。 */
+export const PROCESS_BOOT_ID = `${process.pid}:${Math.round(Date.now() - performance.now())}`;
+
+const AUTO_RUN_FILE = 'auto-run.json';
+/** 空闲巡检间隔。 */
+const AUTO_TICK_MS = 60_000;
+
+function autoRunPath(store) {
+  return path.join(store.dataDir, AUTO_RUN_FILE);
+}
+
+function readAutoRun(store) {
+  const value = readJson(autoRunPath(store), null);
+  return value !== null && typeof value === 'object' ? value : {};
+}
+
+function writeAutoRun(store, value) {
+  try {
+    writeJsonAtomic(autoRunPath(store), value);
+  } catch {
+    /* 锁文件写失败不阻塞 */
+  }
+}
+
+/** 待续任务指纹：id + updatedAt，用来避免同一批任务反复重启。 */
+export function pendingFingerprint(items) {
+  if (!Array.isArray(items)) return '';
+  const parts = items
+    .map((item) => `${item?.id ?? ''}@${Number(item?.updatedAt ?? 0)}`)
+    .sort();
+  const text = parts.join('|');
+  let hash = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    hash = (hash * 31 + text.charCodeAt(index)) | 0;
+  }
+  return `${parts.length}-${(hash >>> 0).toString(36)}`;
+}
+
+/** 等会话服务就绪；不写死超时，成功拿到列表就返回。 */
+async function waitForSessions(ctx, options = {}) {
+  const timeout = Number(options.timeoutMs ?? 30_000);
+  const interval = Number(options.intervalMs ?? 200);
+  const started = Date.now();
+  while (Date.now() - started <= timeout) {
+    try {
+      const listed = await ctx.sessionController.list({}, withTimeout(undefined, 5_000));
+      if (listed && Array.isArray(listed.items)) return listed;
+    } catch {
+      /* 还没就绪，继续等 */
+    }
+    await new Promise((resolve) => setTimeout(resolve, interval));
+  }
+  return null;
+}
+
+/**
+ * 启动后自动续跑全部待续任务；每进程只执行一次。
+ * @param {object} ctx - 宿主上下文。
+ * @param {ReturnType<typeof createStore>} store - 持久存储。
+ * @param {object} [options] - 测试注入（bootId / listed / pending / resume）。
+ * @returns {Promise<object>} 执行结果。
+ */
+export async function autoResumeOnBoot(ctx, store, options = {}) {
+  const config = store.config();
+  if (config.autoResume !== true) return { skipped: 'disabled' };
+  const bootId = options.bootId ?? PROCESS_BOOT_ID;
+  const state = readAutoRun(store);
+  if (state.bootId === bootId) return { skipped: 'already-ran' };
+
+  const listed = Object.hasOwn(options, 'listed') ? options.listed : await waitForSessions(ctx, options);
+  if (listed === null || listed === undefined) return { skipped: 'no-sessions' };
+
+  writeAutoRun(store, { bootId, ranAt: Date.now(), status: 'running' });
+  try {
+    const pending = Object.hasOwn(options, 'pending')
+      ? options.pending
+      : await collectPending(ctx, store, { refresh: true });
+    const items = Array.isArray(pending?.items) ? pending.items : [];
+    if (items.length === 0) {
+      writeAutoRun(store, { bootId, ranAt: Date.now(), status: 'empty', fingerprint: '' });
+      return { resumed: 0, failed: 0, items: 0 };
+    }
+    const resume = options.resume ?? resumeSelected;
+    const result = await resume(ctx, store, { all: true });
+    writeAutoRun(store, {
+      bootId,
+      ranAt: Date.now(),
+      status: 'done',
+      resumed: Number(result?.resumed ?? 0),
+      failed: Number(result?.failed ?? 0),
+      fingerprint: pendingFingerprint(items),
+    });
+    return {
+      resumed: Number(result?.resumed ?? 0),
+      failed: Number(result?.failed ?? 0),
+      items: items.length,
+    };
+  } catch (error) {
+    writeAutoRun(store, {
+      bootId,
+      ranAt: Date.now(),
+      status: 'error',
+      message: String(error?.message ?? error),
+    });
+    return { error: String(error?.message ?? error) };
+  }
+}
+
+/**
+ * 会话是否空闲：没有运行中的会话，且最近活动已超过 idleMinutes。
+ * @param {{ items?: object[] }} listed - 会话列表。
+ * @param {number} now - 当前时间。
+ * @param {number} idleMinutes - 空闲分钟数。
+ * @returns {{ idle: boolean, reason: string }} 判定结果。
+ */
+export function idleState(listed, now, idleMinutes) {
+  const items = Array.isArray(listed?.items) ? listed.items : [];
+  if (items.some((summary) => summary?.running === true)) return { idle: false, reason: 'running' };
+  const latest = items.reduce((max, summary) => Math.max(max, Number(summary?.updatedAt ?? 0)), 0);
+  if (latest > 0 && now - latest < Math.max(1, idleMinutes) * 60_000) {
+    return { idle: false, reason: 'recent' };
+  }
+  return { idle: true, reason: 'idle' };
+}
+
+/** 默认重启器：拉起 detached 脚本，由它在旧进程退出后重新执行 dsh。 */
+function spawnRelaunchScript() {
+  const scriptPath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'scripts', 'planbox-relaunch.mjs');
+  if (!fs.existsSync(scriptPath)) return false;
+  const child = spawn(process.execPath, [scriptPath], {
+    detached: true,
+    stdio: 'ignore',
+    env: {
+      ...process.env,
+      PLANBOX_RELAUNCH_PID: String(process.pid),
+      PLANBOX_RELAUNCH_ARGV: JSON.stringify(process.argv),
+      PLANBOX_RELAUNCH_CWD: process.cwd(),
+    },
+  });
+  child.unref();
+  return true;
+}
+
+/**
+ * 空闲巡检：有待续任务且空闲时请求重启（supervisor 优先，否则内置重启器）。
+ * @param {object} ctx - 宿主上下文。
+ * @param {ReturnType<typeof createStore>} store - 持久存储。
+ * @param {object} [options] - 测试注入（now / listed / pending / spawnRelaunch / exit）。
+ * @returns {Promise<{ action: string }>} 本轮动作。
+ */
+export async function autoRestartTick(ctx, store, options = {}) {
+  const config = store.config();
+  if (config.autoResume !== true) return { action: 'disabled' };
+  const now = Number(options.now ?? Date.now());
+  const state = readAutoRun(store);
+  if (typeof state.pendingFingerprint === 'string' && state.pendingFingerprint !== '') {
+    return { action: 'pending' };
+  }
+
+  let listed = options.listed;
+  if (listed === undefined) {
+    try {
+      listed = await ctx.sessionController.list({}, withTimeout(undefined, 8_000));
+    } catch {
+      return { action: 'list-failed' };
+    }
+  }
+  if (idleState(listed, now, config.idleMinutes).idle !== true) return { action: 'busy' };
+
+  const pending = Object.hasOwn(options, 'pending')
+    ? options.pending
+    : await collectPending(ctx, store, { refresh: true }).catch(() => null);
+  const items = Array.isArray(pending?.items) ? pending.items : [];
+  if (items.length === 0) return { action: 'empty' };
+
+  const fingerprint = pendingFingerprint(items);
+  if (state.fingerprint === fingerprint || state.attemptFingerprint === fingerprint) {
+    return { action: 'already-handled' };
+  }
+
+  const supervisor = process.env.DSH_PLANBOX_SUPERVISOR === '1';
+  const exit = options.exit ?? ctx.get?.('appExit');
+  if (typeof exit !== 'function') return { action: 'no-exit' };
+
+  if (!supervisor) {
+    const spawnRelaunch = options.spawnRelaunch ?? spawnRelaunchScript;
+    let spawned = false;
+    try {
+      spawned = spawnRelaunch() === true;
+    } catch {
+      spawned = false;
+    }
+    if (!spawned) {
+      writeAutoRun(store, { ...state, restartBlocked: true });
+      return { action: 'no-restart-path' };
+    }
+  }
+
+  writeAutoRun(store, { ...state, pendingFingerprint: fingerprint, attemptFingerprint: fingerprint });
+  exit(supervisor ? 75 : 0);
+  return { action: supervisor ? 'restart-supervisor' : 'restart-builtin', fingerprint };
+}
+
 /**
  * 登记一条待续任务。
  * @param {object} ctx - 宿主上下文。
@@ -1771,10 +1988,12 @@ export function registerRoutes(ctx, store, connection) {
             });
           }
           const body = await request.json().catch(() => ({}));
-          const config = store.saveConfig({
-            keywords: body?.keywords,
-            excludeKeywords: body?.excludeKeywords,
-          });
+          // 字段级合并：只改开关不会清空关键词，反之亦然。
+          const patch = {};
+          for (const key of ['autoResume', 'idleMinutes', 'keywords', 'excludeKeywords']) {
+            if (body !== null && typeof body === 'object' && Object.hasOwn(body, key)) patch[key] = body[key];
+          }
+          const config = store.saveConfig(patch);
           return json(200, { ok: true, config });
         } catch (error) {
           return json(400, { ok: false, message: String(error?.message ?? error) });
@@ -1854,7 +2073,18 @@ export function registerRoutes(ctx, store, connection) {
         try {
           const refreshing = new URL(request.url).searchParams.get('refresh') === '1';
           const pending = await collectPending(ctx, store, { refresh: refreshing });
-          return json(200, { ok: true, ...pending, undoCount: store.undoCount() });
+          const auto = readAutoRun(store);
+          const config = store.config();
+          return json(200, {
+            ok: true,
+            ...pending,
+            undoCount: store.undoCount(),
+            autoResume: config.autoResume === true,
+            idleMinutes: config.idleMinutes,
+            supervisor: process.env.DSH_PLANBOX_SUPERVISOR === '1',
+            pendingRestart: typeof auto.pendingFingerprint === 'string' && auto.pendingFingerprint !== '',
+            restartBlocked: auto.restartBlocked === true,
+          });
         } catch (error) {
           return json(500, { ok: false, message: String(error?.message ?? error) });
         }
@@ -2293,6 +2523,26 @@ export function apply(ctx) {
       'planbox: policy',
     );
   }
+
+  // 自动继续：启动就绪后自动续跑一次；此后每分钟巡检是否该空闲重启。
+  const startAuto = () => {
+    void autoResumeOnBoot(ctx, store);
+  };
+  const ready = ctx.get?.('appReady');
+  if (ready !== undefined && typeof ready.onReady === 'function') {
+    ctx.effect(() => ready.onReady(startAuto), 'planbox: auto-resume');
+  } else {
+    ctx.effect(() => {
+      const timer = setTimeout(startAuto, 3_000);
+      return () => clearTimeout(timer);
+    }, 'planbox: auto-resume');
+  }
+  ctx.effect(() => {
+    const timer = setInterval(() => {
+      void autoRestartTick(ctx, store);
+    }, AUTO_TICK_MS);
+    return () => clearInterval(timer);
+  }, 'planbox: auto-restart');
 
   console.log('[planbox-dyb] ready');
 }
