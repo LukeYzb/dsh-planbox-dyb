@@ -39,7 +39,9 @@
     "cordis.patch.yml",
     "README.md",
     "LICENSE",
-    "market"
+    "market",
+    "screenshots.json",
+    "assets"
   ],
   "scripts": {
     "test": "node test/host.test.mjs && node test/client.test.mjs"
