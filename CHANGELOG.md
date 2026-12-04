@@ -3,29 +3,9 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化：
 开发中的改动记在 `-dev` 下，两台设备以版本号判断对方装的是哪一份。
 
-## [0.9.1] — 2026-12-04
-
-新增「自动继续」开关：空闲自动重启 + 重启后自动续跑。
-
-### 新增
-
-- 面板标题右侧开关（`role="switch"`，默认关）：开启后每个 DSH 进程启动时自动续跑全部待续任务一次；空闲超过 `idleMinutes`（默认 10）且有待续任务时自动请求重启。
-- 配置升级到 v5：`autoResume`、`idleMinutes`；`POST /api/planbox/config` 改为字段级合并，只改开关不会覆盖关键词。
-- 重启方式：检测到 `DSH_PLANBOX_SUPERVISOR=1` 时以退出码 75 交给守护脚本拉起；否则用内置重启器 `scripts/planbox-relaunch.mjs`（等待旧进程退出后按原 argv 重启）。
-- 守护/重启脚本：`scripts/planbox-supervise.sh`、`scripts/planbox-supervise.ps1`、`scripts/planbox-relaunch.mjs`。
-- 首次开启弹确认（费用与重启说明）；无可用重启方式时面板显示横幅，只做续跑。
-
-### 防循环
-
-- `auto-run.json` 记录 `bootId`（每进程一次）、`fingerprint`（同一批任务只重启一次）、`restartBlocked`。
-
-### 测试
-
-- 宿主 93 → 101 项、客户端 26 → 27 项：配置迁移/合并、单次锁、空闲门禁、fingerprint 去重、守护/内置两条重启路径、开关渲染与 aria。
-
 ## [0.9.0] — 2026-12-04
 
-整合 `snbc_win` 与 `0.9.0-mac.1`–`.7`，作为正式 0.9.0 发布。逐提交的 Mac 记录见 `docs/MAC-CHANGES.md`。
+整合 `snbc_win` 与 `0.9.0-mac.1`–`.7`，并加入「自动继续」开关，作为正式 0.9.0 发布。逐提交的 Mac 记录见 `docs/MAC-CHANGES.md`。
 
 ### 新增
 
@@ -35,7 +15,11 @@
 - 缺失回合/会话：宿主 `/locate` 预检，会话不存在不跳转，回合不存在跳最新回合；宿主扫描发现锚点超过会话最新回合、或锚点落在 dsh-rewind 的 replace 隐藏区间时，直接标记行内红色「缺失」徽标；
 - 模型工具只保留 `planbox_list` / `planbox_defer`；`planbox_resume` 不再暴露给模型，恢复必须由用户从面板触发；
 - 行内与详情元信息去重：详情底部只保留精确时间；
-- 补关键词、缓存、撤回和定位测试。
+- **自动继续开关**：面板标题右侧 `role="switch"`，默认关；开启后每个 DSH 进程启动时自动续跑全部待续任务一次，空闲超过 `idleMinutes`（默认 10）且有待续任务时自动请求重启；
+- 配置升级到 v5：`autoResume`、`idleMinutes`；`POST /api/planbox/config` 改为字段级合并，只改开关不会覆盖关键词；
+- 重启路径：`DSH_PLANBOX_SUPERVISOR=1` 时以退出码 75 交给 `scripts/planbox-supervise.sh|.ps1` 拉起；否则用内置 `scripts/planbox-relaunch.mjs`（等旧进程退出后按原 argv 重启）；
+- `auto-run.json` 防循环：`bootId`（每进程一次）、`fingerprint`（同批任务只重启一次）、`restartBlocked`；
+- 首次开启弹确认（费用与重启说明）；无可用重启方式时面板显示横幅。
 
 ### 修复
 
@@ -46,9 +30,9 @@
 
 ### 测试
 
-- Windows：宿主 91 通过、2 项 POSIX 权限测试按平台跳过（共 93）；客户端 26 通过；
-- macOS：待复跑 93 + 26 与 UI 走查；
-- 新增重启前否定与别处/别人回归；
+- 宿主 101 通过、客户端 27 通过（Windows 2 项 POSIX 权限测试按平台跳过）；
+- macOS：待复跑 101 + 27 与 UI 走查；
+- 新增配置迁移/合并、单次锁、空闲门禁、fingerprint 去重、守护/内置两条重启路径、开关渲染与 aria 回归。
 
 ## [0.9.0-mac.6] — 2026-12-04
 
