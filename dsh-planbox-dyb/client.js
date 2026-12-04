@@ -26,7 +26,7 @@ window.__ModuleLoader__.load({
 			settingsTitle: "关键词设置",
 			keywords: "触发词",
 			excludeKeywords: "排除词",
-			keywordsHint: "每行一个；追加到内置触发规则，不会移除默认词。",
+			keywordsHint: "每行一个；保存自定义词表，留空使用默认触发词。",
 			excludeHint: "每行一个；命中这些词的扫描结果不登记；手动/模型登记不受影响。",
 			settingsLoadFailed: "读取关键词失败：{message}",
 			settingsSaveFailed: "保存关键词失败：{message}",
@@ -99,7 +99,7 @@ window.__ModuleLoader__.load({
 			settingsTitle: "Keyword settings",
 			keywords: "Trigger words",
 			excludeKeywords: "Exclude words",
-			keywordsHint: "One per line; appended to the built-in trigger rules (defaults stay active).",
+			keywordsHint: "One per line; saves a custom list. Leave empty to use the default triggers.",
 			excludeHint: "One per line; matching scan results are skipped. Manual/model registrations are not affected.",
 			settingsLoadFailed: "Could not load keywords: {message}",
 			settingsSaveFailed: "Could not save keywords: {message}",
@@ -221,7 +221,6 @@ window.__ModuleLoader__.load({
 
 		function resumeButtonLabel(t, busy, busyAction, count) {
 			if (busy && busyAction === "resume") return t("resuming");
-			if (busy && busyAction === "dismiss") return t("processing");
 			return `${t("resumeAll")}${count > 0 ? `（${count}）` : ""}`;
 		}
 
@@ -1479,14 +1478,14 @@ window.__ModuleLoader__.load({
 					loadSeq.current += 1;
 					setBusyAction("dismiss");
 					setResult(null);
-					setItems([]);
-					setPinnedId(null);
 					try {
 						const data = await request(`${API}/dismiss`, {
 							method: "POST",
 							headers: { "content-type": "application/json" },
 							body: JSON.stringify({ ids: wanted }),
 						});
+						setItems([]);
+						setPinnedId(null);
 						setUndoCount(Number(data.undoCount) || 0);
 					} catch (cause) {
 						setItems(snapshot);

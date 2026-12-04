@@ -139,8 +139,11 @@ export function normalizeConfig(input = {}) {
   const customKeywords = words(input?.keywords);
   const customExcludes = words(input?.excludeKeywords);
   return {
-    // 默认词始终保留：设置里的自定义词是“追加”，不是替换内置规则。
-    keywords: normalizeWords([...DEFAULT_CONFIG.keywords, ...customKeywords]).slice(0, CONFIG_LIMIT),
+    // 用户保存的词表优先；留空才使用默认词，避免保存后又被默认词覆盖。
+    keywords:
+      customKeywords.length > 0
+        ? normalizeWords(customKeywords).slice(0, CONFIG_LIMIT)
+        : [...DEFAULT_CONFIG.keywords],
     excludeKeywords:
       customExcludes.length > 0
         ? normalizeWords(customExcludes).slice(0, CONFIG_LIMIT)

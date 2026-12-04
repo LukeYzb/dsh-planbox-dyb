@@ -150,7 +150,7 @@ test('keyword config normalizes, adds trigger words and can be saved', async () 
   assert.deepEqual(normalizeConfig({}).keywords, [...DEFAULT_CONFIG.keywords]);
   assert.deepEqual(
     normalizeConfig({ keywords: ['  回来检查部署 ', '回来检查部署', '回来检查部署'], excludeKeywords: ['不用重启'] }),
-    { keywords: [...DEFAULT_CONFIG.keywords, '回来检查部署'], excludeKeywords: ['不用重启'] },
+    { keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] },
   );
   assert.equal(markerIn('记得回来检查部署', ['回来检查部署']), true);
   assert.equal(markerIn('记得回来检查部署'), false);
@@ -158,9 +158,9 @@ test('keyword config normalizes, adds trigger words and can be saved', async () 
   const store = tempStore();
   store.scanCache = { at: 1, value: { items: [], scannedAt: 1 } };
   const saved = store.saveConfig({ keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] });
-  assert.deepEqual(saved, { keywords: [...DEFAULT_CONFIG.keywords, '回来检查部署'], excludeKeywords: ['不用重启'] });
+  assert.deepEqual(saved, { keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] });
   assert.equal(store.scanCache, null);
-  assert.deepEqual(store.config(), { keywords: [...DEFAULT_CONFIG.keywords, '回来检查部署'], excludeKeywords: ['不用重启'] });
+  assert.deepEqual(store.config(), { keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] });
 
   const { ctx } = fakeHost({
     sessions: [{ sessionId: 'k1', updatedAt: 5_000, running: false, projections: { values: { title: '自定义关键词' } } }],
@@ -205,7 +205,7 @@ test('config routes read, save and return defaults', async () => {
   );
   assert.equal(saved.status, 200);
   const savedData = await saved.json();
-  assert.deepEqual(savedData.config, { keywords: [...DEFAULT_CONFIG.keywords, '继续收尾'], excludeKeywords: ['不用继续'] });
+  assert.deepEqual(savedData.config, { keywords: ['继续收尾'], excludeKeywords: ['不用继续'] });
   assert.deepEqual(store.config(), savedData.config);
 });
 
