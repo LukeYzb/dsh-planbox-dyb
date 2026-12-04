@@ -27,7 +27,10 @@ DSH 重启后，上一轮的收尾工作可能中断。插件用「计划任务�
 数据目录：`~/.dsh/planbox/`
 
 - `pending.json`：`{ version: 1, items: [...] }`，登记队列；
-- `dismissed.json`：`{ [sessionId]: timestamp }`，忽略扫描结果，直到该会话再次更新。
+- `dismissed.json`：`{ [sessionId]: timestamp }`，忽略扫描结果，直到该会话再次更新；
+- `config.json`：`keywords[]` / `excludeKeywords[]`，面板设置读写；
+- `undo.json`：最多 100 步忽略撤回记录，保存被删除的队列项和忽略前状态；
+- `scan-cache.json`：按会话保存 `updatedAt` / 检测结果 / 写入时间，10 分钟复用窗口、200 会话上限；配置或撤回会使缓存失效。
 
 登记项关键字段：
 
@@ -56,13 +59,17 @@ DSH 重启后，上一轮的收尾工作可能中断。插件用「计划任务�
 |---|---|
 | `planbox_defer` | 登记计划任务，支持 `title` / `prompt` / `nextSteps` / `filesTouched` / `verifyCommand` / `lastFailedCommand` |
 | `planbox_list` | 列出计划任务，分区 手动 / 发现 / 中断 |
-| `planbox_resume` | 继续指定任务；恢复全部必须显式传 `all: true` |
+| `planbox_resume`（仅内部/UI） | 继续指定任务；不暴露给模型，恢复必须由用户审核后触发 |
 
 ### HTTP
 
 | 路径 | 说明 |
 |---|---|
-| `GET /api/planbox/pending` | 列表；`?refresh=1` 跳过扫描缓存 |
+| `GET /api/planbox/pending` | 列表；`?refresh=1` 跳过内存/持久缓存并重扫 |
+| `GET /api/planbox/config` | 读取关键词配置与默认值 |
+| `POST /api/planbox/config` | body `{ keywords[], excludeKeywords[] }`，保存并失效扫描缓存 |
+| `POST /api/planbox/undo` | 撤回最近一步忽略 |
+| `GET /api/planbox/locate?sessionId=&turn=` | 跳转预检：会话/回合存在性与最新回合 |
 | `POST /api/planbox/defer` | body `{ sessionId }`，按钮登记 |
 | `POST /api/planbox/resume` | body `{ ids? }`，逐项返回结果 |
 | `POST /api/planbox/dismiss` | body `{ ids[] }`，删除登记或忽略扫描项 |
@@ -77,7 +84,7 @@ section `planbox-dyb:policy`（order 700）：要求模型在必须重启才能�
 - 分区：当前详情（置顶）→ 按会话分组；同一会话内手动、发现、中断混排，按回合由旧到新；
 - 行内：建议 / 详情 / 忽略；整行可点=跳会话，详情按钮在当前行展开完整信息；打开会话不关面板并把该任务置顶；
 - 不渲染任务状态标签，也不保留「已完成」分区；
-- 底部：**全部忽略**（左侧，二次确认后清空当前列表）与 **中断恢复**；
+- 底部：**撤回忽略**（左侧）、**全部忽略**（直接清空，可撤回）与 **中断恢复**；右上角齿轮打开关键词设置；
 - **中断恢复**只处理异常中断项，统一发一句「继续」；投递成功后删除这些记录（不再转成计划任务、不跟踪状态）；
 - 建议按钮把建议填进输入框但不发送，输入框非空时先确认是否追加。
 
@@ -100,6 +107,6 @@ section `planbox-dyb:policy`（order 700）：要求模型在必须重启才能�
 ## 8. 性能设计
 
 - **忽略**：客户端先本地移除/清空，再后台请求；宿主批量读写一次 `dismissed.json`，只从扫描缓存移除对应项，失败时客户端恢复原列表。
-- **缓存**：队列增删改不清空扫描缓存；忽略/恢复只做增量移除，避免操作后触发 80 会话全量重扫。
-- **扫描**：6 路并发读会话尾部（`SCAN_CONCURRENCY`），结果按更新时间顺序回填；面板打开用 30 秒缓存，刷新按钮才强制重扫。
+- **缓存**：队列增删改不清空扫描缓存；忽略/恢复只做增量移除，避免操作后触发 80 会话全量重扫。按会话持久化缓存 10 分钟、最多 200 个会话，`updatedAt` 不变才复用；配置/撤回失效，刷新按钮跳过缓存。
+- **扫描**：6 路并发读会话尾部（`SCAN_CONCURRENCY`），结果按更新时间顺序回填；面板打开用 30 秒内存缓存，刷新按钮才强制重扫。
 - **定向操作**：中断恢复按 id 只读目标会话，不做全量扫描。
