@@ -434,7 +434,7 @@ window.__ModuleLoader__.load({
 			missingAt: new Map(),
 		};
 		const MISSING_KEY = "dsh-planbox-dyb:missing";
-		// 缺失标记 10 分钟过期；并且只保留仍在列表里的条目，避免挂到同会话的新条目上。
+		// 缺失标记 10 分钟过期；列表变化时也会清理，避免挂到同会话的新条目上。
 		const MISSING_TTL_MS = 10 * 60 * 1000;
 
 		function readStoredMissing() {
@@ -1303,6 +1303,18 @@ window.__ModuleLoader__.load({
 			}, [missingIds]);
 
 			React.useEffect(() => {
+				if (items.length === 0) return;
+				const valid = new Set(items.map((item) => item.id));
+				setMissingIds((previous) => {
+					const next = new Set([...previous].filter((id) => valid.has(id)));
+					if (next.size === previous.size) return previous;
+					panelState.missingIds = next;
+					writeStoredMissing(next);
+					return next;
+				});
+			}, [items]);
+
+			React.useEffect(() => {
 				const syncJumping = () => setJumpingState(panelState.jumpingId);
 				window.addEventListener("dsh-planbox-dyb:jumping", syncJumping);
 				return () => window.removeEventListener("dsh-planbox-dyb:jumping", syncJumping);
@@ -1314,14 +1326,16 @@ window.__ModuleLoader__.load({
 				emitJumping();
 			}, []);
 
-			const markMissing = React.useCallback((id) => {
+			const markMissing = React.useCallback((id, persist = true) => {
 				if (id === null || id === undefined) return;
 				panelState.missingAt.set(id, Date.now());
 				if (!panelState.missingIds.has(id)) {
 					const next = new Set(panelState.missingIds);
 					next.add(id);
 					panelState.missingIds = next;
-					writeStoredMissing(next);
+					if (persist) writeStoredMissing(next);
+				} else if (persist) {
+					writeStoredMissing(panelState.missingIds);
 				}
 				setMissingIds((previous) => (previous.has(id) ? previous : new Set(panelState.missingIds)));
 			}, []);
@@ -1599,7 +1613,7 @@ window.__ModuleLoader__.load({
 								if (found) {
 									if (!turnWasMissing) clearMissing(itemId);
 								} else if (targetTurn > 0 && turnWasMissing) {
-									// 预检已确认缺失才落持久标记；定位超时可能只是加载慢。
+									// 预检已确认缺失才落标记；定位超时可能只是加载慢。
 									markMissing(itemId);
 								}
 								if (itemId !== null && itemId !== undefined) clearJumping(itemId);

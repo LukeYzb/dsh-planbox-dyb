@@ -31,6 +31,22 @@ function resolveDataDir() {
   );
 }
 
+/** 新旧数据目录都尽量收紧权限；Windows 由 ACL 管理，chmod 失败不阻塞。 */
+function hardenDataDir(dir, files = []) {
+  try {
+    fs.chmodSync(dir, 0o700);
+  } catch {
+    /* 目录不存在或平台不支持 */
+  }
+  for (const file of files) {
+    try {
+      fs.chmodSync(path.join(dir, file), 0o600);
+    } catch {
+      /* 文件尚未创建或平台不支持 */
+    }
+  }
+}
+
 /** 新目录里没有数据时，从旧 auto-resume 目录复制队列与忽略记录。 */
 function migrateLegacyData(target) {
   if (target !== DEFAULT_DATA_DIR) return;
@@ -41,6 +57,11 @@ function migrateLegacyData(target) {
       const destination = path.join(target, file);
       if (fs.existsSync(source) && !fs.existsSync(destination)) {
         fs.copyFileSync(source, destination);
+        try {
+          fs.chmodSync(destination, 0o600);
+        } catch {
+          /* 平台不支持时忽略 */
+        }
       }
     }
   } catch {
@@ -479,6 +500,7 @@ export function createStore(options = {}) {
   if (options.dataDir === undefined && dataDir === DEFAULT_DATA_DIR) {
     migrateLegacyData(dataDir);
   }
+  hardenDataDir(dataDir, ['pending.json', 'dismissed.json', 'config.json', 'undo.json', 'scan-cache.json']);
   const queueFile = path.join(dataDir, 'pending.json');
   const dismissedFile = path.join(dataDir, 'dismissed.json');
   const configFile = path.join(dataDir, 'config.json');
@@ -1829,7 +1851,7 @@ function sessionIdOf(exec) {
 const OUTPUT_BASE = { type: 'object', additionalProperties: false };
 
 /**
- * 模型可调用的三个工具。
+ * 模型可调用的两个工具：登记与查看。恢复只走侧栏 UI。
  * @param {object} ctx - 宿主上下文。
  * @param {ReturnType<typeof createStore>} store - 持久存储。
  * @returns {object[]} 工具定义。
@@ -2029,68 +2051,9 @@ export function createToolDefinitions(ctx, store) {
     },
   };
 
-  const resumeTool = {
-    name: 'planbox_resume',
-    description:
-      '恢复计划任务：向对应会话投递续跑提示，冷会话会被唤醒开始新一轮。传 ids 恢复指定任务；恢复全部必须显式传 all: true。投递成功后对应记录会被删除。',
-    timeoutMs: 180_000,
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        ids: {
-          type: 'array',
-          items: { type: 'string' },
-          description: '要恢复的任务 id；与 all 二选一',
-        },
-        all: {
-          type: 'boolean',
-          description: '显式恢复全部任务；不传 ids 且不传 all=true 时工具会报错，避免误恢复',
-        },
-      },
-    },
-    output: {
-      schema: {
-        ...OUTPUT_BASE,
-        properties: {
-          ok: { type: 'boolean' },
-          resumed: { type: 'integer' },
-          failed: { type: 'integer' },
-          results: {
-            type: 'array',
-            items: {
-              type: 'object',
-              additionalProperties: false,
-              properties: {
-                id: { type: 'string' },
-                source: { type: 'string' },
-                ok: { type: 'boolean' },
-                error: { type: 'string' },
-              },
-              required: ['id', 'source', 'ok'],
-            },
-          },
-        },
-        required: ['ok', 'resumed', 'failed', 'results'],
-      },
-      render(_args, value) {
-        const failed = value.results.filter((result) => !result.ok);
-        const tail =
-          failed.length === 0
-            ? ''
-            : `\n失败：${failed.map((result) => `${result.id}（${result.error ?? '未知原因'}）`).join('、')}`;
-        return [{ type: 'text', text: `已继续 ${value.resumed} 个任务，失败 ${value.failed} 个。${tail}` }];
-      },
-    },
-    async execute(args) {
-      const ids = Array.isArray(args?.ids) ? args.ids : undefined;
-      const all = args?.all === true;
-      const result = await resumeSelected(ctx, store, { ids, all });
-      return { ok: true, ...result };
-    },
-  };
-
-  return [deferTool, listTool, resumeTool];
+  // 只向模型暴露登记与查看；恢复必须由用户在侧栏面板审核后触发。
+  // resumeSelected 仍由 /api/planbox/resume 使用，但不再注册模型工具。
+  return [deferTool, listTool];
 }
 
 /**

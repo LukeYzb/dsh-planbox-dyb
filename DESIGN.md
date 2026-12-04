@@ -59,7 +59,7 @@ DSH 重启后，上一轮的收尾工作可能中断。插件用「计划任务�
 |---|---|
 | `planbox_defer` | 登记计划任务，支持 `title` / `prompt` / `nextSteps` / `filesTouched` / `verifyCommand` / `lastFailedCommand` |
 | `planbox_list` | 列出计划任务，分区 手动 / 发现 / 中断 |
-| `planbox_resume` | 继续指定任务；恢复全部必须显式传 `all: true` |
+| `planbox_resume`（仅内部/UI） | 继续指定任务；不暴露给模型，恢复必须由用户审核后触发 |
 
 ### HTTP
 
