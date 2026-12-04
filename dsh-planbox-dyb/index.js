@@ -1615,12 +1615,12 @@ export async function resumeSelected(ctx, store, options = {}) {
 
   for (const item of selected) {
     if (!(await abnormalStillPending(ctx, item, summaries, options.signal))) {
-      results.push({
-        id: item.id,
-        source: item.source,
-        ok: false,
-        error: '该会话已被继续，已跳过。',
-      });
+      // 已被用户或别的插件继续：直接消费掉，避免一直留在待续列表里反复触发重启。
+      if (item.source === 'queue') queueIds.push(item.id);
+      else dismissedSessions.push({ sessionId: item.sessionId, at: item.updatedAt });
+      doneIds.add(item.id);
+      doneSessions.add(item.sessionId);
+      results.push({ id: item.id, source: item.source, ok: true, skipped: true });
       continue;
     }
 
@@ -1667,8 +1667,9 @@ export async function resumeSelected(ctx, store, options = {}) {
   if (queueIds.length > 0) store.remove(queueIds);
   if (dismissedSessions.length > 0) store.dismissMany(dismissedSessions);
   forgetFromCache(store, doneIds, doneSessions);
-  const resumed = results.filter((result) => result.ok).length;
-  return { resumed, failed: results.length - resumed, results };
+  const resumed = results.filter((result) => result.ok && result.skipped !== true).length;
+  const skipped = results.filter((result) => result.skipped === true).length;
+  return { resumed, failed: results.length - resumed - skipped, skipped, results };
 }
 
 // ---------------------------------------------------------------------------
@@ -1679,6 +1680,10 @@ export async function resumeSelected(ctx, store, options = {}) {
 export const PROCESS_BOOT_ID = `${process.pid}:${Math.round(Date.now() - performance.now())}`;
 
 const AUTO_RUN_FILE = 'auto-run.json';
+/** 自动续跑最多尝试次数（同一指纹）。 */
+const AUTO_MAX_ATTEMPTS = 2;
+/** 续跑后的静默期，期间不再自动重启。 */
+const AUTO_SILENCE_MS = 5 * 60 * 1000;
 /** 空闲巡检间隔。 */
 const AUTO_TICK_MS = 60_000;
 
@@ -1762,6 +1767,31 @@ export async function filterUnchangedAnchors(ctx, items, options = {}) {
   return keep;
 }
 
+/**
+ * 把“已经不可能再续跑”的条目消费掉：手动条目删除，扫描/中断条目写忽略。
+ * 用于锚点已被推进、会话已被其他人继续的情况。
+ * @param {object} store - 持久存储。
+ * @param {object[]} items - 全部待续条目。
+ * @param {object[]} keep - 仍可续跑的条目。
+ */
+export function settleAdvancedItems(store, items, keep) {
+  const keepIds = new Set((Array.isArray(keep) ? keep : []).map((item) => item.id));
+  const stale = (Array.isArray(items) ? items : []).filter((item) => !keepIds.has(item.id));
+  if (stale.length === 0) return 0;
+  const queueIds = stale.filter((item) => item.source === 'queue').map((item) => item.id);
+  const dismissed = stale
+    .filter((item) => item.source !== 'queue' && typeof item.sessionId === 'string')
+    .map((item) => ({ sessionId: item.sessionId, at: Number(item.updatedAt ?? 0) || Date.now() }));
+  if (queueIds.length > 0) store.remove(queueIds);
+  if (dismissed.length > 0) store.dismissMany(dismissed);
+  forgetFromCache(
+    store,
+    new Set(stale.map((item) => item.id)),
+    new Set(stale.map((item) => item.sessionId)),
+  );
+  return stale.length;
+}
+
 /** 待续任务指纹：id + updatedAt，用来避免同一批任务反复重启。 */
 export function pendingFingerprint(items) {
   if (!Array.isArray(items)) return '';
@@ -1827,6 +1857,7 @@ export async function autoResumeOnBoot(ctx, store, options = {}) {
       ? options.resumable
       : await filterUnchangedAnchors(ctx, items, options);
     if (!Array.isArray(resumable) || resumable.length === 0) {
+      settleAdvancedItems(store, items, []);
       writeAutoRun(store, {
         bootId,
         ranAt: Date.now(),
@@ -1837,17 +1868,44 @@ export async function autoResumeOnBoot(ctx, store, options = {}) {
     }
     const resume = options.resume ?? resumeSelected;
     const result = await resume(ctx, store, { ids: resumable.map((item) => item.id), all: false });
-    writeAutoRun(store, {
-      bootId,
-      ranAt: Date.now(),
-      status: 'done',
-      resumed: Number(result?.resumed ?? 0),
-      failed: Number(result?.failed ?? 0),
-      fingerprint: pendingFingerprint(items),
-    });
+    const failedItems = (result?.results ?? []).filter((entry) => entry.ok !== true);
+    const resumedCount = Number(result?.resumed ?? 0);
+    const now = Date.now();
+    if (failedItems.length > 0) {
+      writeAutoRun(store, {
+        ...state,
+        bootId,
+        ranAt: now,
+        status: 'done',
+        resumed: resumedCount,
+        failed: failedItems.length,
+        fingerprint: pendingFingerprint(items),
+        pendingFingerprint: '',
+        attempts: Number(state.attempts ?? 0) + 1,
+        lastFailure: {
+          at: now,
+          fingerprint: pendingFingerprint(items),
+          items: failedItems.map((entry) => ({ id: entry.id, error: entry.error })),
+        },
+      });
+    } else {
+      writeAutoRun(store, {
+        ...state,
+        bootId,
+        ranAt: now,
+        status: 'done',
+        resumed: resumedCount,
+        failed: 0,
+        fingerprint: pendingFingerprint(items),
+        pendingFingerprint: '',
+        attempts: 0,
+        lastFailure: null,
+        lastResumedAt: now,
+      });
+    }
     return {
-      resumed: Number(result?.resumed ?? 0),
-      failed: Number(result?.failed ?? 0),
+      resumed: resumedCount,
+      failed: failedItems.length,
       items: items.length,
     };
   } catch (error) {
@@ -1914,6 +1972,11 @@ export async function autoRestartTick(ctx, store, options = {}) {
   if (typeof state.pendingFingerprint === 'string' && state.pendingFingerprint !== '') {
     return { action: 'pending' };
   }
+  // 续跑后的静默期：避免助手回复里的“重启后继续”立刻再触发一轮重启。
+  const lastResumedAt = Number(state.lastResumedAt ?? 0);
+  if (lastResumedAt > 0 && now - lastResumedAt < AUTO_SILENCE_MS) {
+    return { action: 'silence' };
+  }
 
   let listed = options.listed;
   if (listed === undefined) {
@@ -1931,9 +1994,26 @@ export async function autoRestartTick(ctx, store, options = {}) {
   const items = Array.isArray(pending?.items) ? pending.items : [];
   if (items.length === 0) return { action: 'empty' };
 
-  const fingerprint = pendingFingerprint(items);
+  // 只有“锚点之后没有新的用户消息”的条目才值得为它重启；其余直接消费掉。
+  const resumable = Object.hasOwn(options, 'resumable')
+    ? options.resumable
+    : await filterUnchangedAnchors(ctx, items, options).catch(() => []);
+  const safe = Array.isArray(resumable) ? resumable : [];
+  if (safe.length < items.length) settleAdvancedItems(store, items, safe);
+  if (safe.length === 0) return { action: 'no-resumable' };
+
+  const fingerprint = pendingFingerprint(safe);
   if (state.fingerprint === fingerprint || state.attemptFingerprint === fingerprint) {
     return { action: 'already-handled' };
+  }
+  // 同一批任务连续失败两次后不再自动重启，交给用户手动处理。
+  if (
+    state.lastFailure !== null &&
+    typeof state.lastFailure === 'object' &&
+    state.lastFailure.fingerprint === fingerprint &&
+    Number(state.attempts ?? 0) >= AUTO_MAX_ATTEMPTS
+  ) {
+    return { action: 'failed-limit' };
   }
 
   const supervisor = process.env.DSH_PLANBOX_SUPERVISOR === '1';
@@ -2167,9 +2247,39 @@ export function registerRoutes(ctx, store, connection) {
             restartBlocked: auto.restartBlocked === true,
             conflictPlugins: Array.isArray(store.conflictPlugins) ? store.conflictPlugins : [],
             bootId: PROCESS_BOOT_ID,
+            autoFailures:
+              auto.lastFailure !== null && typeof auto.lastFailure === 'object' && Array.isArray(auto.lastFailure.items)
+                ? auto.lastFailure.items
+                : [],
           });
         } catch (error) {
           return json(500, { ok: false, message: String(error?.message ?? error) });
+        }
+      },
+    }),
+  );
+
+  disposers.push(
+    connection.fetch.register({
+      path: '/api/planbox/auto-ack',
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        try {
+          const body = await request.json().catch(() => ({}));
+          const ids = Array.isArray(body?.ids) ? body.ids.filter((id) => typeof id === 'string') : [];
+          const state = readAutoRun(store);
+          const current = Array.isArray(state.lastFailure?.items) ? state.lastFailure.items : [];
+          const remaining = ids.length === 0 ? [] : current.filter((entry) => !ids.includes(entry.id));
+          writeAutoRun(store, {
+            ...state,
+            attempts: remaining.length > 0 ? state.attempts : 0,
+            lastFailure:
+              remaining.length > 0 ? { ...state.lastFailure, items: remaining } : null,
+          });
+          return json(200, { ok: true, autoFailures: remaining });
+        } catch (error) {
+          return json(400, { ok: false, message: String(error?.message ?? error) });
         }
       },
     }),

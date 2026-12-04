@@ -1221,9 +1221,11 @@ test('resumeSelected skips a cached abnormal item that was already continued', a
 
   const result = await resumeSelected(ctx, store, { ids: ['abnormal:c1'] });
   assert.equal(result.resumed, 0);
-  assert.equal(result.failed, 1);
-  assert.match(result.results[0].error, /已跳过/);
+  assert.equal(result.failed, 0);
+  assert.equal(result.skipped, 1);
+  assert.equal(result.results[0].skipped, true);
   assert.equal(prompts.length, 0);
+  assert.ok(store.dismissed().c1 > 0, '已继续的异常项应写忽略，不留待续');
 });
 
 test('resumeSelected skips an abnormal item whose session is already running', async () => {
@@ -1256,7 +1258,7 @@ test('resumeSelected skips an abnormal item whose session is already running', a
 
   const result = await resumeSelected(ctx, store, { ids: ['abnormal:c2'] });
   assert.equal(result.resumed, 0);
-  assert.match(result.results[0].error, /已跳过/);
+  assert.equal(result.skipped, 1);
   assert.equal(prompts.length, 0);
 });
 
@@ -2317,6 +2319,7 @@ test('auto restart prefers supervisor and fires once per fingerprint', async () 
     now: 10_000_000,
     listed: { items: [{ running: false, updatedAt: 1 }] },
     pending: { items },
+    resumable: items,
     exit: (code) => exits.push(code),
   };
 
@@ -2345,6 +2348,7 @@ test('auto restart falls back to the builtin relauncher', async () => {
     now: 10_000_000,
     listed: { items: [{ running: false, updatedAt: 1 }] },
     pending,
+    resumable: pending.items,
     exit: (code) => exits.push(code),
     spawnRelaunch: () => {
       spawned += 1;
@@ -2368,6 +2372,7 @@ test('auto restart stops when no restart path is available', async () => {
     now: 10_000_000,
     listed: { items: [{ running: false, updatedAt: 1 }] },
     pending: { items: [{ id: 'scan:c1', updatedAt: 3 }] },
+    resumable: [{ id: 'scan:c1', updatedAt: 3 }],
     exit: (code) => exits.push(code),
     spawnRelaunch: () => false,
   });
@@ -2469,4 +2474,103 @@ test('filterUnchangedAnchors keeps sessions whose events are unreadable', async 
     },
   });
   assert.deepEqual(kept, []);
+});
+
+test('auto restart settles advanced items and skips when nothing is resumable', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const exits = [];
+  const items = [{ id: 'scan:old', source: 'scan', sessionId: 'old', updatedAt: 4 }];
+  const result = await autoRestartTick({}, store, {
+    now: 10_000_000,
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: [],
+    exit: (code) => exits.push(code),
+  });
+  assert.equal(result.action, 'no-resumable');
+  assert.deepEqual(exits, []);
+  assert.ok(store.dismissed().old > 0, '已推进的扫描项应写忽略');
+});
+
+test('auto restart respects the attempt cap and silence window', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [{ id: 'scan:f1', updatedAt: 9 }];
+  const fingerprint = pendingFingerprint(items);
+  fs.writeFileSync(
+    path.join(store.dataDir, 'auto-run.json'),
+    JSON.stringify({
+      attempts: 2,
+      lastFailure: { at: 1, fingerprint, items: [{ id: 'scan:f1', error: 'boom' }] },
+    }),
+    'utf8',
+  );
+  const exits = [];
+  const limited = await autoRestartTick({}, store, {
+    now: 10_000_000,
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    exit: (code) => exits.push(code),
+  });
+  assert.equal(limited.action, 'failed-limit');
+  assert.deepEqual(exits, []);
+
+  fs.writeFileSync(
+    path.join(store.dataDir, 'auto-run.json'),
+    JSON.stringify({ lastResumedAt: 10_000_000 - 60_000 }),
+    'utf8',
+  );
+  const silent = await autoRestartTick({}, store, {
+    now: 10_000_000,
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    exit: (code) => exits.push(code),
+  });
+  assert.equal(silent.action, 'silence');
+});
+
+test('boot auto-resume records failures and the ack route clears them', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [{ id: 'scan:bad', source: 'scan', sessionId: 'bad', updatedAt: 2 }];
+  await autoResumeOnBoot({}, store, {
+    bootId: 'boot-fail',
+    listed: { items: [] },
+    pending: { items },
+    resumable: items,
+    resume: async () => ({
+      resumed: 0,
+      failed: 1,
+      results: [{ id: 'scan:bad', source: 'scan', ok: false, error: '投递失败' }],
+    }),
+  });
+  const state = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
+  assert.equal(state.attempts, 1);
+  assert.equal(state.lastFailure.items[0].id, 'scan:bad');
+
+  const routes = new Map();
+  registerRoutes({}, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  const ack = routes.get('/api/planbox/auto-ack');
+  const response = await ack.fetch(
+    new Request('http://localhost/api/planbox/auto-ack', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ids: ['scan:bad'] }),
+    }),
+  );
+  const data = await response.json();
+  assert.equal(data.ok, true);
+  assert.deepEqual(data.autoFailures, []);
+  const cleared = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
+  assert.equal(cleared.lastFailure, null);
 });

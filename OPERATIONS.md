@@ -69,7 +69,7 @@
 1. **守护模式（推荐）**：`scripts/planbox-supervise.sh web` 设置 `DSH_PLANBOX_SUPERVISOR=1`，插件退出码 75 → 脚本拉起；
 2. **内置重启器**：普通 `dsh web` 启动时，插件拉起 `scripts/planbox-relaunch.mjs`，等旧进程退出后按原 argv/cwd/env 重启，日志写入 `~/.dsh/planbox/relaunch.log`。
 
-防循环：`auto-run.json` 记录 `bootId`、`fingerprint`；同一进程只续跑一次，同一批任务只重启一次。
+防循环与失败记录：`auto-run.json` 记录 `bootId`、`fingerprint`、`attempts`、`lastFailure`、`lastResumedAt`；同一进程只续跑一次，同一批任务最多自动重启 2 次，成功后进入 5 分钟静默期。
 
 冲突避免：
 

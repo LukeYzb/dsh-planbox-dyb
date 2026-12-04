@@ -256,7 +256,9 @@ test('Row renders both row actions without relying on missing props', () => {
   assert.equal(tree.props['data-pinned'], undefined);
   const pinnedTree = Row({ item, t, busy: false, pinned: true, onOpen() {}, onDismiss() {} });
   assert.equal(pinnedTree.props['data-pinned'], 'true');
-  const actions = tree.children[1];
+  const actions = tree.children.find(
+    (child) => child && child.props && child.props.className === 'dpb-row-actions',
+  );
   assert.equal(actions.props.className, 'dpb-row-actions');
   assert.deepEqual(
     actions.children.map((button) => button.children[0]),
@@ -401,7 +403,9 @@ test('clicking the row opens the session while the detail button toggles details
   assert.equal(opened.length, 3);
 
   // 行内按钮阻止冒泡，各自只做自己的事
-  const actions = tree.children[1];
+  const actions = tree.children.find(
+    (child) => child && child.props && child.props.className === 'dpb-row-actions',
+  );
   const stopped = [];
   const suggested = [];
   const withSuggest = Row({
@@ -411,7 +415,9 @@ test('clicking the row opens the session while the detail button toggles details
     onDismiss: (id) => dismissed.push(id),
     onSuggest: (target) => suggested.push(target.id),
     onDetail: (target) => details.push(target.id),
-  }).children[1];
+  }).children.find(
+    (child) => child && child.props && child.props.className === "dpb-row-actions",
+  );
   withSuggest.children[0].props.onClick({ stopPropagation: () => stopped.push('suggest') });
   assert.deepEqual(suggested, ['queue:1']);
 
@@ -591,7 +597,9 @@ test('Row renders three actions and no lifecycle chip', () => {
   const tree = Row({ item, t, onOpen() {}, onDismiss() {} });
   const head = tree.children[0].children[0];
   assert.equal(head.children.filter(Boolean).length, 2);
-  const actions = tree.children[1];
+  const actions = tree.children.find(
+    (child) => child && child.props && child.props.className === 'dpb-row-actions',
+  );
   assert.deepEqual(
     actions.children.map((button) => button.children[0]),
     ['suggest', 'view', 'dismiss'],
@@ -922,4 +930,34 @@ test('stale tab detection compares process start times', () => {
   assert.equal(isStaleBoot('200:1700000001000', '100:1700000000000'), false);
   assert.equal(isStaleBoot('', '100:1700000000000'), false);
   assert.equal(isStaleBoot('100:5', '100:5'), false);
+});
+
+test('failed auto-resume items sort first and show a notice above actions', () => {
+  const { module } = loadClientModule();
+  const { Row, orderPending } = module.__test;
+  const items = [
+    { id: 'scan:old', sessionId: 'old', source: 'scan', title: '旧', updatedAt: 1 },
+    { id: 'scan:new', sessionId: 'new', source: 'scan', title: '新', updatedAt: 99 },
+  ];
+  const ordered = orderPending(items, null, { 'scan:old': 'boom' });
+  assert.equal(ordered.sessions[0].sessionId, 'old', '失败项所在会话应排最前');
+
+  const tree = Row({
+    item: { id: 'scan:old', sessionId: 'old', source: 'scan', snippet: '', title: '旧', updatedAt: 1 },
+    t: (key) => key,
+    expanded: true,
+    autoFailure: 'boom',
+    onAckAuto() {},
+    onOpen() {},
+    onDismiss() {},
+  });
+  const classes = tree.children.map((child) => child?.props?.className).filter(Boolean);
+  assert.ok(classes.includes('dpb-auto-fail'));
+  assert.ok(
+    classes.indexOf('dpb-auto-fail') < classes.indexOf('dpb-row-actions'),
+    '失败提示应在底部按钮上方',
+  );
+  const notice = tree.children.find((child) => child?.props?.className === 'dpb-auto-fail');
+  assert.equal(notice.children[0].children[0], 'autoFailureHint');
+  assert.equal(notice.children[1].children[0], 'autoFailureAck');
 });

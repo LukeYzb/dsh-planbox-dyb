@@ -41,6 +41,8 @@ window.__ModuleLoader__.load({
 			autoRestartBlocked: "当前启动方式不支持自动重启，只会重启后续跑；请用 scripts/planbox-supervise.sh web 启动",
 			autoResumeFailed: "切换自动继续失败：{message}",
 			autoConflict: "检测到其他续跑插件（{plugins}），自动继续已停用，避免重复续跑",
+			autoFailureHint: "自动续跑失败：{message}。请手动处理，确认后不再自动重试。",
+			autoFailureAck: "确认",
 			save: "保存",
 			saved: "已保存",
 			resetKeywords: "恢复默认",
@@ -125,6 +127,8 @@ window.__ModuleLoader__.load({
 			autoRestartBlocked: "This launch mode cannot auto-restart; only post-restart auto-resume works. Start with scripts/planbox-supervise.sh web.",
 			autoResumeFailed: "Could not toggle auto-continue: {message}",
 			autoConflict: "Another resume plugin is installed ({plugins}); auto-continue stays off to avoid duplicate resumes.",
+			autoFailureHint: "Auto-resume failed: {message}. Please handle it manually; after you confirm, it will not retry automatically.",
+			autoFailureAck: "Confirm",
 			save: "Save",
 			saved: "Saved",
 			resetKeywords: "Reset defaults",
@@ -383,6 +387,8 @@ window.__ModuleLoader__.load({
 			".dpb-switch[aria-checked=\"true\"] .dpb-switch-track{background:var(--dsw-alias-accent,#4c8bf5)}",
 			".dpb-switch-knob{position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#fff;transition:transform .15s}",
 			".dpb-switch[aria-checked=\"true\"] .dpb-switch-knob{transform:translateX(13px)}",
+			".dpb-auto-fail{display:flex;align-items:center;gap:8px;margin-top:8px;padding:7px 9px;border-radius:8px;background:rgba(255,90,90,.12);color:var(--dsw-alias-label-secondary,#b6bac0);font-size:11.5px;line-height:17px}",
+			".dpb-auto-fail-text{flex:1;min-width:0}",
 			".dpb-banner{margin:0 12px 8px;padding:7px 9px;border-radius:8px;background:rgba(255,170,0,.12);color:var(--dsw-alias-label-secondary,#b6bac0);font-size:11.5px;line-height:17px}",
 			".dpb-confirm{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35)}",
 			".dpb-confirm-card{width:min(320px,calc(100% - 40px));padding:14px;border-radius:12px;background:var(--dsw-alias-bg-layer-1,#1e1e1f);border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.12));font-size:12.5px;line-height:18px}",
@@ -829,6 +835,8 @@ window.__ModuleLoader__.load({
 				jumping,
 				missing,
 				expanded = false,
+				autoFailure,
+				onAckAuto,
 				onOpen,
 				onDismiss,
 				onSuggest,
@@ -919,6 +927,25 @@ window.__ModuleLoader__.load({
 							)
 						: null,
 				),
+				expanded && typeof autoFailure === "string"
+					? h(
+							"div",
+							{ className: "dpb-auto-fail", onClick: (event) => event.stopPropagation() },
+							h("span", { className: "dpb-auto-fail-text" }, t("autoFailureHint", { message: autoFailure })),
+							h(
+								"button",
+								{
+									type: "button",
+									className: "dpb-mini",
+									onClick: (event) => {
+										event.stopPropagation();
+										if (typeof onAckAuto === "function") onAckAuto(item.id);
+									},
+								},
+								t("autoFailureAck"),
+							),
+						)
+					: null,
 				h(
 					"div",
 					{ className: "dpb-row-actions" },
@@ -1005,14 +1032,25 @@ window.__ModuleLoader__.load({
 		}
 
 		/** 把正在查看的任务单独置顶，其余按会话聚合。 */
-		function orderPending(items, pinnedId) {
-			const pinned = items.find((item) => item.id === pinnedId) ?? null;
-			const rest = pinned === null ? items : items.filter((item) => item.id !== pinnedId);
-			return { pinned, sessions: groupSessions(rest) };
+		function orderPending(items, pinnedId, failures = {}) {
+			// 自动续跑失败的条目排最前，方便用户先处理异常。
+			const failed = items.filter((item) => failures[item.id] !== undefined);
+			const rest = items.filter((item) => failures[item.id] === undefined);
+			const ordered = [...failed, ...rest];
+			const pinned = ordered.find((item) => item.id === pinnedId) ?? null;
+			const remaining = pinned === null ? ordered : ordered.filter((item) => item.id !== pinnedId);
+			const sessions = groupSessions(remaining);
+			// 分组本身按最近活跃排序；把含失败项的分组提到最前。
+			const failedGroups = sessions.filter((group) =>
+				group.items.some((item) => failures[item.id] !== undefined),
+			);
+			if (failedGroups.length === 0) return { pinned, sessions };
+			const otherGroups = sessions.filter((group) => !failedGroups.includes(group));
+			return { pinned, sessions: [...failedGroups, ...otherGroups] };
 		}
 
 		function Panel(props) {
-			const { t, items, loading, busy, busyAction, error, result, notice, missingIds, pinnedId, jumpingId, undoCount, auto, onToggleAutoResume, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll, onUndo } = props;
+			const { t, items, loading, busy, busyAction, error, result, notice, missingIds, pinnedId, jumpingId, undoCount, auto, autoFailures, onToggleAutoResume, onAckAuto, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll, onUndo } = props;
 			const [confirmAuto, setConfirmAuto] = React.useState(false);
 			const [detailId, setDetailId] = React.useState(null);
 			const [settingsOpen, setSettingsOpen] = React.useState(false);
@@ -1119,7 +1157,7 @@ window.__ModuleLoader__.load({
 			} else if (items.length === 0) {
 				body = h("div", { className: "dpb-hint" }, t("empty"));
 			} else {
-				const { pinned, sessions } = orderPending(items, pinnedId);
+				const { pinned, sessions } = orderPending(items, pinnedId, autoFailures);
 				const nodes = [];
 				if (pinned !== null) {
 					nodes.push(
@@ -1139,6 +1177,8 @@ window.__ModuleLoader__.load({
 							missing: pinned.missing === true || missingIds.has(pinned.id),
 							jumping: jumpingId === pinned.id,
 							expanded: detailId === pinned.id,
+							autoFailure: autoFailures?.[pinned.id],
+							onAckAuto,
 							onOpen,
 							onDismiss,
 							onSuggest,
@@ -1167,6 +1207,8 @@ window.__ModuleLoader__.load({
 								missing: item.missing === true || missingIds.has(item.id),
 								jumping: jumpingId === item.id,
 								expanded: detailId === item.id,
+								autoFailure: autoFailures?.[item.id],
+								onAckAuto,
 								onOpen,
 								onDismiss,
 								onSuggest,
@@ -1467,6 +1509,7 @@ window.__ModuleLoader__.load({
 			const t = React.useMemo(() => translator(props.t), [props.t]);
 			const [open, setOpen] = React.useState(panelState.open);
 			const [items, setItems] = React.useState([]);
+			const [autoFailures, setAutoFailures] = React.useState({});
 			const [auto, setAuto] = React.useState({
 				autoResume: false,
 				idleMinutes: 10,
@@ -1607,6 +1650,14 @@ window.__ModuleLoader__.load({
 							conflictPlugins: Array.isArray(data.conflictPlugins) ? data.conflictPlugins : [],
 						});
 						announceBoot(data.bootId);
+						setAutoFailures(
+							Object.fromEntries(
+								(Array.isArray(data.autoFailures) ? data.autoFailures : []).map((entry) => [
+									entry.id,
+									String(entry.error ?? "unknown"),
+								]),
+							),
+						);
 						setUndoCount(Number(data.undoCount) || 0);
 						setError(data.scanError ? t("scanFailed", { message: data.scanError }) : null);
 					} catch (cause) {
@@ -1763,6 +1814,22 @@ window.__ModuleLoader__.load({
 					}
 				},
 				[auto.autoResume, t],
+			);
+
+			const ackAutoFailure = React.useCallback(
+				async (id) => {
+					try {
+						await request(`${API}/auto-ack`, {
+							method: "POST",
+							headers: { "content-type": "application/json" },
+							body: JSON.stringify({ ids: [id] }),
+						});
+						await load(false);
+					} catch (cause) {
+						setError(t("autoResumeFailed", { message: String(cause?.message ?? cause) }));
+					}
+				},
+				[load, t],
 			);
 
 			const undo = React.useCallback(
@@ -2030,7 +2097,9 @@ window.__ModuleLoader__.load({
 								jumpingId,
 								undoCount,
 								auto,
+								autoFailures,
 								onToggleAutoResume: toggleAutoResume,
+								onAckAuto: ackAutoFailure,
 								onClose: closePanel,
 								onRefresh: () => load(true),
 								onOpen: openSession,
