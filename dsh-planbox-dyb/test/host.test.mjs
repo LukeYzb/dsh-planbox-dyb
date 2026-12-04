@@ -10,9 +10,11 @@ import {
   collectPending,
   createStore,
   createToolDefinitions,
+  DEFAULT_CONFIG,
   deferTask,
   deferFromSession,
   isAutoPrompt,
+  normalizeConfig,
   normalizeSnapshot,
   lastUserText,
   markerIn,
@@ -140,6 +142,69 @@ test('markerIn recognizes deferral phrases and ignores unrelated text', () => {
   assert.equal(markerIn('please continue after restart'), true);
   assert.equal(markerIn('今天重启了服务'), false);
   assert.equal(markerIn(''), false);
+});
+
+test('keyword config normalizes, adds trigger words and can be saved', async () => {
+  assert.deepEqual(normalizeConfig({}).keywords, [...DEFAULT_CONFIG.keywords]);
+  assert.deepEqual(
+    normalizeConfig({ keywords: ['  回来检查部署 ', '回来检查部署', '回来检查部署'], excludeKeywords: ['不用重启'] }),
+    { keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] },
+  );
+  assert.equal(markerIn('记得回来检查部署', ['回来检查部署']), true);
+  assert.equal(markerIn('记得回来检查部署'), false);
+
+  const store = tempStore();
+  store.scanCache = { at: 1, value: { items: [], scannedAt: 1 } };
+  const saved = store.saveConfig({ keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] });
+  assert.deepEqual(saved, { keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] });
+  assert.equal(store.scanCache, null);
+  assert.deepEqual(store.config(), { keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] });
+
+  const { ctx } = fakeHost({
+    sessions: [{ sessionId: 'k1', updatedAt: 5_000, running: false, projections: { values: { title: '自定义关键词' } } }],
+    events: { k1: [userEvent('记得回来检查部署', { kind: 'user' }, 1_000)] },
+  });
+  const scanned = await scanCandidates(ctx, store, { refresh: true, now: 6_000 });
+  assert.equal(scanned.items.length, 1);
+  assert.equal(scanned.items[0].sessionId, 'k1');
+
+  store.saveConfig({ keywords: ['回来检查部署'], excludeKeywords: ['回来检查'] });
+  const excluded = await scanCandidates(ctx, store, { refresh: true, now: 6_000 });
+  assert.equal(excluded.items.length, 0);
+});
+
+test('config routes read, save and return defaults', async () => {
+  const store = tempStore();
+  const routes = new Map();
+  const connection = {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  };
+  registerRoutes({}, store, connection);
+  const handler = routes.get('/api/planbox/config');
+  assert.ok(handler, 'config route registered');
+
+  const initial = await handler.fetch(new Request('http://localhost/api/planbox/config'));
+  assert.equal(initial.status, 200);
+  const initialData = await initial.json();
+  assert.equal(initialData.ok, true);
+  assert.deepEqual(initialData.config.keywords, [...DEFAULT_CONFIG.keywords]);
+
+  const saved = await handler.fetch(
+    new Request('http://localhost/api/planbox/config', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ keywords: ['继续收尾'], excludeKeywords: ['不用继续'] }),
+    }),
+  );
+  assert.equal(saved.status, 200);
+  const savedData = await saved.json();
+  assert.deepEqual(savedData.config, { keywords: ['继续收尾'], excludeKeywords: ['不用继续'] });
+  assert.deepEqual(store.config(), savedData.config);
 });
 
 test('restartNeededIn detects 重启/需要 within ten characters and skips reverse wording', () => {

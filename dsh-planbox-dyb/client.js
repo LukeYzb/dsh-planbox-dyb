@@ -22,6 +22,18 @@ window.__ModuleLoader__.load({
 			title: "计划任务",
 			close: "关闭",
 			refresh: "重新扫描",
+			settings: "设置",
+			settingsTitle: "关键词设置",
+			keywords: "触发词",
+			excludeKeywords: "排除词",
+			keywordsHint: "每行一个；命中这些词才会列为“发现”任务。内置的“重启后继续”仍然有效。",
+			excludeHint: "每行一个；文本包含排除词时不登记，例如“不用重启”。",
+			settingsSaved: "关键词已保存，下一次扫描生效",
+			settingsLoadFailed: "读取关键词失败：{message}",
+			settingsSaveFailed: "保存关键词失败：{message}",
+			save: "保存",
+			resetKeywords: "恢复默认",
+			back: "返回",
 			empty: "没有发现计划任务。在会话里说“重启后继续”，或点回答下方的「加入计划任务」登记。",
 			hint: "扫描会话中…",
 			queueTag: "手动",
@@ -77,6 +89,18 @@ window.__ModuleLoader__.load({
 			title: "Plan tasks",
 			close: "Close",
 			refresh: "Rescan",
+			settings: "Settings",
+			settingsTitle: "Keyword settings",
+			keywords: "Trigger words",
+			excludeKeywords: "Exclude words",
+			keywordsHint: "One per line. These add to the built-in “continue after restart” detection.",
+			excludeHint: "One per line. A message containing any exclude word is not listed, e.g. “no restart needed”.",
+			settingsSaved: "Keywords saved; the next scan uses them",
+			settingsLoadFailed: "Could not load keywords: {message}",
+			settingsSaveFailed: "Could not save keywords: {message}",
+			save: "Save",
+			resetKeywords: "Reset defaults",
+			back: "Back",
 			empty:
 				"No pending tasks found. Say “continue after restart” in a session, or use “Add to pending” under a reply.",
 			hint: "Scanning sessions…",
@@ -169,6 +193,20 @@ window.__ModuleLoader__.load({
 			return t("daysAgo", { n: Math.round(hours / 24) });
 		}
 
+		function splitKeywordLines(value) {
+			return String(value ?? "")
+				.split(/\r?\n/)
+				.map((entry) => entry.trim())
+				.filter((entry) => entry !== "");
+		}
+
+		function joinKeywordLines(value) {
+			return (Array.isArray(value) ? value : [])
+				.map((entry) => String(entry ?? "").trim())
+				.filter((entry) => entry !== "")
+				.join("\n");
+		}
+
 		const ICON = h(
 			"svg",
 			{ viewBox: "0 0 16 16", width: 16, height: 16, fill: "none", "aria-hidden": true },
@@ -202,6 +240,18 @@ window.__ModuleLoader__.load({
 				stroke: "currentColor",
 				strokeWidth: 1.5,
 				strokeLinecap: "round",
+			}),
+		);
+
+		const GEAR_ICON = h(
+			"svg",
+			{ viewBox: "0 0 16 16", width: 13, height: 13, fill: "none", "aria-hidden": true },
+			h("circle", { cx: 8, cy: 8, r: 2.1, stroke: "currentColor", strokeWidth: 1.3 }),
+			h("path", {
+				d: "M6.8 1.9h2.4l.4 1.5 1.3.8 1.5-.4.9 2.1-1.1 1.1v1.4l1.1 1.1-.9 2.1-1.5-.4-1.3.8-.4 1.5H6.8l-.4-1.5-1.3-.8-1.5.4-.9-2.1L3.8 8V6.6L2.7 5.5l.9-2.1 1.5.4 1.3-.8.4-1.1z",
+				stroke: "currentColor",
+				strokeWidth: 1.1,
+				strokeLinejoin: "round",
 			}),
 		);
 
@@ -239,6 +289,16 @@ window.__ModuleLoader__.load({
 			".dpb-iconbtn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary,#9aa0a6);cursor:pointer}",
 			".dpb-iconbtn:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.08));color:var(--dsw-alias-label-primary,#e8eaed)}",
 			".dpb-iconbtn:disabled{opacity:.4;cursor:default}",
+			'.dpb-iconbtn[data-active="true"]{background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.08));color:var(--dsw-alias-label-primary,#e8eaed)}',
+			".dpb-settings{display:flex;flex-direction:column;gap:12px;padding:6px 4px 8px}",
+			".dpb-field{display:flex;flex-direction:column;gap:5px}",
+			".dpb-field-label{font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary,#e8eaed)}",
+			".dpb-field textarea{width:100%;min-height:86px;resize:vertical;box-sizing:border-box;padding:8px 9px;border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.16));border-radius:8px;background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.04));color:var(--dsw-alias-label-primary,#e8eaed);font:inherit;font-size:12px;line-height:18px}",
+			".dpb-field textarea:focus{outline:2px solid var(--dsw-alias-state-business-primary,#4c8dff);outline-offset:0;border-color:transparent}",
+			".dpb-field-hint{font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary,#8b8f95)}",
+			".dpb-settings-actions{display:flex;align-items:center;gap:8px;padding-top:2px}",
+			".dpb-settings-actions .dpb-spacer{flex:1}",
+			".dpb-settings .dpb-error{margin:0}",
 			".dpb-body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:6px}",
 			".dpb-hint{padding:22px 12px;font-size:12px;line-height:19px;color:var(--dsw-alias-label-tertiary,#8b8f95);text-align:center}",
 			".dpb-error{margin:6px 6px 0;padding:7px 9px;border-radius:8px;background:rgba(229,72,77,.14);color:#ff9a9d;font-size:12px;line-height:18px;word-break:break-word}",
@@ -591,10 +651,7 @@ window.__ModuleLoader__.load({
 			const detail = queue ? item.snippet || item.prompt : item.snippet;
 			const full = queue ? item.prompt : item.snippet;
 			const anchor = anchorText(t, item);
-			const anchorTitle =
-				anchor === "" || !item.anchor?.at
-					? anchor
-					: `${anchor} · ${new Date(item.anchor.at).toLocaleString()}`;
+			const detailTime = item.anchor?.at ? new Date(item.anchor.at).toLocaleString() : "";
 			const next = nextStep(item);
 			const detailParts = [];
 			if (full !== "") detailParts.push(full);
@@ -667,8 +724,8 @@ window.__ModuleLoader__.load({
 									onClick: (event) => event.stopPropagation(),
 								},
 								h("div", { className: "dpb-detail-text" }, detailText === "" ? t("detailEmpty") : detailText),
-								anchorTitle !== ""
-									? h("div", { className: "dpb-detail-anchor" }, anchorTitle)
+								detailTime !== ""
+									? h("div", { className: "dpb-detail-anchor" }, detailTime)
 									: null,
 							)
 						: null,
@@ -769,6 +826,12 @@ window.__ModuleLoader__.load({
 			const { t, items, loading, busy, busyAction, error, result, pinnedId, jumpingId, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll } = props;
 			const [confirmDismiss, setConfirmDismiss] = React.useState(false);
 			const [detailId, setDetailId] = React.useState(null);
+			const [settingsOpen, setSettingsOpen] = React.useState(false);
+			const [settingsBusy, setSettingsBusy] = React.useState(false);
+			const [settingsError, setSettingsError] = React.useState(null);
+			const [settingsDraft, setSettingsDraft] = React.useState({ keywords: "", excludeKeywords: "" });
+			const [settingsDefaults, setSettingsDefaults] = React.useState({ keywords: "", excludeKeywords: "" });
+			const [settingsNotice, setSettingsNotice] = React.useState(null);
 			const confirmRef = React.useRef(null);
 			const ignoreAllRef = React.useRef(null);
 			// 「中断恢复」只处理异常中断项，其余任务由用户自己审核。
@@ -783,6 +846,61 @@ window.__ModuleLoader__.load({
 			const toggleDetail = React.useCallback((item) => {
 				setDetailId((current) => (current === item.id ? null : item.id));
 			}, []);
+
+			const linesOf = (value) => joinKeywordLines(value);
+
+			const openSettings = React.useCallback(async () => {
+				setSettingsOpen(true);
+				setSettingsNotice(null);
+				setSettingsError(null);
+				setSettingsBusy(true);
+				try {
+					const data = await request(`${API}/config`);
+					const config = data?.config ?? {};
+					const defaults = data?.defaults ?? {};
+					setSettingsDraft({
+						keywords: linesOf(config.keywords),
+						excludeKeywords: linesOf(config.excludeKeywords),
+					});
+					setSettingsDefaults({
+						keywords: linesOf(defaults.keywords),
+						excludeKeywords: linesOf(defaults.excludeKeywords),
+					});
+				} catch (cause) {
+					setSettingsError(t("settingsLoadFailed", { message: String(cause?.message ?? cause) }));
+				} finally {
+					setSettingsBusy(false);
+				}
+			}, [t]);
+
+			const saveSettings = React.useCallback(async () => {
+				if (settingsBusy) return;
+				setSettingsBusy(true);
+				setSettingsError(null);
+				setSettingsNotice(null);
+				const parseLines = (value) => splitKeywordLines(value);
+				try {
+					const data = await request(`${API}/config`, {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify({
+							keywords: parseLines(settingsDraft.keywords),
+							excludeKeywords: parseLines(settingsDraft.excludeKeywords),
+						}),
+					});
+					const config = data?.config ?? {};
+					setSettingsDraft({
+						keywords: linesOf(config.keywords),
+						excludeKeywords: linesOf(config.excludeKeywords),
+					});
+					setSettingsNotice(t("settingsSaved"));
+					onRefresh();
+				} catch (cause) {
+					setSettingsError(t("settingsSaveFailed", { message: String(cause?.message ?? cause) }));
+				} finally {
+					setSettingsBusy(false);
+				}
+			}, [onRefresh, settingsBusy, settingsDraft.excludeKeywords, settingsDraft.keywords, t]);
 
 			React.useEffect(() => {
 				if (!confirmDismiss) return undefined;
@@ -877,6 +995,49 @@ window.__ModuleLoader__.load({
 				body = nodes;
 			}
 
+			const settingsBody = h(
+				"div",
+				{ className: "dpb-settings" },
+				h(
+					"div",
+					{ className: "dpb-field" },
+					h("label", { className: "dpb-field-label", htmlFor: "dpb-keywords" }, t("keywords")),
+					h("textarea", {
+						id: "dpb-keywords",
+						value: settingsDraft.keywords,
+						disabled: settingsBusy,
+						rows: 5,
+						placeholder: "重启后继续\n重启完再继续",
+						onChange: (event) =>
+							setSettingsDraft((current) => ({ ...current, keywords: event.target.value })),
+					}),
+					h("div", { className: "dpb-field-hint" }, t("keywordsHint")),
+				),
+				h(
+					"div",
+					{ className: "dpb-field" },
+					h(
+						"label",
+						{ className: "dpb-field-label", htmlFor: "dpb-exclude-keywords" },
+						t("excludeKeywords"),
+					),
+					h("textarea", {
+						id: "dpb-exclude-keywords",
+						value: settingsDraft.excludeKeywords,
+						disabled: settingsBusy,
+						rows: 4,
+						placeholder: "不用重启\n无需重启",
+						onChange: (event) =>
+							setSettingsDraft((current) => ({ ...current, excludeKeywords: event.target.value })),
+					}),
+					h("div", { className: "dpb-field-hint" }, t("excludeHint")),
+				),
+				settingsError === null ? null : h("div", { className: "dpb-error" }, settingsError),
+				settingsNotice === null
+					? null
+					: h("div", { className: "dpb-result ok" }, settingsNotice),
+			);
+
 			return h(
 				React.Fragment,
 				null,
@@ -893,8 +1054,23 @@ window.__ModuleLoader__.load({
 						"div",
 						{ className: "dpb-head" },
 						h("span", { className: "dpb-head-icon" }, ICON),
-						h("span", { className: "dpb-head-title" }, t("title")),
-						h("span", { className: "dpb-count" }, items.length),
+						h("span", { className: "dpb-head-title" }, settingsOpen ? t("settingsTitle") : t("title")),
+						settingsOpen ? null : h("span", { className: "dpb-count" }, items.length),
+						h(
+							"button",
+							{
+								type: "button",
+								className: "dpb-iconbtn",
+								title: t("settings"),
+								"aria-label": t("settings"),
+								"data-active": settingsOpen ? "true" : undefined,
+								onClick: () => {
+									if (settingsOpen) setSettingsOpen(false);
+									else void openSettings();
+								},
+							},
+							GEAR_ICON,
+						),
 						h(
 							"button",
 							{
@@ -902,7 +1078,7 @@ window.__ModuleLoader__.load({
 								className: "dpb-iconbtn",
 								title: t("refresh"),
 								"aria-label": t("refresh"),
-								disabled: loading || busy,
+								disabled: settingsOpen || loading || busy,
 								onClick: onRefresh,
 							},
 							REFRESH_ICON,
@@ -919,16 +1095,16 @@ window.__ModuleLoader__.load({
 							CLOSE_ICON,
 						),
 					),
-					result === null
+					result === null || settingsOpen
 						? null
 						: h(
 								"div",
 								{ className: "dpb-result " + (result.bad ? "bad" : "ok") },
 								result.text,
 							),
-					error === null ? null : h("div", { className: "dpb-error" }, error),
-					h("div", { className: "dpb-body" }, body),
-					confirmDismiss
+					error === null || settingsOpen ? null : h("div", { className: "dpb-error" }, error),
+					h("div", { className: "dpb-body" }, settingsOpen ? settingsBody : body),
+					confirmDismiss && !settingsOpen
 						? h(
 								"div",
 								{ className: "dpb-confirm", ref: confirmRef },
@@ -956,39 +1132,78 @@ window.__ModuleLoader__.load({
 								),
 							)
 						: null,
-					h(
-						"div",
-						{ className: "dpb-foot" },
-						h("span", { className: "dpb-summary" }, t("selected", { n: items.length })),
-						h(
-							"div",
-							{ className: "dpb-foot-actions" },
-							h(
-								"button",
-								{
-									type: "button",
-									className: "dpb-secondary",
-									ref: ignoreAllRef,
-									disabled: busy || items.length === 0,
-									onClick: () => setConfirmDismiss(true),
-								},
-								t("ignoreAll"),
+					settingsOpen
+						? h(
+								"div",
+								{ className: "dpb-foot" },
+								h(
+									"div",
+									{ className: "dpb-foot-actions" },
+									h(
+										"button",
+										{
+											type: "button",
+											className: "dpb-secondary",
+											disabled: settingsBusy,
+											onClick: () => setSettingsOpen(false),
+										},
+										t("back"),
+									),
+									h(
+										"button",
+										{
+											type: "button",
+											className: "dpb-secondary",
+											disabled: settingsBusy,
+											onClick: () => setSettingsDraft({ ...settingsDefaults }),
+										},
+										t("resetKeywords"),
+									),
+									h(
+										"button",
+										{
+											type: "button",
+											className: "dpb-primary",
+											disabled: settingsBusy,
+											onClick: () => void saveSettings(),
+										},
+										settingsBusy ? t("processing") : t("save"),
+									),
+								),
+							)
+						: h(
+								"div",
+								{ className: "dpb-foot" },
+								h("span", { className: "dpb-summary" }, t("selected", { n: items.length })),
+								h(
+									"div",
+									{ className: "dpb-foot-actions" },
+									h(
+										"button",
+										{
+											type: "button",
+											className: "dpb-secondary",
+											ref: ignoreAllRef,
+											disabled: busy || items.length === 0,
+											onClick: () => setConfirmDismiss(true),
+										},
+										t("ignoreAll"),
+									),
+									h(
+										"button",
+										{
+											type: "button",
+											className: "dpb-primary",
+											disabled: busy || interrupted.length === 0,
+											title: interrupted.length === 0 ? t("noInterrupted") : undefined,
+											onClick: () => onResume(interrupted.map((item) => item.id)),
+										},
+										busy
+											? t(busyAction === "dismiss" ? "processing" : "resuming")
+											: `${t("resumeAll")}${interrupted.length === 0 ? "" : `（${interrupted.length}）`}`,
+									),
+								),
 							),
-							h(
-								"button",
-								{
-									type: "button",
-									className: "dpb-primary",
-									disabled: busy || interrupted.length === 0,
-									title: interrupted.length === 0 ? t("noInterrupted") : undefined,
-									onClick: () => onResume(interrupted.map((item) => item.id)),
-								},
-								busy
-									? t(busyAction === "dismiss" ? "processing" : "resuming")
-									: `${t("resumeAll")}${interrupted.length === 0 ? "" : `（${interrupted.length}）`}`,
-							),
-						),
-					),
 				),
 			);
 		}
@@ -1542,6 +1757,8 @@ window.__ModuleLoader__.load({
 				scrollTurnStart,
 				nudgeTurnRail,
 				nextStep,
+				splitKeywordLines,
+				joinKeywordLines,
 			},
 		};
 	},

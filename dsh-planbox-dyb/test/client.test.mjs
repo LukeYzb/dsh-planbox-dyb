@@ -608,6 +608,16 @@ test('Row surfaces the first next step when a snapshot exists', () => {
   assert.equal(nextStep({ ...base, snapshot: { nextSteps: [] } }), null);
 });
 
+test('keyword textarea helpers trim, drop blanks and join with newlines', () => {
+  const { module } = loadClientModule();
+  const { splitKeywordLines, joinKeywordLines } = module.__test;
+  const nl = String.fromCharCode(10);
+  assert.deepEqual(splitKeywordLines(' 重启后继续' + nl + nl + '不用重启 ' + String.fromCharCode(13) + nl), ['重启后继续', '不用重启']);
+  assert.equal(joinKeywordLines([' 重启后继续 ', '', '不用重启']), '重启后继续' + nl + '不用重启');
+  assert.deepEqual(splitKeywordLines(null), []);
+  assert.equal(joinKeywordLines(null), '');
+});
+
 test('the sidebar entry and its panel render without throwing', () => {
   const module = loadForRender(source);
   const Action = module.__test.AutoResumeAction;
