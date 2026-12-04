@@ -15,7 +15,7 @@
 - 缺失回合/会话：宿主 `/locate` 预检，会话不存在不跳转，回合不存在跳最新回合；宿主扫描发现锚点超过会话最新回合、或锚点落在 dsh-rewind 的 replace 隐藏区间时，直接标记行内红色「缺失」徽标；
 - 模型工具只保留 `planbox_list` / `planbox_defer`；`planbox_resume` 不再暴露给模型，恢复必须由用户从面板触发；
 - 行内与详情元信息去重：详情底部只保留精确时间；
-- **自动继续开关**：面板标题右侧 `role="switch"`，默认关；开启后每个 DSH 进程启动时自动续跑全部待续任务一次，空闲超过 `idleMinutes`（默认 10）且有待续任务时自动请求重启；
+- **自动继续开关**：面板标题右侧 `role="switch"`，默认关；开启后每个 DSH 进程启动时自动续跑全部待续任务一次，空闲超过 `idleMinutes`（默认 1）且有待续任务时自动请求重启；
 - 配置升级到 v5：`autoResume`、`idleMinutes`；`POST /api/planbox/config` 改为字段级合并，只改开关不会覆盖关键词；
 - 重启路径：`DSH_PLANBOX_SUPERVISOR=1` 时以退出码 75 交给 `scripts/planbox-supervise.sh|.ps1` 拉起；否则用内置 `scripts/planbox-relaunch.mjs`（等旧进程退出后按原 argv 重启）；
 - `auto-run.json` 防循环：`bootId`（每进程一次）、`fingerprint`（同批任务只重启一次）、`restartBlocked`；

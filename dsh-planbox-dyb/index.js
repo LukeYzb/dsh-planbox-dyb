@@ -117,7 +117,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   ]),
   excludeKeywords: Object.freeze([]),
   autoResume: false,
-  idleMinutes: 10,
+  idleMinutes: 1,
 });
 
 const FUZZY_GAP = 10;

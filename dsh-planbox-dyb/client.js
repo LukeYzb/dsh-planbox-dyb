@@ -1433,7 +1433,7 @@ window.__ModuleLoader__.load({
 										onClick: (event) => event.stopPropagation(),
 									},
 									h("div", { className: "dpb-confirm-title" }, t("autoResumeConfirmTitle")),
-									h("div", null, t("autoResumeConfirm", { minutes: auto?.idleMinutes ?? 10 })),
+									h("div", null, t("autoResumeConfirm", { minutes: auto?.idleMinutes ?? 1 })),
 									h(
 										"div",
 										{ className: "dpb-confirm-actions" },
@@ -1579,7 +1579,7 @@ window.__ModuleLoader__.load({
 			const [autoFailures, setAutoFailures] = React.useState({});
 			const [auto, setAuto] = React.useState({
 				autoResume: false,
-				idleMinutes: 10,
+				idleMinutes: 1,
 				supervisor: false,
 				pendingRestart: false,
 				restartBlocked: false,
@@ -1711,7 +1711,7 @@ window.__ModuleLoader__.load({
 						setItems(Array.isArray(data.items) ? data.items : []);
 						setAuto({
 							autoResume: data.autoResume === true,
-							idleMinutes: Number(data.idleMinutes) || 10,
+							idleMinutes: Number(data.idleMinutes) || 1,
 							supervisor: data.supervisor === true,
 							pendingRestart: data.pendingRestart === true,
 							restartBlocked: data.restartBlocked === true,
