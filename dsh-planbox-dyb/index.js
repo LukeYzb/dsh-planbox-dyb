@@ -275,6 +275,23 @@ export function tailTurnState(records) {
 }
 
 /**
+ * 读事件页里出现过的最大回合号。
+ * 用于判断“登记锚点比会话最新回合还新”——这是可以确定的缺失。
+ * @param {readonly unknown[]} records - sessionController.events() 返回的记录。
+ * @returns {number} 最大回合号；没有回合事件时为 0。
+ */
+export function latestTurnOf(records) {
+  if (!Array.isArray(records)) return 0;
+  let latest = 0;
+  for (const record of records) {
+    const event = record && record.type === 'event' ? record.event : null;
+    if (!event || (event.type !== 'turn/start' && event.type !== 'turn/end')) continue;
+    latest = Math.max(latest, Number(event.data?.turn ?? 0) || 0);
+  }
+  return latest;
+}
+
+/**
  * 取任务对应的“最近一次对话”锚点：优先最后一条真实用户消息，退化为最近回合。
  * 用于面板显示和「查看」时说明是哪一轮对话。
  * @param {readonly unknown[]} records - sessionController.events() 返回的记录。
@@ -752,13 +769,18 @@ async function queueItemsWithDetails(ctx, store, options = {}) {
       /* 读不到就用续跑说明兜底 */
     }
     const summary = summaries.get(item.sessionId);
+    const anchor = item.anchor ?? normalizeAnchor(anchorOf(records));
+    const latestTurn = latestTurnOf(records);
     detailed.push({
       ...item,
       title: summary ? summaryTitle(summary) : item.title,
       snippet: tailOf(assistantText !== '' ? assistantText : item.prompt),
       detailSource: assistantText !== '' ? 'assistant' : 'prompt',
-      anchor: item.anchor ?? normalizeAnchor(anchorOf(records)),
-      missing: item.missing === true || (summariesLoaded && summary === undefined),
+      anchor,
+      missing:
+        item.missing === true ||
+        (summariesLoaded && summary === undefined) ||
+        (latestTurn > 0 && Number(anchor?.turn ?? 0) > latestTurn),
     });
   }
   return detailed;
