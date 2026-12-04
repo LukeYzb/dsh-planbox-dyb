@@ -62,7 +62,7 @@
 `config.json` 的 `autoResume` / `idleMinutes` 控制自动继续：
 
 - `autoResume`（默认 `false`）：开启后启动时自动续跑一次，并在空闲时请求重启；
-- `idleMinutes`（默认 `10`，1–120）：多久没有会话活动算空闲。
+- `idleMinutes`（默认 `1`，1–120）：多久没有会话活动算空闲。
 
 重启路径：
 

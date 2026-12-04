@@ -65,7 +65,7 @@
 面板标题右侧的开关，默认关闭。
 
 - 打开后，**每次 DSH 启动**会自动把所有待续任务续跑一次（每个进程只跑一次）；
-- 运行中检测到有待续任务、且 DSH **空闲**超过设置分钟数（默认 10）时，会自动请求重启；
+- 运行中检测到有待续任务、且 DSH **空闲**超过设置分钟数（默认 1）时，会自动请求重启；
 - 重启方式：
   - 用 `scripts/planbox-supervise.sh web`（Windows：`pwsh scripts/planbox-supervise.ps1 web`）启动时，插件以退出码 75 退出，脚本负责拉起；
   - 普通 `dsh web` 启动时，插件会先用内置重启器（`scripts/planbox-relaunch.mjs`）拉起新进程，再退出；

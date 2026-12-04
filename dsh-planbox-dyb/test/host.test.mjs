@@ -162,7 +162,7 @@ test('keyword config normalizes, adds trigger words and can be saved', async () 
   assert.deepEqual(normalizeConfig({}).keywords, [...DEFAULT_CONFIG.keywords]);
   assert.deepEqual(
     normalizeConfig({ keywords: ['  回来检查部署 ', '回来检查部署', '回来检查部署'], excludeKeywords: ['不用重启'] }),
-    { autoResume: false, idleMinutes: 10, keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] },
+    { autoResume: false, idleMinutes: 1, keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] },
   );
   assert.equal(markerIn('记得回来检查部署', ['回来检查部署']), true);
   assert.equal(markerIn('记得回来检查部署'), false);
@@ -172,14 +172,14 @@ test('keyword config normalizes, adds trigger words and can be saved', async () 
   const saved = store.saveConfig({ keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] });
   assert.deepEqual(saved, {
     autoResume: false,
-    idleMinutes: 10,
+    idleMinutes: 1,
     keywords: ['回来检查部署'],
     excludeKeywords: ['不用重启'],
   });
   assert.equal(store.scanCache, null);
   assert.deepEqual(store.config(), {
     autoResume: false,
-    idleMinutes: 10,
+    idleMinutes: 1,
     keywords: ['回来检查部署'],
     excludeKeywords: ['不用重启'],
   });
@@ -302,7 +302,7 @@ test('config routes read, save and return defaults', async () => {
   const savedData = await saved.json();
   assert.deepEqual(savedData.config, {
     autoResume: false,
-    idleMinutes: 10,
+    idleMinutes: 1,
     keywords: ['继续收尾'],
     excludeKeywords: ['不用继续'],
   });
@@ -2236,10 +2236,10 @@ test('pre-restart 别/勿 negations and 别处/别人 compounds', () => {
 test('auto config defaults, clamps and merges field by field', () => {
   const base = normalizeConfig({});
   assert.equal(base.autoResume, false);
-  assert.equal(base.idleMinutes, 10);
+  assert.equal(base.idleMinutes, 1);
   assert.equal(normalizeConfig({ idleMinutes: 0 }).idleMinutes, 1);
   assert.equal(normalizeConfig({ idleMinutes: 999 }).idleMinutes, 120);
-  assert.equal(normalizeConfig({ idleMinutes: 'abc' }).idleMinutes, 10);
+  assert.equal(normalizeConfig({ idleMinutes: 'abc' }).idleMinutes, 1);
 
   const store = tempStore();
   store.saveConfig({ keywords: ['自定义词'], autoResume: true });
