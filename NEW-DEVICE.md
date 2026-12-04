@@ -86,10 +86,10 @@ node dsh-planbox-dyb/apply-profile.mjs "$HOME/.dsh/profiles/web" "$PWD/dsh-planb
 # 1) 配置树里能看到插件
 dsh --profile web --dump-config | Select-String planbox-dyb
 
-# 2) 宿主测试 113 项（Windows 下 2 项 POSIX 测试跳过）
+# 2) 宿主测试 114 项（Windows 下 2 项 POSIX 测试跳过）
 node dsh-planbox-dyb\test\host.test.mjs
 
-# 3) 客户端测试 26 项（snbc_win 0.9.0）
+# 3) 客户端测试 31 项
 node dsh-planbox-dyb\test\client.test.mjs
 ```
 

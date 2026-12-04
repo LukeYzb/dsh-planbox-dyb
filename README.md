@@ -122,7 +122,8 @@ git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3
 ### What it does / does not do
 
 - **Does:** pre-restart reminders, a plan queue, interrupted-turn detection, continuation suggestions, manual resume and dismiss.
-- **Does not:** send messages automatically when DSH starts, track task completion, recover subagents/background tasks/goals, or import sessions from other tools.
+- **Does (optional, off by default):** the “Auto-continue” switch enables idle auto-restart and post-restart resume of pending tasks.
+- **Does not:** send messages automatically when DSH starts unless Auto-continue is on, track task completion, recover subagents/background tasks/goals, or import sessions from other tools.
 
 **Resume interrupted** sends one "continue" message per interrupted item and deletes the record after delivery. It does not track completion; that is the main difference from auto-resume plugins.
 

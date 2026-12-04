@@ -68,7 +68,7 @@ dsh plugin --profile web add dsh-planbox-dyb
 
 PlanBox is a plan-task inbox for DeepSeek Harness (DSH). It catches unfinished work before a restart, lets you review it in the sidebar after the restart, and lets you decide whether to continue or dismiss it.
 
-**It never resumes automatically and never sends a message on startup.**
+**By default it never resumes automatically and never sends a message on startup; the “Auto-continue” switch at the right of the panel title enables idle auto-restart and post-restart resume.**
 
 ### Install
 
@@ -110,5 +110,5 @@ Tasks from the same session are grouped by turn, oldest to newest. Manual tasks,
 
 - DSH Web only; no panel in headless mode.
 - Windows and macOS hosts are the verified platforms; Linux and iOS/iPadOS are not claimed as verified.
-- No automatic resume and no task-completion tracking; review progress in the session.
+- Automatic resume is off by default; turn on “Auto-continue” to enable idle auto-restart and post-restart resume. No task-completion tracking; review progress in the session.
 - Coexists with auto-resume plugins; sessions already resumed automatically are skipped before delivery.
