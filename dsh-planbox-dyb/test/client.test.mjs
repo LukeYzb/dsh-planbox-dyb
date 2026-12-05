@@ -317,6 +317,18 @@ test('resolveConversationRoot waits then falls back to the conversation scroller
   assert.equal(resolve('', 0, withoutScoped), withoutScoped, '无 sessionId 时用 document');
 });
 
+test('stale tabs are only closed on the web client, never in Desktop', () => {
+  const { module } = loadClientModule();
+  const shouldClose = module.__test?.shouldCloseStaleTab;
+  assert.equal(typeof shouldClose, 'function');
+  assert.equal(shouldClose(null), true, 'Web/CLI 下可以尝试关闭标签页');
+  assert.equal(
+    shouldClose(() => {}),
+    false,
+    'Desktop 下不能 window.close()，否则会关掉整个窗口',
+  );
+});
+
 test('apply registers the footer entry and the turn-tail entry', () => {
   const { module, appended } = loadClientModule();
   const slotNames = [];
