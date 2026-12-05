@@ -12,12 +12,16 @@ import {
   autoNoticeVisible,
   autoResumeOnBoot,
   autoRestartTick,
+  classifyAnchors,
+  clearStaleBridge,
+  cancelCountdownForActivity,
   collectPending,
   createStore,
   createToolDefinitions,
   DEFAULT_CONFIG,
   deferTask,
   deferFromSession,
+  desktopHostDetected,
   detectResumePlugins,
   filterUnchangedAnchors,
   fuzzyKeywordIn,
@@ -35,6 +39,7 @@ import {
   restartFollowupIn,
   restartNeededIn,
   registerRoutes,
+  renameWithRetry,
   resumeSelected,
   rewindRanges,
   scanCandidates,
@@ -44,6 +49,11 @@ import {
 } from '../index.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+// 测试进程可能继承 Desktop 的环境变量，会让宿主判定把用例带偏，先清干净。
+for (const key of ['DSH_DESKTOP_PROFILE', 'DSH_INSTALL_DIR', 'DSH_NODE_EXECUTABLE']) {
+  delete process.env[key];
+}
 
 async function waitFor(predicate, timeoutMs = 2_000) {
   const deadline = Date.now() + timeoutMs;
@@ -164,7 +174,7 @@ test('keyword config normalizes, adds trigger words and can be saved', async () 
   assert.deepEqual(normalizeConfig({}).keywords, [...DEFAULT_CONFIG.keywords]);
   assert.deepEqual(
     normalizeConfig({ keywords: ['  回来检查部署 ', '回来检查部署', '回来检查部署'], excludeKeywords: ['不用重启'] }),
-    { autoResume: false, idleMinutes: 1, injectPolicy: true, keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] },
+    { autoResume: false, idleMinutes: 0, injectPolicy: true, keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] },
   );
   assert.equal(markerIn('记得回来检查部署', ['回来检查部署']), true);
   assert.equal(markerIn('记得回来检查部署'), false);
@@ -174,7 +184,7 @@ test('keyword config normalizes, adds trigger words and can be saved', async () 
   const saved = store.saveConfig({ keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] });
   assert.deepEqual(saved, {
     autoResume: false,
-    idleMinutes: 1,
+    idleMinutes: 0,
     injectPolicy: true,
     keywords: ['回来检查部署'],
     excludeKeywords: ['不用重启'],
@@ -182,7 +192,7 @@ test('keyword config normalizes, adds trigger words and can be saved', async () 
   assert.equal(store.scanCache, null);
   assert.deepEqual(store.config(), {
     autoResume: false,
-    idleMinutes: 1,
+    idleMinutes: 0,
     injectPolicy: true,
     keywords: ['回来检查部署'],
     excludeKeywords: ['不用重启'],
@@ -306,7 +316,7 @@ test('config routes read, save and return defaults', async () => {
   const savedData = await saved.json();
   assert.deepEqual(savedData.config, {
     autoResume: false,
-    idleMinutes: 1,
+    idleMinutes: 0,
     injectPolicy: true,
     keywords: ['继续收尾'],
     excludeKeywords: ['不用继续'],
@@ -2244,10 +2254,10 @@ test('pre-restart 别/勿 negations and 别处/别人 compounds', () => {
 test('auto config defaults, clamps and merges field by field', () => {
   const base = normalizeConfig({});
   assert.equal(base.autoResume, false);
-  assert.equal(base.idleMinutes, 1);
-  assert.equal(normalizeConfig({ idleMinutes: 0 }).idleMinutes, 1);
+  assert.equal(base.idleMinutes, 0);
+  assert.equal(normalizeConfig({ idleMinutes: 0 }).idleMinutes, 0);
   assert.equal(normalizeConfig({ idleMinutes: 999 }).idleMinutes, 120);
-  assert.equal(normalizeConfig({ idleMinutes: 'abc' }).idleMinutes, 1);
+  assert.equal(normalizeConfig({ idleMinutes: 'abc' }).idleMinutes, 0);
 
   const store = tempStore();
   store.saveConfig({ keywords: ['自定义词'], autoResume: true });
@@ -2454,7 +2464,7 @@ test('auto features stay disabled when another resume plugin is installed', asyn
   assert.equal(tick.action, 'conflict');
 });
 
-test('auto-resume skips sessions that already moved past their anchor', async () => {
+test('auto-resume still resumes sessions the user kept talking in', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
   const items = [
@@ -2480,19 +2490,274 @@ test('auto-resume skips sessions that already moved past their anchor', async ()
       return { resumed: opts.ids.length, failed: 0 };
     },
   });
-  assert.deepEqual(resumedIds, ['scan:a']);
-  assert.equal(result.resumed, 1);
+  assert.deepEqual([...resumedIds].sort(), ['scan:a', 'scan:b']);
+  assert.equal(result.resumed, 2, '后来发的消息不再取消已登记任务');
 });
 
-test('filterUnchangedAnchors keeps sessions whose events are unreadable', async () => {
-  const kept = await filterUnchangedAnchors({}, [
-    { id: 'scan:x', sessionId: 'x', anchor: { seq: 3 } },
-  ], {
+test('unreadable events are classified apart from advanced items', async () => {
+  const items = [{ id: 'scan:x', sessionId: 'x', anchor: { seq: 3 } }];
+  const events = async () => {
+    throw new Error('unavailable');
+  };
+  // filterUnchangedAnchors 保持旧签名：读不到时不出现在可续跑列表里。
+  assert.deepEqual(await filterUnchangedAnchors({}, items, { events }), []);
+  const classified = await classifyAnchors({}, items, { events });
+  assert.deepEqual(classified.keep, []);
+  assert.deepEqual(classified.advanced, []);
+  assert.equal(classified.unreadable.length, 1, '读不到 ≠ 已推进');
+  assert.equal(classified.unreadable[0].id, 'scan:x');
+});
+
+test('boot auto-resume keeps queue items when a session is unreadable', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  store.add({ sessionId: 'x', title: '读不到也要留着', prompt: '继续', origin: 'manual' });
+  const items = store.queue();
+  assert.equal(items.length, 1);
+
+  const result = await autoResumeOnBoot({}, store, {
+    bootId: 'boot-unreadable',
+    listed: { items: [{ sessionId: 'x', running: false, updatedAt: 1 }] },
+    pending: { items },
     events: async () => {
       throw new Error('unavailable');
     },
+    resume: async () => {
+      throw new Error('must not resume unreadable sessions');
+    },
   });
-  assert.deepEqual(kept, []);
+
+  assert.equal(result.skipped, 'unverified');
+  assert.equal(result.unreadable, 1);
+  assert.equal(store.queue().length, 1, '队列不能被当成“已推进”消费掉');
+  assert.deepEqual(store.dismissed(), {});
+});
+
+test('idle tick never settles or restarts on unreadable sessions', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  store.add({ sessionId: 'y', title: '读不到', prompt: '继续', origin: 'manual' });
+  const items = store.queue();
+  const exits = [];
+
+  const result = await autoRestartTick({}, store, {
+    now: 10_000_000,
+    listed: { items: [{ sessionId: 'y', running: false, updatedAt: 1 }] },
+    pending: { items },
+    events: async () => {
+      throw new Error('unavailable');
+    },
+    exit: (code) => exits.push(code),
+  });
+
+  assert.equal(result.action, 'unreadable');
+  assert.deepEqual(exits, [], '读不到时不能触发重启');
+  assert.equal(store.queue().length, 1, '读不到的条目必须保留');
+  assert.deepEqual(store.dismissed(), {});
+});
+
+test('tick clears a stale countdown when nothing is pending', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const autoRun = path.join(store.dataDir, 'auto-run.json');
+  fs.writeFileSync(
+    autoRun,
+    JSON.stringify({ restartAt: 10_000_500, requestedFingerprint: 'fp-1' }),
+    'utf8',
+  );
+
+  const result = await autoRestartTick({}, store, {
+    now: 10_000_000,
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items: [] },
+  });
+
+  assert.equal(result.action, 'empty');
+  const state = JSON.parse(fs.readFileSync(autoRun, 'utf8'));
+  assert.equal(state.restartAt, 0, '终止分支必须清掉倒计时');
+  assert.equal(state.requestedFingerprint, '');
+});
+
+test('a transient unreadable read keeps the armed countdown', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [{ id: 'queue:u1', source: 'queue', sessionId: 'u1', updatedAt: 1, anchor: { seq: 1 } }];
+  const autoRun = path.join(store.dataDir, 'auto-run.json');
+  fs.writeFileSync(autoRun, JSON.stringify({ restartAt: 10_000_030, requestedFingerprint: 'fp' }), 'utf8');
+
+  const result = await autoRestartTick({}, store, {
+    now: 10_000_000,
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items },
+    events: async () => {
+      throw new Error('unavailable');
+    },
+    exit: () => {},
+  });
+
+  assert.equal(result.action, 'unreadable');
+  const state = JSON.parse(fs.readFileSync(autoRun, 'utf8'));
+  assert.equal(state.restartAt, 10_000_030, '倒计时不能被一次读失败清掉');
+});
+
+test('starting a new turn cancels an armed countdown', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [{ id: 'queue:t1', source: 'queue', sessionId: 't1', updatedAt: 1, anchor: { seq: 1 } }];
+  const autoRun = path.join(store.dataDir, 'auto-run.json');
+  fs.writeFileSync(autoRun, JSON.stringify({ restartAt: 10_000_180, requestedFingerprint: 'fp' }), 'utf8');
+
+  const result = await autoRestartTick({}, store, {
+    now: 10_000_000,
+    listed: { items: [{ running: true, updatedAt: 9_999_900 }] },
+    pending: { items },
+    resumable: items,
+    exit: () => {},
+  });
+
+  assert.equal(result.action, 'busy');
+  const state = JSON.parse(fs.readFileSync(autoRun, 'utf8'));
+  assert.equal(state.restartAt, 0, '新轮次开始时必须撤掉倒计时');
+});
+
+test('session activity cancels the countdown immediately', () => {
+  const store = tempStore();
+  const autoRun = path.join(store.dataDir, 'auto-run.json');
+  fs.writeFileSync(autoRun, JSON.stringify({ restartAt: 10_000_180, requestedFingerprint: 'fp' }), 'utf8');
+
+  assert.equal(cancelCountdownForActivity(store), true);
+  let state = JSON.parse(fs.readFileSync(autoRun, 'utf8'));
+  assert.equal(state.restartAt, 0);
+  assert.equal(state.requestedFingerprint, '');
+
+  assert.equal(cancelCountdownForActivity(store), false, '没有倒计时时不做写盘');
+});
+
+test('countdown arms a confirmation card that can restart immediately', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [{ id: 'queue:g1', source: 'queue', sessionId: 't1', updatedAt: 1, anchor: { seq: 1 } }];
+  const exits = [];
+  const asked = [];
+  let answer;
+  const ctx = {
+    get(name) {
+      if (name === 'agents') return { get: (id) => (id === 't1' ? { id: 't1' } : undefined) };
+      if (name === 'userQuestions') {
+        return {
+          ask(request) {
+            asked.push(request);
+            return new Promise((resolve) => {
+              answer = resolve;
+            });
+          },
+        };
+      }
+      return undefined;
+    },
+  };
+
+  const result = await autoRestartTick(ctx, store, {
+    now: 10_000_000,
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    exit: (code) => exits.push(code),
+    spawnRelaunch: () => true,
+  });
+
+  assert.equal(result.action, 'countdown');
+  assert.equal(asked.length, 1, '倒计时开始时就挂卡');
+  assert.equal(asked[0].agent.id, 't1');
+
+  answer({ answers: [{ id: 'planbox-restart', selected: ['确认'] }] });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(exits, [0], '确认后应立刻重启');
+});
+
+test('declining the confirmation card suppresses the batch', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [{ id: 'queue:g2', source: 'queue', sessionId: 't2', updatedAt: 1, anchor: { seq: 1 } }];
+  const exits = [];
+  let answer;
+  const ctx = {
+    get(name) {
+      if (name === 'agents') return { get: (id) => (id === 't2' ? { id: 't2' } : undefined) };
+      if (name === 'userQuestions') {
+        return {
+          ask() {
+            return new Promise((resolve) => {
+              answer = resolve;
+            });
+          },
+        };
+      }
+      return undefined;
+    },
+  };
+
+  const result = await autoRestartTick(ctx, store, {
+    now: 10_000_000,
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    exit: (code) => exits.push(code),
+  });
+
+  assert.equal(result.action, 'countdown');
+  answer({ answers: [{ id: 'planbox-restart', selected: ['取消'] }] });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(exits, [], '取消后不能重启');
+  const state = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
+  assert.equal(state.ackFingerprint, pendingFingerprint(items));
+  assert.equal(state.restartAt, 0);
+});
+
+test('runtime-context injection does not count as an advanced anchor', async () => {
+  const items = [{ id: 'scan:i', sessionId: 'i', anchor: { seq: 5 }, updatedAt: 1 }];
+  const classified = await classifyAnchors({}, items, {
+    events: async () => ({
+      records: [
+        { event: { seq: 5, type: 'user/message' } },
+        { event: { seq: 9, type: 'user/message', data: { source: { kind: 'runtime-context' } } } },
+      ],
+    }),
+  });
+  assert.equal(classified.keep.length, 1, '注入上下文不是用户推进');
+  assert.deepEqual(classified.advanced, []);
+
+  const real = await classifyAnchors({}, items, {
+    events: async () => ({
+      records: [
+        { event: { seq: 5, type: 'user/message' } },
+        { event: { seq: 9, type: 'user/message', data: { source: { kind: 'user' } } } },
+      ],
+    }),
+  });
+  assert.deepEqual(real.keep, []);
+  assert.equal(real.advanced.length, 1, '真的用户消息仍算推进');
+});
+
+test('renameWithRetry retries transient locks and surfaces real errors', () => {
+  const calls = [];
+  const flaky = (_from, _to) => {
+    calls.push(1);
+    if (calls.length < 3) {
+      const error = new Error('locked');
+      error.code = 'EPERM';
+      throw error;
+    }
+  };
+  assert.equal(renameWithRetry('a.tmp', 'a.json', { rename: flaky, delayMs: 0 }), 3);
+
+  const fatal = () => {
+    const error = new Error('gone');
+    error.code = 'ENOENT';
+    throw error;
+  };
+  assert.throws(() => renameWithRetry('a.tmp', 'a.json', { rename: fatal, attempts: 5 }),
+    /gone/);
 });
 
 test('auto restart settles advanced items and skips when nothing is resumable', async () => {
@@ -2538,7 +2803,7 @@ test('auto restart respects the attempt cap and silence window', async () => {
 
   fs.writeFileSync(
     path.join(store.dataDir, 'auto-run.json'),
-    JSON.stringify({ lastResumedAt: 10_000_000 - 60_000 }),
+    JSON.stringify({ lastResumedAt: 10_000_000 - 30_000 }),
     'utf8',
   );
   const silent = await autoRestartTick({}, store, {
@@ -2549,6 +2814,29 @@ test('auto restart respects the attempt cap and silence window', async () => {
     exit: (code) => exits.push(code),
   });
   assert.equal(silent.action, 'silence');
+});
+
+test('manual queue items ignore the post-resume cooldown', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  store.add({ sessionId: 'q1', title: '手动登记', prompt: '继续', origin: 'manual' });
+  const items = store.queue();
+  assert.equal(items.length, 1);
+  fs.writeFileSync(
+    path.join(store.dataDir, 'auto-run.json'),
+    JSON.stringify({ lastResumedAt: 10_000_000 - 30_000 }),
+    'utf8',
+  );
+
+  const result = await autoRestartTick({}, store, {
+    now: 10_000_000,
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    exit: () => {},
+  });
+
+  assert.equal(result.action, 'countdown', '手动任务不能被冷却挡住');
 });
 
 test('boot auto-resume records failures and the ack route clears them', async () => {
@@ -2961,7 +3249,7 @@ test('injectPolicy defaults on and can be turned off', () => {
   assert.equal(store.config().injectPolicy, false);
 });
 
-test('idle restart waits 30 seconds before acting', async () => {
+test('idle restart waits the notice window before acting', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
   const items = [{ id: 'scan:w', source: 'scan', sessionId: 'w', updatedAt: 5 }];
@@ -2980,10 +3268,10 @@ test('idle restart waits 30 seconds before acting', async () => {
   const saved = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
   assert.ok(saved.restartAt > 10_000_000);
 
-  const second = await autoRestartTick({}, store, { ...base, now: 10_000_000 + 29_000 });
+  const second = await autoRestartTick({}, store, { ...base, now: 10_000_000 + 59_000 });
   assert.equal(second.action, 'countdown');
 
-  const third = await autoRestartTick({}, store, { ...base, now: 10_000_000 + 31_000 });
+  const third = await autoRestartTick({}, store, { ...base, now: 10_000_000 + 61_000 });
   assert.equal(third.action, 'restart-builtin');
   assert.deepEqual(exits, [0]);
 });
@@ -3039,7 +3327,107 @@ test('restart route can fire now or cancel and switch off', async () => {
   const cancelResponse = await post({ action: 'cancel' });
   const cancelData = await cancelResponse.json();
   assert.equal(cancelData.ok, true);
-  assert.equal(store.config().autoResume, false, '取消后应关闭自动继续开关');
+  assert.equal(store.config().autoResume, true, '取消不应关闭总开关');
   const state = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
   assert.equal(Number(state.restartAt), 0);
+  assert.equal(state.ackFingerprint, 'f-2', '取消的批次要记进 ack，避免立刻又弹');
+});
+
+test('desktopHostDetected follows the Desktop marker', () => {
+  const before = process.env.DSH_DESKTOP_PROFILE;
+  try {
+    delete process.env.DSH_DESKTOP_PROFILE;
+    assert.equal(desktopHostDetected(), process.connected === true);
+    process.env.DSH_DESKTOP_PROFILE = 'desktop';
+    assert.equal(desktopHostDetected(), true);
+  } finally {
+    if (before === undefined) delete process.env.DSH_DESKTOP_PROFILE;
+    else process.env.DSH_DESKTOP_PROFILE = before;
+  }
+});
+
+test('desktopHostDetected recognizes Desktop install signals', () => {
+  const before = {
+    install: process.env.DSH_INSTALL_DIR,
+    node: process.env.DSH_NODE_EXECUTABLE,
+    profile: process.env.DSH_DESKTOP_PROFILE,
+  };
+  try {
+    delete process.env.DSH_DESKTOP_PROFILE;
+    delete process.env.DSH_INSTALL_DIR;
+    delete process.env.DSH_NODE_EXECUTABLE;
+    assert.equal(desktopHostDetected(), process.connected === true);
+
+    process.env.DSH_INSTALL_DIR =
+      'F:\\Program Files\\DSH Desktop\\resources\\app.asar\\node_modules\\@deepseek-ai\\dsh';
+    assert.equal(desktopHostDetected(), true, 'app.asar 安装目录 = Desktop');
+
+    delete process.env.DSH_INSTALL_DIR;
+    process.env.DSH_NODE_EXECUTABLE = 'F:\\Program Files\\DSH Desktop\\DSH Desktop.exe';
+    assert.equal(desktopHostDetected(), true, 'Desktop 可执行文件当 node = Desktop');
+  } finally {
+    for (const [key, value] of [
+      ['DSH_INSTALL_DIR', before.install],
+      ['DSH_NODE_EXECUTABLE', before.node],
+      ['DSH_DESKTOP_PROFILE', before.profile],
+    ]) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test('desktop host hands the restart to the client bridge instead of exiting', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [{ id: 'scan:d', source: 'scan', sessionId: 'd', updatedAt: 1 }];
+  const exits = [];
+  const spawned = [];
+  const before = process.env.DSH_DESKTOP_PROFILE;
+  process.env.DSH_DESKTOP_PROFILE = 'desktop';
+  try {
+    const countdown = await autoRestartTick({}, store, {
+      now: 10_000_000,
+      listed: { items: [{ running: false, updatedAt: 1 }] },
+      pending: { items },
+      resumable: items,
+      exit: (code) => exits.push(code),
+      spawnRelaunch: () => {
+        spawned.push(1);
+        return true;
+      },
+    });
+    assert.equal(countdown.action, 'countdown');
+    assert.deepEqual(exits, [], '桌面版不能直接退出');
+
+    const fired = await autoRestartTick({}, store, {
+      now: Number(countdown.restartAt) + 1,
+      listed: { items: [{ running: false, updatedAt: 1 }] },
+      pending: { items },
+      resumable: items,
+      exit: (code) => exits.push(code),
+      spawnRelaunch: () => {
+        spawned.push(1);
+        return true;
+      },
+    });
+    assert.equal(fired.action, 'desktop-bridge');
+    assert.deepEqual(exits, [], '桌面版不能直接退出');
+    assert.deepEqual(spawned, [], '桌面版不能裸 spawn 重启器');
+    const state = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
+    assert.ok(Number(state.desktopBridge) > 0, '要给客户端留下重启标记');
+    assert.equal(Number(state.restartAt), 0);
+  } finally {
+    if (before === undefined) delete process.env.DSH_DESKTOP_PROFILE;
+    else process.env.DSH_DESKTOP_PROFILE = before;
+  }
+});
+
+test('clearStaleBridge drops the bridge flag left by the previous process', () => {
+  const store = tempStore();
+  const file = path.join(store.dataDir, 'auto-run.json');
+  fs.writeFileSync(file, JSON.stringify({ restartAt: 0, desktopBridge: 1796488049586 }), 'utf8');
+  assert.equal(clearStaleBridge(store), true);
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).desktopBridge, 0);
+  assert.equal(clearStaleBridge(store), false, '没有标记时不做写盘');
 });

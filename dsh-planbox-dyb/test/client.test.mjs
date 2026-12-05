@@ -330,6 +330,7 @@ test('apply registers the footer entry and the turn-tail entry', () => {
 
   assert.deepEqual(slotNames.sort(), [
     'conversation.chat.turnTail',
+    'shell.overlay',
     'sidebar.footer.action',
   ]);
 
@@ -345,6 +346,11 @@ test('apply registers the footer entry and the turn-tail entry', () => {
   assert.equal(footer.order, 20);
   assert.equal(footer.locale, 'planbox');
   assert.equal(typeof footer.component, 'function');
+
+  const banner = specs.get('shell.overlay');
+  assert.equal(banner.id, 'planbox-restart-banner');
+  assert.equal(banner.order, -50);
+  assert.equal(typeof banner.component, 'function');
 
   assert.deepEqual(languages.sort(), ['planbox:en', 'planbox:zh']);
   assert.ok(effects.some((label) => /styles/.test(label)));

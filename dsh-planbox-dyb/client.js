@@ -39,9 +39,11 @@ window.__ModuleLoader__.load({
 			autoResumeConfirmCancel: "取消",
 			autoRestarting: "已请求重启，正在重启…",
 			autoRestartBlocked: "当前启动方式不支持自动重启，只会重启后续跑；请用 scripts/planbox-supervise.sh web 启动",
+			autoRestartDesktopManual: "DSH Desktop 不支持自动重启；请手动重启，重启后会自动续跑。",
+			autoRestartBridgeFailed: "Desktop 拒绝了这次重启，请手动退出并重新打开 DSH。",
 			autoResumeFailed: "切换自动继续失败：{message}",
 			autoConflict: "检测到其他续跑插件（{plugins}），自动继续已停用，避免重复续跑",
-			autoRestartCountdown: "将在 {seconds} 秒后重启 DSH",
+			autoRestartCountdown: "将在 {time} 后重启 DSH",
 			autoRestartNow: "立即重启",
 			autoRestartCancel: "取消",
 			autoFailureHint: "自动续跑失败：{message}。请手动处理，确认后不再自动重试。",
@@ -130,9 +132,11 @@ window.__ModuleLoader__.load({
 			autoResumeConfirmCancel: "Cancel",
 			autoRestarting: "Restart requested; restarting…",
 			autoRestartBlocked: "This launch mode cannot auto-restart; only post-restart auto-resume works. Start with scripts/planbox-supervise.sh web.",
+			autoRestartDesktopManual: "DSH Desktop cannot auto-restart; restart manually and pending tasks resume automatically.",
+			autoRestartBridgeFailed: "Desktop declined the restart; quit and reopen DSH manually.",
 			autoResumeFailed: "Could not toggle auto-continue: {message}",
 			autoConflict: "Another resume plugin is installed ({plugins}); auto-continue stays off to avoid duplicate resumes.",
-			autoRestartCountdown: "DSH restarts in {seconds}s",
+			autoRestartCountdown: "DSH restarts in {time}",
 			autoRestartNow: "Restart now",
 			autoRestartCancel: "Cancel",
 			autoFailureHint: "Auto-resume failed: {message}. Please handle it manually; after you confirm, it will not retry automatically.",
@@ -403,6 +407,13 @@ window.__ModuleLoader__.load({
 			".dpb-banner.bad{background:rgba(255,90,90,.14)}",
 			".dpb-banner.ok{background:rgba(80,200,120,.12)}",
 			".dpb-banner{margin:0 12px 8px;padding:7px 9px;border-radius:8px;background:rgba(255,170,0,.12);color:var(--dsw-alias-label-secondary,#b6bac0);font-size:11.5px;line-height:17px}",
+			".dpb-topbanner{position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:2147483000;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;background:rgba(198,40,40,.94);color:#fff;font-size:13px;line-height:18px;box-shadow:0 10px 30px rgba(0,0,0,.4);-webkit-app-region:no-drag;pointer-events:auto}",
+			".dpb-topbanner-text{font-weight:600;white-space:nowrap}",
+			".dpb-topbanner-btn{height:30px;min-width:58px;padding:0 14px;border:1px solid rgba(255,255,255,.6);border-radius:8px;background:rgba(255,255,255,.18);color:#fff;font:inherit;font-size:12.5px;cursor:pointer;-webkit-app-region:no-drag;pointer-events:auto}",
+			".dpb-topbanner-btn:hover:not(:disabled){background:rgba(255,255,255,.3)}",
+			".dpb-topbanner-btn:disabled{opacity:.55;cursor:default}",
+			".dpb-topbanner-btn.ghost{background:transparent}",
+			"@media (max-width:560px){.dpb-topbanner{left:8px;right:8px;transform:none;justify-content:center;flex-wrap:wrap}.dpb-topbanner-text{white-space:normal}}",
 			".dpb-confirm{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35)}",
 			".dpb-confirm-card{width:min(320px,calc(100% - 40px));padding:14px;border-radius:12px;background:var(--dsw-alias-bg-layer-1,#1e1e1f);border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.12));font-size:12.5px;line-height:18px}",
 			".dpb-confirm-title{font-weight:600;margin-bottom:6px}",
@@ -1070,6 +1081,16 @@ window.__ModuleLoader__.load({
 			return { pinned, sessions: [...failedGroups, ...otherGroups] };
 		}
 
+		/** 桌面版提供的受控重启桥；Web / CLI 下不存在，返回 null。 */
+		function desktopRestartBridge() {
+			try {
+				const bridge = globalThis?.dshDesktop?.restartHarness;
+				return typeof bridge === "function" ? bridge : null;
+			} catch {
+				return null;
+			}
+		}
+
 		function Panel(props) {
 			const { t, items, loading, busy, busyAction, error, result, notice, missingIds, pinnedId, jumpingId, undoCount, auto, autoFailures, onToggleAutoResume, onAckAuto, onAckAutoBanner, onRestartNow, onRestartCancel, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll, onUndo } = props;
 			const [confirmAuto, setConfirmAuto] = React.useState(false);
@@ -1079,6 +1100,8 @@ window.__ModuleLoader__.load({
 				const timer = window.setInterval(() => setClock(Date.now()), 1000);
 				return () => window.clearInterval(timer);
 			}, [auto?.restartAt]);
+			// 只由宿主决定何时真的重启（写 desktopBridge → 横幅读到 bridgeReady 才调桥），
+			// 页面不再按本地时间到点就重启，否则新轮次开始时倒计时还没撤就会被误触发。
 			const [detailId, setDetailId] = React.useState(null);
 			const [settingsOpen, setSettingsOpen] = React.useState(false);
 			const [settingsBusy, setSettingsBusy] = React.useState(false);
@@ -1426,12 +1449,14 @@ window.__ModuleLoader__.load({
 								? h(
 										"div",
 										{ className: "dpb-banner bad" },
-										h("span", { className: "dpb-banner-text" }, t("autoRestartCountdown", { seconds: Math.max(0, Math.ceil((Number(auto.restartAt) - clock) / 1000)) })),
+										h("span", { className: "dpb-banner-text" }, t("autoRestartCountdown", { time: formatCountdown(Math.max(0, Math.ceil((Number(auto.restartAt) - clock) / 1000))) })),
 										h("button", { type: "button", className: "dpb-mini", onClick: () => onRestartNow?.() }, t("autoRestartNow")),
 										h("button", { type: "button", className: "dpb-mini", onClick: () => onRestartCancel?.() }, t("autoRestartCancel")),
 									)
 							: auto?.pendingRestart === true
 							? h("div", { className: "dpb-banner" }, t("autoRestarting"))
+							: auto?.desktop === true && auto?.autoResume === true && desktopRestartBridge() === null
+								? h("div", { className: "dpb-banner" }, t("autoRestartDesktopManual"))
 							: auto?.restartBlocked === true && auto?.autoResume === true
 								? h("div", { className: "dpb-banner" }, t("autoRestartBlocked"))
 								: lastAuto !== null
@@ -1744,6 +1769,8 @@ window.__ModuleLoader__.load({
 							autoResume: data.autoResume === true,
 							idleMinutes: Number(data.idleMinutes) || 1,
 							supervisor: data.supervisor === true,
+							desktop: data.desktop === true,
+							bridgeReady: data.bridgeReady === true,
 							pendingRestart: data.pendingRestart === true,
 							restartBlocked: data.restartBlocked === true,
 							conflictPlugins: Array.isArray(data.conflictPlugins) ? data.conflictPlugins : [],
@@ -1927,6 +1954,17 @@ window.__ModuleLoader__.load({
 			);
 
 			const restartNow = React.useCallback(async () => {
+				const bridge = desktopRestartBridge();
+				if (bridge !== null) {
+					try {
+						const accepted = await bridge();
+						if (accepted === false) setError(t("autoRestartBridgeFailed"));
+						return;
+					} catch (cause) {
+						setError(t("autoResumeFailed", { message: String(cause?.message ?? cause) }));
+						return;
+					}
+				}
 				try {
 					await request(`${API}/restart`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "now" }) });
 				} catch (cause) {
@@ -2323,6 +2361,148 @@ window.__ModuleLoader__.load({
 			);
 		}
 
+		/** 没有注入 t 时的兜底翻译：按页面语言选词典。 */
+		function fallbackT() {
+			let zh = true;
+			try {
+				const lang = document?.documentElement?.lang || navigator?.language || "zh";
+				zh = /^zh/i.test(String(lang));
+			} catch {
+				/* 无 DOM 时按中文 */
+			}
+			const dict = zh ? FALLBACK : EN;
+			return (key, vars) => {
+				const template = dict[key] ?? FALLBACK[key] ?? key;
+				if (vars === undefined) return template;
+				return String(template).replace(/\{(\w+)\}/g, (match, name) =>
+					vars[name] === undefined ? match : String(vars[name]),
+				);
+			};
+		}
+
+		/** 倒计时统一按 m:ss 展示（3 分钟 = 3:00）。 */
+		function formatCountdown(seconds) {
+			const total = Math.max(0, Math.floor(Number(seconds) || 0));
+			return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+		}
+
+		/** 全屏顶部的重启倒计时横幅：面板没打开也能看见。 */
+		function RestartBanner(props) {
+			const t = typeof props?.t === "function" ? props.t : fallbackT();
+			const [auto, setAuto] = React.useState(null);
+			const [clock, setClock] = React.useState(() => Date.now());
+			const [busy, setBusy] = React.useState(false);
+
+			React.useEffect(() => {
+				let alive = true;
+				const load = async () => {
+					try {
+						const data = await request(`${API}/state`);
+						if (!alive) return;
+						setAuto({
+							autoResume: data.autoResume === true,
+							desktop: data.desktop === true,
+							restartAt: Number(data.restartAt) || 0,
+							pendingRestart: data.pendingRestart === true,
+							bridgeReady: data.bridgeReady === true,
+						});
+					} catch {
+						/* 网络抖动忽略，下一个周期再试 */
+					}
+				};
+				void load();
+				const timer = window.setInterval(() => void load(), 2000);
+				return () => {
+					alive = false;
+					window.clearInterval(timer);
+				};
+			}, []);
+
+			const restartAt = Number(auto?.restartAt ?? 0);
+			const seconds = restartAt > 0 ? Math.max(0, Math.ceil((restartAt - clock) / 1000)) : 0;
+
+			// 宿主要求重启（desktopBridge 已写入）时，由页面把桥调起来——面板关着也生效。
+			const bridgeFired = React.useRef(false);
+			React.useEffect(() => {
+				if (auto?.bridgeReady !== true || auto?.desktop !== true) return undefined;
+				if (bridgeFired.current) return undefined;
+				const restart = desktopRestartBridge();
+				if (restart === null) return undefined;
+				bridgeFired.current = true;
+				try {
+					restart();
+				} catch {
+					bridgeFired.current = false;
+				}
+				return undefined;
+			}, [auto?.bridgeReady, auto?.desktop]);
+
+			React.useEffect(() => {
+				if (restartAt <= 0) return undefined;
+				const timer = window.setInterval(() => setClock(Date.now()), 500);
+				return () => window.clearInterval(timer);
+			}, [restartAt]);
+
+			if (auto === null) return null;
+			if (restartAt <= 0 && auto.pendingRestart !== true && auto.bridgeReady !== true) return null;
+
+			const restart = async () => {
+				setBusy(true);
+				try {
+					const bridge = desktopRestartBridge();
+					if (bridge !== null) {
+						await bridge();
+						return;
+					}
+					await request(`${API}/restart`, {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify({ action: "now" }),
+					});
+				} catch {
+					/* 状态由下一轮轮询刷新 */
+				} finally {
+					setBusy(false);
+				}
+			};
+
+			const cancel = async () => {
+				setBusy(true);
+				try {
+					await request(`${API}/restart`, {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify({ action: "cancel" }),
+					});
+					setAuto((state) => (state === null ? state : { ...state, restartAt: 0 }));
+				} catch {
+					/* 忽略，等下一轮刷新 */
+				} finally {
+					setBusy(false);
+				}
+			};
+
+			return h(
+				"div",
+				{ className: "dpb-topbanner", role: "alert", "aria-live": "assertive" },
+				h(
+					"span",
+					{ className: "dpb-topbanner-text" },
+					restartAt > 0 ? t("autoRestartCountdown", { time: formatCountdown(seconds) }) : t("autoRestarting"),
+				),
+				h(
+					"button",
+					{ type: "button", className: "dpb-topbanner-btn", disabled: busy, onClick: restart },
+					t("autoRestartNow"),
+				),
+				h(
+					"button",
+					{ type: "button", className: "dpb-topbanner-btn ghost", disabled: busy, onClick: cancel },
+					t("autoRestartCancel"),
+				),
+			);
+		}
+
 		function apply(ctx) {
 			pluginCtx = ctx;
 			console.info(`[planbox-dyb] client v${CLIENT_VERSION}`);
@@ -2372,6 +2552,23 @@ window.__ModuleLoader__.load({
 				);
 			} catch (error) {
 				console.warn("[planbox-dyb] turnTail slot failed:", error);
+			}
+
+			// 全屏顶部的倒计时横幅：面板没开也要挡住视线。
+			try {
+				ctx.slots.inject("shell.overlay", () =>
+					ctx.slots.register(
+						{
+							name: "shell.overlay",
+							id: "planbox-restart-banner",
+							order: -50,
+							locale: NS,
+						},
+						RestartBanner,
+					),
+				);
+			} catch (error) {
+				console.warn("[planbox-dyb] restart banner slot failed:", error);
 			}
 		}
 
