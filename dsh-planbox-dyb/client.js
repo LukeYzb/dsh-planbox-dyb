@@ -795,7 +795,25 @@ window.__ModuleLoader__.load({
 			return true;
 		}
 
-		/** 打开会话后尽量定位到锚点回合开头；只在新会话挂载后操作，避免误点旧会话的导航。 */
+		/**
+		 * 会话作用域根：优先精确匹配 `data-conversation-session`，
+		 * 当前 DSH 只暴露 `data-conversation-scroll`，等新会话挂载一小段时间后退到它。
+		 * @param {string} sessionId - 目标会话。
+		 * @param {number} attempts - 已重试次数。
+		 * @returns {{querySelector: Function, querySelectorAll: Function} | null} 作用域根。
+		 */
+		function resolveConversationRoot(sessionId, attempts, doc = document) {
+			if (!sessionId) return doc;
+			const exact = [...doc.querySelectorAll(`[data-conversation-session="${sessionId}"]`)].find(
+				(element) => element.querySelector("[data-turn-tail], button[data-index]") !== null,
+			);
+			if (exact !== undefined) return exact;
+			// 新会话还没挂载完：先等一会儿，避免误点旧会话的导航。
+			if (attempts < 8) return null;
+			return doc.querySelector("[data-conversation-scroll]") ?? doc;
+		}
+
+		/** 打开会话后尽量定位到锚点回合开头。 */
 		function revealTurn(turn, sessionId, onDone) {
 			let settled = false;
 			const done = (found) => {
@@ -811,16 +829,8 @@ window.__ModuleLoader__.load({
 			let railNudged = false;
 			const tick = () => {
 				if (settled) return;
-				const matches = sessionId
-					? document.querySelectorAll(`[data-conversation-session="${sessionId}"]`)
-					: [];
-				const root = sessionId
-					? [...matches].find(
-							(element) =>
-								element.querySelector("[data-turn-tail], button[data-index]") !== null,
-						) ?? null
-					: document;
-				if (sessionId && root === null) {
+				const root = resolveConversationRoot(sessionId, attempts);
+				if (root === null) {
 					attempts += 1;
 					if (attempts < 30) globalThis.setTimeout(tick, 120);
 					else done(false);
@@ -2585,6 +2595,7 @@ window.__ModuleLoader__.load({
 				restorableItems,
 				anchorText,
 				revealTurn,
+				resolveConversationRoot,
 				scrollTurnStart,
 				nudgeTurnRail,
 				nextStep,
