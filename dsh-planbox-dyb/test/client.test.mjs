@@ -1032,3 +1032,124 @@ test('restart result banner shows success and failure with last time', () => {
   assert.equal(badBanner.children[0].children[0], 'autoRestartFailed');
   assert.equal(badBanner.children[1].children[0], 'autoFailureAck');
 });
+
+test('EN and ZH locale dictionaries stay in key parity', () => {
+  const { module } = loadClientModule();
+  const { locales } = module.__test;
+  const zhKeys = Object.keys(locales.zh).sort();
+  const enKeys = Object.keys(locales.en).sort();
+  assert.deepEqual(enKeys, zhKeys, '中英词表键必须一致');
+  const cjk = /[\u4e00-\u9fff]/;
+  const leaked = enKeys.filter((key) => cjk.test(String(locales.en[key])));
+  assert.deepEqual(leaked, [], '英文词表不应含中文');
+});
+
+test('panel keeps a bounded number of interactive controls', () => {
+  const module = loadForRender(source);
+  const Panel = module.__test.Panel;
+  const item = (id) => ({
+    id,
+    source: 'scan',
+    sessionId: id,
+    title: id,
+    snippet: 's',
+    updatedAt: 1,
+    anchor: { turn: 1, seq: 1, at: 1 },
+  });
+  const tree = Panel({
+    t: (key) => key,
+    items: [item('a'), item('b'), item('c'), item('d'), item('e')],
+    loading: false,
+    busy: null,
+    busyAction: null,
+    error: null,
+    result: null,
+    notice: null,
+    missingIds: new Set(),
+    pinnedId: null,
+    jumpingId: null,
+    undoCount: 0,
+    auto: { autoResume: false, idleMinutes: 1, supervisor: false, pendingRestart: false, restartBlocked: false, conflictPlugins: [], lastAuto: null },
+    onClose() {},
+    onRefresh() {},
+    onResume() {},
+    onOpen() {},
+    onDismiss() {},
+    onSuggest() {},
+    onDismissAll() {},
+    onUndo() {},
+    onToggleAutoResume() {},
+    onAckAuto() {},
+    onAckAutoBanner() {},
+  });
+  const count = (node) => {
+    if (node === null || node === undefined || typeof node !== 'object') return 0;
+    if (Array.isArray(node)) return node.reduce((sum, child) => sum + count(child), 0);
+    if (typeof node.type === 'function') return count(node.type(node.props));
+    const own = node.type === 'button' && typeof node.props?.onClick === 'function' ? 1 : 0;
+    return own + (node.children ?? []).reduce((sum, child) => sum + count(child), 0);
+  };
+  // 5 条任务时头部 4 + 每行 3 + 底部 3 = 22；留 2 的余量防止误加控件。
+  const total = count(tree);
+  assert.ok(total <= 24, `按钮数量超出预算：${total}`);
+});
+
+test('batch restore button only appears for interrupted items and passes ids', () => {
+  const module = loadForRender(source);
+  const Panel = module.__test.Panel;
+  const restored = [];
+  const base = {
+    t: (key) => key,
+    loading: false,
+    busy: null,
+    busyAction: null,
+    error: null,
+    result: null,
+    notice: null,
+    missingIds: new Set(),
+    pinnedId: null,
+    jumpingId: null,
+    undoCount: 0,
+    auto: { autoResume: false, idleMinutes: 1, supervisor: false, pendingRestart: false, restartBlocked: false, conflictPlugins: [], lastAuto: null },
+    onClose() {},
+    onRefresh() {},
+    onResume: (ids) => restored.push(ids),
+    onOpen() {},
+    onDismiss() {},
+    onSuggest() {},
+    onDismissAll() {},
+    onUndo() {},
+    onToggleAutoResume() {},
+    onAckAuto() {},
+    onAckAutoBanner() {},
+  };
+  const normal = Panel({ ...base, items: [{ id: 'scan:a', source: 'scan', sessionId: 'a', title: 'a', snippet: '', updatedAt: 1 }] });
+  const findRestore = (node, found = []) => {
+    if (node === null || node === undefined || typeof node !== 'object') return found;
+    if (Array.isArray(node)) {
+      for (const child of node) findRestore(child, found);
+      return found;
+    }
+    if (typeof node.type === 'function') return findRestore(node.type(node.props), found);
+    if (node.type === 'button' && Array.isArray(node.children) && String(node.children[0]).startsWith('resumeAll')) {
+      found.push(node);
+    }
+    for (const child of node.children ?? []) findRestore(child, found);
+    return found;
+  };
+  const disabled = findRestore(normal)[0];
+  assert.ok(disabled);
+  assert.equal(disabled.props.disabled, true);
+
+  const withAbnormal = Panel({
+    ...base,
+    items: [
+      { id: 'scan:a', source: 'scan', sessionId: 'a', title: 'a', snippet: '', updatedAt: 1 },
+      { id: 'abnormal:b', source: 'abnormal', sessionId: 'b', title: 'b', snippet: '', updatedAt: 2 },
+    ],
+  });
+  const button = findRestore(withAbnormal)[0];
+  assert.equal(button.props.disabled, false);
+  button.props.onClick();
+  assert.deepEqual(restored, [['abnormal:b']]);
+});
