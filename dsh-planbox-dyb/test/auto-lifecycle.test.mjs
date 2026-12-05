@@ -4,6 +4,11 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+// 在 DSH 里跑测试时会继承 Desktop 的环境变量，会让宿主判定把用例带偏，先清干净。
+for (const key of ['DSH_DESKTOP_PROFILE', 'DSH_INSTALL_DIR', 'DSH_NODE_EXECUTABLE']) {
+  delete process.env[key];
+}
+
 import {
   autoResumeOnBoot,
   autoRestartTick,
@@ -17,7 +22,7 @@ import {
 
 // auto-run.json 是自动继续的唯一持久状态；测试直接读文件核对，避免依赖内部函数。
 const AUTO_RUN_FILE = 'auto-run.json';
-const AUTO_SILENCE_MS = 5 * 60 * 1000;
+const AUTO_SILENCE_MS = 60 * 1000;
 
 function tempStore() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-planbox-auto-'));
@@ -272,7 +277,7 @@ test('idle restart requires resumable tasks and settles advanced siblings', asyn
   assert.notEqual(state.restartBlocked, true);
 });
 
-test('idle restart honours the exact five-minute silence window before listing sessions', async () => {
+test('idle restart honours the exact one-minute cooldown before listing sessions', async () => {
   const now = 10_000_000;
   const items = [{ id: 'scan:silent', sessionId: 'silent', source: 'scan', updatedAt: 5 }];
 
@@ -306,7 +311,7 @@ test('idle restart honours the exact five-minute silence window before listing s
       restartOptions(items, { now, exit: (code) => exits.push(code) }),
     ),
   );
-  assert.equal(elapsed.action, 'restart-supervisor', '刚好满 5 分钟应允许重启');
+  assert.equal(elapsed.action, 'restart-supervisor', '刚好满 1 分钟应允许重启');
   assert.deepEqual(exits, [75]);
 });
 
@@ -693,7 +698,7 @@ test('anchor guard conservatively skips unreadable sessions but keeps readable s
   assert.deepEqual(kept.map((item) => item.id), ['scan:y', 'scan:z']);
 });
 
-test('boot auto-resume resumes only unchanged anchors and skips advanced entries', async () => {
+test('boot auto-resume still resumes entries after the user kept chatting', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
   const queueItem = {
@@ -737,15 +742,15 @@ test('boot auto-resume resumes only unchanged anchors and skips advanced entries
     },
   });
 
-  assert.deepEqual(result, { resumed: 1, failed: 0, items: 2 });
-  assert.deepEqual(resumedIds, ['queue:q1'], '助手回复不阻塞；锚点之后的新用户消息必须跳过');
+  assert.deepEqual(result, { resumed: 2, failed: 0, items: 2 });
+  assert.deepEqual([...resumedIds].sort(), ['queue:q1', 'scan:advanced'], '后来又说话不取消已登记任务');
   const state = readAuto(store);
   assert.equal(state.status, 'done');
-  assert.equal(state.resumed, 1);
+  assert.equal(state.resumed, 2);
   assert.equal(state.fingerprint, pendingFingerprint(items));
 });
 
-test('boot auto-resume marks an all-advanced batch as skipped and consumes it', async () => {
+test('boot auto-resume does not settle a batch just because the user replied', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
   const queueItem = {
@@ -776,16 +781,17 @@ test('boot auto-resume marks an all-advanced batch as skipped and consumes it', 
         { event: { seq: 9, type: 'user/message' } },
       ],
     }),
-    resume: async () => {
-      throw new Error('全部推进后不应续跑');
-    },
+    resume: async (_ctx, _store, options) => ({
+      resumed: options.ids.length,
+      failed: 0,
+      results: options.ids.map((id) => ({ id, ok: true })),
+    }),
   });
 
-  assert.deepEqual(result, { resumed: 0, failed: 0, items: 2, skipped: 'advanced' });
-  assert.equal(store.queue().length, 0);
-  assert.equal(store.dismissed().s1, 3);
+  assert.deepEqual(result, { resumed: 2, failed: 0, items: 2 });
+  assert.equal(store.dismissed().s1, undefined, '不能因为用户说话就把扫描项写忽略');
   const state = readAuto(store);
-  assert.equal(state.status, 'skipped-advanced');
+  assert.equal(state.status, 'done');
   assert.equal(state.fingerprint, pendingFingerprint(items));
 });
 

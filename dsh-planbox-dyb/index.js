@@ -124,7 +124,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   ]),
   excludeKeywords: Object.freeze([]),
   autoResume: false,
-  idleMinutes: 1,
+  idleMinutes: 0,
   injectPolicy: true,
 });
 
@@ -179,7 +179,7 @@ export function normalizeConfig(input = {}) {
   const customExcludes = words(input?.excludeKeywords);
   const idleRaw = Number(input?.idleMinutes);
   const idleMinutes = Number.isFinite(idleRaw)
-    ? Math.min(120, Math.max(1, Math.floor(idleRaw)))
+    ? Math.min(120, Math.max(0, Math.floor(idleRaw)))
     : DEFAULT_CONFIG.idleMinutes;
   return {
     autoResume: input?.autoResume === true,
@@ -653,11 +653,48 @@ function readJson(file, fallback) {
   }
 }
 
+/** Windows 上杀软/索引器可能短暂锁住目标文件，rename 抛 EPERM/EBUSY 属于瞬时失败。 */
+const RENAME_RETRYABLE = new Set(['EPERM', 'EACCES', 'EBUSY', 'EEXIST']);
+
+/** 同步等待；只用于写盘重试，最长累计约 200ms。 */
+function sleepSync(ms) {
+  try {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  } catch {
+    /* 环境不支持时不等待 */
+  }
+}
+
+/**
+ * 覆盖式 rename，遇到瞬时占用就退避重试。
+ * @param {string} from - 临时文件。
+ * @param {string} to - 目标文件。
+ * @param {object} [options] - 测试注入（rename / attempts / delayMs）。
+ * @returns {number} 实际尝试次数。
+ */
+export function renameWithRetry(from, to, options = {}) {
+  const rename = options.rename ?? fs.renameSync;
+  const attempts = Math.max(1, Number(options.attempts ?? 5));
+  const delayMs = Math.max(0, Number(options.delayMs ?? 20));
+  let lastError;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      rename(from, to);
+      return attempt;
+    } catch (error) {
+      lastError = error;
+      if (!RENAME_RETRYABLE.has(error?.code) || attempt === attempts) throw error;
+      sleepSync(delayMs * attempt);
+    }
+  }
+  throw lastError;
+}
+
 function writeJsonAtomic(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const temporary = `${file}.${process.pid}.${Date.now()}.tmp`;
   fs.writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
-  fs.renameSync(temporary, file);
+  renameWithRetry(temporary, file);
   try {
     fs.chmodSync(file, 0o600);
   } catch {
@@ -1706,12 +1743,32 @@ export const PROCESS_BOOT_ID =
 const AUTO_RUN_FILE = 'auto-run.json';
 /** 自动续跑最多尝试次数（同一指纹）。 */
 const AUTO_MAX_ATTEMPTS = 2;
-/** 续跑后的静默期，期间不再自动重启。 */
-const AUTO_SILENCE_MS = 5 * 60 * 1000;
+/** 续跑后的冷却期：同一批任务靠 fingerprint 拦截，这里只防止刚续跑完又立刻连环重启。 */
+const AUTO_SILENCE_MS = 60 * 1000;
 /** 自动重启前的倒计时提示时长。 */
-const AUTO_RESTART_NOTICE_MS = 30_000;
-/** 空闲巡检间隔。 */
-const AUTO_TICK_MS = 60_000;
+const AUTO_RESTART_NOTICE_MS = 60 * 1000;
+/** 空闲巡检间隔：20 秒，回答结束后能很快进入 30 秒倒计时。 */
+const AUTO_TICK_MS = 20_000;
+
+/**
+ * 当前宿主是不是 DSH Desktop。
+ * 桌面版的宿主由 Electron 主进程用 IPC + desktop-auth 启动，
+ * 插件自己 spawn 出来的进程拿不到通道，不能当成有效宿主，只能请客户端走受控重启。
+ * @returns {boolean} 是否运行在 Desktop。
+ */
+export function desktopHostDetected() {
+  // 1) 部分版本会显式给出 profile 标记。
+  if (typeof process.env.DSH_DESKTOP_PROFILE === 'string' && process.env.DSH_DESKTOP_PROFILE !== '') return true;
+  // 2) 宿主由 Electron 主进程以 IPC 拉起时 process.connected 为 true。
+  if (process.connected === true) return true;
+  // 3) Desktop 把安装目录指向 app.asar 内的 dsh 包，CLI 安装不会有这一段。
+  if (/app\.asar/i.test(String(process.env.DSH_INSTALL_DIR ?? ''))) return true;
+  // 4) Desktop 用自身可执行文件当 node 运行宿主。
+  if (/DSH Desktop(?:\.exe)?$/i.test(String(process.env.DSH_NODE_EXECUTABLE ?? ''))) return true;
+  // 注意：不能用 process.execPath 判断——DSH 的子进程里 execPath 同样是 DSH Desktop.exe，
+  // 会把普通 node 脚本（含测试）误判成 Desktop。
+  return false;
+}
 
 function autoRunPath(store) {
   return path.join(store.dataDir, AUTO_RUN_FILE);
@@ -1728,6 +1785,36 @@ function writeAutoRun(store, value) {
   } catch {
     /* 锁文件写失败不阻塞 */
   }
+}
+
+/** 新进程启动时清掉上一轮桥重启的标记：否则新页面一读到 bridgeReady 就会再重启一次。 */
+export function clearStaleBridge(store) {
+  const state = readAutoRun(store);
+  if (Number(state.desktopBridge ?? 0) === 0) return false;
+  writeAutoRun(store, { ...state, desktopBridge: 0 });
+  return true;
+}
+
+/**
+ * 会话开始跑（新轮次）时立刻撤掉倒计时。
+ * @param {object} store - 持久存储。
+ * @returns {boolean} 是否真的撤掉了。
+ */
+export function cancelCountdownForActivity(store) {
+  const state = readAutoRun(store);
+  if (Number(state.restartAt ?? 0) === 0 && Number(state.desktopBridge ?? 0) === 0) return false;
+  clearRestartWindow(store, state);
+  return true;
+}
+
+/** 终止分支统一清掉倒计时，避免面板停在「将在 0 秒后重启」。 */
+function clearRestartWindow(store, state) {
+  abortRestartPrompt();
+  const restartAt = Number(state?.restartAt ?? 0);
+  const requested = typeof state?.requestedFingerprint === 'string' ? state.requestedFingerprint : '';
+  const bridge = Number(state?.desktopBridge ?? 0);
+  if (restartAt === 0 && requested === '' && bridge === 0) return;
+  writeAutoRun(store, { ...state, restartAt: 0, requestedFingerprint: '', desktopBridge: 0 });
 }
 
 /**
@@ -1752,8 +1839,10 @@ export function detectResumePlugins(bundles, self = 'dsh-planbox-dyb') {
  * @param {object} [options] - 测试注入（events）。
  * @returns {Promise<object[]>} 仍可安全续跑的条目。
  */
-export async function filterUnchangedAnchors(ctx, items, options = {}) {
+export async function classifyAnchors(ctx, items, options = {}) {
   const list = Array.isArray(items) ? items : [];
+  // 自动链路传 ignoreAdvance：用户后来又发了消息也不算任务已推进（不因此取消重启）。
+  const ignoreAdvance = options.ignoreAdvance === true;
   const events = options.events ?? ((sessionId) =>
     ctx.sessionController.events(
       { address: { kind: 'session', sessionId }, maxMessages: 80 },
@@ -1767,34 +1856,53 @@ export async function filterUnchangedAnchors(ctx, items, options = {}) {
     bySession.get(sessionId).push(item);
   }
   const keep = [];
+  const advanced = [];
+  const unreadable = [];
   for (const [sessionId, group] of bySession) {
     let records = null;
     try {
       const page = await events(sessionId);
       records = Array.isArray(page?.records) ? page.records : [];
     } catch {
-      // 读不到会话时保守跳过，避免和别的插件抢着发。
+      // 读不到会话：既不能续跑，也不能当成“已推进”，留给下一次巡检再判。
+      unreadable.push(...group);
       continue;
     }
     for (const item of group) {
       const anchorSeq = Number(item?.anchor?.seq ?? 0);
       if (anchorSeq > 0) {
         // 锚点之后又出现新的用户消息（另一个插件或用户已经继续过）才跳过；
-        // 助手回复、dsh-rewind 注入消息、被 rewind 隐藏的旧消息都不算“被推进”。
+        // 助手回复、DSH 注入的上下文、被 rewind 隐藏的旧消息都不算“被推进”。
         const ranges = rewindRanges(records);
-        const advanced = records.some((record) => {
+        const moved = records.some((record) => {
           const event = record?.event ?? record;
           const seq = Number(event?.seq ?? 0);
           if (seq <= anchorSeq || event?.type !== 'user/message') return false;
-          if (event?.data?.source?.kind === 'dsh-rewind') return false;
+          if (isInjectedSource(event?.data?.source)) return false;
           if (isHiddenSeq(seq, ranges)) return false;
           return true;
         });
-        if (advanced) continue;
+        if (moved && !ignoreAdvance) {
+          advanced.push(item);
+          continue;
+        }
       }
       keep.push(item);
     }
   }
+  return { keep, advanced, unreadable };
+}
+
+/**
+ * 只保留“锚点之后没有任何新消息”的条目。
+ * 读失败的条目不会出现在返回值里，需要区分时请用 classifyAnchors()。
+ * @param {object} ctx - 宿主上下文。
+ * @param {object[]} items - 待续条目。
+ * @param {object} [options] - 测试注入（events）。
+ * @returns {Promise<object[]>} 仍可安全续跑的条目。
+ */
+export async function filterUnchangedAnchors(ctx, items, options = {}) {
+  const { keep } = await classifyAnchors(ctx, items, options);
   return keep;
 }
 
@@ -1902,11 +2010,35 @@ export async function autoResumeOnBoot(ctx, store, options = {}) {
       writeAutoRun(store, { bootId, ranAt: Date.now(), status: 'empty', fingerprint: '' });
       return { resumed: 0, failed: 0, items: 0 };
     }
-    const resumable = Object.hasOwn(options, 'resumable')
-      ? options.resumable
-      : await filterUnchangedAnchors(ctx, items, options);
+    let resumable;
+    let unreadable = [];
+    if (Object.hasOwn(options, 'resumable')) {
+      resumable = options.resumable;
+    } else {
+      const classified = await classifyAnchors(ctx, items, { ...options, ignoreAdvance: true });
+      resumable = classified.keep;
+      unreadable = classified.unreadable;
+    }
     if (!Array.isArray(resumable) || resumable.length === 0) {
-      settleAdvancedItems(store, items, []);
+      const unreadableIds = new Set(unreadable.map((item) => item.id));
+      const stale = items.filter((item) => !unreadableIds.has(item.id));
+      settleAdvancedItems(store, stale, []);
+      if (unreadableIds.size > 0) {
+        // 读不到不等于已推进：条目留在队列里，等下一次巡检再判，也不触发重启。
+        writeAutoRun(store, {
+          bootId,
+          ranAt: Date.now(),
+          status: 'anchor-unverified',
+          fingerprint: '',
+        });
+        return {
+          resumed: 0,
+          failed: 0,
+          items: items.length,
+          skipped: 'unverified',
+          unreadable: unreadableIds.size,
+        };
+      }
       writeAutoRun(store, {
         bootId,
         ranAt: Date.now(),
@@ -1986,7 +2118,7 @@ export function idleState(listed, now, idleMinutes) {
   const items = Array.isArray(listed?.items) ? listed.items : [];
   if (items.some((summary) => summary?.running === true)) return { idle: false, reason: 'running' };
   const latest = items.reduce((max, summary) => Math.max(max, Number(summary?.updatedAt ?? 0)), 0);
-  if (latest > 0 && now - latest < Math.max(1, idleMinutes) * 60_000) {
+  if (latest > 0 && now - latest < Math.max(0, idleMinutes) * 60_000) {
     return { idle: false, reason: 'recent' };
   }
   return { idle: true, reason: 'idle' };
@@ -1994,6 +2126,8 @@ export function idleState(listed, now, idleMinutes) {
 
 /** 默认重启器：拉起 detached 脚本，由它在旧进程退出后重新执行 dsh。 */
 function spawnRelaunchScript() {
+  // 桌面版的宿主由 Electron 主进程持有 IPC，裸拉起的进程接不上，直接放弃。
+  if (desktopHostDetected()) return false;
   const scriptPath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'scripts', 'planbox-relaunch.mjs');
   if (!fs.existsSync(scriptPath)) return false;
   const child = spawn(process.execPath, [scriptPath], {
@@ -2005,6 +2139,10 @@ function spawnRelaunchScript() {
       PLANBOX_RELAUNCH_ARGV: JSON.stringify(process.argv),
       PLANBOX_RELAUNCH_CWD: process.cwd(),
     },
+  });
+  // spawn 的失败是异步事件：不接住就会变成 unhandled error 拖垮宿主。
+  child.on('error', (error) => {
+    console.warn('[planbox-dyb] 内置重启器启动失败：', error?.message ?? error);
   });
   child.unref();
   return true;
@@ -2018,6 +2156,17 @@ function spawnRelaunchScript() {
  * @returns {Promise<{ action: string }>} 本轮动作。
  */
 export async function autoRestartTick(ctx, store, options = {}) {
+  const result = await autoRestartTickInner(ctx, store, options);
+  try {
+    // 巡检判定写进宿主日志，出问题时能直接看到每个 tick 的决定。
+    console.log(`[planbox-dyb] tick ${JSON.stringify(result)}`);
+  } catch {
+    /* 日志失败不影响巡检 */
+  }
+  return result;
+}
+
+async function autoRestartTickInner(ctx, store, options = {}) {
   const config = store.config();
   if (config.autoResume !== true) return { action: 'disabled' };
   if (Array.isArray(store.conflictPlugins) && store.conflictPlugins.length > 0) {
@@ -2033,10 +2182,12 @@ export async function autoRestartTick(ctx, store, options = {}) {
     await autoResumeOnBoot(ctx, store, options);
     return { action: 'boot-retry' };
   }
-  // 续跑后的静默期：避免助手回复里的“重启后继续”立刻再触发一轮重启。
+  // 续跑后的冷却：只挡「扫描出来的」任务，避免助手回复里的“重启后继续”立刻再触发一轮重启。
+  // 手动/模型登记的任务必须立刻进倒计时，不被冷却拖住。
   const lastResumedAt = Number(state.lastResumedAt ?? 0);
   if (lastResumedAt > 0 && now - lastResumedAt < AUTO_SILENCE_MS) {
-    return { action: 'silence' };
+    const queued = typeof store.queue === 'function' ? store.queue() : [];
+    if (queued.length === 0) return { action: 'silence' };
   }
 
   let listed = options.listed;
@@ -2047,29 +2198,58 @@ export async function autoRestartTick(ctx, store, options = {}) {
       return { action: 'list-failed' };
     }
   }
-  if (idleState(listed, now, config.idleMinutes).idle !== true) return { action: 'busy' };
+  // 有会话在跑（新轮次开始）就不能重启：把已经挂起的倒计时撤掉，等重新空闲再计时。
+  if (idleState(listed, now, config.idleMinutes).idle !== true) {
+    clearRestartWindow(store, state);
+    return { action: 'busy' };
+  }
 
   const pending = Object.hasOwn(options, 'pending')
     ? options.pending
-    : await collectPending(ctx, store, { refresh: true }).catch(() => null);
+    : await collectPending(ctx, store, { refresh: false }).catch(() => null);
   const items = Array.isArray(pending?.items) ? pending.items : [];
-  if (items.length === 0) return { action: 'empty' };
+  if (items.length === 0) {
+    clearRestartWindow(store, state);
+    return { action: 'empty' };
+  }
 
   // 只有“锚点之后没有新的用户消息”的条目才值得为它重启；其余直接消费掉。
-  const resumable = Object.hasOwn(options, 'resumable')
-    ? options.resumable
-    : await filterUnchangedAnchors(ctx, items, options).catch(() => []);
+  let resumable;
+  let unreadable = [];
+  if (Object.hasOwn(options, 'resumable')) {
+    resumable = options.resumable;
+  } else {
+    const classified = await classifyAnchors(ctx, items, { ...options, ignoreAdvance: true }).catch(() => ({
+      keep: [],
+      advanced: [],
+      unreadable: items,
+    }));
+    resumable = classified.keep;
+    unreadable = classified.unreadable;
+  }
   const safe = Array.isArray(resumable) ? resumable : [];
-  if (safe.length < items.length) settleAdvancedItems(store, items, safe);
-  if (safe.length === 0) return { action: 'no-resumable' };
+  const safeIds = new Set(safe.map((item) => item.id));
+  const unreadableIds = new Set(unreadable.map((item) => item.id));
+  const stale = items.filter((item) => !safeIds.has(item.id) && !unreadableIds.has(item.id));
+  if (stale.length > 0) settleAdvancedItems(store, stale, []);
+  if (safe.length === 0) {
+    // 只是"这一轮读不到会话"时不要清倒计时：否则一次瞬时读失败就会把手上的倒计时作废。
+    if (unreadableIds.size > 0) return { action: 'unreadable', unreadable: unreadableIds.size };
+    clearRestartWindow(store, state);
+    return { action: 'no-resumable' };
+  }
 
   const fingerprint = pendingFingerprint(safe);
-  if (state.ackFingerprint === fingerprint) return { action: 'acknowledged' };
+  if (state.ackFingerprint === fingerprint) {
+    clearRestartWindow(store, state);
+    return { action: 'acknowledged' };
+  }
   if (state.fingerprint === fingerprint || state.attemptFingerprint === fingerprint) {
     return { action: 'already-handled' };
   }
   // resumeSelected 整体抛错时没有 lastFailure，用 attempts 兜底限流。
   if (state.status === 'error' && Number(state.attempts ?? 0) >= AUTO_MAX_ATTEMPTS) {
+    clearRestartWindow(store, state);
     return { action: 'failed-limit' };
   }
   // 同一批任务连续失败两次后不再自动重启，交给用户手动处理。
@@ -2079,11 +2259,14 @@ export async function autoRestartTick(ctx, store, options = {}) {
     state.lastFailure.fingerprint === fingerprint &&
     Number(state.attempts ?? 0) >= AUTO_MAX_ATTEMPTS
   ) {
+    clearRestartWindow(store, state);
     return { action: 'failed-limit' };
   }
 
   const exit = options.exit ?? ctx.get?.('appExit');
-  if (typeof exit !== 'function') {
+  // 桌面版不看 appExit：到点后交给客户端调 dshDesktop.restartHarness()。
+  if (!desktopHostDetected() && typeof exit !== 'function') {
+    clearRestartWindow(store, state);
     writeAutoRun(store, { ...state, restartBlocked: true });
     return { action: 'no-exit' };
   }
@@ -2096,7 +2279,14 @@ export async function autoRestartTick(ctx, store, options = {}) {
   if (noticeMs > 0) {
     if (restartAt === 0 || requested !== fingerprint) {
       const deadline = now + noticeMs;
-      writeAutoRun(store, { ...state, restartAt: deadline, requestedFingerprint: fingerprint });
+      writeAutoRun(store, {
+        ...state,
+        restartAt: deadline,
+        requestedFingerprint: fingerprint,
+        desktopBridge: 0,
+        restartBlocked: false,
+      });
+      armRestartPrompt(ctx, store, fingerprint, safe, options);
       return { action: 'countdown', restartAt: deadline, seconds: Math.ceil(noticeMs / 1000) };
     }
     if (now < restartAt) {
@@ -2104,12 +2294,109 @@ export async function autoRestartTick(ctx, store, options = {}) {
     }
   }
 
+  abortRestartPrompt();
   return performAutoRestart(ctx, store, state, { ...options, fingerprint });
+}
+
+/** 当前挂着的那张重启确认卡（同一批只挂一张）。 */
+let restartPrompt = null;
+
+/** 撤掉确认卡：倒计时被取消、新轮次开始、或已经到点执行时调用。 */
+function abortRestartPrompt() {
+  if (restartPrompt === null) return;
+  try {
+    restartPrompt.controller?.abort();
+  } catch {
+    /* 撤销失败不影响主流程 */
+  }
+  restartPrompt = null;
+}
+
+/**
+ * 倒计时开始的同时挂一张确认卡（不阻塞倒计时）：
+ * 确认 → 立刻重启；取消 → 压住这一批；不选 → 到点照常重启。
+ * @param {object} ctx - 宿主上下文。
+ * @param {ReturnType<typeof createStore>} store - 持久存储。
+ * @param {string} fingerprint - 这一批任务的指纹。
+ * @param {object[]} items - 可续跑条目。
+ */
+function armRestartPrompt(ctx, store, fingerprint, items, options = {}) {
+  if (fingerprint === '') return;
+  if (restartPrompt !== null && restartPrompt.fingerprint === fingerprint) return;
+  const agents = ctx.get?.('agents');
+  const questions = ctx.get?.('userQuestions');
+  if (typeof agents?.get !== 'function' || typeof questions?.ask !== 'function') return;
+  let agent;
+  for (const item of items) {
+    const candidate = agents.get(item?.sessionId);
+    if (candidate !== undefined) {
+      agent = candidate;
+      break;
+    }
+  }
+  if (agent === undefined) return;
+
+  abortRestartPrompt();
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  restartPrompt = { fingerprint, controller };
+  const minutes = Math.round(AUTO_RESTART_NOTICE_MS / 60_000);
+  questions
+    .ask({
+      questions: [
+        {
+          id: 'planbox-restart',
+          header: '计划任务',
+          question: `将在 ${minutes} 分钟后自动重启 DSH（${items.length} 条待续任务）。现在重启，还是取消这一次？`,
+          options: [
+            { label: '确认', description: '立即重启并在启动后自动续跑' },
+            { label: '取消', description: '这次不重启，任务保留' },
+          ],
+        },
+      ],
+      agent,
+      ...(controller === null ? {} : { signal: controller.signal }),
+    })
+    .then((answer) => {
+      if (restartPrompt === null || restartPrompt.fingerprint !== fingerprint) return;
+      const picked = answer?.answers?.find((entry) => entry?.id === 'planbox-restart')?.selected ?? [];
+      if (picked.includes('确认')) {
+        abortRestartPrompt();
+        void performAutoRestart(ctx, store, readAutoRun(store), { ...options, fingerprint });
+        return;
+      }
+      if (picked.includes('取消')) {
+        abortRestartPrompt();
+        const current = readAutoRun(store);
+        writeAutoRun(store, {
+          ...current,
+          restartAt: 0,
+          requestedFingerprint: '',
+          ackFingerprint: fingerprint,
+        });
+      }
+    })
+    .catch(() => {
+      /* 无人回答 / 已撤销：交给倒计时自己走完 */
+    })
+    .finally(() => {
+      if (restartPrompt !== null && restartPrompt.fingerprint === fingerprint) restartPrompt = null;
+    });
 }
 
 /** 真正执行重启：supervisor 退出 75，否则拉起内置重启器后退出 0。 */
 async function performAutoRestart(ctx, store, state, options = {}) {
   const fingerprint = String(options.fingerprint ?? '');
+  // 桌面版：不 spawn、不 exit，只留下标记，等客户端（有 dshDesktop 桥）执行受控重启。
+  if (desktopHostDetected()) {
+    writeAutoRun(store, {
+      ...state,
+      restartAt: 0,
+      requestedFingerprint: '',
+      desktopBridge: Date.now(),
+      restartBlocked: false,
+    });
+    return { action: 'desktop-bridge', fingerprint };
+  }
   const supervisor = process.env.DSH_PLANBOX_SUPERVISOR === '1';
   const exit = options.exit ?? ctx.get?.('appExit');
   if (typeof exit !== 'function') {
@@ -2258,6 +2545,7 @@ export function registerRoutes(ctx, store, connection) {
             if (body !== null && typeof body === 'object' && Object.hasOwn(body, key)) patch[key] = body[key];
           }
           const config = store.saveConfig(patch);
+          if (patch.autoResume === false) clearRestartWindow(store, readAutoRun(store));
           return json(200, { ok: true, config });
         } catch (error) {
           return json(400, { ok: false, message: String(error?.message ?? error) });
@@ -2346,7 +2634,9 @@ export function registerRoutes(ctx, store, connection) {
             autoResume: config.autoResume === true,
             idleMinutes: config.idleMinutes,
             supervisor: process.env.DSH_PLANBOX_SUPERVISOR === '1',
+            desktop: desktopHostDetected(),
             pendingRestart: typeof auto.pendingFingerprint === 'string' && auto.pendingFingerprint !== '',
+            bridgeReady: Number(auto.desktopBridge ?? 0) > 0,
             restartBlocked: auto.restartBlocked === true,
             conflictPlugins: Array.isArray(store.conflictPlugins) ? store.conflictPlugins : [],
             bootId: PROCESS_BOOT_ID,
@@ -2381,6 +2671,33 @@ export function registerRoutes(ctx, store, connection) {
 
   disposers.push(
     connection.fetch.register({
+      path: '/api/planbox/state',
+      methods: ['GET'],
+      requestBody: 'buffered',
+      fetch: async () => {
+        try {
+          const auto = readAutoRun(store);
+          const config = store.config();
+          return json(200, {
+            ok: true,
+            autoResume: config.autoResume === true,
+            idleMinutes: config.idleMinutes,
+            desktop: desktopHostDetected(),
+            supervisor: process.env.DSH_PLANBOX_SUPERVISOR === '1',
+            restartAt: Number(auto.restartAt ?? 0) || 0,
+            pendingRestart: typeof auto.pendingFingerprint === 'string' && auto.pendingFingerprint !== '',
+            bridgeReady: Number(auto.desktopBridge ?? 0) > 0,
+            bootId: PROCESS_BOOT_ID,
+          });
+        } catch (error) {
+          return json(500, { ok: false, message: String(error?.message ?? error) });
+        }
+      },
+    }),
+  );
+
+  disposers.push(
+    connection.fetch.register({
       path: '/api/planbox/restart',
       methods: ['POST'],
       requestBody: 'buffered',
@@ -2391,10 +2708,16 @@ export function registerRoutes(ctx, store, connection) {
           if (action === '') return json(400, { ok: false, message: 'action 必须是 now 或 cancel' });
           const state = readAutoRun(store);
           if (action === 'cancel') {
-            // 取消 = 关闭自动继续开关，避免随后又弹一次。
-            store.saveConfig({ autoResume: false });
-            writeAutoRun(store, { ...state, restartAt: 0, requestedFingerprint: '' });
-            return json(200, { ok: true, action: 'cancel', autoResume: false });
+            // 取消只压住「这一批」：清倒计时并把指纹记进 ack，避免 20 秒后又弹；
+            // 总开关保持开启，用户不必再去手动打开。
+            const armed = String(state.requestedFingerprint ?? '');
+            writeAutoRun(store, {
+              ...state,
+              restartAt: 0,
+              requestedFingerprint: '',
+              ackFingerprint: armed !== '' ? armed : String(state.ackFingerprint ?? ''),
+            });
+            return json(200, { ok: true, action: 'cancel', autoResume: store.config().autoResume === true });
           }
           if (Number(state.restartAt ?? 0) === 0) {
             return json(409, { ok: false, message: '当前没有待执行的重启' });
@@ -2403,7 +2726,7 @@ export function registerRoutes(ctx, store, connection) {
           setTimeout(() => {
             void performAutoRestart(ctx, store, state, { fingerprint });
           }, 30);
-          return json(200, { ok: true, action: 'now' });
+          return json(200, { ok: true, action: 'now', desktop: desktopHostDetected() });
         } catch (error) {
           return json(400, { ok: false, message: String(error?.message ?? error) });
         }
@@ -2838,6 +3161,21 @@ export function createToolDefinitions(ctx, store) {
  */
 export function apply(ctx) {
   const store = createStore({ dataDir: process.env.DSH_PLANBOX_DIR || undefined });
+  // 上一轮由桥发起的重启标记必须在新进程启动时清掉，否则新页面一读到就会再重启一次。
+  clearStaleBridge(store);
+  // 新轮次一开始就撤掉倒计时：事件是即时的，比等 20 秒巡检可靠。
+  if (typeof ctx.on === 'function') {
+    ctx.effect(
+      () =>
+        ctx.on('api-session/status', (_sessionId, running) => {
+          if (running !== true) return;
+          if (cancelCountdownForActivity(store)) {
+            console.log('[planbox-dyb] 新轮次开始，撤掉倒计时');
+          }
+        }),
+      'planbox: cancel countdown on new turn',
+    );
+  }
   // 市面上已有续跑类插件：检测到就停用自动继续，避免两边同时给同一会话发续跑提示。
   const profileContext = ctx.get?.('profileContext');
   store.conflictPlugins = detectResumePlugins(profileContext?.startedBundles);
@@ -2900,13 +3238,33 @@ export function apply(ctx) {
       return () => clearTimeout(timer);
     }, 'planbox: auto-resume');
   }
+  // 巡检按 AUTO_TICK_MS 跑；倒计时开始后另挂一次性定时器，保证 30 秒承诺不会被巡检周期拖长。
   ctx.effect(() => {
+    let wake = null;
+    const run = async () => {
+      try {
+        const result = await autoRestartTick(ctx, store);
+        if (result?.action === 'countdown' && wake === null) {
+          const delay = Math.max(0, Number(result.restartAt ?? 0) - Date.now()) + 250;
+          wake = setTimeout(() => {
+            wake = null;
+            void run();
+          }, delay);
+        }
+      } catch (error) {
+        console.warn('[planbox-dyb] 自动继续巡检失败：', error?.message ?? error);
+      }
+    };
     const timer = setInterval(() => {
-      void autoRestartTick(ctx, store);
+      void run();
     }, AUTO_TICK_MS);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      if (wake !== null) clearTimeout(wake);
+    };
   }, 'planbox: auto-restart');
 
+  console.log(`[planbox-dyb] host=${desktopHostDetected() ? 'desktop' : 'cli'}`);
   console.log('[planbox-dyb] ready');
 }
 

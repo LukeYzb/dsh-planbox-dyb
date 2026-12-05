@@ -82,8 +82,9 @@ async function main() {
 
   // 拉起新进程，并把它的输出脱敏后写进日志（启动 URL 里的 token 会被替换成 ***）。
   for (let attempt = 1; attempt <= 3; attempt += 1) {
+    let child;
     try {
-      const child = spawn(node || process.execPath, [entry, ...rest], {
+      child = spawn(node || process.execPath, [entry, ...rest], {
         cwd,
         env,
         stdio: ['ignore', 'pipe', 'pipe'],
@@ -97,13 +98,24 @@ async function main() {
       };
       child.stdout?.on('data', write);
       child.stderr?.on('data', write);
+      // spawn 的失败是异步事件：等 'spawn' 之后才能说“已拉起”。
+      await new Promise((resolve, reject) => {
+        child.once('spawn', resolve);
+        child.once('error', reject);
+      });
+      child.on('error', (error) => log(`子进程错误：${error?.message ?? error}`));
       child.on('exit', (code) => {
         log(`DSH 退出，code=${code ?? 'null'}`);
         process.exit(typeof code === 'number' ? code : 0);
       });
-      log(`已重启（第 ${attempt} 次尝试），pid=${child.pid}`);
+      log(`已拉起（第 ${attempt} 次尝试），pid=${child.pid}`);
       return;
     } catch (error) {
+      try {
+        child?.kill();
+      } catch {
+        /* 没起来就没有可杀的 */
+      }
       log(`重启失败（第 ${attempt} 次）：${error?.message ?? error}`);
       await sleep(1000);
     }

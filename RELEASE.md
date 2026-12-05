@@ -140,6 +140,55 @@
 - tarball 0.9.0：14 个文件、579.7 kB；工作区临时目录干净 `npm install` 成功，版本 0.9.0 且 6 张截图资源存在；DSH 空 profile 最终安装待 Mac UI 前复验；
 - 当前截图为 0.9.0 中英各三张示意图（含「加入计划任务」），仍不是真实 UI；市场发布时保留“示意图”标注。
 
+### 2026-12-06 Windows Desktop 复验（受控重启）
+
+- 设备：Windows 10 22H2（10.0.19045），DSH Desktop，harness 0.2.3-alpha.3，profile `desktop`；
+- 宿主识别：`[planbox-dyb] host=desktop`（16:27:35）。此前误判为 CLI，因为本机 `DSH_DESKTOP_PROFILE` 未设置且 `process.connected` 为假；现改用 `DSH_INSTALL_DIR` 含 `app.asar` 与 `DSH_NODE_EXECUTABLE=DSH Desktop.exe` 判断，且**不能用 `process.execPath`**（DSH 子进程的 execPath 同样是 Desktop 可执行文件，会把测试进程一起误判）；
+- 受控重启链路：倒计时到点后宿主只写 `desktopBridge` 标记、不 spawn 不 exit；页面调用 `window.dshDesktop.restartHarness()`（preload 暴露，主进程 `restartDesktop` 带 URL 重起）。实测 `desktopBridge=1796488049586`（16:27:29.586Z）→ 16:27:30 新宿主启动 → 16:27:37 `Harness is ready`；
+- 反证：`relaunch.log` 全程无新增「已拉起」行（最后一次是 16:01:57 旧代码的裸 spawn）；重启后 boot 自动续跑 `status=done, resumed=1`；
+- 测试：189 项全绿（宿主 131 / 客户端 35 / 生命周期 19 + 4，Windows 下 2 项 POSIX 跳过）；
+- 已修并随本机验证：读不到会话时不再把队列当「已推进」消费；`renameSync` 对 EPERM/EBUSY 重试；重启器改为等 `spawn` 事件再记「已拉起」；终止分支清理倒计时；
+- 已知未修：`*.sh` 仍按 CRLF 打包（macOS/Linux supervisor 会 bad interpreter）；`relaunch.log` 在数据目录不存在时静默丢日志；Desktop 外的 CLI 路径未在本轮复验。
+
+### 2026-12-06 自动重启全链路实测（Windows Desktop）
+
+同一台机器，tick 日志（`harness.log`）记录到的完整序列：
+
+```
+16:52:25 tick {"action":"silence"}          ← 续跑后冷却期
+16:53:05 tick {"action":"silence"}
+16:53:25 tick {"action":"countdown","seconds":30}
+16:53:45 tick {"action":"countdown","seconds":10}
+16:53:55 tick {"action":"desktop-bridge","fingerprint":"1-uv09ks"}
+16:54:02 [planbox-dyb] host=desktop          ← 新宿主，窗口重连
+```
+
+- `relaunch.log` 全程无新增「已拉起」；重启后 boot 自动续跑 `status=done, resumed=1`；
+- 本轮修掉两个导致「登记了任务但没有重启」的缺陷：
+  1. **读失败被当成没有可续跑项**：`classifyAnchors` 把读不到的会话归入 `unreadable`，而 tick 只要 `safe=0` 就清倒计时。现在 `unreadable>0` 时返回 `action:'unreadable'` 并保留倒计时；
+  2. **续跑后 5 分钟全局静默期**：开机自动续跑会刷新 `lastResumedAt`，等于每次重启后 5 分钟内不可能再自动重启。现缩短为 60 秒冷却（同一批仍由 fingerprint 拦截）；
+- 新增 `[planbox-dyb] tick {...}` 诊断日志，每次巡检的判定都会落到宿主日志，便于定位；
+- 顶部横幅：`shell.overlay` 注册的红色倒计时横幅（含「立即重启 / 取消」），并在读到 `bridgeReady` 时由页面自动调桥；后台窗口受 Chromium 定时器节流影响，横幅发现可能晚几秒，倒计时本身以绝对时间为准；
+- 任务栏闪烁：Electron 需主进程 `win.flashFrame(true)`，当前 `dshDesktop` 桥未暴露任何 attention/flash 方法，插件侧无法实现，已留 `requestDesktopAttention()` 调用点备用。
+
+复跑一次（17:00，冷却期已过，用于确认冷却不再挡路）：tick 日志为 `countdown(30) → countdown(10)`，客户端在 deadline 直接调桥，17:00:33 新宿主启动（`launch requested` 仅一条），`relaunch.log` 仍无新增，boot 续跑 `resumed=1`。说明两条触发路径（宿主 tick 写 `desktopBridge` / 页面按 `restartAt` 调桥）可以并存，Desktop 侧的重启锁保证只会重启一次。60 秒冷却的边界值仍只有单测覆盖。
+
+### 2026-12-06 自动重启交互收口
+
+- 倒计时由 3 分钟改为 **1 分钟**，顶部横幅按 `m:ss` 显示（`1:00` → `0:00`）；
+- 倒计时开始的同时挂一张 DSH 提问卡（`ctx.userQuestions.ask`，通知/手机端可代答），三态：
+
+| 选择 | 行为 |
+|---|---|
+| 确认 | 立刻重启（不等倒计时） |
+| 取消 | 清倒计时并把该批指纹写 `ackFingerprint`，**总开关保持开启**，该批不再自动重启 |
+| 不选 | 倒计时走满后照常自动重启，卡片随重启消失 |
+
+- 新轮次开始（订阅 `api-session/status` 的 `running`）**立即**撤掉倒计时并 abort 卡片；巡检的 `busy` 分支保留兜底；
+- 顶部横幅只保留文字与「立即重启 / 取消」，去掉图标、提示音、系统通知、标题闪烁；按钮补 `-webkit-app-region: no-drag` 修复顶部拖拽区吞点击；
+- 任务不再因为「用户后来又发消息」被判成已推进（自动链路传 `ignoreAdvance`），只有显式忽略/续跑成功才出队；
+- 实测（17:34）：`tick countdown seconds:60` → 用户点「确认」→ 17:35:26 单次重启 → boot 续跑 `resumed=1`，`relaunch.log` 无新增。
+
 ## 建议的 npm 元数据模板
 
 ```json
