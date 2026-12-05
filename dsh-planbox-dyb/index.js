@@ -2177,6 +2177,8 @@ async function autoRestartTickInner(ctx, store, options = {}) {
   if (typeof state.pendingFingerprint === 'string' && state.pendingFingerprint !== '') {
     return { action: 'pending' };
   }
+  // 已经请求过重启、正等页面调桥：不要再起一轮倒计时，否则会反复写 desktopBridge。
+  if (Number(state.desktopBridge ?? 0) > 0) return { action: 'bridge-pending' };
   // 启动时没等到会话（大 profile 启动慢）：这里补一次自动续跑。
   if (state.status === 'no-sessions') {
     await autoResumeOnBoot(ctx, store, options);
