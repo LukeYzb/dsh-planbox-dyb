@@ -295,6 +295,28 @@ test('Row shows the conversation anchor in its meta line', () => {
 });
 
 
+test('resolveConversationRoot waits then falls back to the conversation scroller', () => {
+  const { module } = loadClientModule();
+  const resolve = module.__test?.resolveConversationRoot;
+  assert.equal(typeof resolve, 'function');
+
+  const scroller = { id: 'scroll' };
+  const scopedNode = { id: 'scoped', querySelector: () => ({}) };
+  const withScoped = {
+    querySelectorAll: () => [scopedNode],
+    querySelector: () => scroller,
+  };
+  assert.equal(resolve('s1', 0, withScoped), scopedNode, '精确匹配优先');
+
+  const withoutScoped = {
+    querySelectorAll: () => [],
+    querySelector: (selector) => (selector === '[data-conversation-scroll]' ? scroller : null),
+  };
+  assert.equal(resolve('s1', 0, withoutScoped), null, '前几次先等新会话挂载');
+  assert.equal(resolve('s1', 8, withoutScoped), scroller, '等待结束后退到会话滚动容器');
+  assert.equal(resolve('', 0, withoutScoped), withoutScoped, '无 sessionId 时用 document');
+});
+
 test('apply registers the footer entry and the turn-tail entry', () => {
   const { module, appended } = loadClientModule();
   const slotNames = [];
