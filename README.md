@@ -108,7 +108,7 @@ git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3
 
 ## 与市面自动方案的关系
 
-自动派（`dsh-restart-resume`、`dsh-recovery-resume`、`dsh-client-auto-continue`）追求零点击；本插件是**人工审核派**，适合“重启后先看一眼再决定继续哪个”的场景。两者可以共存：自动续跑过的会话不会再出现在「中断」；「中断恢复」投递前会复核运行状态和会话尾部，已继续的会跳过，不会重复发。
+自动派（`dsh-restart-resume`、`dsh-recovery-resume`、`dsh-client-auto-continue`）追求零点击；本插件默认人工审核，0.9.0 提供可关闭的「自动继续」选项（默认关闭）。两者可以共存：检测到其它续跑插件时本插件自动继续停用，避免重复续跑。
 
 ## English
 

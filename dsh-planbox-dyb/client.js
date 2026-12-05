@@ -31,6 +31,7 @@ window.__ModuleLoader__.load({
 			settingsLoadFailed: "读取关键词失败：{message}",
 			settingsSaveFailed: "保存关键词失败：{message}",
 			autoResume: "自动继续",
+			autoSidebarCountdown: "重启 {seconds}s",
 			autoResumeHint: "打开后：DSH 空闲时自动重启，重启后自动续跑待续任务",
 			autoResumeConfirmTitle: "开启自动继续？",
 			autoResumeConfirm:
@@ -43,7 +44,7 @@ window.__ModuleLoader__.load({
 			autoConflict: "检测到其他续跑插件（{plugins}），自动继续已停用，避免重复续跑",
 			autoRestartCountdown: "将在 {seconds} 秒后重启 DSH",
 			autoRestartNow: "立即重启",
-			autoRestartCancel: "取消",
+			autoRestartCancel: "取消并关闭自动继续",
 			autoFailureHint: "自动续跑失败：{message}。请手动处理，确认后不再自动重试。",
 			autoRestartDone: "上次自动重启：{time}，已完成，续跑 {resumed} 条",
 			autoRestartFailed: "上次自动重启：{time}，异常：{message}",
@@ -122,6 +123,7 @@ window.__ModuleLoader__.load({
 			settingsLoadFailed: "Could not load keywords: {message}",
 			settingsSaveFailed: "Could not save keywords: {message}",
 			autoResume: "Auto-continue",
+			autoSidebarCountdown: "Restart {seconds}s",
 			autoResumeHint: "When on: restart DSH after it has been idle, then resume pending tasks automatically.",
 			autoResumeConfirmTitle: "Turn on auto-continue?",
 			autoResumeConfirm:
@@ -134,7 +136,7 @@ window.__ModuleLoader__.load({
 			autoConflict: "Another resume plugin is installed ({plugins}); auto-continue stays off to avoid duplicate resumes.",
 			autoRestartCountdown: "DSH restarts in {seconds}s",
 			autoRestartNow: "Restart now",
-			autoRestartCancel: "Cancel",
+			autoRestartCancel: "Cancel and turn off auto-continue",
 			autoFailureHint: "Auto-resume failed: {message}. Please handle it manually; after you confirm, it will not retry automatically.",
 			autoRestartDone: "Last auto-restart: {time}, completed, resumed {resumed} task(s)",
 			autoRestartFailed: "Last auto-restart: {time}, failed: {message}",
@@ -393,6 +395,8 @@ window.__ModuleLoader__.load({
 			".dpb-dot{opacity:.6}",
 			".dpb-row-actions{flex:none;display:flex;align-items:center;gap:2px}",
 			".dpb-switch{display:inline-flex;align-items:center;height:20px;padding:0;border:0;background:transparent;cursor:pointer;flex:none}",
+			".dpb-auto-label{font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary,#9aa0a6);white-space:nowrap;margin-left:-2px;margin-right:2px}",
+			".dpb-trigger-auto{font-size:10px;line-height:14px;color:#ffb36b;white-space:nowrap}",
 			".dpb-switch-track{position:relative;width:30px;height:17px;border-radius:999px;background:var(--dsw-alias-border-l2,rgba(128,128,128,.35));transition:background-color 120ms ease}",
 			".dpb-switch[aria-checked=\"true\"] .dpb-switch-track{background:var(--dsw-alias-state-business-primary,#4c8bf5)}",
 			".dpb-switch-knob{position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:var(--dsw-alias-bg-layer-1,#fff);transition:transform 120ms ease}",
@@ -1375,6 +1379,7 @@ window.__ModuleLoader__.load({
 									},
 									h("span", { className: "dpb-switch-track" }, h("span", { className: "dpb-switch-knob" })),
 								),
+								h("span", { className: "dpb-auto-label" }, t("autoResume")),
 						h(
 							"button",
 							{
@@ -1422,7 +1427,7 @@ window.__ModuleLoader__.load({
 									{ className: "dpb-banner" },
 									t("autoConflict", { plugins: auto.conflictPlugins.join("、") }),
 								)
-							: Number(auto?.restartAt ?? 0) > 0
+							: auto?.autoResume === true && Number(auto?.restartAt ?? 0) > 0
 								? h(
 										"div",
 										{ className: "dpb-banner bad" },
@@ -1430,7 +1435,7 @@ window.__ModuleLoader__.load({
 										h("button", { type: "button", className: "dpb-mini", onClick: () => onRestartNow?.() }, t("autoRestartNow")),
 										h("button", { type: "button", className: "dpb-mini", onClick: () => onRestartCancel?.() }, t("autoRestartCancel")),
 									)
-							: auto?.pendingRestart === true
+							: auto?.autoResume === true && auto?.pendingRestart === true
 							? h("div", { className: "dpb-banner" }, t("autoRestarting"))
 							: auto?.restartBlocked === true && auto?.autoResume === true
 								? h("div", { className: "dpb-banner" }, t("autoRestartBlocked"))
@@ -1918,12 +1923,13 @@ window.__ModuleLoader__.load({
 							body: JSON.stringify({ autoResume: next }),
 						});
 						setAuto((state) => ({ ...state, autoResume: data?.config?.autoResume === true }));
+						await load(false);
 					} catch (cause) {
 						setAuto((state) => ({ ...state, autoResume: previous }));
 						setError(t("autoResumeFailed", { message: String(cause?.message ?? cause) }));
 					}
 				},
-				[auto.autoResume, t],
+				[auto.autoResume, load, t],
 			);
 
 			const restartNow = React.useCallback(async () => {
@@ -2148,6 +2154,10 @@ window.__ModuleLoader__.load({
 
 			const label = t("open");
 			const badge = items.length;
+			const restartSeconds =
+				auto?.autoResume === true && Number(auto?.restartAt ?? 0) > 0
+					? Math.max(0, Math.ceil((Number(auto.restartAt) - clock) / 1000))
+					: null;
 
 			return h(
 				React.Fragment,
@@ -2157,7 +2167,12 @@ window.__ModuleLoader__.load({
 					{
 						type: "button",
 						className: "dpb-trigger",
-						title: badge > 0 ? t("badge", { n: badge }) : label,
+						title:
+							restartSeconds !== null
+								? t("autoRestartCountdown", { seconds: restartSeconds })
+								: badge > 0
+									? t("badge", { n: badge })
+									: label,
 						"aria-label": label,
 						"aria-haspopup": "dialog",
 						"aria-expanded": open,
@@ -2174,7 +2189,11 @@ window.__ModuleLoader__.load({
 					typeof props.wide === "boolean" && !props.wide
 						? null
 						: h("span", { className: "dpb-trigger-label" }, label),
-					badge > 0 ? h("span", { className: "dpb-badge" }, badge > 99 ? "99+" : badge) : null,
+					restartSeconds !== null
+						? h("span", { className: "dpb-trigger-auto" }, t("autoSidebarCountdown", { seconds: restartSeconds }))
+						: badge > 0
+							? h("span", { className: "dpb-badge" }, badge > 99 ? "99+" : badge)
+							: null,
 				),
 				pendingFill === null
 					? null
