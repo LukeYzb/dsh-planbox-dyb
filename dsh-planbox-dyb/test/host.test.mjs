@@ -3520,3 +3520,66 @@ test('re-enabling auto-resume releases the suppressed batch', () => {
   assert.equal(releaseAckOnEnable(store, { autoResume: true }, { autoResume: true }), false, '已经是开的就不动');
   assert.equal(JSON.parse(fs.readFileSync(autoRun, 'utf8')).ackFingerprint, 'fp-acked');
 });
+
+test('enabling auto-resume requires explicit cost acknowledgement', async () => {
+  const store = tempStore();
+  const routes = new Map();
+  registerRoutes({}, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  const handler = routes.get('/api/planbox/config');
+  const post = (body) =>
+    handler.fetch(
+      new Request('http://localhost/api/planbox/config', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    );
+
+  const denied = await post({ autoResume: true });
+  assert.equal(denied.status, 428);
+  assert.equal((await denied.json()).code, 'cost-ack-required');
+  assert.equal(store.config().autoResume, false, '未确认费用时不能打开');
+
+  const accepted = await post({ autoResume: true, costAck: true });
+  assert.equal(accepted.status, 200);
+  assert.equal((await accepted.json()).config.autoResume, true);
+
+  const off = await post({ autoResume: false });
+  assert.equal(off.status, 200);
+  const onAgain = await post({ autoResume: true });
+  assert.equal(onAgain.status, 428, '重新打开仍需确认');
+});
+
+test('legacy migration keeps a backup instead of silently deleting old data', () => {
+  if (process.platform === 'win32') return;
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'planbox-migrate-'));
+  const legacy = path.join(home, '.dsh', 'auto-resume');
+  const target = path.join(home, '.dsh', 'planbox');
+  fs.mkdirSync(legacy, { recursive: true });
+  fs.mkdirSync(target, { recursive: true });
+  fs.writeFileSync(path.join(legacy, 'pending.json'), JSON.stringify({ version: 1, items: [{ title: 'old' }] }));
+  fs.writeFileSync(path.join(target, 'pending.json'), JSON.stringify({ version: 1, items: [{ title: 'new' }] }));
+
+  const plugin = path.resolve(import.meta.dirname, '..', 'index.js');
+  execFileSync(
+    process.execPath,
+    ['--input-type=module', '-e', `const m = await import(${JSON.stringify(plugin)}); m.createStore();`],
+    { env: { ...process.env, HOME: home }, stdio: 'pipe' },
+  );
+
+  const current = JSON.parse(fs.readFileSync(path.join(target, 'pending.json'), 'utf8'));
+  assert.equal(current.items[0].title, 'new', '当前数据不能被覆盖');
+  assert.equal(fs.existsSync(path.join(legacy, 'pending.json')), false, '旧文件应移走');
+  const backups = fs.readdirSync(target).filter((name) => name.startsWith('pending.json.legacy-'));
+  assert.equal(backups.length, 1, '应留下旧数据备份');
+  const backup = JSON.parse(fs.readFileSync(path.join(target, backups[0]), 'utf8'));
+  assert.equal(backup.items[0].title, 'old', '旧数据不能丢');
+  fs.rmSync(home, { recursive: true, force: true });
+});

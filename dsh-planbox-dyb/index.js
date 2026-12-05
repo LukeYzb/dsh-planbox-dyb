@@ -65,13 +65,28 @@ function migrateLegacyData(target) {
         } catch {
           /* 平台不支持时忽略 */
         }
-      }
-      // 迁移完成后删掉旧文件，避免留下无人可达的影子数据。
-      try {
         fs.rmSync(source, { force: true });
-      } catch {
-        /* 删除失败不阻塞 */
+        continue;
       }
+      // 目标已存在：先在目标目录留一份旧数据备份，绝不静默删除。
+      let same = false;
+      try {
+        same = fs.readFileSync(source).equals(fs.readFileSync(destination));
+      } catch {
+        same = false;
+      }
+      if (same) {
+        fs.rmSync(source, { force: true });
+        continue;
+      }
+      const backup = `${destination}.legacy-${Date.now()}`;
+      fs.copyFileSync(source, backup);
+      try {
+        fs.chmodSync(backup, 0o600);
+      } catch {
+        /* 平台不支持时忽略 */
+      }
+      fs.rmSync(source, { force: true });
     }
   } catch {
     /* 迁移失败不阻塞启动，旧版本仍可继续使用 */
@@ -2597,6 +2612,17 @@ export function registerRoutes(ctx, store, connection) {
           const patch = {};
           for (const key of ['autoResume', 'idleMinutes', 'keywords', 'excludeKeywords', 'scanAssistant', 'injectPolicy']) {
             if (body !== null && typeof body === 'object' && Object.hasOwn(body, key)) patch[key] = body[key];
+          }
+          if (
+            patch.autoResume === true &&
+            previous.autoResume !== true &&
+            body?.costAck !== true
+          ) {
+            return json(428, {
+              ok: false,
+              code: 'cost-ack-required',
+              message: '开启自动继续需要确认可能产生的模型调用费用（costAck:true）',
+            });
           }
           const config = store.saveConfig(patch);
           if (patch.autoResume === false) clearRestartWindow(store, readAutoRun(store));

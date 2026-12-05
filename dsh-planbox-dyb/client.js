@@ -1952,7 +1952,7 @@ window.__ModuleLoader__.load({
 						const data = await request(`${API}/config`, {
 							method: "POST",
 							headers: { "content-type": "application/json" },
-							body: JSON.stringify({ autoResume: next }),
+							body: JSON.stringify({ autoResume: next, costAck: next === true }),
 						});
 						setAuto((state) => ({ ...state, autoResume: data?.config?.autoResume === true }));
 					} catch (cause) {
