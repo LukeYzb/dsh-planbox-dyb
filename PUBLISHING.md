@@ -40,7 +40,7 @@ name: <owner>/<repo>
 category: workflow
 description:
   en: 'Plan-task inbox for DSH: register work before a restart, then review and restore it after.'
-  zh: 'DSH 计划任务收件箱：重启前登记、重启后人工审核并人工恢复中断任务；不自动续跑。'
+  zh: 'DSH 计划任务收件箱：重启前登记、重启后审核并恢复中断任务。自动继续默认关闭；开启后会空闲重启、重启后续跑，并可能产生模型调用费用。'
 ```
 
 > 描述里含 `: `（冒号+空格）必须加引号，否则 YAML 解析失败。

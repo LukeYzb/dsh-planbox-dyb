@@ -2241,6 +2241,12 @@ test('pre-restart 别/勿 negations and 别处/别人 compounds', () => {
   assert.equal(restartFollowupIn('重启后让别人验证'), true);
 });
 
+test('English restart keywords survive the Chinese negation gate', () => {
+  assert.equal(positiveMarkerIn('resume after restart'), true);
+  assert.equal(positiveMarkerIn('please continue after restart'), true);
+  assert.equal(positiveMarkerIn('do not restart, continue after restart'), false);
+});
+
 test('auto config defaults, clamps and merges field by field', () => {
   const base = normalizeConfig({});
   assert.equal(base.autoResume, false);
@@ -2257,6 +2263,17 @@ test('auto config defaults, clamps and merges field by field', () => {
   const afterKeywords = store.saveConfig({ keywords: ['另一个'] });
   assert.equal(afterKeywords.autoResume, false);
   assert.deepEqual(afterKeywords.keywords, ['另一个']);
+
+  store.saveConfig({ autoResume: true });
+  fs.writeFileSync(
+    path.join(store.dataDir, 'auto-run.json'),
+    JSON.stringify({ restartAt: Date.now() + 30_000, pendingFingerprint: 'f-close', restartBlocked: true }),
+  );
+  store.saveConfig({ autoResume: false });
+  const closed = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
+  assert.equal(Number(closed.restartAt), 0);
+  assert.equal(closed.pendingFingerprint, '');
+  assert.equal(closed.restartBlocked, false);
 });
 
 test('PROCESS_BOOT_ID stays stable across module reloads', async () => {
@@ -3042,4 +3059,14 @@ test('restart route can fire now or cancel and switch off', async () => {
   assert.equal(store.config().autoResume, false, '取消后应关闭自动继续开关');
   const state = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
   assert.equal(Number(state.restartAt), 0);
+
+  // 开关关闭后，即使还有残留状态，也不能通过 now 接口重启。
+  fs.writeFileSync(
+    path.join(store.dataDir, 'auto-run.json'),
+    JSON.stringify({ restartAt: Date.now() + 30_000, requestedFingerprint: 'f-off' }),
+  );
+  const offResponse = await post({ action: 'now' });
+  assert.equal(offResponse.status, 409);
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.deepEqual(exits, [75], '关闭开关后不能再次重启');
 });
