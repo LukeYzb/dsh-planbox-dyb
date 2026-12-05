@@ -2754,7 +2754,7 @@ test('declining the confirmation card suppresses the batch', async () => {
   });
 
   assert.equal(result.action, 'countdown');
-  answer({ answers: [{ id: 'planbox-restart', selected: ['取消'] }] });
+  answer({ answers: [{ id: 'planbox-restart', selected: ['暂缓'] }] });
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.deepEqual(exits, [], '取消后不能重启');
   const state = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
