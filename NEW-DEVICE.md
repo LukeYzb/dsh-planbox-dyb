@@ -3,7 +3,7 @@
 > 从上到下照着做。默认那台是 **Windows / PowerShell**，macOS、Linux 的差异单独标出。
 > 仓库：`git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git`
 >
-> `main` 是唯一长期分支（开发/验证/发布同一条线）；旧分支已删除，历史在 `archive/*` tag。新设备按本文第 4 节克隆 `main` 即可。
+> `0.9.0` 是当前开发/验证分支；`main` 是验收后的发布分支。旧分支已删除，历史在 `archive/*` tag。新设备按本文第 4 节克隆 `0.9.0`。
 
 ## 0. 前置检查
 
@@ -54,12 +54,12 @@ Host codehub.devcloud.cn-north-4.huaweicloud.com
 
 ```powershell
 cd F:\dev
-git clone --branch main git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
+git clone --branch 0.9.0 git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
 cd dsh-planbox-dyb
 ```
 
-> 普通安装/发布都用 `main`；功能改动走短命 `feat/*` 分支，合回 `main` 前跑完测试。
-> `main` 已包含 0.9.0 发布候选（未发布）；Mac UI 通过后从 `main` 发布。
+> 普通安装/发布都用 `main`；当前 0.9.0 开发/验证用 `0.9.0`；功能改动走短命 `feat/*` 分支，合回 `0.9.0` 前跑完测试。
+> `0.9.0` 分支已包含当前发布候选（未发布）；验收通过后同步 `main` 再发布。
 
 首次连接问 `Are you sure you want to continue connecting?` 输 `yes`。
 
@@ -114,7 +114,7 @@ git add -A; git commit -m "..."; git push
 
 - 改完 bump `package.json` 的版本（开发分支当前 `0.9.0`，发布前再确认），同步改 `client.js` 里的 `CLIENT_VERSION`；
 - 两台同时改时：`index.js` / `client.js` 是一人一块，别交叉改同一段；
-- 功能改动走短命 `feat/*` 分支，测试通过后合回 `main`；Windows / macOS 验证都在 `main` 上做，最后从 `main` 打 tag 发布。
+- 功能改动走短命 `feat/*` 分支，测试通过后合回 `0.9.0`；Windows / macOS 验证都在 `0.9.0` 上做，验收通过后同步 `main` 打 tag 发布。
 
 ## 9. 本机特有的坑
 

@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-**npm latest 仍为 `0.8.7`；`main` 已合入 `0.9.0` 发布候选（未发布），等待 macOS UI 确认后发布。** 仓库只保留 `main` 一条长期分支；旧分支已删除，历史在 `archive/*` tag。
+**npm latest 仍为 `0.8.7`；`0.9.0` 是当前开发/验证分支（未发布），验收通过后同步到 `main` 发布。**
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`（GitHub）、`keywords`、`engines` 已补齐；
 - registry 上 `latest = 0.8.7`，tarball 11 个文件、313.2 kB，含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json` / `market/index.json` / `screenshots.json` / `assets/screenshots/`；
@@ -45,7 +45,7 @@
 - [x] 加 `keywords`：`dsh`, `dsh-plugin`, `deepseek-harness`, `plan`, `resume`
 - [x] 加 `engines`（Node ≥ 20）
 - [x] `files` 包含 `LICENSE` / `README.md`，不包含测试、临时文件
-- [x] `npm pack --dry-run` 检查 tarball 内容（0.9.0：14 个文件 / 579.7 kB；0.8.7：313.2 kB）
+- [x] `npm pack --dry-run` 检查 tarball 内容（0.9.0：23 个文件 / 约 1.45 MB；0.8.7：313.2 kB）
 
 ### 安装与运行
 
@@ -130,15 +130,16 @@
 
 ## 0.9.0 发布候选验证记录（未发布）
 
-- 功能：关键词模糊匹配与配置迁移、100 步持久化撤回栈、按会话持久化扫描缓存、`/locate` 跳转预检、缺失徽标、行内与详情元信息去重、重启后续识别；
-- 整合历史：0.9.0 曾由 `release/0.9.0` 合并 Windows 线与 `0.9.0-mac.1`–`.7`，现在统一收敛到 `main`；
+- 功能：关键词模糊匹配与配置迁移、100 步持久化撤回栈、按会话持久化扫描缓存、`/locate` 跳转预检、缺失徽标、详情元信息去重、重启后续识别，以及自动继续开关（空闲重启 + 启动续跑）；
+- 整合历史：0.9.0 整合线已统一到 `0.9.0` 分支；`snbc_win`/`mac` 历史保留在 `archive/*` 标签；
 - Windows：宿主 123 通过 + 2 项 POSIX 测试跳过、客户端 35 通过、生命周期 19 + 4 通过；`node --check` 通过；
+- 2026-12-05 在 `0.9.0` 分支复跑 `npm test`：上述 181 项全部通过（Windows）；macOS 待复跑；
 - macOS：181 项已跑通；UI 走查待确认；
-- 专家评审：首轮 5 位专家 NO-GO；已修复 `/locate` 未知状态、撤回空步、恢复 missing id、缓存刷新、权限与截图缺口；最终候选仍待 Mac UI 和发布前 delta 复核；
-- Windows UI 走查通过（2026-12-04）：设置保存、单条/全部忽略撤回、撤回中提示、缺失徽标、无成功提示；
-- 安全收口：模型不暴露 `planbox_resume`；启动/迁移时 best-effort 收紧目录与文件权限；旧配置迁移到 `version: 2`；
-- tarball 0.9.0：14 个文件、579.7 kB；工作区临时目录干净 `npm install` 成功，版本 0.9.0 且 6 张截图资源存在；DSH 空 profile 最终安装待 Mac UI 前复验；
-- 当前截图为 0.9.0 中英各三张示意图（含「加入计划任务」），仍不是真实 UI；市场发布时保留“示意图”标注。
+- 专家评审：首轮 5 位专家 NO-GO；后续修复与自动继续相关改动仍需最终 delta 复核；Mac UI 未完成前不发布；
+- Windows UI 走查（2026-12-04）：设置保存、单条/全部忽略撤回、撤回中提示、缺失徽标、无成功提示；自动继续开关实机待复验；
+- 安全收口：模型不暴露 `planbox_resume`；启动/迁移时 best-effort 收紧目录与文件权限；配置迁移到 `version: 5`，新增 `autoResume` 默认关闭；
+- tarball 0.9.0：23 个文件、约 1.45 MB；包含中文 6 张、英文 3 张截图；DSH 空 profile 最终安装待 Mac UI 前复验；
+- 当前截图仍为界面示意图；市场发布时保留“示意图”标注。
 
 ## 建议的 npm 元数据模板
 
@@ -165,10 +166,13 @@
 
 ```powershell
 cd <repo>\dsh-planbox-dyb
-git switch main
-node test/host.test.mjs
-node test/client.test.mjs
+git switch 0.9.0
+npm test
 npm pack --dry-run
+# 验收通过后同步到 main，再从 main 发布
+git switch main
+git merge --no-ff 0.9.0
+npm test
 npm publish --access public
 ```
 
@@ -185,14 +189,15 @@ npm publish --access public
 - 语义化版本；破坏性行为变更升 minor（0.x）或 major（1.x）；
 - 每次发布更新 `CHANGELOG.md`；
 - 不把未验证的 DSH 版本写进 `engines` 的宽范围；
-- 发布前在 `main` 上复跑全部测试并确认工作区干净。
+- 发布前在 `0.9.0` 分支复跑全部测试，同步到 `main` 后再复跑一次并确认工作区干净。
 
 ## 分支与发布
 
-- `main`：唯一长期分支，开发 / Windows 与 macOS 验证 / 打包发布都在这里；
-- 功能改动走短命 `feat/*` 分支，测试通过后合回 `main`；
+- `0.9.0`：当前开发/验证分支，Windows 与 macOS 都在这条线上验证；
+- `main`：发布分支，验收通过后同步 `0.9.0`，最终从 `main` 打包发布；
+- 功能改动走短命 `feat/*` 分支，测试通过后合回 `0.9.0`；
 - 已删除的 `snbc_win`、`mac`、`release/0.9.0`、`publish` 保留在 `archive/*` 标签；
-- 发布产物只从 `main` 生成，发布前打 `vX.Y.Z` tag。
+- 发布产物从验收后的 `main` 生成，发布前打 `vX.Y.Z` tag。
 
 ## 明确不做
 

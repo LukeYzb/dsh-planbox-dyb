@@ -72,23 +72,25 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 
 | 分支 | 用途 | 当前版本 |
 |---|---|---|
-| `main` | **唯一长期分支**：开发、验证、发布都在这条线上 | 0.9.0 |
+| `0.9.0` | **当前开发/验证分支**：Windows、macOS 和发布候选都在这条线上 | 0.9.0 |
+| `main` | 发布分支：0.9.0 验收通过后同步，最终打 tag/发布 | 0.9.0 候选 |
 
-- 功能改动走短命分支（如 `feat/<主题>`），测试通过后合回 `main`；
-- Windows 与 macOS 实机验证都直接在 `main` 上做，结果记录到 `RELEASE.md`；
-- 发布从 `main` 打 `vX.Y.Z` tag 并打包；
+- 功能改动走短命分支（如 `feat/<主题>`），测试通过后合回 `0.9.0`；
+- Windows 与 macOS 实机验证都直接在 `0.9.0` 上做，结果记录到 `RELEASE.md`；
+- 验收通过后把 `0.9.0` 同步到 `main`，从 `main` 打 `vX.Y.Z` tag 并发布；
 - 已删除的历史分支（`snbc_win`、`mac`、`release/0.9.0`、`publish`）保留在 `archive/*` 标签中。
 
 ## 取代码
 
 ```bash
-git clone --branch main git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
+git clone --branch 0.9.0 git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
 cd dsh-planbox-dyb
 ```
 
-功能改动在 `main` 上开短命分支：
+功能改动在 `0.9.0` 上开短命分支：
 
 ```bash
+git switch 0.9.0
 git switch -c feat/<主题>
 ```
 
@@ -112,7 +114,7 @@ git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3
 
 **PlanBox** is a DSH plugin that turns unfinished work from before a restart into reviewable plan tasks. It combines model registration, fallback scanning, and interrupted-turn detection; you review the details, fill a continuation suggestion, resume, or dismiss from the sidebar.
 
-**Status:** `0.8.7` is published; `0.9.0` is a release candidate on `main` (not published).
+**Status:** `0.8.7` is published; `0.9.0` is the active validation branch (not published).
 
 **Platform:** host on Windows and macOS; client is DSH Web. Linux and iOS/iPadOS are not claimed as verified platforms.
 
