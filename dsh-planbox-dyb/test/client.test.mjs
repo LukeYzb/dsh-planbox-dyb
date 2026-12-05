@@ -7,6 +7,21 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const source = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8');
 
+// 用中文词表实现一个最小 t()，让快照文案断言可读（真实 t 由 DSH 注入）。
+function zhT(key, vars) {
+  const templates = {
+    snapshotNextStep: '下一步：{step}{more}',
+    snapshotMore: '（+{count}）',
+    snapshotFiles: '文件：{list}',
+    snapshotVerify: '验证：{command}',
+    snapshotFailed: '上次失败：{command}',
+    detailFiles: '涉及文件：\n{list}',
+  };
+  const template = templates[key];
+  if (template === undefined) return key;
+  return template.replace(/\{(\w+)\}/g, (_, name) => String(vars?.[name] ?? ''));
+}
+
 function fakeReact() {
   return {
     createElement(type, props, ...children) {
@@ -649,7 +664,7 @@ test('Row renders three actions and no lifecycle chip', () => {
 test('Row surfaces the first next step when a snapshot exists', () => {
   const { module } = loadClientModule();
   const { Row, nextStep } = module.__test;
-  const t = (key) => key;
+  const t = zhT;
   const base = {
     id: 'queue:1',
     source: 'queue',
@@ -671,7 +686,7 @@ test('Row surfaces the first next step when a snapshot exists', () => {
     },
   };
 
-  const next = nextStep(item);
+  const next = nextStep(item, t);
   assert.equal(next.text, '下一步：补样式（+1）');
   assert.match(next.full, /2\. 重跑测试/);
   assert.match(next.full, /文件：client\.js/);
@@ -786,10 +801,32 @@ test('the sidebar entry and its panel render without throwing', () => {
   assert.doesNotThrow(() => renderTree(Action({ wide: true })));
 });
 
+test('snapshot labels follow the EN dictionary', () => {
+  const { module } = loadClientModule();
+  const { nextStep, EN } = module.__test;
+  const t = (key, vars) => {
+    const template = EN?.[key] ?? key;
+    return String(template).replace(/\{(\w+)\}/g, (_, name) => String(vars?.[name] ?? ''));
+  };
+  const item = {
+    snapshot: {
+      nextSteps: ['补样式', '重跑测试'],
+      filesTouched: ['client.js'],
+      verifyCommand: 'npm test',
+      lastFailedCommand: '',
+    },
+  };
+
+  const next = nextStep(item, t);
+  assert.equal(next.text, 'Next step: 补样式 (+1)');
+  assert.match(next.full, /Files: client\.js/);
+  assert.match(next.full, /Verify: npm test/);
+});
+
 test('expanded detail does not repeat snapshot metadata', () => {
   const { module } = loadClientModule();
   const Row = module.__test.Row;
-  const t = (key) => key;
+  const t = zhT;
   const item = {
     id: 'queue:1',
     source: 'queue',

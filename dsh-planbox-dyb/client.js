@@ -67,6 +67,12 @@ window.__ModuleLoader__.load({
 			running: "运行中",
 			anchorTurn: "第 {turn} 轮",
 			anchorTurnSeq: "第 {turn} 轮 · #{seq}",
+			snapshotNextStep: "下一步：{step}{more}",
+			snapshotMore: "（+{count}）",
+			snapshotFiles: "文件：{list}",
+			snapshotVerify: "验证：{command}",
+			snapshotFailed: "上次失败：{command}",
+			detailFiles: "涉及文件：\n{list}",
 			anchorSeq: "消息 #{seq}",
 			jumping: "跳转中",
 			missing: "缺失",
@@ -161,6 +167,12 @@ window.__ModuleLoader__.load({
 			running: "Running",
 			anchorTurn: "Turn {turn}",
 			anchorTurnSeq: "Turn {turn} · #{seq}",
+			snapshotNextStep: "Next step: {step}{more}",
+			snapshotMore: " (+{count})",
+			snapshotFiles: "Files: {list}",
+			snapshotVerify: "Verify: {command}",
+			snapshotFailed: "Last failure: {command}",
+			detailFiles: "Files touched:\n{list}",
 			anchorSeq: "Message #{seq}",
 			jumping: "Jumping",
 			missing: "Missing",
@@ -726,8 +738,8 @@ window.__ModuleLoader__.load({
 			return { key: "scanTag", className: "scan" };
 		}
 
-		/** 结构化快照的第一条下一步 + 完整悬停内容。 */
-		function nextStep(item) {
+		/** 结构化快照的第一条下一步 + 完整悬停内容（文案走 t()，EN 界面不再出现中文）。 */
+		function nextStep(item, t) {
 			const snapshot = item && item.snapshot;
 			if (!snapshot || !Array.isArray(snapshot.nextSteps) || snapshot.nextSteps.length === 0) {
 				return null;
@@ -735,12 +747,19 @@ window.__ModuleLoader__.load({
 			const more = snapshot.nextSteps.length - 1;
 			const files =
 				Array.isArray(snapshot.filesTouched) && snapshot.filesTouched.length > 0
-					? `\n文件：${snapshot.filesTouched.join('、')}`
+					? `\n${t("snapshotFiles", { list: snapshot.filesTouched.join('、') })}`
 					: '';
-			const verify = snapshot.verifyCommand ? `\n验证：${snapshot.verifyCommand}` : '';
-			const failed = snapshot.lastFailedCommand ? `\n上次失败：${snapshot.lastFailedCommand}` : '';
+			const verify = snapshot.verifyCommand
+				? `\n${t("snapshotVerify", { command: snapshot.verifyCommand })}`
+				: '';
+			const failed = snapshot.lastFailedCommand
+				? `\n${t("snapshotFailed", { command: snapshot.lastFailedCommand })}`
+				: '';
 			return {
-				text: `下一步：${snapshot.nextSteps[0]}${more > 0 ? `（+${more}）` : ''}`,
+				text: t("snapshotNextStep", {
+					step: snapshot.nextSteps[0],
+					more: more > 0 ? t("snapshotMore", { count: more }) : '',
+				}),
 				steps: snapshot.nextSteps.map((step, index) => `${index + 1}. ${step}`).join('\n'),
 				full: snapshot.nextSteps.map((step, index) => `${index + 1}. ${step}`).join('\n') + files + verify + failed,
 			};
@@ -912,16 +931,18 @@ window.__ModuleLoader__.load({
 			const full = queue ? item.prompt : item.snippet;
 			const anchor = anchorText(t, item);
 			const detailTime = item.anchor?.at ? new Date(item.anchor.at).toLocaleString() : "";
-			const next = nextStep(item);
+			const next = nextStep(item, t);
 			const detailParts = [];
 			if (full !== "") detailParts.push(full);
 			if (next !== null) detailParts.push(next.steps);
 			if (item.snapshot?.filesTouched?.length) {
-				detailParts.push(`涉及文件：\n${item.snapshot.filesTouched.join("\n")}`);
+				detailParts.push(t("detailFiles", { list: item.snapshot.filesTouched.join("\n") }));
 			}
-			if (item.snapshot?.verifyCommand) detailParts.push(`验证：${item.snapshot.verifyCommand}`);
+			if (item.snapshot?.verifyCommand) {
+				detailParts.push(t("snapshotVerify", { command: item.snapshot.verifyCommand }));
+			}
 			if (item.snapshot?.lastFailedCommand) {
-				detailParts.push(`上次失败：${item.snapshot.lastFailedCommand}`);
+				detailParts.push(t("snapshotFailed", { command: item.snapshot.lastFailedCommand }));
 			}
 			const detailText = detailParts.join("\n\n");
 			const toggle = () => {
@@ -2623,6 +2644,7 @@ window.__ModuleLoader__.load({
 				revealTurn,
 				resolveConversationRoot,
 				shouldCloseStaleTab,
+				EN,
 				scrollTurnStart,
 				nudgeTurnRail,
 				nextStep,
