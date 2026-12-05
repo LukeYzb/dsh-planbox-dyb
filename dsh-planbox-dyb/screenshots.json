@@ -1,8 +1,89 @@
-[
-  "assets/screenshots/01-panel.zh.png",
-  "assets/screenshots/02-detail.zh.png",
-  "assets/screenshots/03-suggestion.zh.png",
-  "assets/screenshots/01-panel.en.png",
-  "assets/screenshots/02-detail.en.png",
-  "assets/screenshots/03-suggestion.en.png"
-]
+{
+  "version": 2,
+  "uiCommit": "7f2ddc3",
+  "zh": [
+    {
+      "file": "assets/screenshots/01-overview.zh.png",
+      "state": "overview",
+      "lang": "zh",
+      "width": 920,
+      "height": 1480,
+      "uiCommit": "7f2ddc3",
+      "bytes": 168693
+    },
+    {
+      "file": "assets/screenshots/02-fee-confirm.zh.png",
+      "state": "confirm",
+      "lang": "zh",
+      "width": 920,
+      "height": 1480,
+      "uiCommit": "7f2ddc3",
+      "bytes": 168428
+    },
+    {
+      "file": "assets/screenshots/03-restart-status.zh.png",
+      "state": "status",
+      "lang": "zh",
+      "width": 920,
+      "height": 1580,
+      "uiCommit": "7f2ddc3",
+      "bytes": 181752
+    },
+    {
+      "file": "assets/screenshots/04-work-info.zh.png",
+      "state": "work-info",
+      "lang": "zh",
+      "width": 920,
+      "height": 1840,
+      "uiCommit": "7f2ddc3",
+      "bytes": 202193
+    },
+    {
+      "file": "assets/screenshots/05-settings.zh.png",
+      "state": "settings",
+      "lang": "zh",
+      "width": 920,
+      "height": 760,
+      "uiCommit": "7f2ddc3",
+      "bytes": 67440
+    },
+    {
+      "file": "assets/screenshots/06-failure.zh.png",
+      "state": "failure",
+      "lang": "zh",
+      "width": 920,
+      "height": 2000,
+      "uiCommit": "7f2ddc3",
+      "bytes": 230659
+    }
+  ],
+  "en": [
+    {
+      "file": "assets/screenshots/01-overview.en.png",
+      "state": "overview",
+      "lang": "en",
+      "width": 920,
+      "height": 1520,
+      "uiCommit": "7f2ddc3",
+      "bytes": 160886
+    },
+    {
+      "file": "assets/screenshots/04-work-info.en.png",
+      "state": "work-info",
+      "lang": "en",
+      "width": 920,
+      "height": 1880,
+      "uiCommit": "7f2ddc3",
+      "bytes": 195617
+    },
+    {
+      "file": "assets/screenshots/05-settings.en.png",
+      "state": "settings",
+      "lang": "en",
+      "width": 920,
+      "height": 800,
+      "uiCommit": "7f2ddc3",
+      "bytes": 72349
+    }
+  ]
+}

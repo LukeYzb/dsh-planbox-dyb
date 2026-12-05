@@ -32,11 +32,11 @@ dsh plugin --profile web add dsh-planbox-dyb
 
 以下为 0.9.0 模拟数据界面示意，不是实机会话截图。
 
-![面板总览](assets/screenshots/01-panel.zh.png)
+![面板总览](assets/screenshots/01-overview.zh.png)
 
-![详情展开](assets/screenshots/02-detail.zh.png)
+![详情展开](assets/screenshots/04-work-info.zh.png)
 
-![建议填入](assets/screenshots/03-suggestion.zh.png)
+![自动继续确认](assets/screenshots/02-fee-confirm.zh.png)
 
 面板里的三类任务：
 
@@ -92,11 +92,11 @@ Restart DSH and refresh the page.
 
 Synthetic data, not a real session capture.
 
-![Plan tasks overview](assets/screenshots/01-panel.en.png)
+![Plan tasks overview](assets/screenshots/01-overview.en.png)
 
-![Task details](assets/screenshots/02-detail.en.png)
+![Task details](assets/screenshots/04-work-info.en.png)
 
-![Filled suggestion](assets/screenshots/03-suggestion.en.png)
+![Keyword settings](assets/screenshots/05-settings.en.png)
 
 ### Panel
 
