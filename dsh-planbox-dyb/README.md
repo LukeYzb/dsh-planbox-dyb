@@ -24,7 +24,7 @@ dsh plugin --profile web add dsh-planbox-dyb
 2. **打开面板**：重启 DSH 后，打开侧栏底部的「计划任务」。面板按会话分组，手动、发现、中断任务按回合从旧到新排列；最近点开过的会话排在最前。
 3. **查看详情**：点行内「详情」，详情会在当前行展开，不会跳走。行内显示「第 N 轮」锚点与相对时间，详情底部只显示精确时间；带结构化快照的任务还会显示下一步、涉及文件、验证命令和上次失败命令。点整行仍然跳转到对应会话。
 4. **使用建议**：点「建议」，插件会自动生成续跑建议并填入输入框，但不会发送。输入框已有内容时，会先确认是否从下一行追加；拿不到输入框接口时，会退化为复制到剪贴板。
-5. **中断恢复**：点「中断恢复」后，插件会给当前面板里**所有异常中断的任务**逐条发送一句「继续」，让对应会话接着往下走。投递成功的记录会删除；不跟踪任务是否完成。
+5. **中断恢复**：点「中断恢复」后，插件会给当前面板里**所有异常中断的任务**逐条发送一句「继续」，让对应会话接着往下走。投递成功的登记项会删除、扫描/中断项写入忽略记录；不跟踪任务是否完成。
 6. **忽略与撤回**：点「忽略」删除单条；点「全部忽略」直接清空当前列表，不再二次确认。两种操作都会进入撤回栈，点底部「撤回」恢复上一步，最多保留 100 步。
 7. **设置关键词**：点面板右上角齿轮，编辑「触发词」和「排除词」，用逗号或顿号分隔（留空用默认词）；支持最多 10 字间隔的模糊匹配，保存后下一次扫描生效。默认写入 `~/.dsh/planbox/config.json`，可用 `DSH_PLANBOX_DIR` 覆盖数据目录；旧版默认词会在读取时自动迁移，用户自定义词保留。
 
@@ -41,7 +41,7 @@ dsh plugin --profile web add dsh-planbox-dyb
 面板里的三类任务：
 
 - **手动**：你点「加入计划任务」手动登记的任务。
-- **发现**：模型登记、助手结尾出现「重启」和「需要」（间隔不超过 10 个字符，且间隔词不含「之前/以前/可能/不用/无需」），或从会话消息里扫到的任务。
+- **发现**：模型登记、用户消息关键词命中的任务（默认不扫描助手消息，`scanAssistant` 默认关）。
 - **中断**：上一回合报错或崩溃中断的会话。
 
 同一个会话的回合放在一块，手动、发现、中断混排，按由旧到新排列。最近从计划任务点开过的会话排在最前，其余按任务更新时间排序。手动登记同一回合后，该回合的发现或中断记录让位，显示为手动。
@@ -55,7 +55,7 @@ dsh plugin --profile web add dsh-planbox-dyb
 - **忽略**：删除这一条；扫描/异常项会隐藏到该会话下次更新。
 - **全部忽略**：直接清空当前列表，不再二次确认；同样进入撤回栈。
 - **撤回**：恢复最近一次忽略操作，最多 100 步。
-- **中断恢复**：只处理「中断」，每项发一句「继续」；发送成功后记录删除，不跟踪后续进度。
+- **中断恢复**：只处理「中断」，每项发一句「继续」；发送成功后登记项删除、扫描/中断项写入忽略记录，不跟踪后续进度。
 - **设置**：维护触发词/排除词，保存到本地 `config.json`。
 
 ## 注意
@@ -86,7 +86,7 @@ Restart DSH and refresh the page.
 4. Click **Fill** to put a continuation suggestion into the composer without sending it. If the composer already has content, PlanBox asks before appending.
 5. Click **Restore interrupted** to send `继续` to **every interrupted task currently listed**; delivered records are removed, and completion is not tracked.
 6. **Dismiss** / **Ignore all** both add a persistent undo step (up to 100); use **Undo** in the footer to restore the last one. Ignore-all no longer asks for confirmation.
-7. Click the gear to edit trigger words and exclude words (one per line). They are saved to `~/.dsh/planbox/config.json` and apply on the next scan; jump preflight keeps missing sessions in place and falls back to the latest turn when an anchor is gone.
+7. Click the gear to edit trigger words and exclude words (comma or 、 separated; leave empty for defaults). They are saved to `~/.dsh/planbox/config.json` and apply on the next scan; jump preflight keeps missing sessions in place and falls back to the latest turn when an anchor is gone.
 
 ### Interface illustration
 
