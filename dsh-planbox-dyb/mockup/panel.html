@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PlanBox mock</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 20px;
+    background: #141416; font: 13px/1.5 -apple-system, "PingFang SC", "Segoe UI", sans-serif;
+    color: #e8eaed;
+  }
+  .panel {
+    position: relative; width: 420px; margin: 0 auto; background: var(--bg, #1e1e1f);
+    border: 1px solid rgba(255,255,255,.12); border-radius: 14px; overflow: hidden;
+    box-shadow: 0 16px 40px rgba(0,0,0,.45);
+  }
+  .head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,.08); }
+  .head .icon { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid #9aa0a6; }
+  .head .title { font-weight: 600; font-size: 12.5px; }
+  .head .count { color: #8b8f95; font-size: 11px; }
+  .head .spacer { flex: 1; }
+  .switch { position: relative; width: 30px; height: 17px; border-radius: 999px; background: rgba(128,128,128,.35); }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; }
+  .switch.on { background: #3964FE; }
+  .switch.on::after { transform: translateX(13px); }
+  .iconbtn { width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; color: #9aa0a6; font-size: 12px; }
+  .banner { margin: 8px 12px 2px; padding: 7px 9px; border-radius: 8px; font-size: 11.5px; color: #c9cdd3; background: rgba(80,200,120,.12); display: flex; gap: 8px; align-items: center; }
+  .banner.bad { background: rgba(255,90,90,.14); }
+  .banner .grow { flex: 1; }
+  .banner button { border: 0; background: transparent; color: #c9cdd3; font: inherit; font-size: 11px; }
+  .body { padding: 8px 12px 10px; }
+  .group { color: #8b8f95; font-size: 11px; margin: 8px 0 2px; display: flex; gap: 6px; align-items: center; }
+  .row { padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,.06); }
+  .row:last-child { border-bottom: 0; }
+  .tag { font-size: 10px; padding: 1px 6px; border-radius: 999px; background: rgba(128,128,128,.18); color: #b6bac0; }
+  .tag.interrupted { color: #ff9a9d; background: rgba(255,90,90,.14); }
+  .row .title { font-size: 12.5px; margin-left: 6px; }
+  .row .snippet { color: #9aa0a6; font-size: 11.5px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .meta { color: #8b8f95; font-size: 10.5px; margin-top: 4px; display: flex; gap: 8px; }
+  .actions { display: flex; gap: 2px; margin-top: 6px; }
+  .actions button { border: 0; background: transparent; color: #9aa0a6; font: inherit; font-size: 11px; padding: 0 7px; height: 24px; border-radius: 6px; }
+  .detail { margin-top: 8px; padding: 8px 9px; border-radius: 8px; background: rgba(128,128,128,.1); font-size: 11.5px; line-height: 18px; color: #b6bac0; white-space: pre-wrap; }
+  .detail .anchor { margin-top: 6px; color: #8b8f95; font-size: 10.5px; }
+  .fail { display: flex; gap: 8px; align-items: center; margin-top: 8px; padding: 7px 9px; border-radius: 8px; background: rgba(255,90,90,.12); font-size: 11.5px; color: #c9cdd3; }
+  .fail .grow { flex: 1; }
+  .fail button { border: 0; background: transparent; color: #c9cdd3; font: inherit; font-size: 11px; }
+  .foot { display: flex; gap: 8px; justify-content: space-between; align-items: center; padding: 9px 12px; border-top: 1px solid rgba(255,255,255,.08); }
+  .foot .left { color: #8b8f95; font-size: 11px; }
+  .foot .right { display: flex; gap: 8px; }
+  .btn { height: 28px; padding: 0 12px; border-radius: 8px; border: 1px solid rgba(128,128,128,.4); background: transparent; color: inherit; font: inherit; font-size: 12px; }
+  .btn.primary { border: 0; background: #3964FE; color: #fff; font-weight: 600; }
+  .btn.mini { height: 24px; padding: 0 8px; font-size: 11px; }
+  .settings { padding: 12px; display: grid; gap: 12px; }
+  .field { display: grid; gap: 5px; }
+  .field label { font-size: 12px; font-weight: 600; }
+  .field input { width: 100%; padding: 8px 9px; border-radius: 8px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.04); color: #e8eaed; font: inherit; font-size: 12px; }
+  .field .hint { font-size: 11px; color: #8b8f95; }
+  .overlay { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.45); }
+  .card { width: 320px; padding: 14px; border-radius: 12px; background: #1e1e1f; border: 1px solid rgba(255,255,255,.12); display: grid; gap: 8px; }
+  .card .ctitle { font-weight: 600; }
+  .card .actions { justify-content: flex-end; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+  <div class="panel" id="panel">
+    <div class="head">
+      <span class="icon"></span>
+      <span class="title" data-i18n="title">计划箱</span>
+      <span class="count" id="count">5</span>
+      <span class="spacer"></span>
+      <span class="switch" id="switch"></span>
+      <span class="iconbtn" data-i18n="gear">⚙</span>
+      <span class="iconbtn" data-i18n="refresh">⟳</span>
+      <span class="iconbtn" data-i18n="close">✕</span>
+    </div>
+
+    <div class="banner hidden" id="banner"><span class="grow" data-i18n="bannerText">上次自动重启：12-05 02:02，已完成，续跑 2 条</span><button data-i18n="confirm">确认</button></div>
+
+    <div class="body" id="body">
+      <div class="group" data-i18n="group">支付重构</div>
+      <div class="row" id="row1">
+        <span class="tag" data-i18n="tagFound">发现</span><span class="title" data-i18n="r1title">补齐退款回调幂等</span>
+        <div class="snippet" data-i18n="r1snippet">先把退款回调的幂等键补上，再跑一遍对账；上次失败在重试环节。</div>
+        <div class="meta"><span data-i18n="r1meta">3 分钟前 · 第 12 轮 · #348</span></div>
+        <div class="actions"><button data-i18n="suggest">建议</button><button data-i18n="view">查看</button><button data-i18n="dismiss">忽略</button></div>
+        <div class="detail hidden" id="detail">
+          <span data-i18n="detailText">说明：补齐退款回调幂等\n\n下一步：\n1. 补幂等键\n2. 重跑对账\n\n涉及文件：\nserver/refund.ts\n验证：npm test\n上次失败：node broken.mjs</span>
+          <div class="anchor" data-i18n="detailAnchor">12-05 01:42</div>
+        </div>
+        <div class="fail hidden" id="fail"><span class="grow" data-i18n="failText">自动续跑失败：投递超时。请手动处理，确认后不再自动重试。</span><button data-i18n="confirm">确认</button></div>
+      </div>
+      <div class="row"><span class="tag" data-i18n="tagManual">手动</span><span class="title" data-i18n="r2title">迁移接口文档到新目录</span>
+        <div class="snippet" data-i18n="r2snippet">把 docs/api 下的旧文档迁到 docs/http，并补一份索引。</div>
+        <div class="meta"><span data-i18n="r2meta">18 分钟前 · 第 9 轮 · #271</span></div>
+        <div class="actions"><button data-i18n="suggest">建议</button><button data-i18n="view">查看</button><button data-i18n="dismiss">忽略</button></div>
+      </div>
+      <div class="row"><span class="tag interrupted" data-i18n="tagInterrupted">中断</span><span class="title" data-i18n="r3title">登录失败重试策略</span>
+        <div class="snippet" data-i18n="r3snippet">异常中断：tool timeout：重试策略还没落盘。</div>
+        <div class="meta"><span data-i18n="r3meta">1 小时前 · 第 7 轮 · #204</span></div>
+        <div class="actions"><button data-i18n="suggest">建议</button><button data-i18n="view">查看</button><button data-i18n="dismiss">忽略</button></div>
+      </div>
+      <div class="row"><span class="tag" data-i18n="tagFound">发现</span><span class="title" data-i18n="r4title">导出 CSV 空行</span>
+        <div class="snippet" data-i18n="r4snippet">等待重启后验证：空行过滤是否导致表头错位。</div>
+        <div class="meta"><span data-i18n="r4meta">2 小时前 · 第 5 轮 · #156</span></div>
+        <div class="actions"><button data-i18n="suggest">建议</button><button data-i18n="view">查看</button><button data-i18n="dismiss">忽略</button></div>
+      </div>
+      <div class="row"><span class="tag" data-i18n="tagManual">手动</span><span class="title" data-i18n="r5title">清理旧配置字段</span>
+        <div class="snippet" data-i18n="r5snippet">把 config 里已废弃的三个字段删掉，并补迁移说明。</div>
+        <div class="meta"><span data-i18n="r5meta">昨天 · 第 3 轮 · #98</span></div>
+        <div class="actions"><button data-i18n="suggest">建议</button><button data-i18n="view">查看</button><button data-i18n="dismiss">忽略</button></div>
+      </div>
+    </div>
+
+    <div class="settings hidden" id="settings">
+      <div class="field">
+        <label data-i18n="kw">触发词</label>
+        <input value="" placeholder="默认：重启后继续、重启后复验、重启后验证…" readonly />
+        <div class="hint" data-i18n="kwHint">用逗号或顿号分隔；留空使用默认触发词。匹配允许中间最多 10 个字。</div>
+      </div>
+      <div class="field">
+        <label data-i18n="ex">排除词</label>
+        <input value="" placeholder="默认：不排除" readonly />
+        <div class="hint" data-i18n="exHint">用逗号或顿号分隔；命中这些词的扫描结果不登记；手动/模型登记不受影响。</div>
+      </div>
+      <div class="foot" style="border-top:0;padding:0">
+        <div class="right" style="margin-left:auto">
+          <button class="btn" data-i18n="back">返回</button>
+          <button class="btn" data-i18n="reset">恢复默认</button>
+          <button class="btn primary" data-i18n="save">保存</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="foot" id="foot">
+      <span class="left" data-i18n="undo">撤回忽略</span>
+      <div class="right">
+        <button class="btn" data-i18n="ignoreAll">全部忽略</button>
+        <button class="btn primary" data-i18n="restore">中断恢复（1）</button>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="confirm">
+      <div class="card">
+        <div class="ctitle" data-i18n="confirmTitle">开启自动继续？</div>
+        <div data-i18n="confirmText">开启后会唤醒会话，可能产生模型调用和费用；DSH 空闲超过 1 分钟后会自动重启并续跑。</div>
+        <div class="actions" style="display:flex;justify-content:flex-end;gap:8px">
+          <button class="btn" data-i18n="cancel">取消</button>
+          <button class="btn primary" data-i18n="turnOn">开启</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const state = params.get("state") || "overview";
+    const lang = params.get("lang") || "zh";
+    const EN = {
+      title: "PlanBox", count: "5",
+      bannerText: "Last auto-restart: 12-05 02:02, completed, resumed 2 task(s)",
+      confirm: "Confirm", gear: "", refresh: "", close: "",
+      group: "Payments refactor",
+      tagFound: "found", tagManual: "manual", tagInterrupted: "interrupted",
+      r1title: "Make refund callbacks idempotent",
+      r1snippet: "Add the idempotency key to refund callbacks, then re-run reconciliation.",
+      r1meta: "3 min ago · turn 12 · #348",
+      suggest: "Suggest", view: "View", dismiss: "Dismiss",
+      r2title: "Move API docs to the new folder",
+      r2snippet: "Move docs/api to docs/http and add an index.",
+      r2meta: "18 min ago · turn 9 · #271",
+      r3title: "Login retry policy",
+      r3snippet: "Interrupted: tool timeout — the retry policy was not persisted.",
+      r3meta: "1 hour ago · turn 7 · #204",
+      r4title: "Blank rows in CSV export",
+      r4snippet: "Verify after restart whether filtering blank rows breaks the header.",
+      r4meta: "2 hours ago · turn 5 · #156",
+      r5title: "Remove legacy config fields",
+      r5snippet: "Drop three deprecated fields and document the migration.",
+      r5meta: "yesterday · turn 3 · #98",
+      detailText: "Notes: make refund callbacks idempotent\\n\\nNext:\\n1. Add idempotency key\\n2. Re-run reconciliation\\n\\nFiles:\\nserver/refund.ts\\nVerify: npm test\\nLast failed: node broken.mjs",
+      detailAnchor: "12-05 01:42",
+      failText: "Auto-resume failed: delivery timed out. Handle it manually; it will not retry after you confirm.",
+      undo: "Undo ignore", ignoreAll: "Ignore all", restore: "Resume interrupted (1)",
+      confirmTitle: "Turn on auto-continue?",
+      confirmText: "This wakes sessions and may incur model calls and cost. DSH restarts after 1 idle minute and then resumes pending tasks.",
+      cancel: "Cancel", turnOn: "Turn on",
+      kw: "Trigger words", ex: "Exclude words",
+      kwHint: "Separate with commas; leave empty for defaults. Up to 10 characters may sit between matched characters.",
+      exHint: "Separate with commas; matching scan results are skipped. Manual/model registrations are unaffected.",
+      back: "Back", reset: "Reset defaults", save: "Save",
+      detail: "detail", tagFound2: "found"
+    };
+    const dict = lang === "en" ? EN : null;
+    if (dict) {
+      document.querySelectorAll("[data-i18n]").forEach((node) => {
+        const key = node.getAttribute("data-i18n");
+        if (dict[key] !== undefined && node.tagName !== "INPUT") node.textContent = dict[key];
+        if (dict[key] !== undefined && node.tagName === "INPUT") node.placeholder = dict[key];
+      });
+      document.title = "PlanBox";
+    }
+    if (state === "overview") {
+      // 默认：开关关、5 条任务
+    } else if (state === "confirm") {
+      document.getElementById("confirm").classList.remove("hidden");
+    } else if (state === "status") {
+      document.getElementById("banner").classList.remove("hidden");
+      document.getElementById("switch").classList.add("on");
+    } else if (state === "work-info") {
+      document.getElementById("detail").classList.remove("hidden");
+    } else if (state === "settings") {
+      document.getElementById("switch").classList.add("on");
+      document.getElementById("body").classList.add("hidden");
+      document.getElementById("foot").classList.add("hidden");
+      document.getElementById("settings").classList.remove("hidden");
+    } else if (state === "failure") {
+      document.getElementById("banner").classList.add("bad");
+      document.getElementById("banner").classList.remove("hidden");
+      document.getElementById("banner").querySelector("[data-i18n]").textContent =
+        lang === "en" ? "Last auto-restart: 12-05 02:02, failed: 1 task not resumed" : "上次自动重启：12-05 02:02，异常：1 条续跑失败";
+      document.getElementById("detail").classList.remove("hidden");
+      document.getElementById("fail").classList.remove("hidden");
+    }
+  </script>
+</body>
+</html>

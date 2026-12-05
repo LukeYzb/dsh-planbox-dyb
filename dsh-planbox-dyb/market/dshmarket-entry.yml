@@ -1,0 +1,17 @@
+# dshmarket / awesome-dsh-plugin 条目（PR 材料）
+# 仓库需为公开 GitHub 仓库；url / icon 必须是可访问的 GitHub 地址。
+url: https://github.com/LukeYzb/dsh-planbox-dyb
+name: LukeYzb/dsh-planbox-dyb
+category: workflow
+description:
+  en: 'Plan-task inbox for DSH: register work before a restart, then review and restore it after. Auto-continue is off by default; when enabled it restarts after idle, resumes pending tasks and may incur model costs.'
+  zh: 'DSH 计划任务收件箱：重启前登记、重启后审核并恢复。自动继续默认关闭；开启后会空闲重启、重启后续跑，并可能产生模型调用费用。'
+# 可选：公开仓库托管后可启用
+# icon: https://raw.githubusercontent.com/LukeYzb/dsh-planbox-dyb/main/dsh-planbox-dyb/assets/icon-180.png
+# screenshots:
+#   - https://raw.githubusercontent.com/LukeYzb/dsh-planbox-dyb/main/dsh-planbox-dyb/assets/screenshots/01-overview.zh.png
+#   - https://raw.githubusercontent.com/LukeYzb/dsh-planbox-dyb/main/dsh-planbox-dyb/assets/screenshots/02-fee-confirm.zh.png
+#   - https://raw.githubusercontent.com/LukeYzb/dsh-planbox-dyb/main/dsh-planbox-dyb/assets/screenshots/03-restart-status.zh.png
+#   - https://raw.githubusercontent.com/LukeYzb/dsh-planbox-dyb/main/dsh-planbox-dyb/assets/screenshots/04-work-info.zh.png
+#   - https://raw.githubusercontent.com/LukeYzb/dsh-planbox-dyb/main/dsh-planbox-dyb/assets/screenshots/05-settings.zh.png
+#   - https://raw.githubusercontent.com/LukeYzb/dsh-planbox-dyb/main/dsh-planbox-dyb/assets/screenshots/06-failure.zh.png
