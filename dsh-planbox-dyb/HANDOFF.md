@@ -22,8 +22,8 @@ git push origin main
 
 - 插件：`dsh-planbox-dyb` 0.9.0（`main`；npm latest 仍为 0.8.7；MIT）
 - 分支：只保留 `main`（开发/验证/发布同一条线）；旧分支已删除，历史在 `archive/*` tag
-- 验证环境：宿主 144 通过（2 项 POSIX 权限测试按平台跳过）、客户端 38 通过、生命周期 23 + 4 通过；macOS 已跑通
-- 测试：`npm test`（宿主 144、客户端 38、生命周期 23 + 4）
+- 验证环境：宿主 144 通过（2 项 POSIX 权限测试按平台跳过）、客户端 39 通过、生命周期 23 + 4 通过；macOS 已跑通
+- 测试：`npm test`（宿主 144、客户端 39、生命周期 23 + 4）
 - 干净 profile：0.8.7 npm 安装与截图资源已验证；0.9.0 发布后复验
 - 未包含：`node_modules`、`~/.dsh/profiles`、`~/.dsh/planbox` 数据、会话日志
 
