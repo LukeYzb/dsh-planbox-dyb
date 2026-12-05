@@ -698,6 +698,46 @@ test('anchor guard conservatively skips unreadable sessions but keeps readable s
   assert.deepEqual(kept.map((item) => item.id), ['scan:y', 'scan:z']);
 });
 
+test('manual-only queue does not trigger an automatic restart', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  store.add({ source: 'queue', origin: 'manual', sessionId: 'm1', updatedAt: 1, anchor: { seq: 1 } });
+  const items = store.queue();
+  const exits = [];
+  const result = await autoRestartTick({}, store, {
+    now: 10_000_000,
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    exit: (code) => exits.push(code),
+  });
+
+  assert.equal(result.action, 'manual-only');
+  assert.deepEqual(exits, [], '只有手动任务时不能自动重启');
+  assert.equal(store.queue().length, 1, '手动任务原样保留');
+});
+
+test('boot auto-resume skips manual tasks', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  store.add({ source: 'queue', origin: 'manual', sessionId: 'm2', updatedAt: 2, anchor: { seq: 3 } });
+  const items = store.queue();
+  const resumed = [];
+  const result = await autoResumeOnBoot({}, store, {
+    bootId: 'boot-manual',
+    listed: { items: [{ sessionId: 'm2', running: false, updatedAt: 2 }] },
+    pending: { items },
+    resume: async (request) => {
+      resumed.push(request);
+      return { ok: true };
+    },
+  });
+
+  assert.equal(result.resumed, 0);
+  assert.deepEqual(resumed, [], '手动任务不自动续跑');
+  assert.equal(store.queue().length, 1, '手动任务保留在队列');
+});
+
 test('boot auto-resume still resumes entries after the user kept chatting', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
@@ -705,8 +745,9 @@ test('boot auto-resume still resumes entries after the user kept chatting', asyn
     id: 'queue:q1',
     sessionId: 'q1',
     source: 'queue',
+    origin: 'model',
     updatedAt: 2,
-    title: '手动任务',
+    title: '模型登记任务',
     anchor: { seq: 5 },
   };
   const advanced = {
@@ -757,8 +798,9 @@ test('boot auto-resume does not settle a batch just because the user replied', a
     id: 'queue:q1',
     sessionId: 'q1',
     source: 'queue',
+    origin: 'model',
     updatedAt: 2,
-    title: '已推进的手动任务',
+    title: '已推进的模型登记任务',
     anchor: { seq: 5 },
   };
   const scanItem = {
