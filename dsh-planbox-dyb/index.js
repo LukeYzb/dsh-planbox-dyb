@@ -57,13 +57,20 @@ function migrateLegacyData(target) {
     for (const file of ['pending.json', 'dismissed.json']) {
       const source = path.join(LEGACY_DATA_DIR, file);
       const destination = path.join(target, file);
-      if (fs.existsSync(source) && !fs.existsSync(destination)) {
+      if (!fs.existsSync(source)) continue;
+      if (!fs.existsSync(destination)) {
         fs.copyFileSync(source, destination);
         try {
           fs.chmodSync(destination, 0o600);
         } catch {
           /* 平台不支持时忽略 */
         }
+      }
+      // 迁移完成后删掉旧文件，避免留下无人可达的影子数据。
+      try {
+        fs.rmSync(source, { force: true });
+      } catch {
+        /* 删除失败不阻塞 */
       }
     }
   } catch {
@@ -118,6 +125,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   excludeKeywords: Object.freeze([]),
   autoResume: false,
   idleMinutes: 1,
+  injectPolicy: true,
 });
 
 const FUZZY_GAP = 10;
@@ -176,6 +184,7 @@ export function normalizeConfig(input = {}) {
   return {
     autoResume: input?.autoResume === true,
     idleMinutes,
+    injectPolicy: input?.injectPolicy !== false,
     // 用户保存的词表优先；留空才使用默认词，避免保存后又被默认词覆盖。
     keywords:
       customKeywords.length > 0
@@ -1225,14 +1234,20 @@ export async function scanCandidates(ctx, store, options = {}) {
   const controller = withTimeout(options.signal, 20_000);
   const persisted = store.scanSessions();
   const nextSessions = { ...persisted };
+  const liveSessionIds = new Set();
   const items = [];
   let scanError;
+  let listedOk = false;
 
   try {
     const listed = await ctx.sessionController.list({}, controller);
+    listedOk = true;
     const summaries = new Map();
     for (const summary of listed?.items ?? []) {
-      if (summary && typeof summary.sessionId === 'string') summaries.set(summary.sessionId, summary);
+      if (summary && typeof summary.sessionId === 'string') {
+        summaries.set(summary.sessionId, summary);
+        liveSessionIds.add(summary.sessionId);
+      }
     }
 
     const dismissed = store.dismissed();
@@ -1312,7 +1327,13 @@ export async function scanCandidates(ctx, store, options = {}) {
     store.scanCache = { at: now, value };
     if (scanError === undefined) {
       try {
-        store.saveScanSessions(nextSessions);
+        // 只保留当前仍存在的会话：删掉的会话不留在缓存里。
+        const pruned = listedOk
+          ? Object.fromEntries(
+              Object.entries(nextSessions).filter(([sessionId]) => liveSessionIds.has(sessionId)),
+            )
+          : nextSessions;
+        store.saveScanSessions(pruned);
       } catch {
         /* 缓存写入失败不影响本次结果 */
       }
@@ -1757,10 +1778,15 @@ export async function filterUnchangedAnchors(ctx, items, options = {}) {
       const anchorSeq = Number(item?.anchor?.seq ?? 0);
       if (anchorSeq > 0) {
         // 锚点之后又出现新的用户消息（另一个插件或用户已经继续过）才跳过；
-        // 助手回复不算“被推进”。
+        // 助手回复、dsh-rewind 注入消息、被 rewind 隐藏的旧消息都不算“被推进”。
+        const ranges = rewindRanges(records);
         const advanced = records.some((record) => {
           const event = record?.event ?? record;
-          return Number(event?.seq ?? 0) > anchorSeq && event?.type === 'user/message';
+          const seq = Number(event?.seq ?? 0);
+          if (seq <= anchorSeq || event?.type !== 'user/message') return false;
+          if (event?.data?.source?.kind === 'dsh-rewind') return false;
+          if (isHiddenSeq(seq, ranges)) return false;
+          return true;
         });
         if (advanced) continue;
       }
@@ -1793,6 +1819,15 @@ export function settleAdvancedItems(store, items, keep) {
     new Set(stale.map((item) => item.sessionId)),
   );
   return stale.length;
+}
+
+/** 「上次自动重启」只在真的续跑/失败时展示，普通启动不弹假回执。 */
+export function autoNoticeVisible(auto) {
+  if (auto === null || typeof auto !== 'object') return false;
+  const status = String(auto.status ?? '');
+  if (status === 'error') return true;
+  if (status !== 'done') return false;
+  return Number(auto.resumed ?? 0) + Number(auto.failed ?? 0) > 0;
 }
 
 /** 待续任务指纹：id + updatedAt，用来避免同一批任务反复重启。 */
@@ -2289,7 +2324,8 @@ export function registerRoutes(ctx, store, connection) {
                 ? auto.lastFailure.items
                 : [],
             lastAuto:
-              Number(auto.ranAt ?? 0) > Number(auto.lastAutoAckAt ?? 0)
+              Number(auto.ranAt ?? 0) > Number(auto.lastAutoAckAt ?? 0) &&
+              autoNoticeVisible(auto)
                 ? {
                     at: Number(auto.ranAt),
                     status: String(auto.status ?? ''),
@@ -2769,7 +2805,8 @@ export function apply(ctx) {
   }
 
   const systemPrompt = ctx.get?.('systemPrompt') ?? ctx.systemPrompt;
-  if (systemPrompt && typeof systemPrompt.section === 'function') {
+  // 系统提示注入可关闭：关掉后不再改写所有会话的提示。
+  if (store.config().injectPolicy !== false && systemPrompt && typeof systemPrompt.section === 'function') {
     ctx.effect(
       () =>
         systemPrompt.section({

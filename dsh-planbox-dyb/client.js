@@ -2354,6 +2354,7 @@ window.__ModuleLoader__.load({
 				joinKeywordLines,
 				readStoredMissing,
 				writeStoredMissing,
+				locales: { zh: FALLBACK, en: EN },
 				pruneMissingState,
 				isStaleBoot,
 				bootStartedAt,

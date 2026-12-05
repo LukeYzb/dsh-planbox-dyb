@@ -4,10 +4,12 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { execFileSync } from 'node:child_process';
+import { scrubSecrets } from '../scripts/redact.mjs';
 
 import {
   abnormalWindowMs,
   anchorOf,
+  autoNoticeVisible,
   autoResumeOnBoot,
   autoRestartTick,
   collectPending,
@@ -162,7 +164,7 @@ test('keyword config normalizes, adds trigger words and can be saved', async () 
   assert.deepEqual(normalizeConfig({}).keywords, [...DEFAULT_CONFIG.keywords]);
   assert.deepEqual(
     normalizeConfig({ keywords: ['  回来检查部署 ', '回来检查部署', '回来检查部署'], excludeKeywords: ['不用重启'] }),
-    { autoResume: false, idleMinutes: 1, keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] },
+    { autoResume: false, idleMinutes: 1, injectPolicy: true, keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] },
   );
   assert.equal(markerIn('记得回来检查部署', ['回来检查部署']), true);
   assert.equal(markerIn('记得回来检查部署'), false);
@@ -173,6 +175,7 @@ test('keyword config normalizes, adds trigger words and can be saved', async () 
   assert.deepEqual(saved, {
     autoResume: false,
     idleMinutes: 1,
+    injectPolicy: true,
     keywords: ['回来检查部署'],
     excludeKeywords: ['不用重启'],
   });
@@ -180,6 +183,7 @@ test('keyword config normalizes, adds trigger words and can be saved', async () 
   assert.deepEqual(store.config(), {
     autoResume: false,
     idleMinutes: 1,
+    injectPolicy: true,
     keywords: ['回来检查部署'],
     excludeKeywords: ['不用重启'],
   });
@@ -303,6 +307,7 @@ test('config routes read, save and return defaults', async () => {
   assert.deepEqual(savedData.config, {
     autoResume: false,
     idleMinutes: 1,
+    injectPolicy: true,
     keywords: ['继续收尾'],
     excludeKeywords: ['不用继续'],
   });
@@ -2114,13 +2119,16 @@ test('createStore hardens the legacy data dir permissions', (t) => {
     [
       '--input-type=module',
       '-e',
-      `const m = await import(${JSON.stringify(plugin)}); m.createStore({ dataDir: ${JSON.stringify(target)} });`,
+      `const m = await import(${JSON.stringify(plugin)}); m.createStore();`,
     ],
     { env: { ...process.env, HOME: home }, stdio: 'pipe' },
   );
 
   assert.equal(fs.statSync(legacy).mode & 0o777, 0o700);
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assert.equal(fs.existsSync(file), false, '迁移后应删除旧文件');
+  const migrated = path.join(target, 'pending.json');
+  assert.equal(fs.existsSync(migrated), true);
+  assert.equal(fs.statSync(migrated).mode & 0o777, 0o600);
   fs.rmSync(home, { recursive: true, force: true });
 });
 
@@ -2794,4 +2802,157 @@ test('acknowledged batch is skipped on boot without resurfacing the banner', asy
   const after = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
   assert.equal(after.ranAt, before.ranAt, '已确认批次不应刷新横幅时间');
   assert.equal(after.bootId, 'b-ack-2');
+});
+
+test('auto notice only appears for real resume or failure', () => {
+  assert.equal(autoNoticeVisible({ status: 'empty', resumed: 0, failed: 0 }), false);
+  assert.equal(autoNoticeVisible({ status: 'no-sessions' }), false);
+  assert.equal(autoNoticeVisible({ status: 'skipped-advanced' }), false);
+  assert.equal(autoNoticeVisible({ status: 'acknowledged' }), false);
+  assert.equal(autoNoticeVisible({ status: 'done', resumed: 0, failed: 0 }), false);
+  assert.equal(autoNoticeVisible({ status: 'done', resumed: 2, failed: 0 }), true);
+  assert.equal(autoNoticeVisible({ status: 'done', resumed: 0, failed: 1 }), true);
+  assert.equal(autoNoticeVisible({ status: 'error', message: 'boom' }), true);
+  assert.equal(autoNoticeVisible(null), false);
+});
+
+test('pending hides a fake last-Auto banner for non-restart boots', async () => {
+  const store = tempStore();
+  const { ctx } = fakeHost();
+  const routes = new Map();
+  registerRoutes(ctx, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  const handler = routes.get('/api/planbox/pending');
+  const write = (value) => fs.writeFileSync(path.join(store.dataDir, 'auto-run.json'), JSON.stringify(value));
+
+  write({ ranAt: 1000, status: 'empty', resumed: 0, failed: 0 });
+  let data = await (await handler.fetch(new Request('http://localhost/api/planbox/pending'))).json();
+  assert.equal(data.lastAuto, null);
+
+  write({ ranAt: 1000, status: 'done', resumed: 2, failed: 0 });
+  data = await (await handler.fetch(new Request('http://localhost/api/planbox/pending'))).json();
+  assert.ok(data.lastAuto);
+  assert.equal(data.lastAuto.resumed, 2);
+});
+
+test('rewind-injected or hidden user messages do not count as advanced', async () => {
+  const items = [{ id: 'scan:r', sessionId: 'r', anchor: { seq: 5 }, updatedAt: 1 }];
+  const hidden = await filterUnchangedAnchors({}, items, {
+    events: async () => ({
+      records: [
+        { event: { seq: 5, type: 'user/message' } },
+        // rewind 注入的假用户消息
+        { event: { seq: 9, type: 'user/message', data: { source: { kind: 'dsh-rewind' } } } },
+      ],
+    }),
+  });
+  assert.equal(hidden.length, 1, 'rewind 注入不应删除任务');
+
+  const hiddenSeq = await filterUnchangedAnchors({}, items, {
+    events: async () => ({
+      records: [
+        { event: { seq: 5, type: 'user/message' } },
+        { event: { seq: 9, type: 'user/message' } },
+        {
+          event: {
+            type: 'surface/op',
+            surfaceOp: { op: 'replace', startSeq: 8, endSeq: 10 },
+          },
+        },
+      ],
+    }),
+  });
+  assert.equal(hiddenSeq.length, 1, '被 rewind 隐藏的 seq 不应算推进');
+
+  const real = await filterUnchangedAnchors({}, items, {
+    events: async () => ({
+      records: [
+        { event: { seq: 5, type: 'user/message' } },
+        { event: { seq: 9, type: 'user/message' } },
+      ],
+    }),
+  });
+  assert.equal(real.length, 0, '真实的新用户消息仍应判定为已推进');
+});
+
+test('relaunch log redaction hides URL tokens and key shapes', () => {
+  const text = [
+    'dsh web: http://127.0.0.1:3080/?token=SECRET123&x=1',
+    'Authorization: Bearer abcdefgh123456',
+    'keys: sk-abcdefgh123456 gh*_unused npm_abcdefgh123456',
+  ].join('\n');
+  const out = scrubSecrets(text);
+  assert.equal(out.includes('SECRET123'), false);
+  assert.equal(out.includes('abcdefgh123456'), false);
+  assert.ok(out.includes('token=***'));
+  assert.ok(out.includes('Bearer ***'));
+  assert.ok(out.includes('sk-***'));
+  assert.ok(out.includes('npm_***'));
+  assert.equal(scrubSecrets(null), '');
+});
+
+test('relauncher writes a redacted log under HOME', () => {
+  if (process.platform === 'win32') return;
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'planbox-relaunch-'));
+  const dir = path.join(home, '.dsh', 'planbox');
+  fs.mkdirSync(dir, { recursive: true });
+  const script = path.resolve(import.meta.dirname, '..', 'scripts', 'planbox-relaunch.mjs');
+  const childScript = 'console.log("dsh web: http://127.0.0.1:3080/?token=SECRET123")';
+  execFileSync(
+    process.execPath,
+    [script],
+    {
+      env: {
+        ...process.env,
+        HOME: home,
+        PLANBOX_RELAUNCH_PID: '999999',
+        PLANBOX_RELAUNCH_ARGV: JSON.stringify([process.execPath, '-e', childScript]),
+        PLANBOX_RELAUNCH_CWD: home,
+      },
+      stdio: 'pipe',
+    },
+  );
+  const log = fs.readFileSync(path.join(dir, 'relaunch.log'), 'utf8');
+  assert.equal(log.includes('SECRET123'), false);
+  assert.ok(log.includes('token=***'));
+  assert.equal(fs.statSync(path.join(dir, 'relaunch.log')).mode & 0o777, 0o600);
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
+test('scan cache prunes sessions that no longer exist', async () => {
+  const store = tempStore();
+  fs.writeFileSync(
+    store.scanFile,
+    JSON.stringify({
+      version: 1,
+      sessions: {
+        a: { updatedAt: 1, at: 1, item: null },
+        ghost: { updatedAt: 1, at: 1, item: { id: 'scan:ghost' } },
+      },
+    }),
+  );
+  const { ctx } = fakeHost({
+    sessions: [{ sessionId: 'a', updatedAt: 5_000, running: false, projections: { values: { title: 'A' } } }],
+    events: { a: [userEvent('干活', { kind: 'user' }, 1_000)] },
+  });
+  const scanned = await scanCandidates(ctx, store, { refresh: true, now: 10_000 });
+  assert.ok(scanned);
+  const sessions = store.scanSessions();
+  assert.ok(sessions.a, '仍存在的会话应保留');
+  assert.equal(sessions.ghost, undefined, '已删除会话应从缓存剪掉');
+});
+
+test('injectPolicy defaults on and can be turned off', () => {
+  assert.equal(normalizeConfig({}).injectPolicy, true);
+  assert.equal(normalizeConfig({ injectPolicy: true }).injectPolicy, true);
+  assert.equal(normalizeConfig({ injectPolicy: false }).injectPolicy, false);
+  const store = tempStore();
+  store.saveConfig({ injectPolicy: false });
+  assert.equal(store.config().injectPolicy, false);
 });
