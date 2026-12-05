@@ -126,6 +126,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   autoResume: false,
   idleMinutes: 0,
   injectPolicy: true,
+  scanAssistant: false,
 });
 
 const FUZZY_GAP = 10;
@@ -194,6 +195,7 @@ export function normalizeConfig(input = {}) {
       customExcludes.length > 0
         ? normalizeWords(customExcludes).slice(0, CONFIG_LIMIT)
         : [...DEFAULT_CONFIG.excludeKeywords],
+    scanAssistant: input?.scanAssistant === true,
   };
 }
 
@@ -1146,6 +1148,7 @@ function detectCandidate(summary, tail, turn, options) {
   if (
     summary.running !== true &&
     restartWindow &&
+    options.scanAssistant === true &&
     (restartNeededIn(tail.lastAssistantText) || restartFollowupIn(tail.lastAssistantText))
   ) {
     return {
@@ -1330,6 +1333,7 @@ export async function scanCandidates(ctx, store, options = {}) {
               abnormalWindowMs: options.abnormalWindowMs ?? abnormalWindowMs(),
               keywords: keywordConfig.keywords,
               excludeKeywords: keywordConfig.excludeKeywords,
+              scanAssistant: keywordConfig.scanAssistant === true,
             },
           );
           settled[index] = item;
@@ -1505,6 +1509,7 @@ async function itemsForIds(ctx, store, ids, options = {}) {
         anchor: anchorOf(records),
         keywords: keywordConfig.keywords,
         excludeKeywords: keywordConfig.excludeKeywords,
+        scanAssistant: keywordConfig.scanAssistant === true,
       });
       // 只接受与请求 id 完全一致的条目：避免请求 abnormal:x 却恢复了 scan:x。
       if (item !== null && item.id === id) selected.push(item);
@@ -2543,7 +2548,7 @@ export function registerRoutes(ctx, store, connection) {
           const body = await request.json().catch(() => ({}));
           // 字段级合并：只改开关不会清空关键词，反之亦然。
           const patch = {};
-          for (const key of ['autoResume', 'idleMinutes', 'keywords', 'excludeKeywords']) {
+          for (const key of ['autoResume', 'idleMinutes', 'keywords', 'excludeKeywords', 'scanAssistant']) {
             if (body !== null && typeof body === 'object' && Object.hasOwn(body, key)) patch[key] = body[key];
           }
           const config = store.saveConfig(patch);
