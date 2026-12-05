@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { scrubSecrets } from './redact.mjs';
+import { createLineScrubber } from './redact.mjs';
 
 // 与宿主保持一致的数据目录解析：自定义 DSH_PLANBOX_DIR 时日志不能写回真实 HOME。
 const dataDir =
@@ -101,15 +101,16 @@ async function main() {
         env,
         stdio: ['ignore', 'pipe', 'pipe'],
       });
-      const write = (chunk) => {
+      const write = (text) => {
         try {
-          fs.appendFileSync(logFile, scrubSecrets(String(chunk)), { mode: 0o600 });
+          fs.appendFileSync(logFile, text, { mode: 0o600 });
         } catch {
           /* 忽略 */
         }
       };
-      child.stdout?.on('data', write);
-      child.stderr?.on('data', write);
+      const scrubber = createLineScrubber(write);
+      child.stdout?.on('data', (chunk) => scrubber.push(chunk));
+      child.stderr?.on('data', (chunk) => scrubber.push(chunk));
       // spawn 的失败是异步事件：等 'spawn' 之后才能说“已拉起”。
       await new Promise((resolve, reject) => {
         child.once('spawn', resolve);
@@ -117,6 +118,7 @@ async function main() {
       });
       child.on('error', (error) => log(`子进程错误：${error?.message ?? error}`));
       child.on('exit', (code) => {
+        scrubber.flush();
         log(`DSH 退出，code=${code ?? 'null'}`);
         process.exit(typeof code === 'number' ? code : 0);
       });

@@ -13,6 +13,14 @@ const RULES = [
   [/\bgh[pousr]_[A-Za-z0-9]{8,}/g, 'gh*_***'],
   [/\bnpm_[A-Za-z0-9]{8,}/g, 'npm_***'],
   [/\bxox[baprs]-[A-Za-z0-9-]{8,}/g, 'xox*-***'],
+  // 命令行参数：--token xxx
+  [/(--(?:token|access[-_]?token|key|secret|password)\s+)[^\s"'<>]+/gi, '$1***'],
+  // 冒号/等号形态：token: xxx
+  [/(\btoken\s*[:=]\s*)[^\s,"'<>]+/gi, '$1***'],
+  // Cookie 头里的 token=xxx
+  [/(\bCookie:[^\n]*?[A-Za-z0-9_-]*(?:token|session|auth)=)[^;\s]+/gi, '$1***'],
+  // JWT 形状
+  [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, 'eyJ***'],
 ];
 
 /**
@@ -26,4 +34,38 @@ export function scrubSecrets(text) {
     value = value.replace(pattern, replacement);
   }
   return value;
+}
+
+/**
+ * 按行缓冲再脱敏：token 可能跨多个 data 块到达，必须凑齐一行再打码。
+ * @param {(text: string) => void} write - 落盘函数，接收已脱敏文本。
+ * @param {number} [maxBuffer] - 未换行内容的上限，超过后先冲刷避免内存膨胀。
+ * @returns {{ push: (chunk: unknown) => void, flush: () => void }} 写入器。
+ */
+export function createLineScrubber(write, maxBuffer = 65536) {
+  let pending = '';
+  const emit = (text) => {
+    if (text !== '') write(text);
+  };
+  return {
+    push(chunk) {
+      pending += String(chunk ?? '');
+      let index = pending.indexOf('\n');
+      while (index >= 0) {
+        emit(scrubSecrets(pending.slice(0, index + 1)));
+        pending = pending.slice(index + 1);
+        index = pending.indexOf('\n');
+      }
+      if (pending.length > maxBuffer) {
+        emit(scrubSecrets(pending));
+        pending = '';
+      }
+    },
+    flush() {
+      if (pending !== '') {
+        emit(scrubSecrets(pending));
+        pending = '';
+      }
+    },
+  };
 }
