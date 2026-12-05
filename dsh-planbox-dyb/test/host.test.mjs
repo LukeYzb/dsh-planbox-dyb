@@ -2620,6 +2620,30 @@ test('starting a new turn cancels an armed countdown', async () => {
   assert.equal(state.restartAt, 0, '新轮次开始时必须撤掉倒计时');
 });
 
+test('a written desktopBridge is not re-armed by the next tick', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [{ id: 'queue:b1', source: 'queue', sessionId: 'b1', updatedAt: 1, anchor: { seq: 1 } }];
+  const autoRun = path.join(store.dataDir, 'auto-run.json');
+  fs.writeFileSync(
+    autoRun,
+    JSON.stringify({ restartAt: 0, desktopBridge: 1796488049586, requestedFingerprint: '' }),
+    'utf8',
+  );
+
+  const result = await autoRestartTick({}, store, {
+    now: 10_000_000,
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    exit: () => {},
+  });
+
+  assert.equal(result.action, 'bridge-pending');
+  const state = JSON.parse(fs.readFileSync(autoRun, 'utf8'));
+  assert.equal(state.restartAt, 0, '等页面调桥期间不能重新起倒计时');
+});
+
 test('session activity cancels the countdown immediately', () => {
   const store = tempStore();
   const autoRun = path.join(store.dataDir, 'auto-run.json');
