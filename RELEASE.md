@@ -135,6 +135,7 @@
 - Windows：宿主 122 通过 + 2 项 POSIX 测试跳过（共 124）、客户端 35 通过、生命周期 20 + 4 通过；`node --check` 通过；
 - 2026-12-05 自动继续启动续跑曾观察到执行，但现存 `auto-run.json` 已被后续启动覆盖为 `skipped-advanced`，`config.json` 当前为 `autoResume:false`，`relaunch.log` 的 pid=20268 来自内置重启器而非 supervisor；该实机证据标记为**待重做**；
 - macOS：183 项待复跑；UI 走查待确认；
+- 2026-12-05 复核修复：关闭自动继续时清理倒计时/待重启状态；开关关闭时 `/restart now` 返回 409；启动续跑/巡检/重启增加并发锁；修复英文触发词；Market 索引回退到已发布 0.8.7；仍需 Mac UI、空 profile 和可复核的自动续跑端到端证据；
 - 专家评审：首轮 5 位专家 NO-GO；自动继续的并发锁、关闭开关清状态、英文触发词、Market 未发布版本和文档口径已修复/收口；Mac UI 未完成前不发布；
 - Windows UI 走查（2026-12-04）：设置保存、单条/全部忽略撤回、撤回中提示、缺失徽标、无成功提示；自动继续启动续跑的真实 UI 证据待重做；
 - 安全收口：模型不暴露 `planbox_resume`；启动/迁移时 best-effort 收紧目录与文件权限；配置迁移到 `version: 5`，新增 `autoResume` 默认关闭；
