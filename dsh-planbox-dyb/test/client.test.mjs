@@ -711,8 +711,8 @@ test('resume button label is not replaced while undo is running', () => {
   const { module } = loadClientModule();
   const { resumeButtonLabel } = module.__test;
   const t = (key) => key;
-  assert.equal(resumeButtonLabel(t, true, 'undo', 2), 'resumeAll（2）');
-  assert.equal(resumeButtonLabel(t, true, 'dismiss', 2), 'resumeAll（2）');
+  assert.equal(resumeButtonLabel(t, true, 'undo', 2), 'resumeAllCount');
+  assert.equal(resumeButtonLabel(t, true, 'dismiss', 2), 'resumeAllCount');
   assert.equal(resumeButtonLabel(t, true, 'resume', 2), 'resuming');
   assert.equal(resumeButtonLabel(t, false, null, 0), 'resumeAll');
 });
@@ -763,6 +763,16 @@ test('the keyword settings view renders two single-line inputs', () => {
   // 默认词表留空，用占位符提示，避免一长串重复词铺满输入框
   assert.equal(found[0].props.value, '');
   assert.match(String(found[0].props.placeholder), /默认：/);
+});
+
+test('EN dictionary covers the settings placeholders without Chinese text', () => {
+  const { module } = loadClientModule();
+  const EN = module.__test.EN;
+  for (const key of ['defaultPrefix', 'defaultKeywords', 'defaultExclude', 'resumeAllCount']) {
+    assert.equal(typeof EN?.[key], 'string', key);
+    assert.equal(/[\u4e00-\u9fff]/.test(EN[key]), false, `${key} 不能含中文`);
+  }
+  assert.equal(EN.resumeAllCount.includes('（'), false, '英文不能用全角括号');
 });
 
 test('Row shows the red missing badge next to the type tag', () => {

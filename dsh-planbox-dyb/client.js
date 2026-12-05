@@ -67,6 +67,11 @@ window.__ModuleLoader__.load({
 			running: "运行中",
 			anchorTurn: "第 {turn} 轮",
 			anchorTurnSeq: "第 {turn} 轮 · #{seq}",
+			resumeAllCount: "中断恢复（{count}）",
+			fillCopied: "已复制续跑建议，粘贴到输入框即可",
+			defaultPrefix: "默认：{value}",
+			defaultKeywords: "重启后继续、重启后复验",
+			defaultExclude: "不排除",
 			snapshotNextStep: "下一步：{step}{more}",
 			snapshotMore: "（+{count}）",
 			snapshotFiles: "文件：{list}",
@@ -167,6 +172,11 @@ window.__ModuleLoader__.load({
 			running: "Running",
 			anchorTurn: "Turn {turn}",
 			anchorTurnSeq: "Turn {turn} · #{seq}",
+			resumeAllCount: "Restore interrupted ({count})",
+			fillCopied: "Suggestion copied — paste it into the composer",
+			defaultPrefix: "Defaults: {value}",
+			defaultKeywords: "continue after restart, re-verify after restart",
+			defaultExclude: "None excluded",
 			snapshotNextStep: "Next step: {step}{more}",
 			snapshotMore: " (+{count})",
 			snapshotFiles: "Files: {list}",
@@ -273,7 +283,8 @@ window.__ModuleLoader__.load({
 
 		function resumeButtonLabel(t, busy, busyAction, count) {
 			if (busy && busyAction === "resume") return t("resuming");
-			return `${t("resumeAll")}${count > 0 ? `（${count}）` : ""}`;
+			// 计数用词表键，英文界面不再出现全角括号。
+			return count > 0 ? t("resumeAllCount", { count }) : t("resumeAll");
 		}
 
 		const ICON = h(
@@ -439,9 +450,6 @@ window.__ModuleLoader__.load({
 			".dpb-secondary{flex:none;height:28px;padding:0 12px;border:1px solid rgba(128,128,128,.4);border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:12px;cursor:pointer}",
 			".dpb-secondary:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.14))}",
 			".dpb-secondary:disabled{opacity:.5;cursor:default}",
-			".dpb-confirm{flex:none;display:flex;align-items:center;gap:8px;padding:8px 10px;border-top:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.1));background:rgba(229,72,77,.12);font-size:11.5px}",
-			".dpb-confirm-text{flex:1 1 auto;min-width:0;color:#ff9a9d}",
-			".dpb-mini.danger{color:#ff9a9d}",
 			".dpb-primary{flex:none;height:28px;padding:0 14px;border:0;border-radius:8px;background:var(--dsw-alias-button-info-fill,var(--dsw-alias-state-business-primary,#3964FE));color:var(--dsw-alias-label-on-color,#fff);font:inherit;font-size:12px;font-weight:600;cursor:pointer;transition:background-color 100ms ease}",
 			".dpb-primary:hover:not(:disabled){background:var(--dsw-alias-button-info-hover,var(--dsw-alias-state-business-primary,#5580ff))}",
 			".dpb-primary:disabled{opacity:.4;cursor:default}",
@@ -1383,8 +1391,8 @@ window.__ModuleLoader__.load({
 						disabled: settingsBusy,
 						placeholder:
 							settingsDefaults.keywords === ""
-								? "默认：重启后继续、重启后复验"
-								: `默认：${settingsDefaults.keywords}`,
+								? t("defaultPrefix", { value: t("defaultKeywords") })
+								: t("defaultPrefix", { value: settingsDefaults.keywords }),
 						onChange: (event) =>
 							setSettingsDraft((current) => ({ ...current, keywords: event.target.value })),
 					}),
@@ -1405,8 +1413,8 @@ window.__ModuleLoader__.load({
 						disabled: settingsBusy,
 						placeholder:
 							settingsDefaults.excludeKeywords === ""
-								? "默认：不排除"
-								: `默认：${settingsDefaults.excludeKeywords}`,
+								? t("defaultPrefix", { value: t("defaultExclude") })
+								: t("defaultPrefix", { value: settingsDefaults.excludeKeywords }),
 						onChange: (event) =>
 							setSettingsDraft((current) => ({ ...current, excludeKeywords: event.target.value })),
 					}),
@@ -2163,11 +2171,13 @@ window.__ModuleLoader__.load({
 				async (text) => {
 					try {
 						await navigator.clipboard.writeText(text);
+						// 宿主没有输入框接口时走这里：必须给可见反馈，否则按钮看起来没反应。
+						setNotice(t("fillCopied"));
 					} catch (cause) {
 						setError(t("fillFailed", { message: String(cause?.message ?? cause) }));
 					}
 				},
-				[t],
+				[t, setNotice],
 			);
 
 			/**

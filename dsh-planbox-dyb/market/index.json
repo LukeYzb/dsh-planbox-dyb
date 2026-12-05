@@ -16,8 +16,8 @@
         "en": "PlanBox — plan-task inbox"
       },
       "description": {
-        "zh": "重启前登记、重启后审核并恢复：结构化快照、异常中断、回合定位、建议填充；「自动继续」默认关闭，开启后会空闲重启、重启后续跑并可能产生模型调用费用。",
-        "en": "Register work before a DSH restart, review and restore it after: snapshots, interrupted turns, anchors and suggestions. Auto-continue is off by default; when enabled it restarts after idle, resumes pending tasks and may incur model costs."
+        "zh": "重启前登记、重启后审核并恢复：结构化快照、异常中断、回合定位、续跑建议（宿主支持时填入输入框，否则复制到剪贴板）；「自动继续」默认关闭，开启后会空闲重启、重启后续跑并可能产生模型调用费用。",
+        "en": "Register work before a DSH restart, review and restore it after: snapshots, interrupted turns, anchors and suggestions (inserted into the composer where the host supports it, otherwise copied to the clipboard). Auto-continue is off by default; when enabled it restarts after idle, resumes pending tasks and may incur model costs."
       },
       "author": "ZhibinYU",
       "homepage": "https://github.com/LukeYzb/dsh-planbox-dyb",
@@ -40,6 +40,16 @@
         "sortKeys": {}
       },
       "versions": [
+        {
+          "version": "0.9.0",
+          "publishTimestamp": 1796513316,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": ">=0.2.2-rc.1 <0.3.0"
+          }
+        },
         {
           "version": "0.8.7",
           "publishTimestamp": 1796354828,
