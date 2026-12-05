@@ -41,6 +41,9 @@ window.__ModuleLoader__.load({
 			autoRestartBlocked: "当前启动方式不支持自动重启，只会重启后续跑；请用 scripts/planbox-supervise.sh web 启动",
 			autoResumeFailed: "切换自动继续失败：{message}",
 			autoConflict: "检测到其他续跑插件（{plugins}），自动继续已停用，避免重复续跑",
+			autoRestartCountdown: "将在 {seconds} 秒后重启 DSH",
+			autoRestartNow: "立即重启",
+			autoRestartCancel: "取消",
 			autoFailureHint: "自动续跑失败：{message}。请手动处理，确认后不再自动重试。",
 			autoRestartDone: "上次自动重启：{time}，已完成，续跑 {resumed} 条",
 			autoRestartFailed: "上次自动重启：{time}，异常：{message}",
@@ -129,6 +132,9 @@ window.__ModuleLoader__.load({
 			autoRestartBlocked: "This launch mode cannot auto-restart; only post-restart auto-resume works. Start with scripts/planbox-supervise.sh web.",
 			autoResumeFailed: "Could not toggle auto-continue: {message}",
 			autoConflict: "Another resume plugin is installed ({plugins}); auto-continue stays off to avoid duplicate resumes.",
+			autoRestartCountdown: "DSH restarts in {seconds}s",
+			autoRestartNow: "Restart now",
+			autoRestartCancel: "Cancel",
 			autoFailureHint: "Auto-resume failed: {message}. Please handle it manually; after you confirm, it will not retry automatically.",
 			autoRestartDone: "Last auto-restart: {time}, completed, resumed {resumed} task(s)",
 			autoRestartFailed: "Last auto-restart: {time}, failed: {message}",
@@ -1065,8 +1071,14 @@ window.__ModuleLoader__.load({
 		}
 
 		function Panel(props) {
-			const { t, items, loading, busy, busyAction, error, result, notice, missingIds, pinnedId, jumpingId, undoCount, auto, autoFailures, onToggleAutoResume, onAckAuto, onAckAutoBanner, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll, onUndo } = props;
+			const { t, items, loading, busy, busyAction, error, result, notice, missingIds, pinnedId, jumpingId, undoCount, auto, autoFailures, onToggleAutoResume, onAckAuto, onAckAutoBanner, onRestartNow, onRestartCancel, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll, onUndo } = props;
 			const [confirmAuto, setConfirmAuto] = React.useState(false);
+			const [clock, setClock] = React.useState(() => Date.now());
+			React.useEffect(() => {
+				if (!auto?.restartAt) return undefined;
+				const timer = window.setInterval(() => setClock(Date.now()), 1000);
+				return () => window.clearInterval(timer);
+			}, [auto?.restartAt]);
 			const [detailId, setDetailId] = React.useState(null);
 			const [settingsOpen, setSettingsOpen] = React.useState(false);
 			const [settingsBusy, setSettingsBusy] = React.useState(false);
@@ -1410,6 +1422,14 @@ window.__ModuleLoader__.load({
 									{ className: "dpb-banner" },
 									t("autoConflict", { plugins: auto.conflictPlugins.join("、") }),
 								)
+							: Number(auto?.restartAt ?? 0) > 0
+								? h(
+										"div",
+										{ className: "dpb-banner bad" },
+										h("span", { className: "dpb-banner-text" }, t("autoRestartCountdown", { seconds: Math.max(0, Math.ceil((Number(auto.restartAt) - clock) / 1000)) })),
+										h("button", { type: "button", className: "dpb-mini", onClick: () => onRestartNow?.() }, t("autoRestartNow")),
+										h("button", { type: "button", className: "dpb-mini", onClick: () => onRestartCancel?.() }, t("autoRestartCancel")),
+									)
 							: auto?.pendingRestart === true
 							? h("div", { className: "dpb-banner" }, t("autoRestarting"))
 							: auto?.restartBlocked === true && auto?.autoResume === true
@@ -1595,6 +1615,7 @@ window.__ModuleLoader__.load({
 				restartBlocked: false,
 				conflictPlugins: [],
 				lastAuto: null,
+				restartAt: 0,
 			});
 			const [loading, setLoading] = React.useState(false);
 			const [busyAction, setBusyAction] = React.useState(null);
@@ -1727,6 +1748,7 @@ window.__ModuleLoader__.load({
 							restartBlocked: data.restartBlocked === true,
 							conflictPlugins: Array.isArray(data.conflictPlugins) ? data.conflictPlugins : [],
 							lastAuto: data.lastAuto ?? null,
+							restartAt: Number(data.restartAt) || 0,
 						});
 						announceBoot(data.bootId);
 						setAutoFailures(
@@ -1903,6 +1925,23 @@ window.__ModuleLoader__.load({
 				},
 				[auto.autoResume, t],
 			);
+
+			const restartNow = React.useCallback(async () => {
+				try {
+					await request(`${API}/restart`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "now" }) });
+				} catch (cause) {
+					setError(t("autoResumeFailed", { message: String(cause?.message ?? cause) }));
+				}
+			}, [t]);
+
+			const restartCancel = React.useCallback(async () => {
+				try {
+					await request(`${API}/restart`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "cancel" }) });
+					await load(false);
+				} catch (cause) {
+					setError(t("autoResumeFailed", { message: String(cause?.message ?? cause) }));
+				}
+			}, [load, t]);
 
 			const ackAutoBanner = React.useCallback(async () => {
 				try {
@@ -2202,6 +2241,8 @@ window.__ModuleLoader__.load({
 								onToggleAutoResume: toggleAutoResume,
 								onAckAuto: ackAutoFailure,
 								onAckAutoBanner: ackAutoBanner,
+								onRestartNow: restartNow,
+								onRestartCancel: restartCancel,
 								onClose: closePanel,
 								onRefresh: () => load(true),
 								onOpen: openSession,

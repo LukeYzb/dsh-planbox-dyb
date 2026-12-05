@@ -106,6 +106,7 @@ function restartOptions(items, extra = {}) {
     listed: { items: [{ sessionId: 'idle', running: false, updatedAt: 1 }] },
     pending: { items },
     resumable: items,
+    noticeMs: 0,
     exit: () => {},
     ...extra,
   };
@@ -257,6 +258,7 @@ test('idle restart requires resumable tasks and settles advanced siblings', asyn
       listed: { items: [{ sessionId: 'idle', running: false, updatedAt: 1 }] },
       pending: { items: [safe, advanced] },
       resumable: [safe],
+      noticeMs: 0,
       exit: (code) => exits.push(code),
     }),
   );

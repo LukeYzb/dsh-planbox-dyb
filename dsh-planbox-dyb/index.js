@@ -1708,6 +1708,8 @@ const AUTO_RUN_FILE = 'auto-run.json';
 const AUTO_MAX_ATTEMPTS = 2;
 /** 续跑后的静默期，期间不再自动重启。 */
 const AUTO_SILENCE_MS = 5 * 60 * 1000;
+/** 自动重启前的倒计时提示时长。 */
+const AUTO_RESTART_NOTICE_MS = 30_000;
 /** 空闲巡检间隔。 */
 const AUTO_TICK_MS = 60_000;
 
@@ -1875,7 +1877,7 @@ export async function autoResumeOnBoot(ctx, store, options = {}) {
     return { skipped: 'conflict', plugins: store.conflictPlugins };
   }
   const bootId = options.bootId ?? PROCESS_BOOT_ID;
-  const state = readAutoRun(store);
+  const state = { ...readAutoRun(store), restartAt: 0, requestedFingerprint: '' };
   if (state.bootId === bootId) return { skipped: 'already-ran' };
 
   const listed = Object.hasOwn(options, 'listed') ? options.listed : await waitForSessions(ctx, options);
@@ -2080,6 +2082,34 @@ export async function autoRestartTick(ctx, store, options = {}) {
     return { action: 'failed-limit' };
   }
 
+  const exit = options.exit ?? ctx.get?.('appExit');
+  if (typeof exit !== 'function') {
+    writeAutoRun(store, { ...state, restartBlocked: true });
+    return { action: 'no-exit' };
+  }
+
+  const noticeMs = Number.isFinite(Number(options.noticeMs))
+    ? Math.max(0, Number(options.noticeMs))
+    : AUTO_RESTART_NOTICE_MS;
+  const requested = typeof state.requestedFingerprint === 'string' ? state.requestedFingerprint : '';
+  const restartAt = Number(state.restartAt ?? 0);
+  if (noticeMs > 0) {
+    if (restartAt === 0 || requested !== fingerprint) {
+      const deadline = now + noticeMs;
+      writeAutoRun(store, { ...state, restartAt: deadline, requestedFingerprint: fingerprint });
+      return { action: 'countdown', restartAt: deadline, seconds: Math.ceil(noticeMs / 1000) };
+    }
+    if (now < restartAt) {
+      return { action: 'countdown', restartAt, seconds: Math.ceil((restartAt - now) / 1000) };
+    }
+  }
+
+  return performAutoRestart(ctx, store, state, { ...options, fingerprint });
+}
+
+/** 真正执行重启：supervisor 退出 75，否则拉起内置重启器后退出 0。 */
+async function performAutoRestart(ctx, store, state, options = {}) {
+  const fingerprint = String(options.fingerprint ?? '');
   const supervisor = process.env.DSH_PLANBOX_SUPERVISOR === '1';
   const exit = options.exit ?? ctx.get?.('appExit');
   if (typeof exit !== 'function') {
@@ -2103,6 +2133,8 @@ export async function autoRestartTick(ctx, store, options = {}) {
 
   writeAutoRun(store, {
     ...state,
+    restartAt: 0,
+    requestedFingerprint: '',
     pendingFingerprint: fingerprint,
     attemptFingerprint: fingerprint,
     restartBlocked: false,
@@ -2110,7 +2142,6 @@ export async function autoRestartTick(ctx, store, options = {}) {
   exit(supervisor ? 75 : 0);
   return { action: supervisor ? 'restart-supervisor' : 'restart-builtin', fingerprint };
 }
-
 /**
  * 登记一条待续任务。
  * @param {object} ctx - 宿主上下文。
@@ -2319,6 +2350,7 @@ export function registerRoutes(ctx, store, connection) {
             restartBlocked: auto.restartBlocked === true,
             conflictPlugins: Array.isArray(store.conflictPlugins) ? store.conflictPlugins : [],
             bootId: PROCESS_BOOT_ID,
+            restartAt: Number(auto.restartAt ?? 0) || 0,
             autoFailures:
               auto.lastFailure !== null && typeof auto.lastFailure === 'object' && Array.isArray(auto.lastFailure.items)
                 ? auto.lastFailure.items
@@ -2342,6 +2374,38 @@ export function registerRoutes(ctx, store, connection) {
           });
         } catch (error) {
           return json(500, { ok: false, message: String(error?.message ?? error) });
+        }
+      },
+    }),
+  );
+
+  disposers.push(
+    connection.fetch.register({
+      path: '/api/planbox/restart',
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        try {
+          const body = await request.json().catch(() => ({}));
+          const action = body?.action === 'cancel' ? 'cancel' : body?.action === 'now' ? 'now' : '';
+          if (action === '') return json(400, { ok: false, message: 'action 必须是 now 或 cancel' });
+          const state = readAutoRun(store);
+          if (action === 'cancel') {
+            // 取消 = 关闭自动继续开关，避免随后又弹一次。
+            store.saveConfig({ autoResume: false });
+            writeAutoRun(store, { ...state, restartAt: 0, requestedFingerprint: '' });
+            return json(200, { ok: true, action: 'cancel', autoResume: false });
+          }
+          if (Number(state.restartAt ?? 0) === 0) {
+            return json(409, { ok: false, message: '当前没有待执行的重启' });
+          }
+          const fingerprint = String(state.requestedFingerprint ?? '');
+          setTimeout(() => {
+            void performAutoRestart(ctx, store, state, { fingerprint });
+          }, 30);
+          return json(200, { ok: true, action: 'now' });
+        } catch (error) {
+          return json(400, { ok: false, message: String(error?.message ?? error) });
         }
       },
     }),
