@@ -2,14 +2,14 @@
 
 ## 当前状态
 
-**npm latest 仍为 `0.8.7`；`main` 已合入 `0.9.0` 发布候选（未发布）。Windows 与 macOS 实机验证均已完成（2026-12-06），发布动作待定。** 仓库只保留 `main` 一条长期分支；旧分支已删除，历史在 `archive/*` tag。
+**npm latest 仍为 `0.8.7`；`0.9.0` 已合并进 `main`（发布候选，未发布）。Windows 与 macOS 实机验证均已完成（2026-12-06），发布动作待定。** 仓库只保留 `main` 一条长期分支；`0.9.0` 分支合并后已删除，历史在 `archive/*` tag。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`（GitHub）、`keywords`、`engines` 已补齐；
 - registry 上 `latest = 0.8.7`，tarball 11 个文件、313.2 kB，含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json` / `market/index.json` / `screenshots.json` / `assets/screenshots/`；
 - 0.8.7 在 Windows 上测试 **55 + 18** 全过；0.8.6 发布版为 55 + 18；0.8.4 发布版为 52 + 18；0.8.3 发布版为 47 + 13；
 - 干净 Web profile 用 tarball 安装、`--dump-config`、宿主模块 import、卸载均验证通过；
 - 本机隔离 `DSH_HOME` 的空 profile 从 npm registry 安装 `0.8.7`，`--dump-config` 能看到 `planbox-dyb`，并确认截图资源随包安装；
-- 平台支持：宿主 Windows / macOS；客户端 DSH Web。Linux 与 iOS/iPadOS 未实机验证，不作为承诺。
+- 平台支持：宿主 Windows 桌面端；客户端 DSH Web（Windows 桌面端 / Mac 浏览器）。macOS 宿主未做当前版本验证；Linux 与 iOS/iPadOS 未实机验证，不作为承诺。
 
 ## 剩余待办
 
@@ -59,13 +59,13 @@
 - [x] 重启 DSH 后侧栏入口、工具、系统提示都在（0.9.0 Windows，2026-12-04）
 - [x] 登记 / 异常中断 / 扫描 / 建议 / 中断恢复 / 全部忽略各走一次；设置保存、单条/全部忽略撤回、缺失徽标均已走查
 - [x] 0.9.0-mac.1 macOS：**已验证**（工具门禁、权限 0700/0600、面板/详情/回合定位/忽略）
-- [x] 0.9.0 macOS（设备验证）：机器侧已验证（工具门禁、数据目录 0700/0600、测试 207 项）；UI 走查由作者确认完成（2026-12-06）
+- [x] 0.9.0 macOS（设备验证）：机器侧已验证（工具门禁、数据目录 0700/0600、测试 208 项）；UI 走查由作者确认完成（2026-12-06）
 - [x] 卸载后配置树里的工具、入口、系统提示条目消失（`dsh plugin remove` 后 dump 为 0）
 - [x] 数据目录与卸载清理写入文档
 
 ### 质量
 
-- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0：宿主 144 + 客户端 37 + 生命周期 22 + 4，共 207；0.8.7：55 + 18；0.8.5 同为 55 + 18）
+- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0：宿主 144 + 客户端 37 + 生命周期 23 + 4，共 208；0.8.7：55 + 18；0.8.5 同为 55 + 18）
 - [x] macOS 上 0.7.0 同样 41 + 11 全过（DSH 0.2.2-rc.5 / Node 24.19.0，`node --check` 通过）
 - [ ] CI（GitHub Actions 或等价）跑两套测试
 - [x] 至少一张面板截图或 GIF（用于 README 和社区目录验证；当前中文 6 张 + 英文 3 张，含「加入计划任务」、设置齿轮与撤回忽略）
@@ -75,10 +75,10 @@
 ### 合规与安全
 
 - [x] LICENSE 与第三方许可核对（MIT；仓库只含自有代码，React 等运行时由 DSH 提供，不随包分发）
-- [x] 无外部网络请求、无凭据读取、无命令执行（宿主只读写 `~/.dsh/planbox` 与 DSH 会话接口；浏览器只请求本地 `/api/planbox/*`）
-- [ ] 0.9.0 自动继续：开关、启动续跑、空闲重启、supervisor/内置重启器实机验证
-- [ ] 系统提示注入可配置关闭（当前不可配置，后续版本加）
-- [x] 数据文件权限与隐私说明（OPERATIONS「安全与隐私」+「数据」；目录 0700、文件 0600，升级/迁移时 best-effort chmod）
+- [x] 不读取凭据、无外部网络请求；不执行外部 shell 命令；自动继续的重启器只以 Node 拉起本插件自带脚本（`scripts/` 随包分发）
+- [x] 0.9.0 自动继续：Windows 桌面端启动续跑已实测（证据见 `docs/evidence/2026-12-05-auto-resume/`）；关闭开关 UI 和空 profile 仍待复验
+- [ ] 系统提示注入可通过配置关闭（`injectPolicy` 已实现，暂无 UI 开关）
+- [x] 数据文件权限与隐私说明（OPERATIONS「安全与隐私」+「数据」；POSIX 目录 0700/文件 0600，Windows 依赖用户目录继承 ACL）
 - [x] 模型工具不暴露恢复入口：只注册 `planbox_defer` / `planbox_list`，`planbox_resume` 仅由侧栏 UI 调用
 
 ## 0.8.3 Windows 验证记录（已发布）
@@ -133,7 +133,7 @@
 - 功能：关键词模糊匹配与配置迁移、100 步持久化撤回栈、按会话持久化扫描缓存、`/locate` 跳转预检、缺失徽标、行内与详情元信息去重、重启后续识别；
 - 整合历史：0.9.0 曾由 `release/0.9.0` 合并 Windows 线与 `0.9.0-mac.1`–`.7`，现在统一收敛到 `main`；
 - Windows：宿主 140 通过 + 2 项 POSIX 测试跳过、客户端 35 通过、生命周期 19 + 4 通过；`node --check` 通过；
-- macOS：207 项已跑通；UI 走查已确认（2026-12-06）；
+- macOS：208 项已跑通；UI 走查已确认（2026-12-06）；
 - 专家评审：首轮 5 位专家 NO-GO；已修复 `/locate` 未知状态、撤回空步、恢复 missing id、缓存刷新、权限与截图缺口；最终候选仍待 Mac UI 和发布前 delta 复核；
 - Windows UI 走查通过（2026-12-04）：设置保存、单条/全部忽略撤回、撤回中提示、缺失徽标、无成功提示；
 - 安全收口：模型不暴露 `planbox_resume`；启动/迁移时 best-effort 收紧目录与文件权限；旧配置迁移到 `version: 2`；
@@ -221,10 +221,13 @@
 
 ```powershell
 cd <repo>\dsh-planbox-dyb
-git switch main
-node test/host.test.mjs
-node test/client.test.mjs
+git switch 0.9.0
+npm test
 npm pack --dry-run
+# 验收通过后同步到 main，再从 main 发布
+git switch main
+git merge --no-ff 0.9.0
+npm test
 npm publish --access public
 ```
 
@@ -241,17 +244,18 @@ npm publish --access public
 - 语义化版本；破坏性行为变更升 minor（0.x）或 major（1.x）；
 - 每次发布更新 `CHANGELOG.md`；
 - 不把未验证的 DSH 版本写进 `engines` 的宽范围；
-- 发布前在 `main` 上复跑全部测试并确认工作区干净。
+- 发布前在 `0.9.0` 分支复跑全部测试，同步到 `main` 后再复跑一次并确认工作区干净。
 
 ## 分支与发布
 
-- `main`：唯一长期分支，开发 / Windows 与 macOS 验证 / 打包发布都在这里；
-- 功能改动走短命 `feat/*` 分支，测试通过后合回 `main`；
+- `0.9.0`：当前开发/验证分支，Windows 与 macOS 都在这条线上验证；
+- `main`：发布分支，验收通过后同步 `0.9.0`，最终从 `main` 打包发布；
+- 功能改动走短命 `feat/*` 分支，测试通过后合回 `0.9.0`；
 - 已删除的 `snbc_win`、`mac`、`release/0.9.0`、`publish` 保留在 `archive/*` 标签；
-- 发布产物只从 `main` 生成，发布前打 `vX.Y.Z` tag。
+- 发布产物从验收后的 `main` 生成，发布前打 `vX.Y.Z` tag。
 
 ## 明确不做
 
 - 不在发布前移除 `private` 后直接推 npm 而不做空 profile 验证；
 - 不把 profile、会话、队列数据打进包；
-- 不把自动续跑逻辑混进本插件（定位是人工审核）。
+- 不在发布说明中把自动继续写成“完全无需审核”；默认关闭，开启后仍需用户承担模型调用与重启影响。

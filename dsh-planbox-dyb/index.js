@@ -355,7 +355,11 @@ export function positiveMarkerIn(text, keywords = DEFAULT_CONFIG.keywords) {
   const restartMarker =
     MARKER_PATTERNS.some((pattern) => pattern.test(value)) ||
     list.some((keyword) => keyword.includes('重启') && fuzzyKeywordIn(value, keyword));
-  if (restartMarker) return restartMentionedPositively(value);
+  if (restartMarker) {
+    // 中文否定词只对中文“重启”生效；英文触发词不能因此被判死。
+    if (value.includes('重启')) return restartMentionedPositively(value);
+    return !/(?:do not|don't|does not|doesn't|no need to|not)\s+(?:restart|resume|continue)/i.test(value);
+  }
   // 自定义词只拦紧邻该词的否定（逗号视为边界）。
   return !list.some((keyword) =>
     keyword === '' || keyword.includes('重启')
@@ -780,6 +784,7 @@ export function createStore(options = {}) {
     saveConfig(value) {
       const next = normalizeConfig({ ...store.config(), ...(value ?? {}) });
       writeJsonAtomic(configFile, { version: CONFIG_VERSION, ...next });
+      if (next.autoResume !== true) clearRestartState(store);
       store.invalidateScan();
       return next;
     },
@@ -1809,6 +1814,28 @@ function writeAutoRun(store, value) {
   }
 }
 
+/** 关闭自动继续时清掉倒计时/待重启状态，避免开关关闭后仍能“立即重启”。 */
+function clearRestartState(store) {
+  const state = readAutoRun(store);
+  const hasPending =
+    Number(state.restartAt ?? 0) > 0 ||
+    (typeof state.requestedFingerprint === 'string' && state.requestedFingerprint !== '') ||
+    (typeof state.pendingFingerprint === 'string' && state.pendingFingerprint !== '') ||
+    state.restartBlocked === true;
+  if (!hasPending) return;
+  writeAutoRun(store, {
+    ...state,
+    restartAt: 0,
+    requestedFingerprint: '',
+    pendingFingerprint: '',
+    restartBlocked: false,
+  });
+}
+
+let autoBootInFlight = null;
+let tickInFlight = null;
+let restartInFlight = false;
+
 /**
  * 新进程启动时清掉上一轮遗留的重启状态。
  * 只清 desktopBridge 不够：restartAt/requestedFingerprint 会跨进程存活，
@@ -2029,15 +2056,31 @@ async function waitForSessions(ctx, options = {}) {
 
 /**
  * 启动后自动续跑全部待续任务；每进程只执行一次。
+ * 并发调用复用同一次执行，避免 appReady 重复/巡检重叠时重复发消息。
  * @param {object} ctx - 宿主上下文。
  * @param {ReturnType<typeof createStore>} store - 持久存储。
  * @param {object} [options] - 测试注入（bootId / listed / pending / resume）。
  * @returns {Promise<object>} 执行结果。
  */
 export async function autoResumeOnBoot(ctx, store, options = {}) {
+  if (autoBootInFlight !== null) return autoBootInFlight;
+  const run = autoResumeOnBootInner(ctx, store, options);
+  autoBootInFlight = run;
+  try {
+    return await run;
+  } finally {
+    if (autoBootInFlight === run) autoBootInFlight = null;
+  }
+}
+
+async function autoResumeOnBootInner(ctx, store, options = {}) {
   const config = store.config();
-  if (config.autoResume !== true) return { skipped: 'disabled' };
+  if (config.autoResume !== true) {
+    clearRestartState(store);
+    return { skipped: 'disabled' };
+  }
   if (Array.isArray(store.conflictPlugins) && store.conflictPlugins.length > 0) {
+    clearRestartState(store);
     return { skipped: 'conflict', plugins: store.conflictPlugins };
   }
   const bootId = options.bootId ?? PROCESS_BOOT_ID;
@@ -2214,20 +2257,31 @@ function spawnRelaunchScript() {
  * @returns {Promise<{ action: string }>} 本轮动作。
  */
 export async function autoRestartTick(ctx, store, options = {}) {
-  const result = await autoRestartTickInner(ctx, store, options);
+  if (tickInFlight !== null) return { action: 'busy' };
+  const run = autoRestartTickInner(ctx, store, options);
+  tickInFlight = run;
   try {
-    // 巡检判定写进宿主日志，出问题时能直接看到每个 tick 的决定。
-    console.log(`[planbox-dyb] tick ${JSON.stringify(result)}`);
-  } catch {
-    /* 日志失败不影响巡检 */
+    const result = await run;
+    try {
+      // 巡检判定写进宿主日志，出问题时能直接看到每个 tick 的决定。
+      console.log(`[planbox-dyb] tick ${JSON.stringify(result)}`);
+    } catch {
+      /* 日志失败不影响巡检 */
+    }
+    return result;
+  } finally {
+    if (tickInFlight === run) tickInFlight = null;
   }
-  return result;
 }
 
 async function autoRestartTickInner(ctx, store, options = {}) {
   const config = store.config();
-  if (config.autoResume !== true) return { action: 'disabled' };
+  if (config.autoResume !== true) {
+    clearRestartState(store);
+    return { action: 'disabled' };
+  }
   if (Array.isArray(store.conflictPlugins) && store.conflictPlugins.length > 0) {
+    clearRestartState(store);
     return { action: 'conflict', plugins: store.conflictPlugins };
   }
   const now = Number(options.now ?? Date.now());
@@ -2313,6 +2367,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     return { action: 'acknowledged' };
   }
   if (state.fingerprint === fingerprint || state.attemptFingerprint === fingerprint) {
+    clearRestartState(store);
     return { action: 'already-handled' };
   }
   // resumeSelected 整体抛错时没有 lastFailure，用 attempts 兜底限流。
@@ -2453,6 +2508,16 @@ function armRestartPrompt(ctx, store, fingerprint, items, options = {}) {
 
 /** 真正执行重启：supervisor 退出 75，否则拉起内置重启器后退出 0。 */
 async function performAutoRestart(ctx, store, state, options = {}) {
+  if (restartInFlight) return { action: 'restart-in-flight' };
+  restartInFlight = true;
+  try {
+    return await performAutoRestartInner(ctx, store, state, options);
+  } finally {
+    restartInFlight = false;
+  }
+}
+
+async function performAutoRestartInner(ctx, store, state, options = {}) {
   const fingerprint = String(options.fingerprint ?? '');
   // 桌面版：不 spawn、不 exit，只留下标记，等客户端（有 dshDesktop 桥）执行受控重启。
   if (desktopHostDetected()) {
@@ -2801,12 +2866,21 @@ export function registerRoutes(ctx, store, connection) {
             });
             return json(200, { ok: true, action: 'cancel', autoResume: store.config().autoResume === true });
           }
+          if (store.config().autoResume !== true) {
+            return json(409, { ok: false, message: '自动继续已关闭，不能重启' });
+          }
+          if (restartInFlight) {
+            return json(409, { ok: false, message: '已有重启正在执行' });
+          }
           if (Number(state.restartAt ?? 0) === 0) {
             return json(409, { ok: false, message: '当前没有待执行的重启' });
           }
           const fingerprint = String(state.requestedFingerprint ?? '');
+          restartInFlight = true;
           setTimeout(() => {
-            void performAutoRestart(ctx, store, state, { fingerprint });
+            void performAutoRestartInner(ctx, store, state, { fingerprint }).finally(() => {
+              restartInFlight = false;
+            });
           }, 30);
           return json(200, { ok: true, action: 'now', desktop: desktopHostDetected() });
         } catch (error) {
