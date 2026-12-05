@@ -8,7 +8,7 @@ DSH 计划任务收件箱。
 
 **默认不会自动续跑，也不会在启动时发消息；面板标题右侧的「自动继续」开关打开后，才会在空闲时自动重启并在重启后续跑待续任务。**
 
-**平台**：宿主 Windows 桌面端；客户端为 DSH Web（Windows 桌面端 / Mac 浏览器）。macOS 宿主未做当前版本验证；Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。
+**平台**：宿主 Windows / macOS（0.9.0 两平台均已实机验证）；客户端为 DSH Web（Windows 桌面端 / Mac 浏览器）。Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。
 
 ## 安装
 
@@ -23,7 +23,7 @@ dsh plugin --profile web add dsh-planbox-dyb
 1. **加入计划任务**：在任意一轮回答下方点「加入计划任务」，按你点的那一轮登记；模型需要重启时也会主动登记。
 2. **打开面板**：重启 DSH 后，打开侧栏底部的「计划任务」。面板按会话分组，手动、发现、中断任务按回合从旧到新排列；最近点开过的会话排在最前。
 3. **查看详情**：点行内「详情」，详情会在当前行展开，不会跳走。行内显示「第 N 轮」锚点与相对时间，详情底部只显示精确时间；带结构化快照的任务还会显示下一步、涉及文件、验证命令和上次失败命令。点整行仍然跳转到对应会话。
-4. **使用建议**：点「建议」，插件会自动生成续跑建议并填入输入框，但不会发送。输入框已有内容时，会先确认是否从下一行追加；拿不到输入框接口时，会退化为复制到剪贴板。
+4. **使用建议**：点「建议」，插件会自动生成续跑建议并填入输入框，但不会发送。输入框已有内容时，会先确认是否从下一行追加；拿不到输入框接口时（当前 DSH 桌面端即如此），退化为复制到剪贴板并提示「已复制」。
 5. **中断恢复**：点「中断恢复」后，插件会给当前面板里**所有异常中断的任务**逐条发送一句「继续」，让对应会话接着往下走。投递成功的登记项会删除、扫描/中断项写入忽略记录；不跟踪任务是否完成。
 6. **忽略与撤回**：点「忽略」删除单条；点「全部忽略」直接清空当前列表，不再二次确认。两种操作都会进入撤回栈，点底部「撤回」恢复上一步，最多保留 100 步。
 7. **设置关键词**：点面板右上角齿轮，编辑「触发词」和「排除词」，用逗号或顿号分隔（留空用默认词）；支持最多 10 字间隔的模糊匹配，保存后下一次扫描生效。默认写入 `~/.dsh/planbox/config.json`，可用 `DSH_PLANBOX_DIR` 覆盖数据目录；旧版默认词会在读取时自动迁移，用户自定义词保留。
@@ -109,6 +109,6 @@ Tasks from the same session are grouped by turn, oldest to newest. Manual tasks,
 ### Notes
 
 - DSH Web only; no panel in headless mode.
-- Windows desktop host is verified; the Mac Web client has been device-verified by the user. macOS hosts and Linux/iPadOS are not claimed as verified.
+- Windows and macOS hosts are both device-verified for 0.9.0; the Mac Web client is verified by the user. Linux and iPadOS are not claimed as verified.
 - Automatic resume is off by default; turn on “Auto-continue” to enable idle auto-restart and post-restart resume. No task-completion tracking; review progress in the session.
 - Coexists with auto-resume plugins; sessions already resumed automatically are skipped before delivery.

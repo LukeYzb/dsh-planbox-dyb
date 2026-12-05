@@ -1776,6 +1776,9 @@ const AUTO_RESTART_NOTICE_MS = 60 * 1000;
 const AUTO_TICK_MS = 20_000;
 /** 桥标记的存活时间：超过视为页面没接住，清掉重新计时。 */
 const BRIDGE_STALE_MS = 5 * 60 * 1000;
+/** 自动重启总闸：窗口内最多自动重启几次（按不同批次指纹计）。 */
+const AUTO_RESTART_BUDGET_MS = 30 * 60 * 1000;
+const AUTO_RESTART_BUDGET_MAX = 3;
 
 /**
  * 当前宿主是不是 DSH Desktop。
@@ -1832,6 +1835,19 @@ function clearRestartState(store) {
   });
 }
 
+/**
+ * 记录一次真实执行的自动重启，供窗口限次使用。
+ * @param {object} state - 当前 auto-run 状态。
+ * @param {string} fingerprint - 本次批次指纹。
+ * @param {number} [now] - 当前时间。
+ * @returns {{at: number, fingerprint: string}[]} 新的重启记录。
+ */
+function pushAutoRestart(state, fingerprint, now = Date.now()) {
+  const list = Array.isArray(state?.autoRestarts) ? state.autoRestarts : [];
+  const kept = list.filter((entry) => Number.isFinite(Number(entry?.at)) && now - Number(entry.at) <= AUTO_RESTART_BUDGET_MS);
+  return [...kept, { at: now, fingerprint: String(fingerprint ?? '') }];
+}
+
 let autoBootInFlight = null;
 let tickInFlight = null;
 let restartInFlight = false;
@@ -1875,8 +1891,11 @@ export function cancelCountdownForActivity(store) {
 export function releaseAckOnEnable(store, previous, patch) {
   if (patch?.autoResume !== true || previous?.autoResume === true) return false;
   const state = readAutoRun(store);
-  if (typeof state.ackFingerprint !== 'string' || state.ackFingerprint === '') return false;
-  writeAutoRun(store, { ...state, ackFingerprint: '' });
+  const hasAck = typeof state.ackFingerprint === 'string' && state.ackFingerprint !== '';
+  const hasBudget = Array.isArray(state.autoRestarts) && state.autoRestarts.length > 0;
+  if (!hasAck && !hasBudget) return false;
+  // 用户重新打开开关＝明确要求再试一次，连窗口限次一起放行。
+  writeAutoRun(store, { ...state, ackFingerprint: '', autoRestarts: [] });
   return true;
 }
 
@@ -2094,7 +2113,9 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
     return { skipped: 'no-sessions' };
   }
 
-  writeAutoRun(store, { bootId, ranAt: Date.now(), status: 'running' });
+  // 带上旧状态：启动续跑要跑几十秒，中途崩溃时 attempt 上限/lastFailure/ack 不能丢，
+  // 否则重启一次就把「同一批最多 2 次」的预算清零。
+  writeAutoRun(store, { ...state, bootId, ranAt: Date.now(), status: 'running' });
   try {
     const pending = Object.hasOwn(options, 'pending')
       ? options.pending
@@ -2149,6 +2170,9 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
       return { resumed: 0, failed: 0, items: items.length, skipped: 'advanced' };
     }
     const resume = options.resume ?? resumeSelected;
+    // 这一批马上在本进程投递：撤掉 20 秒巡检可能已经挂上的倒计时和确认卡。
+    // 否则续跑成功写回会把 restartAt 抹成 0，卡片却还挂着同一指纹，点「确认」就多重启一次。
+    abortRestartPrompt();
     const result = await resume(ctx, store, { ids: resumable.map((item) => item.id), all: false });
     const failedItems = (result?.results ?? []).filter((entry) => entry.ok !== true);
     const resumedCount = Number(result?.resumed ?? 0);
@@ -2225,26 +2249,57 @@ export function idleState(listed, now, idleMinutes) {
   return { idle: true, reason: 'idle' };
 }
 
-/** 默认重启器：拉起 detached 脚本，由它在旧进程退出后重新执行 dsh。 */
-function spawnRelaunchScript() {
+/**
+ * 默认重启器：拉起 detached 脚本，由它在旧进程退出后重新执行 dsh。
+ * 必须等到 `spawn` 事件再返回成功：spawn 的失败是异步 error 事件，
+ * 若此时已经 exit(0)，就再没人把 DSH 拉起来了。
+ * @returns {Promise<boolean>} 是否真的拉起来了。
+ */
+async function spawnRelaunchScript() {
   // 桌面版的宿主由 Electron 主进程持有 IPC，裸拉起的进程接不上，直接放弃。
   if (desktopHostDetected()) return false;
   const scriptPath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'scripts', 'planbox-relaunch.mjs');
   if (!fs.existsSync(scriptPath)) return false;
-  const child = spawn(process.execPath, [scriptPath], {
-    detached: true,
-    stdio: 'ignore',
-    env: {
-      ...process.env,
-      PLANBOX_RELAUNCH_PID: String(process.pid),
-      PLANBOX_RELAUNCH_ARGV: JSON.stringify(process.argv),
-      PLANBOX_RELAUNCH_CWD: process.cwd(),
-    },
-  });
-  // spawn 的失败是异步事件：不接住就会变成 unhandled error 拖垮宿主。
-  child.on('error', (error) => {
+  let child;
+  try {
+    child = spawn(process.execPath, [scriptPath], {
+      detached: true,
+      stdio: 'ignore',
+      env: {
+        ...process.env,
+        PLANBOX_RELAUNCH_PID: String(process.pid),
+        PLANBOX_RELAUNCH_ARGV: JSON.stringify(process.argv),
+        PLANBOX_RELAUNCH_CWD: process.cwd(),
+      },
+    });
+  } catch (error) {
     console.warn('[planbox-dyb] 内置重启器启动失败：', error?.message ?? error);
+    return false;
+  }
+  const started = await new Promise((resolve) => {
+    let settled = false;
+    const done = (value) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    child.once('spawn', () => done(true));
+    child.once('error', (error) => {
+      console.warn('[planbox-dyb] 内置重启器启动失败：', error?.message ?? error);
+      done(false);
+    });
+    // 兜底：极端情况下既没有 spawn 也没有 error，不能一直等。
+    const timer = setTimeout(() => done(false), 2_000);
+    if (typeof timer.unref === 'function') timer.unref();
   });
+  if (!started) {
+    try {
+      child.kill();
+    } catch {
+      /* 进程可能尚未真正创建 */
+    }
+    return false;
+  }
   child.unref();
   return true;
 }
@@ -2284,6 +2339,9 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     clearRestartState(store);
     return { action: 'conflict', plugins: store.conflictPlugins };
   }
+  // 启动续跑还没结束：这一批正在投递，巡检不要同时起倒计时，
+  // 否则两边抢同一批任务（实测会出现「倒计时被续跑写回抹掉、确认卡却仍能触发重启」）。
+  if (autoBootInFlight !== null) return { action: 'boot-in-flight' };
   const now = Number(options.now ?? Date.now());
   const state = readAutoRun(store);
   if (typeof state.pendingFingerprint === 'string' && state.pendingFingerprint !== '') {
@@ -2387,6 +2445,29 @@ async function autoRestartTickInner(ctx, store, options = {}) {
   }
 
   const exit = options.exit ?? ctx.get?.('appExit');
+  // 窗口限次总闸：同一会话每次异常中断 updatedAt 都会变，指纹跟着变，
+  // 「单批最多 2 次」拦不住「续跑成功 → 回合又中断 → 再重启」的循环，这里按时间窗限次。
+  const budget = Array.isArray(state.autoRestarts) ? state.autoRestarts : [];
+  const recentRestarts = budget.filter(
+    (entry) => Number.isFinite(Number(entry?.at)) && now - Number(entry.at) <= AUTO_RESTART_BUDGET_MS,
+  );
+  if (recentRestarts.length >= AUTO_RESTART_BUDGET_MAX) {
+    clearRestartWindow(store, state);
+    // 只在第一次拦下时写一次，之后每 20 秒的巡检不再重复写盘、重复弹横幅。
+    if (state.restartBlocked !== true) {
+      writeAutoRun(store, {
+        ...state,
+        autoRestarts: recentRestarts,
+        restartBlocked: true,
+        ranAt: now,
+        status: 'error',
+        message:
+          `自动继续在 ${Math.round(AUTO_RESTART_BUDGET_MS / 60_000)} 分钟内已自动重启 ${recentRestarts.length} 次，` +
+          '已暂停以免循环；请手动处理这批任务，或关闭后重新打开「自动继续」开关再试。',
+      });
+    }
+    return { action: 'restart-budget', restarts: recentRestarts.length };
+  }
   // 桌面版不看 appExit：到点后交给客户端调 dshDesktop.restartHarness()。
   if (!desktopHostDetected() && typeof exit !== 'function') {
     clearRestartWindow(store, state);
@@ -2530,6 +2611,7 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
       requestedFingerprint: '',
       desktopBridge: Date.now(),
       restartBlocked: false,
+      autoRestarts: pushAutoRestart(state, fingerprint),
     });
     return { action: 'desktop-bridge', fingerprint };
   }
@@ -2544,7 +2626,8 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
     const spawnRelaunch = options.spawnRelaunch ?? spawnRelaunchScript;
     let spawned = false;
     try {
-      spawned = spawnRelaunch() === true;
+      // 注入的同步实现返回布尔，真实实现是 Promise：两种都兼容。
+      spawned = (await spawnRelaunch()) === true;
     } catch {
       spawned = false;
     }
@@ -2561,6 +2644,7 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
     pendingFingerprint: fingerprint,
     attemptFingerprint: fingerprint,
     restartBlocked: false,
+    autoRestarts: pushAutoRestart(state, fingerprint),
   });
   exit(supervisor ? 75 : 0);
   return { action: supervisor ? 'restart-supervisor' : 'restart-builtin', fingerprint };
@@ -2913,6 +2997,8 @@ export function registerRoutes(ctx, store, connection) {
               lastFailure: null,
               attempts: 0,
               ackFingerprint: batchFingerprint || state.ackFingerprint || '',
+              // 用户确认＝要求再试一次，连窗口限次一起放行。
+              autoRestarts: [],
             });
             return json(200, { ok: true, autoFailures: [], lastAuto: null });
           }

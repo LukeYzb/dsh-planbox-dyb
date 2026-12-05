@@ -17,6 +17,7 @@ import {
   filterUnchangedAnchors,
   normalizeConfig,
   pendingFingerprint,
+  releaseAckOnEnable,
   registerRoutes,
 } from '../index.js';
 
@@ -445,6 +446,24 @@ test('the builtin path blocks when no relauncher is available and never queues a
   assert.equal(state.restartBlocked, true);
   assert.equal(state.pendingFingerprint, undefined, '没有重启器时不能留下待重启指纹');
   assert.equal(state.attemptFingerprint, undefined);
+});
+
+test('an async relauncher that fails never exits the host', async () => {
+  const items = [{ id: 'scan:async-fail', sessionId: 'async-fail', source: 'scan', updatedAt: 3 }];
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const exits = [];
+
+  const result = await withSupervisor(false, () =>
+    autoRestartTick({}, store, {
+      ...restartOptions(items, { exit: (code) => exits.push(code) }),
+      // 真实实现是异步的：spawn 失败要等到 error 事件才知道。
+      spawnRelaunch: async () => false,
+    }),
+  );
+  assert.equal(result.action, 'no-restart-path');
+  assert.deepEqual(exits, [], 'spawn 失败时不能 exit(0)，否则没人拉起 DSH');
+  assert.equal(readAuto(store).restartBlocked, true);
 });
 
 test('a missing appExit stops before the relauncher and writes no state', async () => {
@@ -917,4 +936,100 @@ test('keyword config falls back to defaults when empty and normalizes custom wor
   assert.deepEqual(emptied.config.keywords, [...DEFAULT_CONFIG.keywords]);
   assert.deepEqual(emptied.config.excludeKeywords, [...DEFAULT_CONFIG.excludeKeywords]);
   assert.equal(emptied.config.autoResume, true);
+});
+
+// ---------------------------------------------------------------------------
+// 7. 自动重启总闸 + 启动续跑竞态
+// ---------------------------------------------------------------------------
+
+test('the restart budget stops a loop that keeps minting fresh fingerprints', async () => {
+  const now = 10_000_000;
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  seedAuto(store, {
+    autoRestarts: [
+      { at: now - 1_000, fingerprint: 'a' },
+      { at: now - 2_000, fingerprint: 'b' },
+      { at: now - 3_000, fingerprint: 'c' },
+    ],
+  });
+  // 同一会话每次异常中断 updatedAt 都变 → 指纹每次都不同，单批上限拦不住。
+  const items = [{ id: 'abnormal:S', sessionId: 'S', source: 'abnormal', updatedAt: now - 60_000 }];
+  const exits = [];
+  const result = await withSupervisor(true, () =>
+    autoRestartTick({}, store, restartOptions(items, { now, exit: (code) => exits.push(code) })),
+  );
+  assert.equal(result.action, 'restart-budget');
+  assert.deepEqual(exits, [], '总闸拦下时不能再调 exit');
+  const state = readAuto(store);
+  assert.equal(state.restartBlocked, true);
+  assert.equal(state.status, 'error');
+  assert.equal(state.autoRestarts.length, 3);
+});
+
+test('a performed restart is recorded and old budget entries expire with the window', async () => {
+  const now = 10_000_000;
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  seedAuto(store, { autoRestarts: [{ at: now - 31 * 60_000, fingerprint: 'old' }] });
+  const items = [{ id: 'scan:S', sessionId: 'S', source: 'scan', updatedAt: now - 1_000 }];
+  const exits = [];
+  const result = await withSupervisor(true, () =>
+    autoRestartTick({}, store, restartOptions(items, { now, exit: (code) => exits.push(code) })),
+  );
+  assert.equal(result.action, 'restart-supervisor');
+  assert.deepEqual(exits, [75]);
+  const state = readAuto(store);
+  assert.equal(state.autoRestarts.length, 1, '窗口外的旧记录要丢掉');
+  assert.equal(state.autoRestarts[0].fingerprint, pendingFingerprint(items));
+});
+
+test('re-enabling and acknowledging reset the restart budget', async () => {
+  const now = 10_000_000;
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  seedAuto(store, { autoRestarts: [{ at: now, fingerprint: 'a' }] });
+  const routes = testRoutes({}, store);
+  await postJson(routes, '/api/planbox/auto-ack', { auto: true });
+  assert.equal(readAuto(store).autoRestarts.length, 0);
+
+  seedAuto(store, { autoRestarts: [{ at: now, fingerprint: 'a' }], ackFingerprint: 'x' });
+  assert.equal(releaseAckOnEnable(store, { autoResume: false }, { autoResume: true }), true);
+  assert.equal(readAuto(store).autoRestarts.length, 0);
+  assert.equal(readAuto(store).ackFingerprint, '');
+});
+
+test('a tick never arms a countdown while the boot resume is still in flight', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const item = { id: 'abnormal:S', sessionId: 'S', source: 'abnormal', updatedAt: Date.now() - 60_000 };
+  let release = () => {};
+  const boot = autoResumeOnBoot({}, store, {
+    bootId: 'pid-slow:1',
+    listed: { items: [{ sessionId: 'S', running: false, updatedAt: Date.now() }] },
+    pending: { items: [item] },
+    resumable: [item],
+    resume: async (_ctx, _store, options) => {
+      await new Promise((resolve) => {
+        release = resolve;
+      });
+      return { resumed: options.ids.length, failed: 0, results: options.ids.map((id) => ({ id, ok: true })) };
+    },
+  });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  const tick = await autoRestartTick({}, store, {
+    now: Date.now() + 61_000,
+    listed: { items: [{ sessionId: 'S', running: false, updatedAt: Date.now() }] },
+    pending: { items: [item] },
+    resumable: [item],
+    noticeMs: 60_000,
+    exit: () => {},
+  });
+  assert.equal(tick.action, 'boot-in-flight');
+  const running = readAuto(store);
+  assert.equal(running.restartAt, 0, '续跑进行中不能留下倒计时');
+  release();
+  const booted = await boot;
+  assert.equal(booted.resumed, 1);
+  assert.equal(readAuto(store).fingerprint, pendingFingerprint([item]));
 });

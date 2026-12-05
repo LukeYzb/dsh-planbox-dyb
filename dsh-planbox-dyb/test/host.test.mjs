@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { execFileSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { createLineScrubber, scrubSecrets } from '../scripts/redact.mjs';
 
 import {
@@ -51,8 +52,15 @@ import {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// 测试进程可能继承 Desktop 的环境变量，会让宿主判定把用例带偏，先清干净。
-for (const key of ['DSH_DESKTOP_PROFILE', 'DSH_INSTALL_DIR', 'DSH_NODE_EXECUTABLE']) {
+// 测试进程可能继承 Desktop / supervisor / 自定义数据目录的环境变量，会让用例判定被带偏，先清干净。
+for (const key of [
+  'DSH_DESKTOP_PROFILE',
+  'DSH_INSTALL_DIR',
+  'DSH_NODE_EXECUTABLE',
+  'DSH_PLANBOX_SUPERVISOR',
+  'DSH_PLANBOX_DIR',
+  'DSH_AUTO_RESUME_DIR',
+]) {
   delete process.env[key];
 }
 
@@ -3560,7 +3568,6 @@ test('enabling auto-resume requires explicit cost acknowledgement', async () => 
 });
 
 test('legacy migration keeps a backup instead of silently deleting old data', () => {
-  if (process.platform === 'win32') return;
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'planbox-migrate-'));
   const legacy = path.join(home, '.dsh', 'auto-resume');
   const target = path.join(home, '.dsh', 'planbox');
@@ -3570,10 +3577,12 @@ test('legacy migration keeps a backup instead of silently deleting old data', ()
   fs.writeFileSync(path.join(target, 'pending.json'), JSON.stringify({ version: 1, items: [{ title: 'new' }] }));
 
   const plugin = path.resolve(import.meta.dirname, '..', 'index.js');
+  const pluginUrl = pathToFileURL(plugin).href;
   execFileSync(
     process.execPath,
-    ['--input-type=module', '-e', `const m = await import(${JSON.stringify(plugin)}); m.createStore();`],
-    { env: { ...process.env, HOME: home }, stdio: 'pipe' },
+    ['--input-type=module', '-e', `const m = await import(${JSON.stringify(pluginUrl)}); m.createStore();`],
+    // Windows 的 os.homedir() 读 USERPROFILE，不读 HOME，两个都要指到临时目录。
+    { env: { ...process.env, HOME: home, USERPROFILE: home }, stdio: 'pipe' },
   );
 
   const current = JSON.parse(fs.readFileSync(path.join(target, 'pending.json'), 'utf8'));
@@ -3584,6 +3593,19 @@ test('legacy migration keeps a backup instead of silently deleting old data', ()
   const backup = JSON.parse(fs.readFileSync(path.join(target, backups[0]), 'utf8'));
   assert.equal(backup.items[0].title, 'old', '旧数据不能丢');
   fs.rmSync(home, { recursive: true, force: true });
+});
+
+test('scrubSecrets covers PAT, AWS, Basic, env-var and Chinese credential shapes', () => {
+  const cases = [
+    ['github_pat_11ABCDEFG0123456789_abcdefghijklmnop', 'github_pat_***'],
+    ['AKIAIOSFODNN7EXAMPLE', 'AKIA***'],
+    ['Authorization: Basic dXNlcjpwYXNz', 'Authorization: Basic ***'],
+    ['GITHUB_TOKEN=ghp_abcdefgh', 'GITHUB_TOKEN=***'],
+    ['访问码：ABC123', '访问码：***'],
+  ];
+  for (const [input, expected] of cases) {
+    assert.equal(scrubSecrets(input), expected, input);
+  }
 });
 
 test('line scrubber catches tokens split across stream chunks', () => {

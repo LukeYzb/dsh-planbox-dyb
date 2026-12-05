@@ -21,6 +21,16 @@ const RULES = [
   [/(\bCookie:[^\n]*?[A-Za-z0-9_-]*(?:token|session|auth)=)[^;\s]+/gi, '$1***'],
   // JWT 形状
   [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, 'eyJ***'],
+  // GitHub 细粒度 PAT
+  [/\bgithub_pat_[A-Za-z0-9_]{20,}/g, 'github_pat_***'],
+  // AWS 访问密钥
+  [/\b(?:AKIA|ASIA|ABIA|ACCA)[A-Z0-9]{16}\b/g, 'AKIA***'],
+  // Basic 认证头（base64 里可能就是 用户名:密码）
+  [/(\bAuthorization\s*:\s*Basic\s+)[A-Za-z0-9+/=]{8,}/gi, '$1***'],
+  // 环境变量/配置里的 *_TOKEN= / *_SECRET= / *_API_KEY= / *_ACCESS_CODE= / *_PASSWORD=
+  [/(\b[A-Za-z0-9_]*(?:TOKEN|SECRET|API_?KEY|ACCESS_?CODE|PASSWORD)\s*=)[^\s"'<>]+/gi, '$1***'],
+  // 中文形态：访问码/口令/令牌/密码：xxx
+  [/((?:访问码|访问口令|口令|令牌|密码|密钥)\s*[:：=]\s*)[^\s"'<>]+/g, '$1***'],
 ];
 
 /**
