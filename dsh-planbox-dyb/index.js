@@ -1752,8 +1752,10 @@ const AUTO_MAX_ATTEMPTS = 2;
 const AUTO_SILENCE_MS = 60 * 1000;
 /** 自动重启前的倒计时提示时长。 */
 const AUTO_RESTART_NOTICE_MS = 60 * 1000;
-/** 空闲巡检间隔：20 秒，回答结束后能很快进入 30 秒倒计时。 */
+/** 空闲巡检间隔：20 秒，回答结束后能很快进入倒计时。 */
 const AUTO_TICK_MS = 20_000;
+/** 桥标记的存活时间：超过视为页面没接住，清掉重新计时。 */
+const BRIDGE_STALE_MS = 5 * 60 * 1000;
 
 /**
  * 当前宿主是不是 DSH Desktop。
@@ -1792,11 +1794,20 @@ function writeAutoRun(store, value) {
   }
 }
 
-/** 新进程启动时清掉上一轮桥重启的标记：否则新页面一读到 bridgeReady 就会再重启一次。 */
+/**
+ * 新进程启动时清掉上一轮遗留的重启状态。
+ * 只清 desktopBridge 不够：restartAt/requestedFingerprint 会跨进程存活，
+ * 新进程会认旧 deadline，可能在没弹确认卡的情况下二次重启。
+ * @param {object} store - 持久存储。
+ * @returns {boolean} 是否真的清掉了。
+ */
 export function clearStaleBridge(store) {
   const state = readAutoRun(store);
-  if (Number(state.desktopBridge ?? 0) === 0) return false;
-  writeAutoRun(store, { ...state, desktopBridge: 0 });
+  const bridge = Number(state.desktopBridge ?? 0);
+  const restartAt = Number(state.restartAt ?? 0);
+  const requested = typeof state.requestedFingerprint === 'string' ? state.requestedFingerprint : '';
+  if (bridge === 0 && restartAt === 0 && requested === '') return false;
+  writeAutoRun(store, { ...state, desktopBridge: 0, restartAt: 0, requestedFingerprint: '' });
   return true;
 }
 
@@ -1809,6 +1820,21 @@ export function cancelCountdownForActivity(store) {
   const state = readAutoRun(store);
   if (Number(state.restartAt ?? 0) === 0 && Number(state.desktopBridge ?? 0) === 0) return false;
   clearRestartWindow(store, state);
+  return true;
+}
+
+/**
+ * 重新打开「自动继续」开关时解除上一批的暂缓压制，否则 ack 会让自动重启永远失效。
+ * @param {object} store - 持久存储。
+ * @param {object} previous - 改动前的配置。
+ * @param {object} patch - 本次提交的字段。
+ * @returns {boolean} 是否真的解除了。
+ */
+export function releaseAckOnEnable(store, previous, patch) {
+  if (patch?.autoResume !== true || previous?.autoResume === true) return false;
+  const state = readAutoRun(store);
+  if (typeof state.ackFingerprint !== 'string' || state.ackFingerprint === '') return false;
+  writeAutoRun(store, { ...state, ackFingerprint: '' });
   return true;
 }
 
@@ -2183,7 +2209,13 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     return { action: 'pending' };
   }
   // 已经请求过重启、正等页面调桥：不要再起一轮倒计时，否则会反复写 desktopBridge。
-  if (Number(state.desktopBridge ?? 0) > 0) return { action: 'bridge-pending' };
+  const bridgeAt = Number(state.desktopBridge ?? 0);
+  if (bridgeAt > 0) {
+    // 桥没有回执：超过 5 分钟视为页面没接住（窗口关了/桥抛错），清掉后重新计时，
+    // 避免横幅永远停在「正在重启…」而用户点暂缓也无效。
+    if (now - bridgeAt < BRIDGE_STALE_MS) return { action: 'bridge-pending' };
+    writeAutoRun(store, { ...state, desktopBridge: 0 });
+  }
   // 启动时没等到会话（大 profile 启动慢）：这里补一次自动续跑。
   if (state.status === 'no-sessions') {
     await autoResumeOnBoot(ctx, store, options);
@@ -2546,13 +2578,15 @@ export function registerRoutes(ctx, store, connection) {
             });
           }
           const body = await request.json().catch(() => ({}));
+          const previous = store.config();
           // 字段级合并：只改开关不会清空关键词，反之亦然。
           const patch = {};
-          for (const key of ['autoResume', 'idleMinutes', 'keywords', 'excludeKeywords', 'scanAssistant']) {
+          for (const key of ['autoResume', 'idleMinutes', 'keywords', 'excludeKeywords', 'scanAssistant', 'injectPolicy']) {
             if (body !== null && typeof body === 'object' && Object.hasOwn(body, key)) patch[key] = body[key];
           }
           const config = store.saveConfig(patch);
           if (patch.autoResume === false) clearRestartWindow(store, readAutoRun(store));
+          releaseAckOnEnable(store, previous, patch);
           return json(200, { ok: true, config });
         } catch (error) {
           return json(400, { ok: false, message: String(error?.message ?? error) });
@@ -2722,6 +2756,7 @@ export function registerRoutes(ctx, store, connection) {
               ...state,
               restartAt: 0,
               requestedFingerprint: '',
+              desktopBridge: 0,
               ackFingerprint: armed !== '' ? armed : String(state.ackFingerprint ?? ''),
             });
             return json(200, { ok: true, action: 'cancel', autoResume: store.config().autoResume === true });
@@ -3245,7 +3280,7 @@ export function apply(ctx) {
       return () => clearTimeout(timer);
     }, 'planbox: auto-resume');
   }
-  // 巡检按 AUTO_TICK_MS 跑；倒计时开始后另挂一次性定时器，保证 30 秒承诺不会被巡检周期拖长。
+  // 巡检按 AUTO_TICK_MS 跑；倒计时开始后另挂一次性定时器，保证 60 秒倒计时不会被巡检周期拖长。
   ctx.effect(() => {
     let wake = null;
     const run = async () => {

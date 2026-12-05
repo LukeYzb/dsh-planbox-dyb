@@ -40,7 +40,7 @@
 
 `dismissed.json`：`{ "<sessionId>": <timestamp> }`。会话 `updatedAt` 超过该时间后忽略自动失效。
 
-`config.json`：`{ "version": 4, "keywords": [...], "excludeKeywords": [...] }`，由面板齿轮设置写入；空关键词回退默认触发词；触发/排除词支持最多 10 字间隔的模糊匹配。
+`config.json`：`{ "version": 5, "autoResume": false, "idleMinutes": 0, "injectPolicy": true, "scanAssistant": false, "keywords": [...], "excludeKeywords": [...] }`，由面板齿轮与 `/api/planbox/config` 字段级合并写入；空关键词回退默认触发词；触发/排除词支持最多 10 字间隔的模糊匹配。
 
 `undo.json`：最近 100 步忽略记录，每步保存被删除的登记项和忽略前状态；「全部忽略」不再二次确认，和单条忽略一样可撤回。
 
@@ -69,7 +69,7 @@
 1. **守护模式（推荐）**：`scripts/planbox-supervise.sh web` 设置 `DSH_PLANBOX_SUPERVISOR=1`，插件退出码 75 → 脚本拉起；
 2. **内置重启器**：普通 `dsh web` 启动时，插件拉起 `scripts/planbox-relaunch.mjs`，等旧进程退出后按原 argv/cwd/env 重启，日志写入 `~/.dsh/planbox/relaunch.log`。
 
-防循环与失败记录：`auto-run.json` 记录 `bootId`、`fingerprint`、`attempts`、`lastFailure`、`lastResumedAt`；同一进程只续跑一次，同一批任务最多自动重启 2 次，成功后进入 5 分钟静默期。
+防循环与失败记录：`auto-run.json` 记录 `bootId`、`fingerprint`、`attempts`、`lastFailure`、`lastResumedAt`、`desktopBridge`、`ackFingerprint`；同一进程只续跑一次，同一批任务最多自动重启 2 次，成功后进入 60 秒冷却期（仅对扫描类任务生效）。
 
 冲突避免：
 
