@@ -883,7 +883,7 @@ test('keyword config falls back to defaults when empty and normalizes custom wor
   assert.equal(custom.ok, true);
   assert.deepEqual(custom.config.keywords, ['自定义', 'CUSTOM']);
 
-  const switched = await postJson(routes, '/api/planbox/config', { autoResume: true });
+  const switched = await postJson(routes, '/api/planbox/config', { autoResume: true, costAck: true });
   assert.equal(switched.config.autoResume, true);
   assert.deepEqual(switched.config.keywords, ['自定义', 'CUSTOM'], '只改开关不应覆盖关键词');
 
