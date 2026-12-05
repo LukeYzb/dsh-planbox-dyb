@@ -11,6 +11,13 @@ import { scrubSecrets } from './redact.mjs';
 
 const logFile = path.join(os.homedir(), '.dsh', 'planbox', 'relaunch.log');
 
+// 数据目录可能还没建（自定义 HOME / 首次运行）：先补上，别让日志静默丢掉。
+try {
+  fs.mkdirSync(path.dirname(logFile), { recursive: true, mode: 0o700 });
+} catch {
+  /* 建不出来时 log() 自己会吞掉写入错误 */
+}
+
 // 超过 1MB 先轮转一次，避免探针/频繁重启把日志撑大。
 try {
   if (fs.statSync(logFile).size > 1_000_000) fs.renameSync(logFile, `${logFile}.1`);

@@ -148,7 +148,7 @@
 - 反证：`relaunch.log` 全程无新增「已拉起」行（最后一次是 16:01:57 旧代码的裸 spawn）；重启后 boot 自动续跑 `status=done, resumed=1`；
 - 测试：189 项全绿（宿主 131 / 客户端 35 / 生命周期 19 + 4，Windows 下 2 项 POSIX 跳过）；
 - 已修并随本机验证：读不到会话时不再把队列当「已推进」消费；`renameSync` 对 EPERM/EBUSY 重试；重启器改为等 `spawn` 事件再记「已拉起」；终止分支清理倒计时；
-- 已知未修：`*.sh` 仍按 CRLF 打包（macOS/Linux supervisor 会 bad interpreter）；`relaunch.log` 在数据目录不存在时静默丢日志；Desktop 外的 CLI 路径未在本轮复验。
+- 打包与日志：`*.sh` 已随 `.gitattributes`（`*.sh text eol=lf`）修复，重新打出的 0.9.0 tarball 共 23 个文件、`planbox-supervise.sh` 的 CR 计数为 0；`relaunch.log` 改为写前先建数据目录（实测空 HOME 下仍能落盘 4 行、退出码 4）；Desktop 外的 CLI 路径未在本轮复验。
 
 ### 2026-12-06 自动重启全链路实测（Windows Desktop）
 
