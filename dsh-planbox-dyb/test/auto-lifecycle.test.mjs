@@ -717,6 +717,27 @@ test('manual-only queue does not trigger an automatic restart', async () => {
   assert.equal(store.queue().length, 1, '手动任务原样保留');
 });
 
+test('a manually registered task without a source field is still excluded', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  // 面板登记的真实形状：只有 origin=manual，没有 source/updatedAt。
+  store.add({ origin: 'manual', sessionId: 'm3', title: '插件开发', anchor: { turn: 3, seq: 9 } });
+  const items = store.queue();
+  const exits = [];
+
+  const result = await autoRestartTick({}, store, {
+    now: 10_000_000,
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    exit: (code) => exits.push(code),
+  });
+
+  assert.equal(result.action, 'manual-only');
+  assert.deepEqual(exits, []);
+  assert.equal(store.queue().length, 1);
+});
+
 test('boot auto-resume skips manual tasks', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
