@@ -14,6 +14,7 @@ import {
   autoRestartTick,
   classifyAnchors,
   clearStaleBridge,
+  releaseAckOnEnable,
   cancelCountdownForActivity,
   collectPending,
   createStore,
@@ -3474,8 +3475,48 @@ test('desktop host hands the restart to the client bridge instead of exiting', a
 test('clearStaleBridge drops the bridge flag left by the previous process', () => {
   const store = tempStore();
   const file = path.join(store.dataDir, 'auto-run.json');
-  fs.writeFileSync(file, JSON.stringify({ restartAt: 0, desktopBridge: 1796488049586 }), 'utf8');
+  fs.writeFileSync(
+    file,
+    JSON.stringify({ restartAt: 10_000_123, requestedFingerprint: 'fp-old', desktopBridge: 1796488049586 }),
+    'utf8',
+  );
   assert.equal(clearStaleBridge(store), true);
-  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).desktopBridge, 0);
+  const state = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(state.desktopBridge, 0);
+  assert.equal(state.restartAt, 0, '跨进程的旧 deadline 也要清掉');
+  assert.equal(state.requestedFingerprint, '');
   assert.equal(clearStaleBridge(store), false, '没有标记时不做写盘');
+});
+
+test('a stale desktopBridge is cleared so the countdown can restart', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [{ id: 'queue:s1', source: 'queue', sessionId: 's1', updatedAt: 1, anchor: { seq: 1 } }];
+  const autoRun = path.join(store.dataDir, 'auto-run.json');
+  fs.writeFileSync(autoRun, JSON.stringify({ desktopBridge: 10_000_000 - 6 * 60 * 1000 }), 'utf8');
+
+  const result = await autoRestartTick({}, store, {
+    now: 10_000_000,
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    exit: () => {},
+  });
+
+  assert.equal(result.action, 'countdown', '陈旧桥标记不能把巡检永久卡住');
+  const state = JSON.parse(fs.readFileSync(autoRun, 'utf8'));
+  assert.ok(Number(state.restartAt) > 10_000_000);
+});
+
+test('re-enabling auto-resume releases the suppressed batch', () => {
+  const store = tempStore();
+  const autoRun = path.join(store.dataDir, 'auto-run.json');
+  fs.writeFileSync(autoRun, JSON.stringify({ ackFingerprint: 'fp-acked' }), 'utf8');
+
+  assert.equal(releaseAckOnEnable(store, { autoResume: false }, { autoResume: true }), true);
+  assert.equal(JSON.parse(fs.readFileSync(autoRun, 'utf8')).ackFingerprint, '');
+
+  fs.writeFileSync(autoRun, JSON.stringify({ ackFingerprint: 'fp-acked' }), 'utf8');
+  assert.equal(releaseAckOnEnable(store, { autoResume: true }, { autoResume: true }), false, '已经是开的就不动');
+  assert.equal(JSON.parse(fs.readFileSync(autoRun, 'utf8')).ackFingerprint, 'fp-acked');
 });

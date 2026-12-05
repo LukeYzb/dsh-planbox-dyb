@@ -45,7 +45,7 @@
 - [x] 加 `keywords`：`dsh`, `dsh-plugin`, `deepseek-harness`, `plan`, `resume`
 - [x] 加 `engines`（Node ≥ 20）
 - [x] `files` 包含 `LICENSE` / `README.md`，不包含测试、临时文件
-- [x] `npm pack --dry-run` 检查 tarball 内容（0.9.0：14 个文件 / 579.7 kB；0.8.7：313.2 kB）
+- [x] `npm pack --dry-run` 检查 tarball 内容（0.9.0：23 个文件 / 约 1.45 MB；0.8.7：313.2 kB）
 
 ### 安装与运行
 
@@ -137,7 +137,7 @@
 - 专家评审：首轮 5 位专家 NO-GO；已修复 `/locate` 未知状态、撤回空步、恢复 missing id、缓存刷新、权限与截图缺口；最终候选仍待 Mac UI 和发布前 delta 复核；
 - Windows UI 走查通过（2026-12-04）：设置保存、单条/全部忽略撤回、撤回中提示、缺失徽标、无成功提示；
 - 安全收口：模型不暴露 `planbox_resume`；启动/迁移时 best-effort 收紧目录与文件权限；旧配置迁移到 `version: 2`；
-- tarball 0.9.0：14 个文件、579.7 kB；工作区临时目录干净 `npm install` 成功，版本 0.9.0 且 6 张截图资源存在；DSH 空 profile 最终安装待 Mac UI 前复验；
+- tarball 0.9.0：23 个文件、约 1.45 MB；工作区临时目录干净 `npm install` 成功，版本 0.9.0 且 6 张截图资源存在；DSH 空 profile 最终安装待 Mac UI 前复验；
 - 当前截图为 0.9.0 中英各三张示意图（含「加入计划任务」），仍不是真实 UI；市场发布时保留“示意图”标注。
 
 ### 2026-12-06 Windows Desktop 复验（受控重启）
