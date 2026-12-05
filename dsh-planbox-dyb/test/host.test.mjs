@@ -2536,7 +2536,7 @@ test('unreadable events are classified apart from advanced items', async () => {
 test('boot auto-resume keeps queue items when a session is unreadable', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
-  store.add({ sessionId: 'x', title: '读不到也要留着', prompt: '继续', origin: 'manual' });
+  store.add({ sessionId: 'x', title: '读不到也要留着', prompt: '继续', origin: 'model' });
   const items = store.queue();
   assert.equal(items.length, 1);
 
@@ -2561,7 +2561,7 @@ test('boot auto-resume keeps queue items when a session is unreadable', async ()
 test('idle tick never settles or restarts on unreadable sessions', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
-  store.add({ sessionId: 'y', title: '读不到', prompt: '继续', origin: 'manual' });
+  store.add({ sessionId: 'y', title: '读不到', prompt: '继续', origin: 'model' });
   const items = store.queue();
   const exits = [];
 
@@ -2865,10 +2865,10 @@ test('auto restart respects the attempt cap and silence window', async () => {
   assert.equal(silent.action, 'silence');
 });
 
-test('manual queue items ignore the post-resume cooldown', async () => {
+test('model queue items ignore the post-resume cooldown', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
-  store.add({ sessionId: 'q1', title: '手动登记', prompt: '继续', origin: 'manual' });
+  store.add({ sessionId: 'q1', title: '模型登记', prompt: '继续', origin: 'model' });
   const items = store.queue();
   assert.equal(items.length, 1);
   fs.writeFileSync(
@@ -2885,7 +2885,7 @@ test('manual queue items ignore the post-resume cooldown', async () => {
     exit: () => {},
   });
 
-  assert.equal(result.action, 'countdown', '手动任务不能被冷却挡住');
+  assert.equal(result.action, 'countdown', '模型登记的任务不能被冷却挡住');
 });
 
 test('boot auto-resume records failures and the ack route clears them', async () => {

@@ -1978,7 +1978,7 @@ export function autoNoticeVisible(auto) {
  * @returns {boolean} 是否参与自动链路。
  */
 export function autoEligible(item) {
-  return !(item?.source === 'queue' && item?.origin !== 'model');
+  return item?.origin !== 'manual';
 }
 
 /** 待续任务指纹：id + updatedAt，用来避免同一批任务反复重启。 */
