@@ -3276,7 +3276,7 @@ test('idle restart waits the notice window before acting', async () => {
   assert.deepEqual(exits, [0]);
 });
 
-test('restart route can fire now or cancel and switch off', async () => {
+test('restart route can fire now or postpone the batch without switching off', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
   const exits = [];
