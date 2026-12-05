@@ -6,7 +6,7 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 
 **状态：`0.8.7` 是 npm latest；`0.9.0` 是当前发布候选（自动继续开关已合入，等待实机验收）。** 插件目录为 `dsh-planbox-dyb/`；最终从 `main` 打包发布。
 
-**平台**：宿主 Windows / macOS；客户端为 DSH Web。Linux 与 iOS/iPadOS 未实机验证，不再作为兼容承诺。
+**平台**：宿主 Windows 桌面端；客户端为 DSH Web（Windows 桌面端 / Mac 浏览器）。macOS 宿主未做当前版本验证；Linux 与 iOS/iPadOS 未实机验证，不再作为兼容承诺。
 
 ## 它做什么 / 不做什么
 
@@ -116,7 +116,7 @@ git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3
 
 **Status:** `0.8.7` is published; `0.9.0` is the active validation branch (not published).
 
-**Platform:** host on Windows and macOS; client is DSH Web. Linux and iOS/iPadOS are not claimed as verified platforms.
+**Platform:** host on Windows desktop; client is DSH Web (Windows desktop / Mac browser). macOS hosts are not verified for this version. Linux and iOS/iPadOS are not claimed as verified platforms.
 
 ### What it does / does not do
 
