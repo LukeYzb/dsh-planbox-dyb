@@ -1239,3 +1239,13 @@ test('restart countdown banner offers restart now and cancel', () => {
   const labels = banner.children.slice(1).map((button) => button.children[0]);
   assert.deepEqual(labels, ['autoRestartNow', 'autoRestartCancel']);
 });
+
+test('stale-boot comparison retires only older tabs', () => {
+  const module = loadForRender(source);
+  const { isStaleBoot } = module.__test;
+  assert.equal(isStaleBoot('100:1000', '200:2000'), true, '旧进程应判为过期');
+  assert.equal(isStaleBoot('200:2000', '200:2000'), false, '同一进程不算过期');
+  assert.equal(isStaleBoot('300:3000', '200:2000'), false, '新页不应被旧广播关掉');
+  assert.equal(isStaleBoot('', '200:2000'), false, '未知 bootId 不误伤');
+  assert.equal(isStaleBoot('100:abc', '200:2000'), false, '无效时间戳不误伤');
+});

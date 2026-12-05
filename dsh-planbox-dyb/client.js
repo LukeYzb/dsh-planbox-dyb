@@ -506,6 +506,8 @@ window.__ModuleLoader__.load({
 		// 自动重启后关闭旧标签页：新进程广播自己的 bootId，旧 bootId 的标签页自行退出。
 		const BOOT_CHANNEL = "dsh-planbox-dyb:boot";
 		let hostBootId = "";
+		// 本页第一次看到的 bootId；之后若连到更新的进程，说明本页是重启前的旧标签页。
+		let initialBootId = "";
 		let bootChannel = null;
 
 		/** 把时间戳格式化成「MM-DD HH:MM」；无效值返回空串。 */
@@ -1787,6 +1789,10 @@ window.__ModuleLoader__.load({
 							lastAuto: data.lastAuto ?? null,
 							restartAt: Number(data.restartAt) || 0,
 						});
+						if (typeof data.bootId === "string" && data.bootId !== "") {
+							if (initialBootId === "") initialBootId = data.bootId;
+							else if (isStaleBoot(initialBootId, data.bootId)) retireStaleTab();
+						}
 						announceBoot(data.bootId);
 						setAutoFailures(
 							Object.fromEntries(
