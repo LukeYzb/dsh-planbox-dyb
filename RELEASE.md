@@ -150,6 +150,12 @@
 - 已修并随本机验证：读不到会话时不再把队列当「已推进」消费；`renameSync` 对 EPERM/EBUSY 重试；重启器改为等 `spawn` 事件再记「已拉起」；终止分支清理倒计时；
 - 打包与日志：`*.sh` 已随 `.gitattributes`（`*.sh text eol=lf`）修复，重新打出的 0.9.0 tarball 共 23 个文件、`planbox-supervise.sh` 的 CR 计数为 0；`relaunch.log` 改为写前先建数据目录（实测空 HOME 下仍能落盘 4 行、退出码 4）；Desktop 外的 CLI 路径未在本轮复验。
 
+### 2026-12-06 macOS 旧标签页关闭实测（用户确认）
+
+- 触发：内置重启器手动重启（`等待旧进程 99573 退出` → `已拉起 pid=99799`）；
+- 结果：重启后旧标签页**自动关闭**，新进程 bootId 正常、启动续跑 `resumed=1`；
+- 说明：`window.close()` 对脚本打开的标签页有效；若浏览器拒绝关闭，仍保留「DSH 已重启，此标签页已失效」遮罩兜底。
+
 ### 2026-12-06 自动重启全链路实测（Windows Desktop）
 
 同一台机器，tick 日志（`harness.log`）记录到的完整序列：
