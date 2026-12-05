@@ -529,20 +529,40 @@ window.__ModuleLoader__.load({
 			return bootStartedAt(mine) > 0 && bootStartedAt(theirs) > bootStartedAt(mine);
 		}
 
-		/** 旧标签页尝试关闭；浏览器拒绝关闭时给出全屏提示。 */
+		/**
+		 * 桌面端不能自己调 window.close()：Electron 会真的关掉整个窗口。
+		 * Web 下才尝试关闭标签页（浏览器通常拒绝非脚本打开的窗口，随后退回全屏提示）。
+		 * @param {Function | null} bridge - 桌面受控重启桥；null 表示 Web / CLI。
+		 * @returns {boolean} 是否尝试关闭。
+		 */
+		function shouldCloseStaleTab(bridge) {
+			return bridge === null;
+		}
+
+		/** 旧标签页尝试关闭；关不掉时给出全屏提示（中英双语，兼容两种界面语言）。 */
 		function retireStaleTab() {
-			try {
-				window.close();
-			} catch {
-				/* 浏览器可能拒绝关闭 */
+			const desktop = !shouldCloseStaleTab(desktopRestartBridge());
+			if (!desktop) {
+				try {
+					window.close();
+				} catch {
+					/* 浏览器可能拒绝关闭 */
+				}
 			}
 			try {
 				if (document.querySelector("[data-planbox-stale]") !== null) return;
 				const overlay = document.createElement("div");
 				overlay.setAttribute("data-planbox-stale", "1");
-				overlay.textContent = "DSH 已重启，此标签页已失效，请关闭。";
 				overlay.style.cssText =
-					"position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.85);color:#fff;font:14px/1.6 system-ui,sans-serif;";
+					"position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;gap:6px;align-items:center;justify-content:center;background:rgba(0,0,0,.85);color:#fff;font:14px/1.6 system-ui,sans-serif;text-align:center;padding:24px;";
+				const zh = document.createElement("div");
+				zh.textContent = desktop ? "DSH 已重启，此窗口已失效。" : "DSH 已重启，此标签页已失效，请关闭。";
+				const en = document.createElement("div");
+				en.textContent = desktop
+					? "DSH restarted — this window is stale."
+					: "DSH restarted — this tab is stale, please close it.";
+				en.style.cssText = "opacity:.72;font-size:12px;";
+				overlay.append(zh, en);
 				document.body.appendChild(overlay);
 			} catch {
 				/* 忽略 */
@@ -2602,6 +2622,7 @@ window.__ModuleLoader__.load({
 				anchorText,
 				revealTurn,
 				resolveConversationRoot,
+				shouldCloseStaleTab,
 				scrollTurnStart,
 				nudgeTurnRail,
 				nextStep,
