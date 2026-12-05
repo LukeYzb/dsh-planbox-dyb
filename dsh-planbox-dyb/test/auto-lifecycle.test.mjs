@@ -228,6 +228,29 @@ test('a boot with no sessions stays retryable for the same bootId', async () => 
   assert.equal(readAuto(store).status, 'done');
 });
 
+test('concurrent boot calls share one execution for the same bootId', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const item = { id: 'scan:concurrent', sessionId: 'concurrent', source: 'scan', updatedAt: 1 };
+  let resumeCalls = 0;
+  const options = {
+    bootId: 'same-boot',
+    pending: { items: [item] },
+    resumable: [item],
+    resume: async (_ctx, _store, input) => {
+      resumeCalls += 1;
+      return { resumed: input.ids.length, failed: 0, results: input.ids.map((id) => ({ id, ok: true })) };
+    },
+  };
+  const ctx = fakeCtx([]);
+  const [first, second] = await Promise.all([
+    autoResumeOnBoot(ctx, store, options),
+    autoResumeOnBoot(ctx, store, options),
+  ]);
+  assert.equal(resumeCalls, 1);
+  assert.deepEqual(first, second);
+});
+
 test('boot auto-resume treats an empty pending list as done without resuming', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });

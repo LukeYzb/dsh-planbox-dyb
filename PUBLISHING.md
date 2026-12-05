@@ -40,7 +40,7 @@ name: <owner>/<repo>
 category: workflow
 description:
   en: 'Plan-task inbox for DSH: register work before a restart, then review and restore it after.'
-  zh: 'DSH 计划任务收件箱：重启前登记、重启后人工审核并人工恢复中断任务；不自动续跑。'
+  zh: 'DSH 计划任务收件箱：重启前登记、重启后审核并恢复中断任务。自动继续默认关闭；开启后会空闲重启、重启后续跑，并可能产生模型调用费用。'
 ```
 
 > 描述里含 `: `（冒号+空格）必须加引号，否则 YAML 解析失败。
@@ -77,7 +77,7 @@ console.log('ok');
 
 插件没有按操作系统分支的代码：宿主半只用 `os.homedir()`、`path` 等可移植 API，客户端半是普通 Web 组件。
 
-- **Windows / macOS 宿主**：同一份 npm 包；Linux 未实机验证，不作兼容承诺；源码安装时 Windows 用 `install-target.ps1`，其余用 `apply-profile.mjs`；
+- **Windows 桌面端宿主**：同一份 npm 包；客户端为 DSH Web（Mac 浏览器已由用户验证）。macOS 宿主与 Linux 未实机验证，不作兼容承诺；源码安装时 Windows 用 `install-target.ps1`，其余用 `apply-profile.mjs`；
 - **客户端**：DSH Web；iOS/iPadOS 未实机验证，不作兼容承诺；
 - **DSH 版本**：`engines.dsh` 已声明；低版本缺失的接口有降级（composer 接口不可用时「建议」退化为复制到剪贴板）。
 

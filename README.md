@@ -6,7 +6,7 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 
 **状态：`0.8.7` 是 npm latest；`0.9.0` 是当前发布候选（自动继续开关已合入，等待实机验收）。** 插件目录为 `dsh-planbox-dyb/`；最终从 `main` 打包发布。
 
-**平台**：宿主 Windows / macOS；客户端为 DSH Web。Linux 与 iOS/iPadOS 未实机验证，不再作为兼容承诺。
+**平台**：宿主 Windows 桌面端；客户端为 DSH Web（Windows 桌面端 / Mac 浏览器）。macOS 宿主未做当前版本验证；Linux 与 iOS/iPadOS 未实机验证，不再作为兼容承诺。
 
 ## 它做什么 / 不做什么
 
@@ -72,23 +72,25 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 
 | 分支 | 用途 | 当前版本 |
 |---|---|---|
-| `main` | **唯一长期分支**：开发、验证、发布都在这条线上 | 0.9.0 |
+| `0.9.0` | **当前开发/验证分支**：Windows、macOS 和发布候选都在这条线上 | 0.9.0 |
+| `main` | 发布分支：0.9.0 验收通过后同步，最终打 tag/发布 | 0.9.0 候选 |
 
-- 功能改动走短命分支（如 `feat/<主题>`），测试通过后合回 `main`；
-- Windows 与 macOS 实机验证都直接在 `main` 上做，结果记录到 `RELEASE.md`；
-- 发布从 `main` 打 `vX.Y.Z` tag 并打包；
+- 功能改动走短命分支（如 `feat/<主题>`），测试通过后合回 `0.9.0`；
+- Windows 与 macOS 实机验证都直接在 `0.9.0` 上做，结果记录到 `RELEASE.md`；
+- 验收通过后把 `0.9.0` 同步到 `main`，从 `main` 打 `vX.Y.Z` tag 并发布；
 - 已删除的历史分支（`snbc_win`、`mac`、`release/0.9.0`、`publish`）保留在 `archive/*` 标签中。
 
 ## 取代码
 
 ```bash
-git clone --branch main git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
+git clone --branch 0.9.0 git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
 cd dsh-planbox-dyb
 ```
 
-功能改动在 `main` 上开短命分支：
+功能改动在 `0.9.0` 上开短命分支：
 
 ```bash
+git switch 0.9.0
 git switch -c feat/<主题>
 ```
 
@@ -106,15 +108,15 @@ git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3
 
 ## 与市面自动方案的关系
 
-自动派（`dsh-restart-resume`、`dsh-recovery-resume`、`dsh-client-auto-continue`）追求零点击；本插件是**人工审核派**，适合“重启后先看一眼再决定继续哪个”的场景。两者可以共存：自动续跑过的会话不会再出现在「中断」；「中断恢复」投递前会复核运行状态和会话尾部，已继续的会跳过，不会重复发。
+自动派（`dsh-restart-resume`、`dsh-recovery-resume`、`dsh-client-auto-continue`）追求零点击；本插件默认人工审核，0.9.0 提供可关闭的「自动继续」选项（默认关闭）。两者可以共存：检测到其它续跑插件时本插件自动继续停用，避免重复续跑。
 
 ## English
 
 **PlanBox** is a DSH plugin that turns unfinished work from before a restart into reviewable plan tasks. It combines model registration, fallback scanning, and interrupted-turn detection; you review the details, fill a continuation suggestion, resume, or dismiss from the sidebar.
 
-**Status:** `0.8.7` is published; `0.9.0` is a release candidate on `main` (not published).
+**Status:** `0.8.7` is published; `0.9.0` is the active validation branch (not published).
 
-**Platform:** host on Windows and macOS; client is DSH Web. Linux and iOS/iPadOS are not claimed as verified platforms.
+**Platform:** host on Windows desktop; client is DSH Web (Windows desktop / Mac browser). macOS hosts are not verified for this version. Linux and iOS/iPadOS are not claimed as verified platforms.
 
 ### What it does / does not do
 
