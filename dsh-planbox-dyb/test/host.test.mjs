@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { execFileSync } from 'node:child_process';
-import { scrubSecrets } from '../scripts/redact.mjs';
+import { createLineScrubber, scrubSecrets } from '../scripts/redact.mjs';
 
 import {
   abnormalWindowMs,
@@ -3584,4 +3584,31 @@ test('legacy migration keeps a backup instead of silently deleting old data', ()
   const backup = JSON.parse(fs.readFileSync(path.join(target, backups[0]), 'utf8'));
   assert.equal(backup.items[0].title, 'old', '旧数据不能丢');
   fs.rmSync(home, { recursive: true, force: true });
+});
+
+test('line scrubber catches tokens split across stream chunks', () => {
+  let output = '';
+  const scrubber = createLineScrubber((text) => {
+    output += text;
+  });
+  scrubber.push('dsh web: http://127.0.0.1:3080/?tok');
+  scrubber.push('en=SECRET123456\n');
+  scrubber.push('tail: ?token=SECRET123456');
+  scrubber.flush();
+  assert.equal(output.includes('SECRET123456'), false);
+  assert.ok(output.includes('token=***'));
+});
+
+test('redaction covers command-line, header, colon and JWT shapes', () => {
+  const text = [
+    'run --token abcdef123456',
+    'token: zzzz11112222',
+    'Cookie: dsh_token=cookieSECRET; path=/',
+    'jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signature123',
+  ].join('\n');
+  const out = scrubSecrets(text);
+  assert.equal(out.includes('abcdef123456'), false);
+  assert.equal(out.includes('zzzz11112222'), false);
+  assert.equal(out.includes('cookieSECRET'), false);
+  assert.equal(out.includes('eyJhbGciOiJIUzI1NiJ9'), false);
 });
