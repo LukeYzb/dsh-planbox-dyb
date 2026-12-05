@@ -9,7 +9,12 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { scrubSecrets } from './redact.mjs';
 
-const logFile = path.join(os.homedir(), '.dsh', 'planbox', 'relaunch.log');
+// 与宿主保持一致的数据目录解析：自定义 DSH_PLANBOX_DIR 时日志不能写回真实 HOME。
+const dataDir =
+  process.env.DSH_PLANBOX_DIR ??
+  process.env.DSH_AUTO_RESUME_DIR ??
+  path.join(os.homedir(), '.dsh', 'planbox');
+const logFile = path.join(dataDir, 'relaunch.log');
 
 // 数据目录可能还没建（自定义 HOME / 首次运行）：先补上，别让日志静默丢掉。
 try {

@@ -2468,11 +2468,14 @@ function armRestartPrompt(ctx, store, fingerprint, items, options = {}) {
       questions: [
         {
           id: 'planbox-restart',
-          header: '计划任务',
-          question: `将在 ${minutes} 分钟后自动重启 DSH（${items.length} 条待续任务）。现在重启，还是暂缓这一次？`,
+          header: '计划任务 / PlanBox',
+          // 宿主不知道界面语言：这里中英并列，避免 EN 用户只看到中文。
+          question:
+            `将在 ${minutes} 分钟后自动重启 DSH（${items.length} 条待续任务）。现在重启，还是暂缓这一次？\n` +
+            `DSH will restart automatically in ${minutes} minute(s) (${items.length} pending). Restart now, or defer this batch?`,
           options: [
-            { label: '确认', description: '立即重启并在启动后自动续跑' },
-            { label: '暂缓', description: '这次不重启，任务保留' },
+            { label: '确认 / Confirm', description: '立即重启并在启动后自动续跑 / Restart now and resume after boot' },
+            { label: '暂缓 / Defer', description: '这次不重启，任务保留 / Skip this batch, keep the tasks' },
           ],
         },
       ],
@@ -2482,12 +2485,12 @@ function armRestartPrompt(ctx, store, fingerprint, items, options = {}) {
     .then((answer) => {
       if (restartPrompt === null || restartPrompt.fingerprint !== fingerprint) return;
       const picked = answer?.answers?.find((entry) => entry?.id === 'planbox-restart')?.selected ?? [];
-      if (picked.includes('确认')) {
+      if (picked.includes('确认') || picked.includes('确认 / Confirm')) {
         abortRestartPrompt();
         void performAutoRestart(ctx, store, readAutoRun(store), { ...options, fingerprint });
         return;
       }
-      if (picked.includes('暂缓') || picked.includes('取消')) {
+      if (picked.includes('暂缓') || picked.includes('暂缓 / Defer') || picked.includes('取消')) {
         abortRestartPrompt();
         const current = readAutoRun(store);
         writeAutoRun(store, {

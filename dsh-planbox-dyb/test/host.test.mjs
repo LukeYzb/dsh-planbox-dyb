@@ -3238,10 +3238,9 @@ test('relaunch log redaction hides URL tokens and key shapes', () => {
   assert.equal(scrubSecrets(null), '');
 });
 
-test('relauncher writes a redacted log under HOME', () => {
-  if (process.platform === 'win32') return;
+test('relauncher writes a redacted log under the configured data dir', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'planbox-relaunch-'));
-  const dir = path.join(home, '.dsh', 'planbox');
+  const dir = path.join(home, 'custom-data');
   fs.mkdirSync(dir, { recursive: true });
   const script = path.resolve(import.meta.dirname, '..', 'scripts', 'planbox-relaunch.mjs');
   const childScript = 'console.log("dsh web: http://127.0.0.1:3080/?token=SECRET123")';
@@ -3252,6 +3251,7 @@ test('relauncher writes a redacted log under HOME', () => {
       env: {
         ...process.env,
         HOME: home,
+        DSH_PLANBOX_DIR: dir,
         PLANBOX_RELAUNCH_PID: '999999',
         PLANBOX_RELAUNCH_ARGV: JSON.stringify([process.execPath, '-e', childScript]),
         PLANBOX_RELAUNCH_CWD: home,
@@ -3262,7 +3262,9 @@ test('relauncher writes a redacted log under HOME', () => {
   const log = fs.readFileSync(path.join(dir, 'relaunch.log'), 'utf8');
   assert.equal(log.includes('SECRET123'), false);
   assert.ok(log.includes('token=***'));
-  assert.equal(fs.statSync(path.join(dir, 'relaunch.log')).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') {
+    assert.equal(fs.statSync(path.join(dir, 'relaunch.log')).mode & 0o777, 0o600);
+  }
   fs.rmSync(home, { recursive: true, force: true });
 });
 
