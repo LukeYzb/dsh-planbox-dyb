@@ -1,0 +1,19 @@
+{
+  "version": 5,
+  "autoResume": true,
+  "idleMinutes": 1,
+  "injectPolicy": true,
+  "keywords": [
+    "重启后继续",
+    "重启后复验",
+    "重启后验证",
+    "重启后检查",
+    "重启后测试",
+    "重启后核对",
+    "重启完继续",
+    "重启后再试",
+    "resume after restart",
+    "continue after restart"
+  ],
+  "excludeKeywords": []
+}
