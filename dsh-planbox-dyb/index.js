@@ -2321,7 +2321,7 @@ function abortRestartPrompt() {
 
 /**
  * 倒计时开始的同时挂一张确认卡（不阻塞倒计时）：
- * 确认 → 立刻重启；取消 → 压住这一批；不选 → 到点照常重启。
+ * 确认 → 立刻重启；暂缓 → 压住这一批；不选 → 到点照常重启。
  * @param {object} ctx - 宿主上下文。
  * @param {ReturnType<typeof createStore>} store - 持久存储。
  * @param {string} fingerprint - 这一批任务的指纹。
@@ -2353,10 +2353,10 @@ function armRestartPrompt(ctx, store, fingerprint, items, options = {}) {
         {
           id: 'planbox-restart',
           header: '计划任务',
-          question: `将在 ${minutes} 分钟后自动重启 DSH（${items.length} 条待续任务）。现在重启，还是取消这一次？`,
+          question: `将在 ${minutes} 分钟后自动重启 DSH（${items.length} 条待续任务）。现在重启，还是暂缓这一次？`,
           options: [
             { label: '确认', description: '立即重启并在启动后自动续跑' },
-            { label: '取消', description: '这次不重启，任务保留' },
+            { label: '暂缓', description: '这次不重启，任务保留' },
           ],
         },
       ],
@@ -2371,7 +2371,7 @@ function armRestartPrompt(ctx, store, fingerprint, items, options = {}) {
         void performAutoRestart(ctx, store, readAutoRun(store), { ...options, fingerprint });
         return;
       }
-      if (picked.includes('取消')) {
+      if (picked.includes('暂缓') || picked.includes('取消')) {
         abortRestartPrompt();
         const current = readAutoRun(store);
         writeAutoRun(store, {
@@ -2715,7 +2715,7 @@ export function registerRoutes(ctx, store, connection) {
           if (action === '') return json(400, { ok: false, message: 'action 必须是 now 或 cancel' });
           const state = readAutoRun(store);
           if (action === 'cancel') {
-            // 取消只压住「这一批」：清倒计时并把指纹记进 ack，避免 20 秒后又弹；
+            // 暂缓只压住「这一批」：清倒计时并把指纹记进 ack，避免 20 秒后又弹；
             // 总开关保持开启，用户不必再去手动打开。
             const armed = String(state.requestedFingerprint ?? '');
             writeAutoRun(store, {
