@@ -2336,6 +2336,7 @@ test('auto restart prefers supervisor and fires once per fingerprint', async () 
     listed: { items: [{ running: false, updatedAt: 1 }] },
     pending: { items },
     resumable: items,
+    noticeMs: 0,
     exit: (code) => exits.push(code),
   };
 
@@ -2365,6 +2366,7 @@ test('auto restart falls back to the builtin relauncher', async () => {
     listed: { items: [{ running: false, updatedAt: 1 }] },
     pending,
     resumable: pending.items,
+    noticeMs: 0,
     exit: (code) => exits.push(code),
     spawnRelaunch: () => {
       spawned += 1;
@@ -2389,6 +2391,7 @@ test('auto restart stops when no restart path is available', async () => {
     listed: { items: [{ running: false, updatedAt: 1 }] },
     pending: { items: [{ id: 'scan:c1', updatedAt: 3 }] },
     resumable: [{ id: 'scan:c1', updatedAt: 3 }],
+    noticeMs: 0,
     exit: (code) => exits.push(code),
     spawnRelaunch: () => false,
   });
@@ -2686,6 +2689,7 @@ test('failed boot resume still allows one restart attempt before the cap', async
     listed: { items: [{ running: false, updatedAt: 1 }] },
     pending: { items },
     resumable: items,
+    noticeMs: 0,
     exit: (code) => exits.push(code),
     spawnRelaunch: () => true,
   });
@@ -2955,4 +2959,87 @@ test('injectPolicy defaults on and can be turned off', () => {
   const store = tempStore();
   store.saveConfig({ injectPolicy: false });
   assert.equal(store.config().injectPolicy, false);
+});
+
+test('idle restart waits 30 seconds before acting', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [{ id: 'scan:w', source: 'scan', sessionId: 'w', updatedAt: 5 }];
+  const exits = [];
+  const base = {
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    exit: (code) => exits.push(code),
+    spawnRelaunch: () => true,
+  };
+
+  const first = await autoRestartTick({}, store, { ...base, now: 10_000_000 });
+  assert.equal(first.action, 'countdown');
+  assert.deepEqual(exits, [], '倒计时期间不能退出');
+  const saved = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
+  assert.ok(saved.restartAt > 10_000_000);
+
+  const second = await autoRestartTick({}, store, { ...base, now: 10_000_000 + 29_000 });
+  assert.equal(second.action, 'countdown');
+
+  const third = await autoRestartTick({}, store, { ...base, now: 10_000_000 + 31_000 });
+  assert.equal(third.action, 'restart-builtin');
+  assert.deepEqual(exits, [0]);
+});
+
+test('restart route can fire now or cancel and switch off', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const exits = [];
+  const ctx = {
+    get(name) {
+      return name === 'appExit' ? (code) => exits.push(code) : undefined;
+    },
+  };
+  const routes = new Map();
+  registerRoutes(ctx, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  const handler = routes.get('/api/planbox/restart');
+  const post = (body) =>
+    handler.fetch(
+      new Request('http://localhost/api/planbox/restart', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    );
+
+  const previous = process.env.DSH_PLANBOX_SUPERVISOR;
+  process.env.DSH_PLANBOX_SUPERVISOR = '1';
+  try {
+    fs.writeFileSync(
+      path.join(store.dataDir, 'auto-run.json'),
+      JSON.stringify({ restartAt: Date.now() + 30_000, requestedFingerprint: 'f-1' }),
+    );
+    const nowResponse = await post({ action: 'now' });
+    assert.equal((await nowResponse.json()).ok, true);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    assert.deepEqual(exits, [75], '立即重启应调用 appExit(75)');
+  } finally {
+    if (previous === undefined) delete process.env.DSH_PLANBOX_SUPERVISOR;
+    else process.env.DSH_PLANBOX_SUPERVISOR = previous;
+  }
+
+  fs.writeFileSync(
+    path.join(store.dataDir, 'auto-run.json'),
+    JSON.stringify({ restartAt: Date.now() + 30_000, requestedFingerprint: 'f-2' }),
+  );
+  const cancelResponse = await post({ action: 'cancel' });
+  const cancelData = await cancelResponse.json();
+  assert.equal(cancelData.ok, true);
+  assert.equal(store.config().autoResume, false, '取消后应关闭自动继续开关');
+  const state = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
+  assert.equal(Number(state.restartAt), 0);
 });

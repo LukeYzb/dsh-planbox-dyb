@@ -1153,3 +1153,61 @@ test('batch restore button only appears for interrupted items and passes ids', (
   button.props.onClick();
   assert.deepEqual(restored, [['abnormal:b']]);
 });
+
+test('restart countdown banner offers restart now and cancel', () => {
+  const module = loadForRender(source);
+  const Panel = module.__test.Panel;
+  const tree = Panel({
+    t: (key) => key,
+    items: [],
+    loading: false,
+    busy: null,
+    busyAction: null,
+    error: null,
+    result: null,
+    notice: null,
+    missingIds: new Set(),
+    pinnedId: null,
+    jumpingId: null,
+    undoCount: 0,
+    auto: {
+      autoResume: true,
+      idleMinutes: 1,
+      supervisor: false,
+      pendingRestart: false,
+      restartBlocked: false,
+      conflictPlugins: [],
+      lastAuto: null,
+      restartAt: Date.now() + 30_000,
+    },
+    onClose() {},
+    onRefresh() {},
+    onResume() {},
+    onOpen() {},
+    onDismiss() {},
+    onSuggest() {},
+    onDismissAll() {},
+    onUndo() {},
+    onToggleAutoResume() {},
+    onAckAuto() {},
+    onAckAutoBanner() {},
+    onRestartNow() {},
+    onRestartCancel() {},
+  });
+  const find = (node, found = []) => {
+    if (node === null || node === undefined || typeof node !== 'object') return found;
+    if (Array.isArray(node)) {
+      for (const child of node) find(child, found);
+      return found;
+    }
+    if (typeof node.type === 'function') return find(node.type(node.props), found);
+    if (typeof node.props?.className === 'string' && node.props.className.startsWith('dpb-banner')) found.push(node);
+    for (const child of node.children ?? []) find(child, found);
+    return found;
+  };
+  const banner = find(tree)[0];
+  assert.ok(banner);
+  assert.equal(banner.children[0].children[0], 'autoRestartCountdown');
+  const labels = banner.children.slice(1).map((button) => button.children[0]);
+  assert.deepEqual(labels, ['autoRestartNow', 'autoRestartCancel']);
+});
