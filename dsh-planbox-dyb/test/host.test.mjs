@@ -2606,7 +2606,7 @@ test('tick clears a stale countdown when nothing is pending', async () => {
 test('a transient unreadable read keeps the armed countdown', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
-  const items = [{ id: 'queue:u1', source: 'queue', sessionId: 'u1', updatedAt: 1, anchor: { seq: 1 } }];
+  const items = [{ id: 'queue:u1', source: 'queue', origin: 'model', sessionId: 'u1', updatedAt: 1, anchor: { seq: 1 } }];
   const autoRun = path.join(store.dataDir, 'auto-run.json');
   fs.writeFileSync(autoRun, JSON.stringify({ restartAt: 10_000_030, requestedFingerprint: 'fp' }), 'utf8');
 
@@ -2685,7 +2685,7 @@ test('session activity cancels the countdown immediately', () => {
 test('countdown arms a confirmation card that can restart immediately', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
-  const items = [{ id: 'queue:g1', source: 'queue', sessionId: 't1', updatedAt: 1, anchor: { seq: 1 } }];
+  const items = [{ id: 'queue:g1', source: 'queue', origin: 'model', sessionId: 't1', updatedAt: 1, anchor: { seq: 1 } }];
   const exits = [];
   const asked = [];
   let answer;
@@ -2727,7 +2727,7 @@ test('countdown arms a confirmation card that can restart immediately', async ()
 test('declining the confirmation card suppresses the batch', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
-  const items = [{ id: 'queue:g2', source: 'queue', sessionId: 't2', updatedAt: 1, anchor: { seq: 1 } }];
+  const items = [{ id: 'queue:g2', source: 'queue', origin: 'model', sessionId: 't2', updatedAt: 1, anchor: { seq: 1 } }];
   const exits = [];
   let answer;
   const ctx = {
@@ -3491,7 +3491,7 @@ test('clearStaleBridge drops the bridge flag left by the previous process', () =
 test('a stale desktopBridge is cleared so the countdown can restart', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
-  const items = [{ id: 'queue:s1', source: 'queue', sessionId: 's1', updatedAt: 1, anchor: { seq: 1 } }];
+  const items = [{ id: 'queue:s1', source: 'queue', origin: 'model', sessionId: 's1', updatedAt: 1, anchor: { seq: 1 } }];
   const autoRun = path.join(store.dataDir, 'auto-run.json');
   fs.writeFileSync(autoRun, JSON.stringify({ desktopBridge: 10_000_000 - 6 * 60 * 1000 }), 'utf8');
 

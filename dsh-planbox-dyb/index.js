@@ -1971,6 +1971,16 @@ export function autoNoticeVisible(auto) {
   return Number(auto.resumed ?? 0) + Number(auto.failed ?? 0) > 0;
 }
 
+/**
+ * 自动链路（自动重启 / 自动续跑）只处理系统发现的「重启 / 中断」项：
+ * 手动登记（origin=manual）的任务由用户自己决定什么时候继续。
+ * @param {object} item - 待续项。
+ * @returns {boolean} 是否参与自动链路。
+ */
+export function autoEligible(item) {
+  return !(item?.source === 'queue' && item?.origin !== 'model');
+}
+
 /** 待续任务指纹：id + updatedAt，用来避免同一批任务反复重启。 */
 export function pendingFingerprint(items) {
   if (!Array.isArray(items)) return '';
@@ -2031,7 +2041,9 @@ export async function autoResumeOnBoot(ctx, store, options = {}) {
     const pending = Object.hasOwn(options, 'pending')
       ? options.pending
       : await collectPending(ctx, store, { refresh: true });
-    const items = Array.isArray(pending?.items) ? pending.items : [];
+    const allItems = Array.isArray(pending?.items) ? pending.items : [];
+    // 自动链路只处理系统发现的「重启 / 中断」项；手动登记的任务留给用户自己处理。
+    const items = allItems.filter(autoEligible);
     if (state.ackFingerprint && pendingFingerprint(items) === state.ackFingerprint) {
       // 已确认的批次：只更新启动标识，不动 ranAt/failed，避免重启后又弹出失败横幅。
       writeAutoRun(store, { ...state, bootId, status: 'acknowledged' });
@@ -2246,10 +2258,12 @@ async function autoRestartTickInner(ctx, store, options = {}) {
   const pending = Object.hasOwn(options, 'pending')
     ? options.pending
     : await collectPending(ctx, store, { refresh: false }).catch(() => null);
-  const items = Array.isArray(pending?.items) ? pending.items : [];
+  const allItems = Array.isArray(pending?.items) ? pending.items : [];
+  // 手动登记的任务不参与自动重启：只有系统发现的「重启 / 中断」项才会触发。
+  const items = allItems.filter(autoEligible);
   if (items.length === 0) {
     clearRestartWindow(store, state);
-    return { action: 'empty' };
+    return { action: allItems.length === 0 ? 'empty' : 'manual-only' };
   }
 
   // 只有“锚点之后没有新的用户消息”的条目才值得为它重启；其余直接消费掉。
