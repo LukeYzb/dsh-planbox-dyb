@@ -1433,7 +1433,6 @@ window.__ModuleLoader__.load({
 						{ className: "dpb-head" },
 						h("span", { className: "dpb-head-icon" }, ICON),
 						h("span", { className: "dpb-head-title" }, settingsOpen ? t("settingsTitle") : t("title")),
-						settingsOpen ? null : h("span", { className: "dpb-count" }, items.length),
 						settingsOpen
 							? null
 							: h(
