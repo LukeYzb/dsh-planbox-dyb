@@ -15,6 +15,7 @@ import {
   autoRestartTick,
   classifyAnchors,
   clearStaleBridge,
+  createQuickTickScheduler,
   releaseAckOnEnable,
   cancelCountdownForActivity,
   collectPending,
@@ -1867,6 +1868,24 @@ test('planbox_list lists model-registered tasks under 发现', async () => {
   assert.match(text, /【发现】/);
   assert.match(text, /模型登记会话/);
   assert.doesNotMatch(text, /【手动】/);
+});
+
+test('a turn ending triggers one immediate tick, coalescing bursty events', async () => {
+  let calls = 0;
+  const scheduler = createQuickTickScheduler(() => {
+    calls += 1;
+  }, 10);
+  scheduler.schedule();
+  scheduler.schedule();
+  scheduler.schedule();
+  assert.equal(calls, 0, '合并窗口内不重复触发');
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.equal(calls, 1);
+
+  scheduler.schedule();
+  scheduler.cancel();
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.equal(calls, 1, '取消后不再执行');
 });
 
 test('turning auto-restart off keeps the scan cache, keyword edits do not', () => {

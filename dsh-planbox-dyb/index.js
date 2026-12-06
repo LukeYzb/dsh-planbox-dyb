@@ -1918,6 +1918,34 @@ let tickInFlight = null;
 let restartInFlight = false;
 
 /**
+ * 轮次结束后立刻补一次巡检：短延迟合并同一批状态事件，避免连续触发多次 tick。
+ * @param {() => unknown} run - 立即执行的巡检函数。
+ * @param {number} [delayMs] - 合并窗口。
+ * @returns {{ schedule: () => void, cancel: () => void }} 调度器。
+ */
+export function createQuickTickScheduler(run, delayMs = 800) {
+  let timer = null;
+  return {
+    schedule() {
+      if (timer !== null) return;
+      timer = setTimeout(() => {
+        timer = null;
+        try {
+          void run();
+        } catch {
+          /* 巡检失败由自身日志处理 */
+        }
+      }, delayMs);
+    },
+    cancel() {
+      if (timer === null) return;
+      clearTimeout(timer);
+      timer = null;
+    },
+  };
+}
+
+/**
  * 新进程启动时清掉上一轮遗留的重启状态。
  * 只清 desktopBridge 不够：restartAt/requestedFingerprint 会跨进程存活，
  * 新进程会认旧 deadline，可能在没弹确认卡的情况下二次重启。
@@ -3572,12 +3600,18 @@ export function apply(ctx) {
       const store = createStore({ dataDir: process.env.DSH_PLANBOX_DIR?.trim() || undefined });
   // 上一轮由桥发起的重启标记必须在新进程启动时清掉，否则新页面一读到就会再重启一次。
   clearStaleBridge(store);
-  // 新轮次一开始就撤掉倒计时：事件是即时的，比等 20 秒巡检可靠。
+  // 轮次开始立即撤倒计时；轮次结束立即补一次巡检，两者都不必等 20 秒周期。
+  let runTickNow = null;
+  const quickTick = createQuickTickScheduler(() => runTickNow?.());
   if (typeof ctx.on === 'function') {
     ctx.effect(
       () =>
         ctx.on('api-session/status', (_sessionId, running) => {
-          if (running !== true) return;
+          if (running !== true) {
+            // 本轮结束：稍等片刻让状态落盘/事件稳定，然后立刻判断是否需要重启。
+            quickTick.schedule();
+            return;
+          }
           if (cancelCountdownForActivity(store)) {
             console.log('[planbox-dyb] 新轮次开始，撤掉倒计时');
           }
@@ -3667,7 +3701,11 @@ export function apply(ctx) {
     const timer = setInterval(() => {
       void run();
     }, AUTO_TICK_MS);
+    // 供「轮次结束立即补一次巡检」使用。
+    runTickNow = run;
     return () => {
+      runTickNow = null;
+      quickTick.cancel();
       clearInterval(timer);
       if (wake !== null) clearTimeout(wake);
     };
