@@ -2675,7 +2675,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
         desktopBridge: 0,
         restartBlocked: false,
       });
-      armRestartPrompt(ctx, store, fingerprint, safe, options);
+      armRestartPrompt(ctx, store, fingerprint, safe, { ...options, items: safe });
       return { action: 'countdown', restartAt: deadline, seconds: Math.ceil(noticeMs / 1000) };
     }
     if (now < restartAt) {
@@ -2685,7 +2685,12 @@ async function autoRestartTickInner(ctx, store, options = {}) {
 
   abortRestartPrompt();
   // 同理：到点执行时也用最新状态，别把 await 期间写下的失败记录/尝试次数抹掉。
-  return performAutoRestart(ctx, store, readAutoRun(store), { ...options, fingerprint, restartCount: restartUsed + 1 });
+  return performAutoRestart(ctx, store, readAutoRun(store), {
+    ...options,
+    fingerprint,
+    items: safe,
+    restartCount: restartUsed + 1,
+  });
 }
 
 /** 当前挂着的那张重启确认卡（同一批只挂一张）。 */
@@ -2782,6 +2787,38 @@ function armRestartPrompt(ctx, store, fingerprint, items, options = {}) {
     });
 }
 
+/**
+ * 重启前在目标会话里留一句「重启中」，让会话里能看出这次重启的来源。
+ * 通知失败不影响重启本身。
+ * @param {object} ctx - 宿主上下文。
+ * @param {object[]} items - 本次要续跑的条目。
+ * @returns {Promise<void>} 完成。
+ */
+async function announceRestarting(ctx, items) {
+  const controller = ctx?.sessionController;
+  if (typeof controller?.prompt !== 'function') return;
+  const sessions = new Set(
+    (Array.isArray(items) ? items : [])
+      .map((item) => item?.sessionId)
+      .filter((sessionId) => typeof sessionId === 'string' && sessionId !== ''),
+  );
+  for (const sessionId of sessions) {
+    try {
+      await controller.prompt(
+        {
+          requestId: `planbox-restarting-${randomUUID()}`,
+          sessionId,
+          mode: 'queue',
+          content: [{ type: 'text', text: '重启中' }],
+        },
+        withTimeout(undefined, 5_000),
+      );
+    } catch {
+      /* 会话可能正忙或已关闭：忽略，继续重启 */
+    }
+  }
+}
+
 /** 真正执行重启：supervisor 退出 75，否则拉起内置重启器后退出 0。 */
 async function performAutoRestart(ctx, store, state, options = {}) {
   if (restartInFlight) return { action: 'restart-in-flight' };
@@ -2795,6 +2832,8 @@ async function performAutoRestart(ctx, store, state, options = {}) {
 
 async function performAutoRestartInner(ctx, store, state, options = {}) {
   const fingerprint = String(options.fingerprint ?? '');
+  // 重启前在目标会话里留一句提示，方便在会话里看出「这次重启是自动继续触发的」。
+  await announceRestarting(ctx, Array.isArray(options.items) ? options.items : []);
   // 桌面版：不 spawn、不 exit，只留下标记，等客户端（有 dshDesktop 桥）执行受控重启。
   if (desktopHostDetected()) {
     writeAutoRun(store, {
