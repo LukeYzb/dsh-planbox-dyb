@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "uiCommit": "38c6b33",
+  "uiCommit": "7416f7e",
   "zh": [
     {
       "file": "assets/screenshots/01-overview.zh.png",
@@ -8,7 +8,7 @@
       "lang": "zh",
       "width": 920,
       "height": 1480,
-      "uiCommit": "38c6b33",
+      "uiCommit": "3c4f0fc",
       "bytes": 169963
     },
     {
@@ -17,7 +17,7 @@
       "lang": "zh",
       "width": 920,
       "height": 1480,
-      "uiCommit": "38c6b33",
+      "uiCommit": "3c4f0fc",
       "bytes": 169428
     },
     {
@@ -26,7 +26,7 @@
       "lang": "zh",
       "width": 920,
       "height": 1580,
-      "uiCommit": "38c6b33",
+      "uiCommit": "3c4f0fc",
       "bytes": 182990
     },
     {
@@ -35,7 +35,7 @@
       "lang": "zh",
       "width": 920,
       "height": 1840,
-      "uiCommit": "38c6b33",
+      "uiCommit": "3c4f0fc",
       "bytes": 191232
     },
     {
@@ -44,7 +44,7 @@
       "lang": "zh",
       "width": 920,
       "height": 760,
-      "uiCommit": "38c6b33",
+      "uiCommit": "3c4f0fc",
       "bytes": 67291
     },
     {
@@ -53,7 +53,7 @@
       "lang": "zh",
       "width": 920,
       "height": 2000,
-      "uiCommit": "38c6b33",
+      "uiCommit": "3c4f0fc",
       "bytes": 219175
     }
   ],
@@ -64,7 +64,7 @@
       "lang": "en",
       "width": 920,
       "height": 1520,
-      "uiCommit": "38c6b33",
+      "uiCommit": "3c4f0fc",
       "bytes": 153615
     },
     {
@@ -73,7 +73,7 @@
       "lang": "en",
       "width": 920,
       "height": 1880,
-      "uiCommit": "38c6b33",
+      "uiCommit": "3c4f0fc",
       "bytes": 175961
     },
     {
@@ -82,8 +82,9 @@
       "lang": "en",
       "width": 920,
       "height": 800,
-      "uiCommit": "38c6b33",
+      "uiCommit": "3c4f0fc",
       "bytes": 71892
     }
-  ]
+  ],
+  "note": "uiCommit 指向生成截图时的 UI 代码提交；之后的 docs-only 提交不影响截图内容。"
 }
