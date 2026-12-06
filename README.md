@@ -83,7 +83,7 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 ## 取代码
 
 ```bash
-git clone --branch 0.9.0 git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
+git clone --branch main git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
 cd dsh-planbox-dyb
 ```
 
@@ -116,7 +116,7 @@ git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3
 
 **Status:** `0.8.7` is published; `0.9.0` is the active validation branch (not published).
 
-**Platform:** host on Windows desktop; client is DSH Web (Windows desktop / Mac browser). macOS hosts are not verified for this version. Linux and iOS/iPadOS are not claimed as verified platforms.
+**Platform:** host on Windows and macOS (both device-verified for 0.9.0); client is DSH Web (Windows desktop / Mac browser). Linux and iOS/iPadOS are not claimed as verified platforms.
 
 ### What it does / does not do
 

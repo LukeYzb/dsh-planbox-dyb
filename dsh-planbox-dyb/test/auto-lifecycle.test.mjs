@@ -464,6 +464,7 @@ test('an async relauncher that fails never exits the host', async () => {
   assert.equal(result.action, 'no-restart-path');
   assert.deepEqual(exits, [], 'spawn 失败时不能 exit(0)，否则没人拉起 DSH');
   assert.equal(readAuto(store).restartBlocked, true);
+  assert.equal(readAuto(store).restartAt, 0, '失败后不能留着 0:00 的倒计时');
 });
 
 test('a missing appExit stops before the relauncher and writes no state', async () => {
@@ -738,6 +739,67 @@ test('anchor guard conservatively skips unreadable sessions but keeps readable s
     },
   });
   assert.deepEqual(kept.map((item) => item.id), ['scan:y', 'scan:z']);
+});
+
+test('boot early-return keeps the 30-minute restart budget', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const now = Date.now();
+  const autoRun = path.join(store.dataDir, 'auto-run.json');
+  fs.writeFileSync(
+    autoRun,
+    JSON.stringify({
+      autoRestarts: [
+        { at: now - 1_000, fingerprint: 'a', via: 'builtin' },
+        { at: now - 2_000, fingerprint: 'b', via: 'builtin' },
+        { at: now - 3_000, fingerprint: 'c', via: 'builtin' },
+      ],
+    }),
+    'utf8',
+  );
+
+  const result = await autoResumeOnBoot({}, store, {
+    bootId: 'boot-budget',
+    listed: { items: [] },
+    pending: { items: [] },
+  });
+
+  assert.equal(result.items, 0);
+  const state = JSON.parse(fs.readFileSync(autoRun, 'utf8'));
+  assert.equal(state.autoRestarts.length, 3, '启动时空扫描不能把重启预算清掉');
+});
+
+test('a stale desktop bridge rolls back its budget entry', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const now = Date.now();
+  const bridgeAt = now - 10 * 60 * 1000;
+  const items = [{ id: 'queue:br1', source: 'queue', origin: 'model', sessionId: 'br1', updatedAt: 1, anchor: { seq: 1 } }];
+  const autoRun = path.join(store.dataDir, 'auto-run.json');
+  fs.writeFileSync(
+    autoRun,
+    JSON.stringify({
+      desktopBridge: bridgeAt,
+      autoRestarts: [
+        { at: bridgeAt, fingerprint: 'br1', via: 'desktop' },
+        { at: bridgeAt - 60_000, fingerprint: 'x', via: 'builtin' },
+      ],
+    }),
+    'utf8',
+  );
+
+  const result = await autoRestartTick({}, store, {
+    now,
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    exit: () => {},
+  });
+
+  assert.notEqual(result.action, 'bridge-pending');
+  const state = JSON.parse(fs.readFileSync(autoRun, 'utf8'));
+  assert.equal(state.autoRestarts.length, 1, '写桥没真重启，要把它记的预算扣回来');
+  assert.equal(state.autoRestarts[0].via, 'builtin');
 });
 
 test('manual-only queue does not trigger an automatic restart', async () => {
