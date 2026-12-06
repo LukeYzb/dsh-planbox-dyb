@@ -28,7 +28,7 @@
 - [ ] 「允许重启」授权词增加英文别名（当前固定中文）
 
 - [ ] 实机走查 12-06 新增：键盘冒泡 / Esc 清 `pendingFill` / 浅色主题
-- [ ] Windows 对最新代码复验（助手扫描、×N、倒计时/暂缓）
+- [ ] Windows 对最新代码复验（助手扫描、×N、倒计时/取消）
 - [ ] Windows `icacls` 记录数据目录权限
 - [ ] 徽标 `aria-label` 带数量；overlay 轮询在关闭时降频
 - [ ] `autoRestartModelTasks` 的 boot 续跑 + config 路由白名单补测试

@@ -2040,7 +2040,7 @@ export function cancelCountdownForActivity(store) {
 }
 
 /**
- * 重新打开「自动继续」开关时解除上一批的暂缓压制，否则 ack 会让自动重启永远失效。
+ * 重新打开「自动继续」开关时解除上一批的取消压制，否则 ack 会让自动重启永远失效。
  * @param {object} store - 持久存储。
  * @param {object} previous - 改动前的配置。
  * @param {object} patch - 本次提交的字段。
@@ -2549,7 +2549,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
   const bridgeAt = Number(state.desktopBridge ?? 0);
   if (bridgeAt > 0) {
     // 桥没有回执：超过 5 分钟视为页面没接住（窗口关了/桥抛错），清掉后重新计时，
-    // 避免横幅永远停在「正在重启…」而用户点暂缓也无效。
+    // 避免横幅永远停在「正在重启…」而用户点取消也无效。
     if (now - bridgeAt < BRIDGE_STALE_MS) return { action: 'bridge-pending' };
     // 写桥不等于真重启：进程还活着走到这里，说明这次「重启」没发生，
     // 要把那次桌面预算扣回来，否则反复写桥会把 30 分钟预算误用光。
@@ -2757,7 +2757,7 @@ function scheduleRestartDeadline(ctx, store, options, deadline) {
 
 /**
  * 倒计时开始的同时挂一张确认卡（不阻塞倒计时）：
- * 确认 → 立刻重启；暂缓 → 压住这一批；不选 → 到点照常重启。
+ * 确认 → 立刻重启；取消 → 压住这一批；不选 → 到点照常重启。
  * @param {object} ctx - 宿主上下文。
  * @param {ReturnType<typeof createStore>} store - 持久存储。
  * @param {string} fingerprint - 这一批任务的指纹。
@@ -2791,11 +2791,11 @@ function armRestartPrompt(ctx, store, fingerprint, items, options = {}) {
           header: '计划任务 / PlanBox',
           // 宿主不知道界面语言：这里中英并列，避免 EN 用户只看到中文。
           question:
-            `将在 ${minutes} 分钟后自动重启 DSH（${items.length} 条待续任务）。现在重启，还是暂缓这一次？\n` +
+            `将在 ${minutes} 分钟后自动重启 DSH（${items.length} 条待续任务）。现在重启，还是取消这一次？\n` +
             `DSH will restart automatically in ${minutes} minute(s) (${items.length} pending). Restart now, or defer this batch?`,
           options: [
             { label: '确认 / Confirm', description: '立即重启并在启动后自动续跑 / Restart now and resume after boot' },
-            { label: '暂缓 / Defer', description: '这次不重启，任务保留 / Skip this batch, keep the tasks' },
+            { label: '取消 / Cancel', description: '这次不重启，任务保留 / Skip this batch, keep the tasks' },
           ],
         },
       ],
@@ -2816,7 +2816,7 @@ function armRestartPrompt(ctx, store, fingerprint, items, options = {}) {
         void performAutoRestart(ctx, store, latest, { ...options, fingerprint });
         return;
       }
-      if (picked.includes('暂缓') || picked.includes('暂缓 / Defer') || picked.includes('取消')) {
+      if (picked.includes('取消') || picked.includes('取消 / Cancel') || picked.includes('暂缓') || picked.includes('暂缓 / Defer')) {
         abortRestartPrompt();
         const current = readAutoRun(store);
         writeAutoRun(store, {
@@ -3243,7 +3243,7 @@ export function registerRoutes(ctx, store, connection) {
           if (action === '') return json(400, { ok: false, message: 'action 必须是 now 或 cancel' });
           const state = readAutoRun(store);
           if (action === 'cancel') {
-            // 暂缓只压住「这一批」：清倒计时并把指纹记进 ack，避免 20 秒后又弹；
+            // 取消只压住「这一批」：清倒计时并把指纹记进 ack，避免 20 秒后又弹；
             // 总开关保持开启，用户不必再去手动打开。
             const armed = String(state.requestedFingerprint ?? '');
             writeAutoRun(store, {
