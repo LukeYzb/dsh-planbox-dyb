@@ -11,6 +11,7 @@ import {
   abnormalWindowMs,
   anchorOf,
   autoNoticeVisible,
+  hasRestartPermission,
   autoResumeOnBoot,
   autoRestartTick,
   classifyAnchors,
@@ -3690,3 +3691,57 @@ test('legacy default keyword list migrates to condensed regexes', () => {
   const custom = normalizeConfig({ keywords: ['自定义词'] });
   assert.deepEqual(custom.keywords, ['自定义词'], '自定义词不能被迁移覆盖');
 });
+
+test('restart permission accepts English and rejects negation', () => {
+  assert.equal(hasRestartPermission('允许重启'), true);
+  assert.equal(hasRestartPermission('allow restart'), true);
+  assert.equal(hasRestartPermission('ALLOW RESTART.'), true);
+  assert.equal(hasRestartPermission('不允许重启'), false);
+  assert.equal(hasRestartPermission('do not allow restart'), false);
+});
+
+test('auto restart leaves a restarting notice in the session', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [{ id: 'scan:note', source: 'scan', sessionId: 'note', updatedAt: 1, anchor: { seq: 1 } }];
+  const prompts = [];
+  const records = [
+    { type: 'event', seq: 1, event: { type: 'turn/start', seq: 1, time: 1_000, data: { turn: 1 } } },
+    { type: 'event', seq: 2, event: { type: 'user/message', seq: 2, time: 1_000, data: { source: { kind: 'user' }, content: [{ type: 'text', text: '允许重启' }] } } },
+    { type: 'event', seq: 3, event: { type: 'turn/end', seq: 3, time: 1_500, data: { turn: 1, reason: { kind: 'completed' } } } },
+  ];
+  const ctx = {
+    sessionController: {
+      async list() {
+        return { items: [] };
+      },
+      async events() {
+        return { records };
+      },
+      async prompt(request) {
+        prompts.push(request);
+        return { accepted: true };
+      },
+    },
+    get() {
+      return undefined;
+    },
+  };
+  const exits = [];
+  const result = await autoRestartTick(ctx, store, {
+    now: 10_000_000,
+    bootId: 'boot-note',
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    noticeMs: 0,
+    exit: (code) => exits.push(code),
+    spawnRelaunch: () => true,
+  });
+  assert.equal(result.action, 'restart-builtin');
+  assert.equal(exits.length, 1);
+  const notice = prompts.find((request) => String(request?.content?.[0]?.text ?? '').includes('重启中'));
+  assert.ok(notice, '重启前应在会话里发「重启中」');
+  assert.equal(notice.sessionId, 'note');
+});
+

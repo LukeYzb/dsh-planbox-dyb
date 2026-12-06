@@ -490,7 +490,7 @@ test('a restart announces 重启中 in the target session before exiting', async
   );
 
   assert.equal(result.action, 'restart-builtin');
-  assert.deepEqual(sent, ['[自动继续] 重启中'], '重启前应先在会话里留一句（带自动继续前缀，避免像用户手打）');
+  assert.deepEqual(sent, ['[自动继续] 重启中 / restarting'], '重启前应先在会话里留一句（带自动继续前缀，避免像用户手打）');
   assert.deepEqual(exits, [0]);
 });
 
