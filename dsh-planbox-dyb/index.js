@@ -1241,22 +1241,27 @@ export function isSafeRegexSource(source) {
     if (char === '(') {
       // (?: 是非捕获组前缀，不算一个量词。
       if (value[index + 1] === '?') index += 2;
-      stack.push(false);
+      stack.push({ quantified: false, alt: false });
       continue;
     }
     if (char === ')') {
-      const groupQuantified = stack.pop() ?? false;
+      const group = stack.pop() ?? { quantified: false, alt: false };
       const quantified = /^(?:[+*?]|\{\d+(?:,\d*)?\})/.test(value.slice(index + 1));
-      if (quantified && groupQuantified) return false;
-      if (quantified && stack.length > 0) stack[stack.length - 1] = true;
+      // 组内已经量化，或组内有分支（(a|a)* 这类重叠分支会指数回溯），再整体量化就拒绝。
+      if (quantified && (group.quantified || group.alt)) return false;
+      if (quantified && stack.length > 0) stack[stack.length - 1].quantified = true;
+      continue;
+    }
+    if (char === '|') {
+      if (stack.length > 0) stack[stack.length - 1].alt = true;
       continue;
     }
     if (char === '+' || char === '*' || char === '?') {
-      if (stack.length > 0) stack[stack.length - 1] = true;
+      if (stack.length > 0) stack[stack.length - 1].quantified = true;
       continue;
     }
     if (char === '{' && /^\{\d+(?:,\d*)?\}/.test(value.slice(index))) {
-      if (stack.length > 0) stack[stack.length - 1] = true;
+      if (stack.length > 0) stack[stack.length - 1].quantified = true;
       index = value.indexOf('}', index);
     }
   }

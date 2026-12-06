@@ -3794,7 +3794,9 @@ test('keyword regexes are capped in length', () => {
 test('unsafe regexes are dropped by normalization and rejected at save', async () => {
   assert.equal(isSafeRegexSource('(?:重启后.{0,5}(?:继续|验证))'), true, '默认规则应通过');
   assert.equal(isSafeRegexSource('(?:不需要|无需)(?:重启|继续)'), true);
-  assert.equal(isSafeRegexSource('(a|b)+'), true, '组内没有量词时允许组量化');
+  assert.equal(isSafeRegexSource('(?:a|b)c'), true, '分支不量化时允许');
+  assert.equal(isSafeRegexSource('(a|b)+'), false, '量化分支会重叠回溯，保守拒绝');
+  assert.equal(isSafeRegexSource('(a|a)*b'), false, '重叠分支 + 量化必须拒绝');
   assert.equal(isSafeRegexSource('(?<![区分])别'), true, '默认排除用的后顾允许');
   assert.equal(isSafeRegexSource('(a+)+$'), false, '嵌套量词必须拒绝');
   assert.equal(isSafeRegexSource('(a*)*'), false);
