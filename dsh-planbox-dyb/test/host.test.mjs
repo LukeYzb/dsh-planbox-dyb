@@ -1888,6 +1888,24 @@ test('a turn ending triggers one immediate tick, coalescing bursty events', asyn
   assert.equal(calls, 1, '取消后不再执行');
 });
 
+test('a quick tick retries once when the turn still looks busy', async () => {
+  let calls = 0;
+  const scheduler = createQuickTickScheduler(
+    () => {
+      calls += 1;
+      return calls === 1 ? { action: 'busy' } : { action: 'countdown' };
+    },
+    10,
+    1,
+    80,
+  );
+  scheduler.schedule();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(calls, 1);
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  assert.equal(calls, 2, 'busy 时应重试一次');
+});
+
 test('turning auto-restart off keeps the scan cache, keyword edits do not', () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true, autoRestartLimit: 3 });
