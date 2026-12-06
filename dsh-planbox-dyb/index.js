@@ -792,6 +792,7 @@ export function createStore(options = {}) {
   const configFile = path.join(dataDir, 'config.json');
   const undoFile = path.join(dataDir, 'undo.json');
   const scanFile = path.join(dataDir, 'scan-cache.json');
+  const scanConsumedFile = path.join(dataDir, 'scan-consumed.json');
 
   const store = {
     dataDir,
@@ -993,6 +994,29 @@ export function createStore(options = {}) {
     dismissed() {
       const value = readJson(dismissedFile, {});
       return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+    },
+
+    /** 会话 id -> 已续跑消费到的真实用户消息 seq。 */
+    scanConsumed() {
+      const value = readJson(scanConsumedFile, {});
+      return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+    },
+
+    /**
+     * 记录某个会话已续跑到的用户消息 seq：扫描时跳过同一句话，
+     * 避免续跑后 lastRealUserText 回退导致同一任务反复出现。
+     * @param {string} sessionId - 会话 id。
+     * @param {number} seq - 已消费的消息 seq。
+     * @returns {number} 写入的 seq（0 表示未变）。
+     */
+    markScanConsumed(sessionId, seq) {
+      if (typeof sessionId !== 'string' || sessionId === '') return 0;
+      const next = Number(seq) || 0;
+      if (next <= 0) return 0;
+      const current = store.scanConsumed();
+      if (Number(current[sessionId] ?? 0) >= next) return 0;
+      writeJsonAtomic(scanConsumedFile, { ...current, [sessionId]: next });
+      return next;
     },
 
     /** 忽略某个扫描结果，直到该会话再次更新。 */
@@ -1336,6 +1360,8 @@ function detectCandidate(summary, tail, turn, options) {
       anchor: normalizeAnchor(options.anchor),
       updatedAt: Number(summary.updatedAt ?? options.now),
       running: false,
+      // 命中的真实用户消息 seq：续跑消费后据此跳过同一句话。
+      userSeq: Number(tail.lastRealUserSeq ?? 0) || 0,
       cwd: typeof summary.cwd === 'string' ? summary.cwd : undefined,
     };
   }
@@ -1503,9 +1529,15 @@ export async function scanCandidates(ctx, store, options = {}) {
   }
 
   const dismissedNow = store.dismissed();
+  const consumedNow = typeof store.scanConsumed === 'function' ? store.scanConsumed() : {};
   const liveItems = items.filter((item) => {
     const ignoredAt = Number(dismissedNow[item.sessionId] ?? 0);
-    return !(ignoredAt > 0 && Number(item.updatedAt ?? 0) <= ignoredAt);
+    if (ignoredAt > 0 && Number(item.updatedAt ?? 0) <= ignoredAt) return false;
+    // 已续跑过的同一句用户消息不再重复产出 scan 项。
+    if (item?.source === 'scan' && Number(item.userSeq ?? 0) > 0) {
+      return Number(item.userSeq) > Number(consumedNow[item.sessionId] ?? 0);
+    }
+    return true;
   });
   const value = {
     items: liveItems,
@@ -1835,6 +1867,10 @@ export async function resumeSelected(ctx, store, options = {}) {
       // 已被用户或别的插件继续：直接消费掉，避免一直留在待续列表里反复触发重启。
       if (item.source === 'queue') queueIds.push(item.id);
       else dismissedSessions.push({ sessionId: item.sessionId, at: item.updatedAt });
+      // 记下已消费的用户消息 seq：同一句话不再被扫描重复产出。
+      if (item.source === 'scan' && Number(item.userSeq ?? 0) > 0) {
+        store.markScanConsumed(item.sessionId, item.userSeq);
+      }
       doneIds.add(item.id);
       doneSessions.add(item.sessionId);
       results.push({ id: item.id, source: item.source, ok: true, skipped: true });
@@ -1866,6 +1902,10 @@ export async function resumeSelected(ctx, store, options = {}) {
       // 投递成功即消费记录：登记项删掉，扫描/异常项写忽略记录。不跟踪后续状态。
       if (item.source === 'queue') queueIds.push(item.id);
       else dismissedSessions.push({ sessionId: item.sessionId, at: item.updatedAt });
+      // 记下已消费的用户消息 seq：同一句话不再被扫描重复产出。
+      if (item.source === 'scan' && Number(item.userSeq ?? 0) > 0) {
+        store.markScanConsumed(item.sessionId, item.userSeq);
+      }
       doneIds.add(item.id);
       doneSessions.add(item.sessionId);
       results.push({ id: item.id, source: item.source, ok: true });
@@ -2721,8 +2761,16 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     clearRestartState(store);
     return { action: 'already-handled' };
   }
-  // resumeSelected 整体抛错时没有 lastFailure，用 attempts 兜底限流。
-  if (state.status === 'error' && Number(state.attempts ?? 0) >= AUTO_MAX_ATTEMPTS) {
+  // resumeSelected 整体抛错时没有 lastFailure，用 attempts 兜底限流；
+  // 但只对**同一批**生效，不能因为上一批失败就把新批次永久挡住。
+  const failedForThisBatch =
+    state.lastFailure?.fingerprint === fingerprint ||
+    (typeof state.attemptFingerprint === 'string' && state.attemptFingerprint === fingerprint);
+  if (
+    state.status === 'error' &&
+    Number(state.attempts ?? 0) >= AUTO_MAX_ATTEMPTS &&
+    failedForThisBatch
+  ) {
     clearRestartWindow(store, state);
     return { action: 'failed-limit' };
   }
@@ -2809,9 +2857,20 @@ let restartPrompt = null;
 /** 倒计时到点的宿主定时器；事件驱动模式下没有周期巡检，必须自己唤醒。 */
 let restartDeadlineTimer = null;
 
+/**
+ * 插件卸载/热重载时释放模块级定时器与挂起卡片，避免旧实例继续用旧 ctx 触发重启。
+ * @returns {void}
+ */
+export function disposeAutoRestartState() {
+  if (restartDeadlineTimer !== null) {
+    clearTimeout(restartDeadlineTimer);
+    restartDeadlineTimer = null;
+  }
+  abortRestartPrompt();
+}
+
 /** 撤掉确认卡：倒计时被取消、新轮次开始、或已经到点执行时调用。 */
-function abortRestartPrompt() {
-  if (restartPrompt === null) return;
+function abortRestartPrompt() {  if (restartPrompt === null) return;
   try {
     restartPrompt.controller?.abort();
   } catch {
@@ -4005,6 +4064,7 @@ export function apply(ctx) {
       quickTick.cancel();
       if (bootTimer !== null) clearTimeout(bootTimer);
       if (bootRetryTimer !== null) clearTimeout(bootRetryTimer);
+      disposeAutoRestartState();
     };
   }, 'planbox: auto-restart');
 
