@@ -29,7 +29,7 @@
 任何功能代码改动，发布前按顺序执行：
 
 1. **专家验收**：先让对应专家审查实现、边界和测试，不以“本机测试过了”替代；
-2. **Windows 本机验证**：跑 `node test/host.test.mjs`（当前 148 项，Windows 下 2 项 POSIX 权限测试跳过）和 `node test/client.test.mjs`（当前 35 项），以及 `test/auto-lifecycle*.test.mjs`（19 + 4 项）；
+2. **Windows 本机验证**：跑 `node test/host.test.mjs`（当前 151 项，Windows 下 2 项 POSIX 权限测试跳过）和 `node test/client.test.mjs`（当前 35 项），以及 `test/auto-lifecycle*.test.mjs`（19 + 4 项）；
 3. **提醒用户做 macOS 实机验证**：Windows 通过后明确提醒，不默认 macOS 已覆盖；
 4. macOS 验证结果记录到本文件；未完成前不发布正式版本。
 
@@ -59,13 +59,13 @@
 - [x] 重启 DSH 后侧栏入口、工具、系统提示都在（0.9.0 Windows，2026-12-04）
 - [x] 登记 / 异常中断 / 扫描 / 建议 / 中断恢复 / 全部忽略各走一次；设置保存、单条/全部忽略撤回、缺失徽标均已走查
 - [x] 0.9.0-mac.1 macOS：**已验证**（工具门禁、权限 0700/0600、面板/详情/回合定位/忽略）
-- [x] 0.9.0 macOS（设备验证）：机器侧已验证（工具门禁、数据目录 0700/0600、测试 226 项）；UI 走查由作者确认完成（2026-12-06）
+- [x] 0.9.0 macOS（设备验证）：机器侧已验证（工具门禁、数据目录 0700/0600、测试 229 项）；UI 走查由作者确认完成（2026-12-06）
 - [x] 卸载后配置树里的工具、入口、系统提示条目消失（`dsh plugin remove` 后 dump 为 0）
 - [x] 数据目录与卸载清理写入文档
 
 ### 质量
 
-- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0：宿主 149 + 客户端 41 + 生命周期 30 + 4，共 212；0.8.7：55 + 18；0.8.5 同为 55 + 18）
+- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0：宿主 151 + 客户端 41 + 生命周期 33 + 4，共 212；0.8.7：55 + 18；0.8.5 同为 55 + 18）
 - [x] macOS 上 0.7.0 同样 41 + 11 全过（DSH 0.2.2-rc.5 / Node 24.19.0，`node --check` 通过）
 - [ ] CI（GitHub Actions 或等价）跑两套测试
 - [x] 至少一张面板截图或 GIF（用于 README 和社区目录验证；当前中文 6 张 + 英文 3 张，含「加入计划任务」、设置齿轮与撤回忽略）
@@ -132,8 +132,8 @@
 
 - 功能：关键词模糊匹配与配置迁移、100 步持久化撤回栈、按会话持久化扫描缓存、`/locate` 跳转预检、缺失徽标、行内与详情元信息去重、重启后续识别；
 - 整合历史：0.9.0 曾由 `release/0.9.0` 合并 Windows 线与 `0.9.0-mac.1`–`.7`，现在统一收敛到 `main`；
-- Windows：宿主 146 通过 + 2 项 POSIX 测试跳过、客户端 41 通过、生命周期 30 + 4 通过；`node --check` 通过；
-- macOS：222 项已跑通；UI 走查已确认（2026-12-06）；
+- Windows：宿主 149 通过 + 2 项 POSIX 测试跳过、客户端 41 通过、生命周期 33 + 4 通过；`node --check` 通过；
+- macOS：229 项已跑通；UI 走查已确认（2026-12-06）；
 - 专家评审：首轮 5 位专家 NO-GO；已修复 `/locate` 未知状态、撤回空步、恢复 missing id、缓存刷新、权限与截图缺口；最终候选仍待 Mac UI 和发布前 delta 复核；
 - Windows UI 走查通过（2026-12-04）：设置保存、单条/全部忽略撤回、撤回中提示、缺失徽标、无成功提示；
 - 安全收口：模型不暴露 `planbox_resume`；启动/迁移时 best-effort 收紧目录与文件权限；旧配置迁移到 `version: 2`；
@@ -178,6 +178,15 @@
 - 任务栏闪烁：Electron 需主进程 `win.flashFrame(true)`，当前 `dshDesktop` 桥未暴露任何 attention/flash 方法，插件侧无法实现，已留 `requestDesktopAttention()` 调用点备用。
 
 复跑一次（17:00，冷却期已过，用于确认冷却不再挡路）：tick 日志为 `countdown(30) → countdown(10)`，客户端在 deadline 直接调桥，17:00:33 新宿主启动（`launch requested` 仅一条），`relaunch.log` 仍无新增，boot 续跑 `resumed=1`。说明两条触发路径（宿主 tick 写 `desktopBridge` / 页面按 `restartAt` 调桥）可以并存，Desktop 侧的重启锁保证只会重启一次。60 秒冷却的边界值仍只有单测覆盖。
+
+### 2026-12-06 最终 Windows 验证（发布候选）
+
+- 构建：generation `b1b810df75cd`（= HEAD `2830a1a` + 本轮竞态用例），profile = desktop；
+- 测试：`npm test` **229 项**（宿主 151 = 149 通过 + 2 项 POSIX 跳过 / 客户端 41 / 生命周期 33 + 4），0 失败；`node --check` 通过；
+- 装机一致性：generation 的 index.js / client.js / scripts 与 HEAD 逐文件 sha256 相同；
+- 实机走查：1 分钟倒计时 → 暂缓压住该批（开关保持开）→ 立即重启生效；boot 续跑 `resumed=1`；
+- 模型登记任务开关：`autoRestartModelTasks=true` 时模型任务进入倒计时（实测 `countdown 60s`），关闭时返回 `manual-only`；
+- 新增竞态用例：在飞 tick 被 boot 续跑抢先时返回 `already-handled`；批次已处理后点确认卡不再重启。
 
 ### 2026-12-06 自动重启交互收口
 

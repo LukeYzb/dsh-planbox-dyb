@@ -1,15 +1,14 @@
 # 0.9.0 剩余任务（发布前）
 
-> 基线：`main @ 29a201c`，macOS 测试 226 全过（151 / 41 / 30 + 4），npm latest 仍为 0.8.7。
+> 基线：`main @ 2830a1a` + 本轮竞态用例，Windows 测试 229 全过（151 = 149 + 2 skip / 41 / 33 + 4），npm latest 仍为 0.8.7。
 > 本文件随仓库同步；Windows 拉取后按此清单继续。
 
 ## P0 发布阻断
 
-- [ ] **Windows 实机跑 HEAD**
-  - 命令：`cd dsh-planbox-dyb && npm test`
-  - 预期：宿主 151 项中 **149 通过 + 2 跳过**（2 项 POSIX 权限测试）、客户端 41、生命周期 30 + 4
-  - 走查：倒计时 → 暂缓（开关保持开）→ 立即重启 → boot 续跑 `resumed=1`
-  - 结果写入 `RELEASE.md` 的 2026-12-06 记录段
+- [x] **Windows 实机跑 HEAD**
+  - 结果：2026-12-06 实跑 `npm test` 229 项全过（宿主 149+2 skip / 客户端 41 / 生命周期 33+4）
+  - 走查：倒计时 → 暂缓（开关保持开）→ 立即重启 → boot 续跑 `resumed=1`，记录已写入 `RELEASE.md`
+  - 补记：`autoRestartModelTasks` 开关实测（开 = countdown 60s，关 = manual-only）；新增 2 条竞态用例
 
 - [ ] **推送公开 GitHub**
   - `git push github main`（或配置 `origin` 之外的 GitHub remote）
