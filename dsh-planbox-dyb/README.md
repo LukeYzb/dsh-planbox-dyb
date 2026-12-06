@@ -16,6 +16,8 @@ DSH 计划任务收件箱。
 dsh plugin --profile web add dsh-planbox-dyb
 ```
 
+**DSH Desktop**：用「设置 → 插件」安装/更新；`--profile web` 只适用于 CLI / Web，Desktop 的 `desktop` profile 由应用独占管理，不要对它执行上面的命令。
+
 重启 DSH，刷新页面。
 
 ## 操作
@@ -119,4 +121,4 @@ Tasks from the same session are grouped by turn, oldest to newest. Manual tasks,
 - 不需要时可在 `~/.dsh/planbox/config.json` 写入 `"injectPolicy": false`，**重启 DSH 后生效**；
 - 数据仅落本地 `~/.dsh/planbox`（可用 `DSH_PLANBOX_DIR` 覆盖），目录 0700、文件 0600，不访问外部网络；
 - 自动继续默认关闭；开启前会确认可能产生模型调用费用；
-- 模型登记的 `planbox_defer` 任务只进面板等待人工审核，不会自动重启或自动续跑。
+- 模型登记的 `planbox_defer` 任务默认只进面板等待人工审核，不会自动重启或自动续跑；把 `config.json` 的 `autoRestartModelTasks` 设为 `true` 后，它们会与系统任务一样参与自动链路。

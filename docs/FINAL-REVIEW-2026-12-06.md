@@ -46,3 +46,16 @@
 - Desktop 市场原地更新（不 remove）未实跑；`apply-profile.mjs` 半升级已复现但脚本不在发布包内。
 - 真实浏览器 + 读屏（NVDA/VoiceOver）未实测；浅色主题对比度未实机。
 - `raw.githubusercontent.com` 本机不可达，市场 icon/截图 200 未验证。
+
+## 六、修复状态（本轮落地）
+
+| 项 | 状态 | 测试 |
+|---|---|---|
+| N4 队列读失败不再覆盖 | 已修：`readJson` 只对 ENOENT 回退，写路径用 `readJsonForWrite` 重试后抛出 | 新增「locked queue file」用例 |
+| N5 在飞写盘用最新状态 | 已修：倒计时/到点执行改用重读的 `latest` | 现有竞态用例覆盖 |
+| B5-R1 跨会话 | 已修：`planbox_list` 按调用会话过滤，拿不到 sessionId 返回空 | 新增 A/B 会话用例 |
+| B4 加入反馈 | 已修：成功进入 `done` 态并 2.5s 回落 | 新增源码级断言 |
+| N6 倒计时播报 | 已修：去掉 `role=alert`，计数文本 `aria-hidden`，另给 `role=status` 静态说明 | 新增源码级断言 |
+| B3 / N1 / N2 / N3 文档 | 已修：计数 232、tarball 23 文件/1.41 MB、main-only、Desktop 安装说明、`autoRestartModelTasks` 限定、截图 `uiCommit=7416f7e` | `npm pack` / grep 复核 |
+| B1 engines | 判定误报，未改 |
+| B2 apply-profile 原子性、B5-R2 上限、B4 ARIA、P1 六项 | 留 0.9.1 |

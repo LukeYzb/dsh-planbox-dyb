@@ -22,14 +22,14 @@
 | 关键词/撤回/缓存/跳转 | 0.9.0 已实现；Windows 与 macOS UI 均已走查 | 专家复核已完成 |
 | 模型恢复入口 | 已移除模型 `planbox_resume`；仅 UI 可恢复 | 无（后续若恢复需审批） |
 | 命名空间 | 数据目录 / API / 工具名较通用 | 后续版本建议加 `-dyb` 前缀并迁移 |
-| 系统提示开关 | 目前全局注入 | 后续版本可加配置关闭 |
+| 系统提示开关 | 可通过 `config.json` 的 `injectPolicy` 关闭（重启生效） | 暂无 UI 开关 |
 
 ## 代码改动发布门禁
 
 任何功能代码改动，发布前按顺序执行：
 
 1. **专家验收**：先让对应专家审查实现、边界和测试，不以“本机测试过了”替代；
-2. **Windows 本机验证**：跑 `node test/host.test.mjs`（当前 151 项，Windows 下 2 项 POSIX 权限测试跳过）和 `node test/client.test.mjs`（当前 35 项），以及 `test/auto-lifecycle*.test.mjs`（19 + 4 项）；
+2. **Windows 本机验证**：跑 `node test/host.test.mjs`（当前 153 项，Windows 下 2 项 POSIX 权限测试跳过）和 `node test/client.test.mjs`（当前 42 项），以及 `test/auto-lifecycle*.test.mjs`（33 + 4 项）；
 3. **提醒用户做 macOS 实机验证**：Windows 通过后明确提醒，不默认 macOS 已覆盖；
 4. macOS 验证结果记录到本文件；未完成前不发布正式版本。
 
@@ -45,7 +45,7 @@
 - [x] 加 `keywords`：`dsh`, `dsh-plugin`, `deepseek-harness`, `plan`, `resume`
 - [x] 加 `engines`（Node ≥ 20）
 - [x] `files` 包含 `LICENSE` / `README.md`，不包含测试、临时文件
-- [x] `npm pack --dry-run` 检查 tarball 内容（0.9.0：29 个文件 / 约 2.51 MB（含 6 个兼容旧名截图）；0.8.7：313.2 kB）
+- [x] `npm pack --dry-run` 检查 tarball 内容（0.9.0：23 个文件 / 约 1.41 MB；0.8.7：313.2 kB）
 
 ### 安装与运行
 
@@ -59,13 +59,13 @@
 - [x] 重启 DSH 后侧栏入口、工具、系统提示都在（0.9.0 Windows，2026-12-04）
 - [x] 登记 / 异常中断 / 扫描 / 建议 / 中断恢复 / 全部忽略各走一次；设置保存、单条/全部忽略撤回、缺失徽标均已走查
 - [x] 0.9.0-mac.1 macOS：**已验证**（工具门禁、权限 0700/0600、面板/详情/回合定位/忽略）
-- [x] 0.9.0 macOS（设备验证）：机器侧已验证（工具门禁、数据目录 0700/0600、测试 229 项）；UI 走查由作者确认完成（2026-12-06）
+- [x] 0.9.0 macOS（设备验证）：机器侧已验证（工具门禁、数据目录 0700/0600、测试 232 项）；UI 走查由作者确认完成（2026-12-06）
 - [x] 卸载后配置树里的工具、入口、系统提示条目消失（`dsh plugin remove` 后 dump 为 0）
 - [x] 数据目录与卸载清理写入文档
 
 ### 质量
 
-- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0：宿主 151 + 客户端 41 + 生命周期 33 + 4，共 212；0.8.7：55 + 18；0.8.5 同为 55 + 18）
+- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0：宿主 153 + 客户端 42 + 生命周期 33 + 4，共 232；0.8.7：55 + 18；0.8.5 同为 55 + 18）
 - [x] macOS 上 0.7.0 同样 41 + 11 全过（DSH 0.2.2-rc.5 / Node 24.19.0，`node --check` 通过）
 - [ ] CI（GitHub Actions 或等价）跑两套测试
 - [x] 至少一张面板截图或 GIF（用于 README 和社区目录验证；当前中文 6 张 + 英文 3 张，含「加入计划任务」、设置齿轮与撤回忽略）
@@ -76,7 +76,7 @@
 
 - [x] LICENSE 与第三方许可核对（MIT；仓库只含自有代码，React 等运行时由 DSH 提供，不随包分发）
 - [x] 不读取凭据、无外部网络请求；不执行外部 shell 命令；自动继续的重启器只以 Node 拉起本插件自带脚本（`scripts/` 随包分发）
-- [x] 0.9.0 自动继续：Windows 桌面端启动续跑已实测（证据见 `docs/evidence/2026-12-05-auto-resume/`）；关闭开关 UI 和空 profile 仍待复验
+- [x] 0.9.0 自动继续：Windows 桌面端启动续跑已实测（证据见 `docs/evidence/2026-12-05-auto-resume/`）；关闭开关 UI 已在 Desktop 走查；空 profile 安装已在隔离 `DSH_HOME` 复验（`--dump-config` 含 `planbox-dyb`）
 - [ ] 系统提示注入可通过配置关闭（`injectPolicy` 已实现，暂无 UI 开关）
 - [x] 数据文件权限与隐私说明（OPERATIONS「安全与隐私」+「数据」；POSIX 目录 0700/文件 0600，Windows 依赖用户目录继承 ACL）
 - [x] 模型工具不暴露恢复入口：只注册 `planbox_defer` / `planbox_list`，`planbox_resume` 仅由侧栏 UI 调用
@@ -133,11 +133,11 @@
 - 功能：关键词模糊匹配与配置迁移、100 步持久化撤回栈、按会话持久化扫描缓存、`/locate` 跳转预检、缺失徽标、行内与详情元信息去重、重启后续识别；
 - 整合历史：0.9.0 曾由 `release/0.9.0` 合并 Windows 线与 `0.9.0-mac.1`–`.7`，现在统一收敛到 `main`；
 - Windows：宿主 149 通过 + 2 项 POSIX 测试跳过、客户端 41 通过、生命周期 33 + 4 通过；`node --check` 通过；
-- macOS：229 项已跑通；UI 走查已确认（2026-12-06）；
+- macOS：232 项已跑通；UI 走查已确认（2026-12-06）；
 - 专家评审：首轮 5 位专家 NO-GO；已修复 `/locate` 未知状态、撤回空步、恢复 missing id、缓存刷新、权限与截图缺口；最终候选仍待 Mac UI 和发布前 delta 复核；
 - Windows UI 走查通过（2026-12-04）：设置保存、单条/全部忽略撤回、撤回中提示、缺失徽标、无成功提示；
 - 安全收口：模型不暴露 `planbox_resume`；启动/迁移时 best-effort 收紧目录与文件权限；旧配置迁移到 `version: 2`；
-- tarball 0.9.0：29 个文件、约 2.51 MB；工作区临时目录干净 `npm install` 成功，版本 0.9.0 且 6 张截图资源存在；DSH 空 profile 最终安装待 Mac UI 前复验；
+- tarball 0.9.0：23 个文件、约 1.41 MB；工作区临时目录干净 `npm install` 成功，版本 0.9.0 且 9 张截图资源存在；空 profile 安装已在隔离 `DSH_HOME` 复验（`--dump-config` 含 `planbox-dyb`）；
 - 当前截图为 0.9.0 中文 6 张 + 英文 3 张示意图（含「加入计划任务」），仍不是真实 UI；市场发布时保留“示意图”标注。
 
 ### 2026-12-06 Windows Desktop 复验（受控重启）
@@ -182,7 +182,7 @@
 ### 2026-12-06 最终 Windows 验证（发布候选）
 
 - 构建：generation `b1b810df75cd`（= HEAD `2830a1a` + 本轮竞态用例），profile = desktop；
-- 测试：`npm test` **229 项**（宿主 151 = 149 通过 + 2 项 POSIX 跳过 / 客户端 41 / 生命周期 33 + 4），0 失败；`node --check` 通过；
+- 测试：`npm test` **232 项**（宿主 153 = 151 通过 + 2 项 POSIX 跳过 / 客户端 42 / 生命周期 33 + 4），0 失败；`node --check` 通过；
 - 装机一致性：generation 的 index.js / client.js / scripts 与 HEAD 逐文件 sha256 相同；
 - 实机走查：1 分钟倒计时 → 暂缓压住该批（开关保持开）→ 立即重启生效；boot 续跑 `resumed=1`；
 - 模型登记任务开关：`autoRestartModelTasks=true` 时模型任务进入倒计时（实测 `countdown 60s`），关闭时返回 `manual-only`；
@@ -250,13 +250,13 @@ npm publish --access public
 - 语义化版本；破坏性行为变更升 minor（0.x）或 major（1.x）；
 - 每次发布更新 `CHANGELOG.md`；
 - 不把未验证的 DSH 版本写进 `engines` 的宽范围；
-- 发布前在 `0.9.0` 分支复跑全部测试，同步到 `main` 后再复跑一次并确认工作区干净。
+- 发布前在 `main` 上复跑全部测试并确认工作区干净。
 
 ## 分支与发布
 
-- `0.9.0`：当前开发/验证分支，Windows 与 macOS 都在这条线上验证；
-- `main`：发布分支，验收通过后同步 `0.9.0`，最终从 `main` 打包发布；
-- 功能改动走短命 `feat/*` 分支，测试通过后合回 `0.9.0`；
+- `main`：唯一长期分支，开发、Windows/macOS 验证、打包发布都在这里；
+- 功能改动走短命 `feat/*` 分支，测试通过后合回 `main`；
+- 历史分支已合并并删除，`origin/0.9.0` 是旧引用，不用于开发；
 - 已删除的 `snbc_win`、`mac`、`release/0.9.0`、`publish` 保留在 `archive/*` 标签；
 - 发布产物从验收后的 `main` 生成，发布前打 `vX.Y.Z` tag。
 

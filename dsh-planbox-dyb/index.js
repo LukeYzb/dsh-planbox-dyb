@@ -660,7 +660,10 @@ function readJson(file, fallback) {
   try {
     raw = fs.readFileSync(file, 'utf8');
   } catch (error) {
-    return fallback;
+    // 只有「文件不存在」才算空数据；其余读错误（占用/权限）必须让调用方知道，
+    // 否则「读不到 → 当空 → 写回」会把整条队列覆盖掉。
+    if (error?.code === 'ENOENT') return fallback;
+    throw error;
   }
   try {
     return JSON.parse(raw);
@@ -675,6 +678,25 @@ function readJson(file, fallback) {
     }
     return fallback;
   }
+}
+
+/**
+ * 写盘前读：瞬时读失败重试几次后抛出，避免用空数据覆盖真实内容。
+ * @param {string} file - 目标文件。
+ * @param {unknown} fallback - 文件不存在时的默认值。
+ * @returns {unknown} 解析结果。
+ */
+function readJsonForWrite(file, fallback) {
+  let lastError;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      return readJson(file, fallback);
+    } catch (error) {
+      lastError = error;
+      if (attempt < 2) sleepSync(20 * (attempt + 1));
+    }
+  }
+  throw lastError;
 }
 
 /** Windows 上杀软/索引器可能短暂锁住目标文件，rename 抛 EPERM/EBUSY 属于瞬时失败。 */
@@ -835,9 +857,14 @@ export function createStore(options = {}) {
 
     /** 当前登记队列。 */
     queue() {
-      return asQueue(readJson(queueFile, { version: 1, items: [] })).filter(
-        (item) => item && typeof item.sessionId === 'string',
-      );
+      try {
+        return asQueue(readJson(queueFile, { version: 1, items: [] })).filter(
+          (item) => item && typeof item.sessionId === 'string',
+        );
+      } catch {
+        // 读视图失败按空列表处理（不写盘）；写路径用 readJsonForWrite 严格读取。
+        return [];
+      }
     },
 
     /** 新增：自动按会话更新；手动只在同一回合内更新，不同回合分别保留。 */
@@ -846,7 +873,9 @@ export function createStore(options = {}) {
       const entryTurn = automatic
         ? 0
         : Number(entry.anchor?.turn ?? 0) || Number(entry.anchor?.seq ?? 0) || 0;
-      const items = store.queue().filter((item) => {
+      // 写前严格读：读不到就抛错，不能用空列表覆盖已有任务。
+      const current = asQueue(readJsonForWrite(queueFile, { version: 1, items: [] }));
+      const items = current.filter((item) => {
         if (item.sessionId !== entry.sessionId) return true;
         if ((item.origin === 'model') !== automatic) return true;
         if (automatic) return false;
@@ -861,7 +890,7 @@ export function createStore(options = {}) {
     /** 按 id 删除登记。 */
     remove(ids) {
       const wanted = new Set(ids);
-      const before = store.queue();
+      const before = asQueue(readJsonForWrite(queueFile, { version: 1, items: [] }));
       const after = before.filter((item) => !wanted.has(item.id));
       if (after.length !== before.length) writeJsonAtomic(queueFile, { version: 1, items: after });
       return before.length - after.length;
@@ -2537,7 +2566,8 @@ async function autoRestartTickInner(ctx, store, options = {}) {
       }
       const deadline = now + noticeMs;
       writeAutoRun(store, {
-        ...state,
+        // 用刚重读的 latest：这次 await 期间启动续跑可能已写入 lastFailure/attempts，不能拿旧快照覆盖。
+        ...latest,
         restartAt: deadline,
         requestedFingerprint: fingerprint,
         desktopBridge: 0,
@@ -2552,7 +2582,8 @@ async function autoRestartTickInner(ctx, store, options = {}) {
   }
 
   abortRestartPrompt();
-  return performAutoRestart(ctx, store, state, { ...options, fingerprint });
+  // 同理：到点执行时也用最新状态，别把 await 期间写下的失败记录/尝试次数抹掉。
+  return performAutoRestart(ctx, store, readAutoRun(store), { ...options, fingerprint });
 }
 
 /** 当前挂着的那张重启确认卡（同一批只挂一张）。 */
@@ -3439,12 +3470,16 @@ export function createToolDefinitions(ctx, store) {
         return [{ type: 'text', text: `计划任务共 ${value.count} 条：\n\n${sections.join('\n\n')}` }];
       },
     },
-    async execute() {
+    async execute(_args, exec) {
+      const sessionId = sessionIdOf(exec);
       const pending = await collectPending(ctx, store, { refresh: true });
+      // 只返回调用方会话自己的条目：别的会话的 prompt/snippet 不能进入当前模型上下文。
+      // 拿不到会话 id 时按空列表处理（fail closed）。
+      const items = sessionId === '' ? [] : pending.items.filter((item) => item.sessionId === sessionId);
       return {
         ok: true,
-        count: pending.items.length,
-        items: pending.items.map((item) => ({
+        count: items.length,
+        items: items.map((item) => ({
           id: item.id,
           source: item.source,
           origin: item.origin ?? 'manual',

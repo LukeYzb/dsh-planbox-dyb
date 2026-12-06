@@ -24,6 +24,8 @@
 dsh plugin --profile web add dsh-planbox-dyb
 ```
 
+**DSH Desktop**：用「设置 → 插件」安装/更新；`--profile web` 只适用于 CLI / Web，Desktop 的 `desktop` profile 由应用独占管理，不要对它执行上面的命令。
+
 然后重启 DSH、浏览器 F5。插件没有第三方依赖，不需要编译。
 
 ## 源码安装（Windows）
