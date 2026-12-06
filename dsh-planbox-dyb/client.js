@@ -33,8 +33,6 @@ window.__ModuleLoader__.load({
 			invalidRegex: "正则无效：{pattern}",
 			autoResume: "自动继续",
 			autoRestartLabel: "自动重启",
-			autoRestartHelpLabel: "自动重启说明",
-			autoRestartHelpText: "需要自动重启时，在消息末尾写「允许重启」（英文界面可写 allow restart），插件会在需要时自动重启一次。",
 			autoRestartDecrease: "减少自动重启次数",
 			autoRestartIncrease: "增加自动重启次数",
 			autoResumeHint: "打开后：DSH 空闲时自动重启，重启后自动续跑待续任务",
@@ -145,8 +143,6 @@ window.__ModuleLoader__.load({
 			invalidRegex: "Invalid regular expression: {pattern}",
 			autoResume: "Auto-continue",
 			autoRestartLabel: "Auto-restart",
-			autoRestartHelpLabel: "Auto-restart help",
-			autoRestartHelpText: "To allow one automatic restart when needed, end a message with “allow restart”.",
 			autoRestartDecrease: "Decrease auto-restart limit",
 			autoRestartIncrease: "Increase auto-restart limit",
 			autoResumeHint: "When on: restart DSH after it has been idle, then resume pending tasks automatically.",
@@ -438,10 +434,6 @@ window.__ModuleLoader__.load({
 			".dpb-anchor{flex:none;color:var(--dsw-alias-state-business-primary,#4c8dff)}",
 			".dpb-dot{opacity:.6}",
 			".dpb-row-actions{flex:none;display:flex;align-items:center;gap:2px}",
-			".dpb-help{position:relative;display:inline-flex;align-items:center;flex:none}",
-			".dpb-help-btn{width:18px;height:18px;padding:0;border-radius:50%;border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.28));background:transparent;color:inherit;font:inherit;font-size:11px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}",
-			".dpb-help-btn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.14))}",
-			".dpb-help-pop{position:absolute;top:24px;right:0;z-index:5;width:min(260px,70vw);padding:8px 10px;border-radius:8px;background:var(--dsw-alias-bg-layer-1,#1e1e1f);border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.16));box-shadow:0 6px 24px rgba(0,0,0,.35);font-size:11.5px;line-height:1.5;color:var(--dsw-alias-label-primary,#e8eaed)}",
 			".dpb-switch{display:inline-flex;align-items:center;height:20px;padding:0;border:0;background:transparent;cursor:pointer;flex:none}",
 			".dpb-switch-track{position:relative;width:30px;height:17px;border-radius:999px;background:var(--dsw-alias-border-l2,rgba(128,128,128,.35));transition:background-color 120ms ease}",
 			".dpb-switch[aria-checked=\"true\"] .dpb-switch-track{background:var(--dsw-alias-state-business-primary,#4c8bf5)}",
@@ -1183,7 +1175,6 @@ window.__ModuleLoader__.load({
 		function Panel(props) {
 			const { t, items, loading, busy, busyAction, error, result, notice, missingIds, pinnedId, jumpingId, undoCount, auto, autoFailures, onToggleAutoResume, onAckAuto, onAckAutoBanner, onRestartNow, onRestartCancel, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll, onUndo } = props;
 			const [confirmAuto, setConfirmAuto] = React.useState(false);
-			const [helpOpen, setHelpOpen] = React.useState(false);
 			const [clock, setClock] = React.useState(() => Date.now());
 			React.useEffect(() => {
 				if (!auto?.restartAt) return undefined;
@@ -1453,22 +1444,27 @@ window.__ModuleLoader__.load({
 						settingsOpen
 							? null
 							: h(
-									"span",
-									{ className: "dpb-help" },
-									h(
-										"button",
-										{
-											type: "button",
-											className: "dpb-help-btn",
-											"aria-label": t("autoRestartHelpLabel"),
-											"aria-expanded": helpOpen ? "true" : "false",
-											onClick: () => setHelpOpen((value) => !value),
+									"button",
+									{
+										type: "button",
+										className: "dpb-switch",
+										role: "switch",
+										"aria-checked": auto?.autoResume === true ? "true" : "false",
+										"aria-label": t("autoResume"),
+										title: t("autoResumeHint"),
+										onClick: () => {
+											if (auto?.autoResume === true) {
+												void onToggleAutoResume?.(false);
+												return;
+											}
+											setConfirmAuto(true);
 										},
-										"?",
+									},
+									h(
+										"span",
+										{ className: "dpb-switch-track" },
+										h("span", { className: "dpb-switch-knob" }),
 									),
-									helpOpen
-										? h("div", { className: "dpb-help-pop", role: "note" }, t("autoRestartHelpText"))
-										: null,
 								),
 						h(
 							"button",

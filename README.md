@@ -11,7 +11,7 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 ## 它做什么 / 不做什么
 
 - 做：重启前提醒、计划队列、异常中断检测、续跑建议、人工恢复/忽略；
-- 做（0.9.0，可关）：**自动继续**——空闲时自动重启 DSH，重启完成后自动续跑待续任务；只处理系统发现的「重启 / 中断」项，**手动登记的任务不参与自动重启与自动续跑**；且需在某条用户消息末尾写「允许重启」，才授权自动重启一次（用过即消费，面板带圈问号里有说明）；
+- 做（0.9.0，可关）：**自动继续**——空闲时自动重启 DSH，重启完成后自动续跑待续任务；只处理系统发现的「重启 / 中断」项，**手动登记的任务不参与自动重启与自动续跑**；每轮用户发言最多自动重启一次，你继续对话会刷新这次额度；
 - 不做：任务状态跟踪、子代理/后台任务/goal 恢复、跨工具会话导入。
 
 **中断恢复**只对异常中断项发一句「继续」，投递成功后登记项删除、扫描/中断项写入忽略记录（会话更新前不再出现）；不跟踪任务是否完成，进度由用户自己审核。这是与自动续跑插件最大的区别。
@@ -120,7 +120,7 @@ https://github.com/LukeYzb/dsh-planbox-dyb.git
 ### What it does / does not do
 
 - **Does:** pre-restart reminders, a plan queue, interrupted-turn detection, continuation suggestions, manual resume and dismiss.
-- **Does (optional, off by default):** the “Auto-continue” switch enables idle auto-restart and post-restart resume of pending tasks.
+- **Does (optional, off by default):** the “Auto-continue” switch enables idle auto-restart and post-restart resume of pending tasks, at most once per user message; sending another message refreshes that budget.
 - **Does not:** send messages automatically when DSH starts unless Auto-continue is on, track task completion, recover subagents/background tasks/goals, or import sessions from other tools.
 
 **Resume interrupted** sends one "continue" message per interrupted item and deletes the record after delivery. It does not track completion; that is the main difference from auto-resume plugins.
