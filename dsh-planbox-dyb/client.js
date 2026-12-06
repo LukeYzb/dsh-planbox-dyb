@@ -32,6 +32,8 @@ window.__ModuleLoader__.load({
 			settingsSaveFailed: "保存关键词失败：{message}",
 			autoResume: "自动继续",
 			autoRestartLabel: "自动重启",
+			autoRestartDecrease: "减少自动重启次数",
+			autoRestartIncrease: "增加自动重启次数",
 			autoResumeHint: "打开后：DSH 空闲时自动重启，重启后自动续跑待续任务",
 			autoResumeConfirmTitle: "开启自动继续？",
 			autoResumeConfirm:
@@ -139,6 +141,8 @@ window.__ModuleLoader__.load({
 			settingsSaveFailed: "Could not save keywords: {message}",
 			autoResume: "Auto-continue",
 			autoRestartLabel: "Auto-restart",
+			autoRestartDecrease: "Decrease auto-restart limit",
+			autoRestartIncrease: "Increase auto-restart limit",
 			autoResumeHint: "When on: restart DSH after it has been idle, then resume pending tasks automatically.",
 			autoResumeConfirmTitle: "Turn on auto-continue?",
 			autoResumeConfirm:
@@ -427,7 +431,12 @@ window.__ModuleLoader__.load({
 			".dpb-anchor{flex:none;color:var(--dsw-alias-state-business-primary,#4c8dff)}",
 			".dpb-dot{opacity:.6}",
 			".dpb-row-actions{flex:none;display:flex;align-items:center;gap:2px}",
-			".dpb-limit{display:inline-flex;align-items:center;gap:4px;flex:none}.dpb-limit-label{font-size:11px;color:var(--dsw-alias-label-secondary,#9aa0a6);white-space:nowrap}.dpb-limit-select{height:22px;border-radius:6px;border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.16));background:transparent;color:inherit;font:inherit;font-size:11px}",
+			".dpb-limit{display:inline-flex;align-items:center;gap:4px;flex:none}",
+			".dpb-limit-label{font-size:11px;color:var(--dsw-alias-label-secondary,#9aa0a6);white-space:nowrap}",
+			".dpb-limit-btn{width:20px;height:20px;padding:0;border-radius:6px;border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.16));background:transparent;color:inherit;font:inherit;font-size:13px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}",
+			".dpb-limit-btn:disabled{opacity:.45;cursor:default}",
+			".dpb-limit-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.14))}",
+			".dpb-limit-value{font-size:11px;font-variant-numeric:tabular-nums;min-width:22px;text-align:center}",
 			".dpb-switch{display:inline-flex;align-items:center;height:20px;padding:0;border:0;background:transparent;cursor:pointer;flex:none}",
 			".dpb-switch-track{position:relative;width:30px;height:17px;border-radius:999px;background:var(--dsw-alias-border-l2,rgba(128,128,128,.35));transition:background-color 120ms ease}",
 			".dpb-switch[aria-checked=\"true\"] .dpb-switch-track{background:var(--dsw-alias-state-business-primary,#4c8bf5)}",
@@ -1171,6 +1180,18 @@ window.__ModuleLoader__.load({
 			const [confirmAuto, setConfirmAuto] = React.useState(false);
 			const [pendingLimit, setPendingLimit] = React.useState(null);
 			const restartLimit = Math.min(10, Math.max(0, Number(auto?.autoRestartLimit ?? (auto?.autoResume === true ? 1 : 0))));
+			// 次数调整：0 直接关掉开关（不再确认）；调大（>0）一律先确认，避免误改次数。
+			const changeLimit = (next) => {
+				const clamped = Math.min(10, Math.max(0, Number(next) || 0));
+				if (clamped === restartLimit) return;
+				if (clamped === 0) {
+					setPendingLimit(null);
+					void onToggleAutoResume?.(false);
+					return;
+				}
+				setPendingLimit(clamped);
+				setConfirmAuto(true);
+			};
 			const [clock, setClock] = React.useState(() => Date.now());
 			React.useEffect(() => {
 				if (!auto?.restartAt) return undefined;
@@ -1464,26 +1485,27 @@ window.__ModuleLoader__.load({
 									{ className: "dpb-limit", title: t("autoResumeHint") },
 									h("span", { className: "dpb-limit-label" }, t("autoRestartLabel")),
 									h(
-										"select",
+										"button",
 										{
-											className: "dpb-limit-select",
-											"aria-label": t("autoRestartLabel"),
-											value: String(restartLimit),
-											onChange: (event) => {
-												const next = Number(event.target.value) || 0;
-												if (next === 0) {
-													setPendingLimit(null);
-													void onToggleAutoResume?.(false);
-												} else {
-													// 任何调大（>0）都先确认，避免误改次数导致额外重启/费用。
-													setPendingLimit(next);
-													setConfirmAuto(true);
-												}
-											},
+											type: "button",
+											className: "dpb-limit-btn",
+											"aria-label": t("autoRestartDecrease"),
+											disabled: auto?.autoResume !== true && restartLimit === 0,
+											onClick: () => changeLimit(restartLimit - 1),
 										},
-										Array.from({ length: 11 }, (_, index) =>
-											h("option", { key: index, value: String(index) }, `×${index}`),
-										),
+										"−",
+									),
+									h("span", { className: "dpb-limit-value", "aria-live": "polite" }, `×${restartLimit}`),
+									h(
+										"button",
+										{
+											type: "button",
+											className: "dpb-limit-btn",
+											"aria-label": t("autoRestartIncrease"),
+											disabled: restartLimit >= 10,
+											onClick: () => changeLimit(restartLimit + 1),
+										},
+										"+",
 									),
 								),
 						h(

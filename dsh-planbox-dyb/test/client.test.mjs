@@ -960,34 +960,35 @@ test('panel renders the numeric auto-restart selector', () => {
     onToggleAutoResume() {},
     onSetAutoRestartLimit() {},
   };
-  const findSelect = (node, found = []) => {
+  const findAll = (node, className, found = []) => {
     if (node === null || node === undefined) return found;
     if (Array.isArray(node)) {
-      for (const child of node) findSelect(child, found);
+      for (const child of node) findAll(child, className, found);
       return found;
     }
     if (typeof node !== 'object') return found;
-    if (node.props?.className === 'dpb-limit-select') found.push(node);
-    for (const child of node.children ?? []) findSelect(child, found);
+    if (node.props?.className === className) found.push(node);
+    for (const child of node.children ?? []) findAll(child, className, found);
     return found;
   };
   const tree = Panel({
     ...base,
     auto: { autoResume: true, autoRestartLimit: 3, idleMinutes: 10, supervisor: true, pendingRestart: false, restartBlocked: false },
   });
-  const selects = findSelect(tree);
-  assert.equal(selects.length, 1);
-  assert.equal(selects[0].props.value, '3');
-  assert.equal(typeof selects[0].props.onChange, 'function');
-  const options = (selects[0].children ?? []).flat(Infinity).filter((entry) => entry && entry.props && entry.props.value !== undefined);
-  assert.equal(options.length, 11, '0–10 共 11 档');
-  assert.deepEqual(options.map((option) => option.props.value), ['0','1','2','3','4','5','6','7','8','9','10']);
+  // 不再用原生 select（Electron 里弹层会渲染成一块白色竖条），改用 −/×N/+ 步进器。
+  const values = findAll(tree, 'dpb-limit-value');
+  assert.equal(values.length, 1);
+  assert.equal(values[0].children[0], '×3');
+  const buttons = findAll(tree, 'dpb-limit-btn');
+  assert.equal(buttons.length, 2, '减少 / 增加两个按钮');
+  assert.ok(buttons.every((button) => typeof button.props.onClick === 'function'));
+  assert.equal(findAll(tree, 'dpb-limit-select').length, 0, '不应再有原生下拉');
 
   const offTree = Panel({
     ...base,
     auto: { autoResume: false, autoRestartLimit: 0, idleMinutes: 10, supervisor: true, pendingRestart: false, restartBlocked: false },
   });
-  assert.equal(findSelect(offTree)[0].props.value, '0');
+  assert.equal(findAll(offTree, 'dpb-limit-value')[0].children[0], '×0');
 });
 test('panel shows a conflict banner when another resume plugin is installed', () => {
   const module = loadForRender(source);
