@@ -21,6 +21,22 @@ export const inject = ['connection', 'tools', 'sessionController'];
 /** 续跑提示的固定前缀；扫描时跳过带此前缀的用户消息，避免自己续跑后又被自己发现。 */
 export const RESUME_PREFIX = '[自动继续] ';
 
+/**
+ * 插件代发消息的不可见标记（零宽字符）。DSH 的 prompt API 没有来源字段，
+ * 插入这条标记后，插件消息与用户手打消息就能可靠区分，正常渲染又看不见。
+ */
+export const AUTO_MESSAGE_MARKER = '\u200B\u2060';
+
+/**
+ * 给插件代发的消息加不可见标记。
+ * @param {string} text - 消息文本。
+ * @returns {string} 带标记的文本。
+ */
+export function markAutoMessage(text) {
+  const value = String(text ?? '');
+  return value.endsWith(AUTO_MESSAGE_MARKER) ? value : `${value}${AUTO_MESSAGE_MARKER}`;
+}
+
 const DEFAULT_DATA_DIR = path.join(os.homedir(), '.dsh', 'planbox');
 /** 0.7.0 及更早版本的数据目录；首次启动时做一次只读迁移。 */
 const LEGACY_DATA_DIR = path.join(os.homedir(), '.dsh', 'auto-resume');
@@ -399,7 +415,10 @@ export function normalizeSnapshot(input = {}) {
 
 /** 是否是本插件自己投递的续跑提示。 */
 export function isAutoPrompt(text) {
-  return typeof text === 'string' && text.trimStart().startsWith(RESUME_PREFIX.trim());
+  if (typeof text !== 'string') return false;
+  // 前缀是给人看的；不可见标记是给程序判定用的，两者任一都算插件消息。
+  if (text.trimStart().startsWith(RESUME_PREFIX.trim())) return true;
+  return text.endsWith(AUTO_MESSAGE_MARKER);
 }
 
 function textOf(content) {
@@ -478,7 +497,11 @@ export function tailMessages(records) {
       const text = textOf(event.data?.content);
       if (result.lastUserText === '') result.lastUserText = text;
       if (result.lastUserAt === 0) result.lastUserAt = at;
-      if (result.lastRealUserText === '' && !isInjectedSource(event.data?.source)) {
+      if (
+        result.lastRealUserText === '' &&
+        !isInjectedSource(event.data?.source) &&
+        !isAutoPrompt(text)
+      ) {
         result.lastRealUserText = text;
         result.lastRealUserSeq = Number(event.seq ?? record.seq ?? 0) || 0;
       }
@@ -1666,7 +1689,7 @@ export function snapshotText(snapshot) {
   return lines.join('\n');
 }
 
-function resumeText(item) {
+function resumeTextRaw(item) {
   if (item.source === 'queue' && item.prompt) {
     const detail = snapshotText(item.snapshot);
     return (
@@ -1688,6 +1711,11 @@ function resumeText(item) {
   );
 }
 
+/** 续跑提示：统一加上插件消息标记，避免被当成用户发言。 */
+function resumeText(item) {
+  return markAutoMessage(resumeTextRaw(item));
+}
+
 /**
  * 面板「建议」按钮要填进输入框的文本：就是即将投递的续跑提示，
  * 但去掉 `[自动继续] ` 前缀（手动发送时不该带这个标记）。
@@ -1695,7 +1723,7 @@ function resumeText(item) {
  * @returns {string} 建议文本。
  */
 export function suggestionFor(item) {
-  const text = resumeText(item);
+  const text = resumeText(item).replace(AUTO_MESSAGE_MARKER, '');
   return text.startsWith(RESUME_PREFIX) ? text.slice(RESUME_PREFIX.length) : text;
 }
 
@@ -2880,7 +2908,7 @@ async function announceRestarting(ctx, items) {
           sessionId,
           mode: 'queue',
           // 会话消息只能是用户角色；加自动继续前缀，避免被误认为用户手打。
-          content: [{ type: 'text', text: `${RESUME_PREFIX}重启中 / restarting` }],
+          content: [{ type: 'text', text: markAutoMessage(`${RESUME_PREFIX}重启中 / restarting`) }],
         },
         withTimeout(undefined, 5_000),
       );
