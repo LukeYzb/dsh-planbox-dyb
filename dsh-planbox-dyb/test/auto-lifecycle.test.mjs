@@ -12,6 +12,7 @@ for (const key of ['DSH_DESKTOP_PROFILE', 'DSH_INSTALL_DIR', 'DSH_NODE_EXECUTABL
 import {
   autoResumeOnBoot,
   autoRestartTick,
+  cancelCountdownForActivity,
   createStore,
   DEFAULT_CONFIG,
   filterUnchangedAnchors,
@@ -475,6 +476,48 @@ test('auto restart requires 允许重启 at the end of the last user message', a
     restartOptions(items, { noticeMs: 60_000, spawnRelaunch: () => true, exit: () => {} }),
   );
   assert.equal(again.action, 'no-permission', '同一句授权只能用一次');
+});
+
+test('cancelling the countdown refunds the one-shot permission', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [{ id: 'scan:refund', source: 'scan', sessionId: 'rf', updatedAt: 1 }];
+  const ctx = {
+    sessionController: {
+      events: async () => ({
+        records: [
+          {
+            type: 'event',
+            event: {
+              type: 'user/message',
+              seq: 7,
+              time: 2,
+              data: { source: { kind: 'user' }, content: [{ type: 'text', text: '请继续，允许重启' }] },
+            },
+          },
+        ],
+      }),
+    },
+  };
+  const options = {
+    now: 10_000_000,
+    listed: { items: [{ sessionId: 'rf', running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    noticeMs: 60_000,
+    exit: () => {},
+  };
+
+  const armed = await autoRestartTick(ctx, store, options);
+  assert.equal(armed.action, 'countdown');
+  assert.ok(Object.keys(readAuto(store).restartPermissionSeqs ?? {}).length > 0);
+
+  // 新轮次开始：撤倒计时，同时把这次没用上的授权退回去。
+  assert.equal(cancelCountdownForActivity(store), true);
+  assert.deepEqual(readAuto(store).restartPermissionSeqs, {});
+
+  const again = await autoRestartTick(ctx, store, options);
+  assert.equal(again.action, 'countdown', '授权退还后同一句还能再放行一次');
 });
 
 test('a deadline tick still restarts after permission was consumed', async () => {

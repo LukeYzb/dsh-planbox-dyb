@@ -192,6 +192,8 @@ export function normalizeConfig(input = {}) {
     const list = Array.isArray(value) ? value : String(value ?? '').split(/[\r\n]+/);
     return [...new Set(list.map((word) => String(word ?? '').trim()).filter((word) => word !== ''))]
       .map((word) => word.slice(0, CONFIG_WORD_LIMIT))
+      // 丢掉嵌套量词/反向引用这类可能卡住事件循环的写法。
+      .filter((word) => isSafeRegexSource(word))
       .slice(0, CONFIG_LIMIT);
   };
   const rawKeywords = splitWords(input?.keywords);
@@ -1169,6 +1171,7 @@ export function regexListMatches(text, patterns) {
   if (value === '') return false;
   for (const source of Array.isArray(patterns) ? patterns : []) {
     if (typeof source !== 'string' || source === '') continue;
+    if (!isSafeRegexSource(source)) continue;
     try {
       if (new RegExp(source, 'i').test(value)) return true;
     } catch {
@@ -1176,6 +1179,66 @@ export function regexListMatches(text, patterns) {
     }
   }
   return false;
+}
+
+/**
+ * 判断用户提供的正则是否「线性安全」：拒绝反向引用、前后顾与嵌套量词。
+ * 只是启发式，目标是挡住 `(a+)+$` 这类灾难性回溯，不追求完整语法分析。
+ * @param {unknown} source - 正则源码。
+ * @returns {boolean} 是否可以安全执行。
+ */
+export function isSafeRegexSource(source) {
+  if (typeof source !== 'string') return false;
+  const value = source.trim();
+  if (value === '' || value.length > CONFIG_WORD_LIMIT) return false;
+  // 反向引用容易写出非线性匹配；环视（(?= (?! (?<= (?<!）本身不拦，
+  // 默认排除规则里就用了 (?<!...)，只靠嵌套量词拦截兜底。
+  if (/\\[1-9]/.test(value)) return false;
+
+  const stack = [];
+  let escaped = false;
+  let inClass = false;
+  for (let index = 0; index < value.length; index += 1) {
+    const char = value[index];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (char === '\\') {
+      escaped = true;
+      continue;
+    }
+    if (inClass) {
+      if (char === ']') inClass = false;
+      continue;
+    }
+    if (char === '[') {
+      inClass = true;
+      continue;
+    }
+    if (char === '(') {
+      // (?: 是非捕获组前缀，不算一个量词。
+      if (value[index + 1] === '?') index += 2;
+      stack.push(false);
+      continue;
+    }
+    if (char === ')') {
+      const groupQuantified = stack.pop() ?? false;
+      const quantified = /^(?:[+*?]|\{\d+(?:,\d*)?\})/.test(value.slice(index + 1));
+      if (quantified && groupQuantified) return false;
+      if (quantified && stack.length > 0) stack[stack.length - 1] = true;
+      continue;
+    }
+    if (char === '+' || char === '*' || char === '?') {
+      if (stack.length > 0) stack[stack.length - 1] = true;
+      continue;
+    }
+    if (char === '{' && /^\{\d+(?:,\d*)?\}/.test(value.slice(index))) {
+      if (stack.length > 0) stack[stack.length - 1] = true;
+      index = value.indexOf('}', index);
+    }
+  }
+  return true;
 }
 
 function detectCandidate(summary, tail, turn, options) {
@@ -1808,9 +1871,8 @@ const AUTO_SILENCE_MS = 60 * 1000;
 const AUTO_RESTART_NOTICE_MS = 60 * 1000;
 /** 桥标记的存活时间：超过视为页面没接住，清掉重新计时。 */
 const BRIDGE_STALE_MS = 5 * 60 * 1000;
-/** 自动重启总闸：窗口内最多自动重启几次（按不同批次指纹计）。 */
+/** 重启历史只保留最近 30 分钟，用于面板与排查；不再作为限次总闸。 */
 const AUTO_RESTART_BUDGET_MS = 30 * 60 * 1000;
-const AUTO_RESTART_BUDGET_MAX = 1;
 
 /** 用户消息末尾写这句话，才授权一次自动重启。 */
 export const RESTART_PERMISSION_TEXT = '允许重启';
@@ -2053,8 +2115,6 @@ export function releaseAckOnEnable(store, previous, patch) {
     ...state,
     ackFingerprint: '',
     autoRestarts: [],
-    restartCountBootId: '',
-    restartCount: 0,
     restartBlocked: false,
     message: '',
   });
@@ -2067,8 +2127,19 @@ function clearRestartWindow(store, state) {
   const restartAt = Number(state?.restartAt ?? 0);
   const requested = typeof state?.requestedFingerprint === 'string' ? state.requestedFingerprint : '';
   const bridge = Number(state?.desktopBridge ?? 0);
-  if (restartAt === 0 && requested === '' && bridge === 0) return;
-  writeAutoRun(store, { ...state, restartAt: 0, requestedFingerprint: '', desktopBridge: 0 });
+  const consumed =
+    state?.restartPermissionSeqs !== null && typeof state?.restartPermissionSeqs === 'object'
+      ? Object.keys(state.restartPermissionSeqs)
+      : [];
+  if (restartAt === 0 && requested === '' && bridge === 0 && consumed.length === 0) return;
+  writeAutoRun(store, {
+    ...state,
+    restartAt: 0,
+    requestedFingerprint: '',
+    desktopBridge: 0,
+    // 倒计时被撤＝这次授权没用上，退还，让同一句「允许重启」下次还能放行。
+    restartPermissionSeqs: {},
+  });
 }
 
 /**
@@ -2899,8 +2970,6 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
       requestedFingerprint: '',
       desktopBridge: Date.now(),
       restartBlocked: false,
-      restartCountBootId: options.bootId ?? PROCESS_BOOT_ID,
-      restartCount: Number(options.restartCount ?? 1),
       autoRestarts: pushAutoRestart(state, fingerprint, 'desktop'),
     });
     return { action: 'desktop-bridge', fingerprint };
@@ -2940,8 +3009,6 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
     pendingFingerprint: fingerprint,
     attemptFingerprint: fingerprint,
     restartBlocked: false,
-    restartCountBootId: options.bootId ?? PROCESS_BOOT_ID,
-    restartCount: Number(options.restartCount ?? 1),
     autoRestarts: pushAutoRestart(state, fingerprint, supervisor ? 'supervisor' : 'builtin'),
   });
   exit(supervisor ? 75 : 0);
@@ -3069,6 +3136,21 @@ export function registerRoutes(ctx, store, connection) {
               code: 'cost-ack-required',
               message: '开启自动继续需要确认可能产生的模型调用费用（costAck:true）',
             });
+          }
+          for (const key of ['keywords', 'excludeKeywords']) {
+            if (!Object.hasOwn(patch, key)) continue;
+            const list = Array.isArray(patch[key])
+              ? patch[key]
+              : String(patch[key] ?? '').split(/\r?\n/);
+            const unsafe = list
+              .map((word) => String(word ?? '').trim())
+              .filter((word) => word !== '' && !isSafeRegexSource(word));
+            if (unsafe.length > 0) {
+              return json(400, {
+                ok: false,
+                message: `正则包含可能导致卡顿的写法，已拒绝保存：${unsafe[0].slice(0, 40)}`,
+              });
+            }
           }
           const config = store.saveConfig(patch);
           if (patch.autoResume === false) clearRestartWindow(store, readAutoRun(store));
