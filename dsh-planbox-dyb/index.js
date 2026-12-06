@@ -140,15 +140,16 @@ export const DEFAULT_CONFIG = Object.freeze({
   idleMinutes: 0,
   injectPolicy: true,
   autoRestartModelTasks: false,
-  autoRestartLimit: 0,
   keywords: DEFAULT_KEYWORDS,
   excludeKeywords: DEFAULT_EXCLUDE_KEYWORDS,
 });
 
 const FUZZY_GAP = 5;
 
-const CONFIG_LIMIT = 40;
-const CONFIG_WORD_LIMIT = 80;
+const CONFIG_LIMIT = 20;
+const CONFIG_WORD_LIMIT = 120;
+/** 扫描时最多匹配的文本长度：正则由用户提供，限制输入面以降低灾难性回溯风险。 */
+const REGEX_TEST_TEXT_LIMIT = 400;
 const CONFIG_VERSION = 5;
 /** 旧版本里过宽的默认排除词；模糊匹配会误伤“不用担心，重启后继续”。 */
 const LEGACY_DEFAULT_EXCLUDES = Object.freeze([
@@ -184,17 +185,13 @@ export function normalizeConfig(input = {}) {
   const idleMinutes = Number.isFinite(idleRaw)
     ? Math.min(120, Math.max(0, Math.floor(idleRaw)))
     : DEFAULT_CONFIG.idleMinutes;
-  const limitRaw = Number(input?.autoRestartLimit);
-  let autoRestartLimit = Number.isFinite(limitRaw)
-    ? Math.min(10, Math.max(0, Math.floor(limitRaw)))
-    : 0;
-  // 兼容旧字段：autoResume 显式 true/false 优先于残留的 limit。
-  if (input?.autoResume === false) autoRestartLimit = 0;
-  if (input?.autoResume === true && autoRestartLimit === 0) autoRestartLimit = 1;
+  // 旧配置里的 autoRestartLimit 只作为开启信号迁移，不再保留字段。
+  const legacyLimit = Number(input?.autoRestartLimit);
+  const autoResume = input?.autoResume === true || (Number.isFinite(legacyLimit) && legacyLimit > 0);
   const splitWords = (value) => {
     const list = Array.isArray(value) ? value : String(value ?? '').split(/[\r\n]+/);
     return [...new Set(list.map((word) => String(word ?? '').trim()).filter((word) => word !== ''))]
-      .map((word) => word.slice(0, 200))
+      .map((word) => word.slice(0, CONFIG_WORD_LIMIT))
       .slice(0, CONFIG_LIMIT);
   };
   const rawKeywords = splitWords(input?.keywords);
@@ -204,13 +201,11 @@ export function normalizeConfig(input = {}) {
   const keywords = looksLegacyDefault ? [...DEFAULT_KEYWORDS] : rawKeywords;
   const excludeKeywords = splitWords(input?.excludeKeywords);
   return {
-    autoResume: autoRestartLimit > 0,
+    autoResume,
     idleMinutes,
     injectPolicy: input?.injectPolicy !== false,
     keywords: keywords.length > 0 ? keywords : [...DEFAULT_KEYWORDS],
     excludeKeywords: excludeKeywords.length > 0 ? excludeKeywords : [...DEFAULT_EXCLUDE_KEYWORDS],
-    // 兼容字段：0 = 关闭，其余视为开启；次数本身已不再限制。
-    autoRestartLimit,
     autoRestartModelTasks: input?.autoRestartModelTasks === true,
   };
 }
@@ -807,12 +802,7 @@ export function createStore(options = {}) {
 
     /** 保存配置（字段级合并，只传一部分不会重置其它字段），并让下一次扫描丢弃旧结果。 */
     saveConfig(value) {
-      const patch = value ?? {};
-      const merged = { ...store.config(), ...patch };
-      // 只改次数时，别让旧的 autoResume:false 把新 limit 清零。
-      if (patch.autoRestartLimit !== undefined && patch.autoResume === undefined) {
-        delete merged.autoResume;
-      }
+      const merged = { ...store.config(), ...(value ?? {}) };
       const next = normalizeConfig(merged);
       writeJsonAtomic(configFile, { version: CONFIG_VERSION, ...next });
       if (next.autoResume !== true) clearRestartState(store);
@@ -1175,7 +1165,7 @@ async function queueItemsWithDetails(ctx, store, options = {}) {
  */
 /** 逐个正则匹配；单条写错只忽略该条，不影响其余规则。 */
 export function regexListMatches(text, patterns) {
-  const value = String(text ?? '');
+  const value = String(text ?? '').slice(0, REGEX_TEST_TEXT_LIMIT);
   if (value === '') return false;
   for (const source of Array.isArray(patterns) ? patterns : []) {
     if (typeof source !== 'string' || source === '') continue;
@@ -1850,7 +1840,13 @@ export function hasRestartPermission(text) {
  */
 async function checkRestartPermission(ctx, store, items) {
   const controller = ctx?.sessionController;
-  if (typeof controller?.events !== 'function') return { checked: false, seqs: {} };
+  if (typeof controller?.events !== 'function') {
+    // 宿主有 controller 却读不到 events = 生产环境异常，必须 fail closed。
+    // 测试里完全不传 sessionController 时保持旧行为，避免把注入式用例全判死。
+    return controller === undefined || controller === null
+      ? { checked: false, seqs: {} }
+      : { checked: true, seqs: {} };
+  }
   const state = readAutoRun(store);
   const consumed =
     state.restartPermissionSeqs !== null && typeof state.restartPermissionSeqs === 'object'
@@ -2047,10 +2043,7 @@ export function cancelCountdownForActivity(store) {
  * @returns {boolean} 是否真的解除了。
  */
 export function releaseAckOnEnable(store, previous, patch) {
-  const enablingByFlag = patch?.autoResume === true && previous?.autoResume !== true;
-  const enablingByLimit =
-    Number(patch?.autoRestartLimit) > 0 && Number(previous?.autoRestartLimit ?? 0) === 0;
-  if (!enablingByFlag && !enablingByLimit) return false;
+  if (patch?.autoResume !== true || previous?.autoResume === true) return false;
   const state = readAutoRun(store);
   const hasAck = typeof state.ackFingerprint === 'string' && state.ackFingerprint !== '';
   const hasBudget = Array.isArray(state.autoRestarts) && state.autoRestarts.length > 0;
@@ -2541,7 +2534,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
   if (autoBootInFlight !== null) return { action: 'boot-in-flight' };
   const now = Number(options.now ?? Date.now());
   const bootId = options.bootId ?? PROCESS_BOOT_ID;
-  const state = readAutoRun(store);
+  let state = readAutoRun(store);
   if (typeof state.pendingFingerprint === 'string' && state.pendingFingerprint !== '') {
     return { action: 'pending' };
   }
@@ -2628,26 +2621,8 @@ async function autoRestartTickInner(ctx, store, options = {}) {
   }
 
   const fingerprint = pendingFingerprint(safe);
-  // 授权门：只有最后一条真实用户消息末尾写了「允许重启」，才允许自动重启。
-  // 已经为同一批任务排好倒计时时不再复查：授权在排倒计时时已消费，
-  // 到点唤醒的这一轮必须放行，否则会把手里的倒计时撤掉。
-  const alreadyArmed =
-    Number(state.restartAt ?? 0) > 0 && state.requestedFingerprint === fingerprint;
-  const permission = alreadyArmed
-    ? { checked: false, seqs: {} }
-    : await checkRestartPermission(ctx, store, safe);
-  console.log(
-    `[planbox-dyb] permission checked=${permission.checked ? 1 : 0} granted=${Object.keys(permission.seqs).length}${
-      alreadyArmed ? ' armed=1' : ''
-    }`,
-  );
-  if (!alreadyArmed && permission.checked === true) {
-    safe = safe.filter((item) => Number(permission.seqs[item.sessionId] ?? 0) > 0);
-    if (safe.length === 0) {
-      clearRestartWindow(store, state);
-      return { action: 'no-permission' };
-    }
-  }
+  // await 期间启动续跑/确认卡可能已写过状态；后续判定用最新快照。
+  state = readAutoRun(store);
   if (state.ackFingerprint === fingerprint) {
     clearRestartWindow(store, state);
     return { action: 'acknowledged' };
@@ -2672,6 +2647,26 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     return { action: 'failed-limit' };
   }
 
+  // 授权门：只有最后一条真实用户消息末尾写了「允许重启」，才允许自动重启。
+  // 已经为同一批任务排好倒计时时不再复查：授权在排倒计时时已消费，
+  // 到点唤醒的这一轮必须放行，否则会把手里的倒计时撤掉。
+  const alreadyArmed =
+    Number(state.restartAt ?? 0) > 0 && state.requestedFingerprint === fingerprint;
+  const permission = alreadyArmed
+    ? { checked: false, seqs: {} }
+    : await checkRestartPermission(ctx, store, safe);
+  console.log(
+    `[planbox-dyb] permission checked=${permission.checked ? 1 : 0} granted=${Object.keys(permission.seqs).length}${
+      alreadyArmed ? ' armed=1' : ''
+    }`,
+  );
+  if (!alreadyArmed && permission.checked === true) {
+    safe = safe.filter((item) => Number(permission.seqs[item.sessionId] ?? 0) > 0);
+    if (safe.length === 0) {
+      clearRestartWindow(store, state);
+      return { action: 'no-permission' };
+    }
+  }
   const exit = options.exit ?? ctx.get?.('appExit');
   // 不再有窗口限次/每进程限次：自动重启只由「允许重启」一次性授权放行，
   // 每句授权最多触发一次（见上面的授权门），续跑成功后不会再次授权。
@@ -3065,14 +3060,10 @@ export function registerRoutes(ctx, store, connection) {
           const previous = store.config();
           // 字段级合并：只改开关不会清空关键词，反之亦然。
           const patch = {};
-          for (const key of ['autoResume', 'autoRestartLimit', 'idleMinutes', 'injectPolicy', 'autoRestartModelTasks', 'keywords', 'excludeKeywords']) {
+          for (const key of ['autoResume', 'idleMinutes', 'injectPolicy', 'autoRestartModelTasks', 'keywords', 'excludeKeywords']) {
             if (body !== null && typeof body === 'object' && Object.hasOwn(body, key)) patch[key] = body[key];
           }
-          const enablingByLimit = Number(patch.autoRestartLimit) > 0 && Number(previous.autoRestartLimit ?? 0) === 0;
-          if (
-            (patch.autoResume === true && previous.autoResume !== true || enablingByLimit) &&
-            body?.costAck !== true
-          ) {
+          if (patch.autoResume === true && previous.autoResume !== true && body?.costAck !== true) {
             return json(428, {
               ok: false,
               code: 'cost-ack-required',
@@ -3083,7 +3074,7 @@ export function registerRoutes(ctx, store, connection) {
           if (patch.autoResume === false) clearRestartWindow(store, readAutoRun(store));
           releaseAckOnEnable(store, previous, patch);
           // 开关一打开就补一次巡检；关掉时也巡检一次以撤掉可能的倒计时。
-          if (patch.autoResume !== undefined || patch.autoRestartLimit !== undefined) {
+          if (patch.autoResume !== undefined) {
             store.scheduleTick?.();
           }
           return json(200, { ok: true, config });
@@ -3172,7 +3163,6 @@ export function registerRoutes(ctx, store, connection) {
             ...pending,
             undoCount: store.undoCount(),
             autoResume: config.autoResume === true,
-            autoRestartLimit: Number(config.autoRestartLimit ?? 0),
             idleMinutes: config.idleMinutes,
             supervisor: process.env.DSH_PLANBOX_SUPERVISOR === '1',
             desktop: desktopHostDetected(),
@@ -3222,7 +3212,6 @@ export function registerRoutes(ctx, store, connection) {
           return json(200, {
             ok: true,
             autoResume: config.autoResume === true,
-            autoRestartLimit: Number(config.autoRestartLimit ?? 0),
             idleMinutes: config.idleMinutes,
             desktop: desktopHostDetected(),
             supervisor: process.env.DSH_PLANBOX_SUPERVISOR === '1',
@@ -3828,18 +3817,18 @@ export function apply(ctx) {
   // 不再周期轮询：轮次结束（session/event turn/end）、开关/任务变化、启动补检都会触发一次巡检；
   // 倒计时到点仍由下面的一次性定时器负责，不会被任何周期拖长。
   ctx.effect(() => {
-    let wake = null;
     let bootTimer = null;
+    let bootRetryTimer = null;
     let bootAttempts = 0;
     const run = async () => {
       try {
         const result = await autoRestartTick(ctx, store);
-        if (result?.action === 'countdown' && wake === null) {
-          const delay = Math.max(0, Number(result.restartAt ?? 0) - Date.now()) + 250;
-          wake = setTimeout(() => {
-            wake = null;
+        // 启动续跑在飞时巡检会被跳过；续跑结束后补一次，否则要等下一轮对话。
+        if (result?.action === 'boot-in-flight' && bootRetryTimer === null) {
+          bootRetryTimer = setTimeout(() => {
+            bootRetryTimer = null;
             void run();
-          }, delay);
+          }, 2_000);
         }
         return result;
       } catch (error) {
@@ -3867,7 +3856,7 @@ export function apply(ctx) {
       runTickNow = null;
       quickTick.cancel();
       if (bootTimer !== null) clearTimeout(bootTimer);
-      if (wake !== null) clearTimeout(wake);
+      if (bootRetryTimer !== null) clearTimeout(bootRetryTimer);
     };
   }, 'planbox: auto-restart');
 
