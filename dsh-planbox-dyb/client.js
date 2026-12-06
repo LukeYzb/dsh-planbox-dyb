@@ -24,10 +24,10 @@ window.__ModuleLoader__.load({
 			refresh: "重新扫描",
 			settings: "设置",
 			settingsTitle: "关键词设置",
-			keywords: "触发词",
+			keywords: "纳入词",
 			excludeKeywords: "排除词",
-			keywordsHint: "用逗号或顿号分隔；留空使用默认触发词。匹配允许中间最多 10 个字。",
-			excludeHint: "用逗号或顿号分隔；命中这些词的扫描结果不登记；手动/模型登记不受影响。",
+			keywordsHint: "空格分隔；命中任一纳入词即登记「发现」；每个字之间最多间隔 5 个字。",
+			excludeHint: "空格分隔；命中任一排除词则不登记；每个字之间最多间隔 5 个字。",
 			settingsLoadFailed: "读取关键词失败：{message}",
 			settingsSaveFailed: "保存关键词失败：{message}",
 			settingsTrimmedNote: "关键词扫描已移除：任务只来自手动登记和异常中断，无需再配置触发词。",
@@ -137,10 +137,10 @@ window.__ModuleLoader__.load({
 			refresh: "Rescan",
 			settings: "Settings",
 			settingsTitle: "Keyword settings",
-			keywords: "Trigger words",
+			keywords: "Include words",
 			excludeKeywords: "Exclude words",
-			keywordsHint: "Separate with commas or 、; leave empty for defaults. Up to 10 characters may sit between matched characters.",
-			excludeHint: "Separate with commas or 、; matching scan results are skipped. Manual/model registrations are not affected.",
+			keywordsHint: "Space-separated; a match adds a “Found” task; up to 5 characters may sit between characters.",
+			excludeHint: "Space-separated; a match suppresses the task; up to 5 characters may sit between characters.",
 			settingsLoadFailed: "Could not load keywords: {message}",
 			settingsSaveFailed: "Could not save keywords: {message}",
 			settingsTrimmedNote: "Keyword scanning was removed: tasks now come only from manual registration and abnormal interruptions.",
@@ -286,8 +286,14 @@ window.__ModuleLoader__.load({
 		}
 
 		function splitKeywordLines(value) {
-			return String(value ?? "")
-				.split(/[\r\n,，、;；]+/)
+			const raw = String(value ?? "").trim();
+			if (raw === "") return [];
+			// 空格只在中文词边界处当分隔符；英文短语（resume after restart）保留整体。
+			const normalized = raw
+				.replace(/\s+(?=[\u4e00-\u9fff])/g, ",")
+				.replace(/(?<=[\u4e00-\u9fff])\s+/g, ",");
+			return normalized
+				.split(/[,，、;；\r\n]+/)
 				.map((entry) => entry.trim())
 				.filter((entry) => entry !== "");
 		}
@@ -296,7 +302,7 @@ window.__ModuleLoader__.load({
 			return (Array.isArray(value) ? value : [])
 				.map((entry) => String(entry ?? "").trim())
 				.filter((entry) => entry !== "")
-				.join("、");
+				.join(" ");
 		}
 
 		function resumeButtonLabel(t, busy, busyAction, count) {
@@ -1410,8 +1416,41 @@ window.__ModuleLoader__.load({
 			const settingsBody = h(
 				"div",
 				{ className: "dpb-settings" },
-				// 关键词扫描已下线：任务只来自手动登记与异常中断，这里只留说明。
-				h("div", { className: "dpb-field-hint" }, t("settingsTrimmedNote")),
+				h(
+					"div",
+					{ className: "dpb-field" },
+					h("label", { className: "dpb-field-label" }, t("keywords")),
+					h("input", {
+						type: "text",
+						value: settingsDraft.keywords,
+						placeholder: settingsDefaults.keywords || t("defaultKeywords"),
+						disabled: settingsBusy,
+						onChange: (event) => setSettingsDraft({ ...settingsDraft, keywords: event.target.value }),
+					}),
+					h("div", { className: "dpb-field-hint" }, t("keywordsHint")),
+				),
+				h(
+					"div",
+					{ className: "dpb-field" },
+					h("label", { className: "dpb-field-label" }, t("excludeKeywords")),
+					h("input", {
+						type: "text",
+						value: settingsDraft.excludeKeywords,
+						placeholder: settingsDefaults.excludeKeywords || "—",
+						disabled: settingsBusy,
+						onChange: (event) => setSettingsDraft({ ...settingsDraft, excludeKeywords: event.target.value }),
+					}),
+					h("div", { className: "dpb-field-hint" }, t("excludeHint")),
+				),
+				h(
+					"div",
+					{ className: "dpb-settings-actions" },
+					settingsSaved ? h("span", { className: "dpb-settings-ok", "aria-live": "polite" }, t("saved")) : null,
+					h("span", { className: "dpb-spacer" }),
+					h("button", { type: "button", className: "dpb-secondary", disabled: settingsBusy, onClick: () => setSettingsOpen(false) }, t("back")),
+					h("button", { type: "button", className: "dpb-secondary", disabled: settingsBusy || !settingsLoaded, onClick: () => setSettingsDraft({ ...settingsDefaults }) }, t("resetKeywords")),
+					h("button", { type: "button", className: "dpb-primary dpb-save", disabled: settingsBusy || !settingsLoaded, onClick: () => void saveSettings() }, t("save")),
+				),
 				settingsError === null ? null : h("div", { className: "dpb-error" }, settingsError),
 			);
 

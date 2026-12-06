@@ -125,15 +125,30 @@ const RESTART_FOLLOWUP_PATTERN =
  * 默认触发/排除词。触发词是固定正则的补充，不是替代：
  * 老版本能识别的“等重启后继续”仍然保留，用户可再追加自己的说法。
  */
+const DEFAULT_KEYWORDS = Object.freeze([
+  '重启后继续',
+  '重启后复验',
+  '重启后验证',
+  '重启后检查',
+  '重启后测试',
+  '重启后核对',
+  '重启完继续',
+  '重启后再试',
+  'resume after restart',
+  'continue after restart',
+]);
+
 export const DEFAULT_CONFIG = Object.freeze({
   autoResume: false,
   idleMinutes: 0,
   injectPolicy: true,
   autoRestartModelTasks: false,
   autoRestartLimit: 0,
+  keywords: DEFAULT_KEYWORDS,
+  excludeKeywords: Object.freeze([]),
 });
 
-const FUZZY_GAP = 10;
+const FUZZY_GAP = 5;
 
 const CONFIG_LIMIT = 40;
 const CONFIG_WORD_LIMIT = 80;
@@ -173,10 +188,20 @@ export function normalizeConfig(input = {}) {
   // 兼容旧字段：autoResume 显式 true/false 优先于残留的 limit。
   if (input?.autoResume === false) autoRestartLimit = 0;
   if (input?.autoResume === true && autoRestartLimit === 0) autoRestartLimit = 1;
+  const splitWords = (value) => {
+    const list = Array.isArray(value) ? value : String(value ?? '').split(/[\s,，、;；]+/);
+    return [...new Set(list.map((word) => String(word ?? '').trim()).filter((word) => word !== ''))]
+      .map((word) => word.slice(0, CONFIG_WORD_LIMIT))
+      .slice(0, CONFIG_LIMIT);
+  };
+  const keywords = splitWords(input?.keywords);
+  const excludeKeywords = splitWords(input?.excludeKeywords);
   return {
     autoResume: autoRestartLimit > 0,
     idleMinutes,
     injectPolicy: input?.injectPolicy !== false,
+    keywords: keywords.length > 0 ? keywords : [...DEFAULT_KEYWORDS],
+    excludeKeywords,
     // 兼容字段：0 = 关闭，其余视为开启；次数本身已不再限制。
     autoRestartLimit,
     autoRestartModelTasks: input?.autoRestartModelTasks === true,
@@ -1131,8 +1156,10 @@ async function queueItemsWithDetails(ctx, store, options = {}) {
  * @returns {object | null} 命中的待续项，或 null。
  */
 /**
- * 只检测「异常中断」的回合。关键词扫描与助手消息扫描已移除：
- * 面板里的任务只来自手动登记和异常中断两类。
+ * 检测两类自动候选：
+ * 1. 最后一条真实用户消息命中「纳入词」且未命中「排除词」→「发现」；
+ * 2. 回合异常中断 →「中断」。
+ * 两者都先于手动/模型登记任务展示。
  * @param {object} summary - 会话摘要。
  * @param {{lastAssistantText: string}} tail - 会话尾部消息。
  * @param {{open: boolean, at: number, message: string}} turn - 回合状态。
@@ -1176,6 +1203,30 @@ function detectCandidate(summary, tail, turn, options) {
       cwd: typeof summary.cwd === 'string' ? summary.cwd : undefined,
     };
   }
+  const realUserText = tail.lastRealUserText ?? '';
+  const includes = Array.isArray(options.keywords) ? options.keywords : DEFAULT_KEYWORDS;
+  const excludes = Array.isArray(options.excludeKeywords) ? options.excludeKeywords : [];
+  if (
+    realUserText !== '' &&
+    !isAutoPrompt(realUserText) &&
+    positiveMarkerIn(realUserText, includes) &&
+    !excludes.some((word) => word !== '' && fuzzyKeywordIn(realUserText, word))
+  ) {
+    return {
+      id: `scan:${sessionId}`,
+      source: 'scan',
+      kind: 'auto',
+      sessionId,
+      title: summaryTitle(summary),
+      snippet: snippetAround(realUserText, [...MARKER_PATTERNS, ...keywordPatterns(includes)]),
+      prompt: '',
+      anchor: normalizeAnchor(options.anchor),
+      updatedAt: Number(summary.updatedAt ?? options.now),
+      running: false,
+      cwd: typeof summary.cwd === 'string' ? summary.cwd : undefined,
+    };
+  }
+
   return null;
 }
 
@@ -2955,7 +3006,7 @@ export function registerRoutes(ctx, store, connection) {
           const previous = store.config();
           // 字段级合并：只改开关不会清空关键词，反之亦然。
           const patch = {};
-          for (const key of ['autoResume', 'autoRestartLimit', 'idleMinutes', 'injectPolicy', 'autoRestartModelTasks']) {
+          for (const key of ['autoResume', 'autoRestartLimit', 'idleMinutes', 'injectPolicy', 'autoRestartModelTasks', 'keywords', 'excludeKeywords']) {
             if (body !== null && typeof body === 'object' && Object.hasOwn(body, key)) patch[key] = body[key];
           }
           const enablingByLimit = Number(patch.autoRestartLimit) > 0 && Number(previous.autoRestartLimit ?? 0) === 0;
