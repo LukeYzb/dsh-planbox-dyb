@@ -1177,6 +1177,21 @@ window.__ModuleLoader__.load({
 			}
 		}
 
+		/**
+		 * 自动重启次数调整决策：只有「0 → 1」需要费用确认，到最大值给提示，其余直接生效。
+		 * @param {number} current - 当前次数（0–10）。
+		 * @param {number} next - 目标次数。
+		 * @returns {'max' | 'noop' | 'off' | 'confirm' | 'apply'} 动作。
+		 */
+		function limitAction(current, next) {
+			if (Number(next) > 10) return "max";
+			const from = Math.max(0, Number(current) || 0);
+			const to = Math.max(0, Number(next) || 0);
+			if (to === from) return "noop";
+			if (to === 0) return "off";
+			return from === 0 ? "confirm" : "apply";
+		}
+
 		function Panel(props) {
 			const { t, items, loading, busy, busyAction, error, result, notice, missingIds, pinnedId, jumpingId, undoCount, auto, autoFailures, onToggleAutoResume, onSetAutoRestartLimit, onAckAuto, onAckAutoBanner, onRestartNow, onRestartCancel, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll, onUndo } = props;
 			const [confirmAuto, setConfirmAuto] = React.useState(false);
@@ -1184,20 +1199,27 @@ window.__ModuleLoader__.load({
 			const restartLimit = Math.min(10, Math.max(0, Number(auto?.autoRestartLimit ?? (auto?.autoResume === true ? 1 : 0))));
 			// 次数调整：0 直接关掉开关（不再确认）；调大（>0）一律先确认，避免误改次数。
 			const changeLimit = (next) => {
-				if (next > 10) {
+				const action = limitAction(restartLimit, next);
+				if (action === "max") {
 					// 已在最大值：给一句提示，而不是让按钮静默失效。
 					setNotice(t("autoRestartLimitMax"));
 					return;
 				}
-				const clamped = Math.max(0, Number(next) || 0);
-				if (clamped === restartLimit) return;
-				if (clamped === 0) {
+				if (action === "noop") return;
+				if (action === "off") {
 					setPendingLimit(null);
 					void onToggleAutoResume?.(false);
 					return;
 				}
-				setPendingLimit(clamped);
-				setConfirmAuto(true);
+				const target = Math.min(10, Math.max(1, Number(next) || 1));
+				if (action === "confirm") {
+					// 只有「0 → 1」属于开启动作，需要费用确认；其余调整直接生效。
+					setPendingLimit(target);
+					setConfirmAuto(true);
+					return;
+				}
+				setPendingLimit(null);
+				void onSetAutoRestartLimit?.(target);
 			};
 			const [clock, setClock] = React.useState(() => Date.now());
 			React.useEffect(() => {
@@ -1488,8 +1510,9 @@ window.__ModuleLoader__.load({
 						settingsOpen
 							? null
 							: h(
-									"label",
-									{ className: "dpb-limit", title: t("autoResumeHint") },
+									// 不能用 label 包两个按钮：label 会把点击转发给第一个控件，导致一次点击触发两遍。
+									"span",
+									{ className: "dpb-limit", role: "group", "aria-label": t("autoRestartLabel"), title: t("autoResumeHint") },
 									h("span", { className: "dpb-limit-label" }, t("autoRestartLabel")),
 									h(
 										"button",
@@ -2751,6 +2774,7 @@ window.__ModuleLoader__.load({
 				resolveConversationRoot,
 				shouldCloseStaleTab,
 				EN,
+				limitAction,
 				scrollTurnStart,
 				nudgeTurnRail,
 				nextStep,
