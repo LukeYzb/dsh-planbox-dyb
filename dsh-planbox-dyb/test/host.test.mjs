@@ -3567,6 +3567,18 @@ test('enabling auto-resume requires explicit cost acknowledgement', async () => 
   assert.equal(onAgain.status, 428, '重新打开仍需确认');
 });
 
+test('an empty DSH_PLANBOX_DIR falls back to the default data dir', () => {
+  const previous = process.env.DSH_PLANBOX_DIR;
+  process.env.DSH_PLANBOX_DIR = '';
+  try {
+    const store = createStore({});
+    assert.equal(store.dataDir, path.join(os.homedir(), '.dsh', 'planbox'), '空环境变量不能把数据目录变成 CWD');
+  } finally {
+    if (previous === undefined) delete process.env.DSH_PLANBOX_DIR;
+    else process.env.DSH_PLANBOX_DIR = previous;
+  }
+});
+
 test('legacy migration keeps a backup instead of silently deleting old data', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'planbox-migrate-'));
   const legacy = path.join(home, '.dsh', 'auto-resume');

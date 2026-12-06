@@ -54,7 +54,7 @@ Host codehub.devcloud.cn-north-4.huaweicloud.com
 
 ```powershell
 cd F:\dev
-git clone --branch 0.9.0 git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
+git clone --branch main git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
 cd dsh-planbox-dyb
 ```
 

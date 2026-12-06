@@ -26,11 +26,12 @@ const DEFAULT_DATA_DIR = path.join(os.homedir(), '.dsh', 'planbox');
 const LEGACY_DATA_DIR = path.join(os.homedir(), '.dsh', 'auto-resume');
 
 function resolveDataDir() {
-  return (
-    process.env.DSH_PLANBOX_DIR ??
-    process.env.DSH_AUTO_RESUME_DIR ??
-    DEFAULT_DATA_DIR
-  );
+  // 空字符串视为未设置：否则 dataDir 会变成 ''，状态文件写到进程 CWD。
+  const explicit = process.env.DSH_PLANBOX_DIR?.trim();
+  if (explicit) return explicit;
+  const legacy = process.env.DSH_AUTO_RESUME_DIR?.trim();
+  if (legacy) return legacy;
+  return DEFAULT_DATA_DIR;
 }
 
 /** 新旧数据目录都尽量收紧权限；Windows 由 ACL 管理，chmod 失败不阻塞。 */
@@ -1839,13 +1840,14 @@ function clearRestartState(store) {
  * 记录一次真实执行的自动重启，供窗口限次使用。
  * @param {object} state - 当前 auto-run 状态。
  * @param {string} fingerprint - 本次批次指纹。
+ * @param {'desktop' | 'builtin' | 'supervisor'} [via] - 请求方式；写桥不等于真重启，要能回滚。
  * @param {number} [now] - 当前时间。
- * @returns {{at: number, fingerprint: string}[]} 新的重启记录。
+ * @returns {{at: number, fingerprint: string, via: string}[]} 新的重启记录。
  */
-function pushAutoRestart(state, fingerprint, now = Date.now()) {
+function pushAutoRestart(state, fingerprint, via = 'builtin', now = Date.now()) {
   const list = Array.isArray(state?.autoRestarts) ? state.autoRestarts : [];
   const kept = list.filter((entry) => Number.isFinite(Number(entry?.at)) && now - Number(entry.at) <= AUTO_RESTART_BUDGET_MS);
-  return [...kept, { at: now, fingerprint: String(fingerprint ?? '') }];
+  return [...kept, { at: now, fingerprint: String(fingerprint ?? ''), via }];
 }
 
 let autoBootInFlight = null;
@@ -2109,7 +2111,15 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
   const listed = Object.hasOwn(options, 'listed') ? options.listed : await waitForSessions(ctx, options);
   if (listed === null || listed === undefined) {
     // 不写 bootId：留给下一次空闲巡检重试，避免启动慢时永久错过自动续跑。
-    writeAutoRun(store, { bootId: '', ranAt: Date.now(), status: 'no-sessions' });
+    // 必须保留 autoRestarts：30 分钟重启预算跨重启生效，不能被一次空扫描清掉。
+    writeAutoRun(store, {
+      ...state,
+      bootId: '',
+      ranAt: Date.now(),
+      status: 'no-sessions',
+      pendingFingerprint: '',
+      attemptFingerprint: '',
+    });
     return { skipped: 'no-sessions' };
   }
 
@@ -2129,7 +2139,15 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
       return { skipped: 'acknowledged' };
     }
     if (items.length === 0) {
-      writeAutoRun(store, { bootId, ranAt: Date.now(), status: 'empty', fingerprint: '' });
+      writeAutoRun(store, {
+        ...state,
+        bootId,
+        ranAt: Date.now(),
+        status: 'empty',
+        fingerprint: '',
+        pendingFingerprint: '',
+        attemptFingerprint: '',
+      });
       return { resumed: 0, failed: 0, items: 0 };
     }
     let resumable;
@@ -2148,10 +2166,13 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
       if (unreadableIds.size > 0) {
         // 读不到不等于已推进：条目留在队列里，等下一次巡检再判，也不触发重启。
         writeAutoRun(store, {
+          ...state,
           bootId,
           ranAt: Date.now(),
           status: 'anchor-unverified',
           fingerprint: '',
+          pendingFingerprint: '',
+          attemptFingerprint: '',
         });
         return {
           resumed: 0,
@@ -2162,10 +2183,13 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
         };
       }
       writeAutoRun(store, {
+        ...state,
         bootId,
         ranAt: Date.now(),
         status: 'skipped-advanced',
         fingerprint: pendingFingerprint(items),
+        pendingFingerprint: '',
+        attemptFingerprint: '',
       });
       return { resumed: 0, failed: 0, items: items.length, skipped: 'advanced' };
     }
@@ -2353,7 +2377,16 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     // 桥没有回执：超过 5 分钟视为页面没接住（窗口关了/桥抛错），清掉后重新计时，
     // 避免横幅永远停在「正在重启…」而用户点暂缓也无效。
     if (now - bridgeAt < BRIDGE_STALE_MS) return { action: 'bridge-pending' };
-    writeAutoRun(store, { ...state, desktopBridge: 0 });
+    // 写桥不等于真重启：进程还活着走到这里，说明这次「重启」没发生，
+    // 要把那次桌面预算扣回来，否则反复写桥会把 30 分钟预算误用光。
+    const list = Array.isArray(state.autoRestarts) ? state.autoRestarts : [];
+    const kept = list.filter(
+      (entry) => !(entry?.via === 'desktop' && Math.abs(Number(entry?.at) - bridgeAt) <= 5_000),
+    );
+    writeAutoRun(store, { ...state, desktopBridge: 0, autoRestarts: kept });
+    // 后续的倒计时写入用的是同一份 state，这里同步更新，避免把扣掉的预算又写回去。
+    state.desktopBridge = 0;
+    state.autoRestarts = kept;
   }
   // 启动时没等到会话（大 profile 启动慢）：这里补一次自动续跑。
   if (state.status === 'no-sessions') {
@@ -2482,6 +2515,17 @@ async function autoRestartTickInner(ctx, store, options = {}) {
   const restartAt = Number(state.restartAt ?? 0);
   if (noticeMs > 0) {
     if (restartAt === 0 || requested !== fingerprint) {
+      // 本 tick 可能已 await 很久（启动续跑同时在跑）：挂倒计时前重读一次，
+      // 若这批已经被续跑处理/确认，就不要再起倒计时、更不要挂确认卡。
+      const latest = readAutoRun(store);
+      if (
+        latest.pendingFingerprint === fingerprint ||
+        latest.fingerprint === fingerprint ||
+        latest.ackFingerprint === fingerprint
+      ) {
+        clearRestartWindow(store, latest);
+        return { action: 'already-handled' };
+      }
       const deadline = now + noticeMs;
       writeAutoRun(store, {
         ...state,
@@ -2568,7 +2612,13 @@ function armRestartPrompt(ctx, store, fingerprint, items, options = {}) {
       const picked = answer?.answers?.find((entry) => entry?.id === 'planbox-restart')?.selected ?? [];
       if (picked.includes('确认') || picked.includes('确认 / Confirm')) {
         abortRestartPrompt();
-        void performAutoRestart(ctx, store, readAutoRun(store), { ...options, fingerprint });
+        // 卡片可能挂了一段时间：只在「这批仍待重启」时才执行，避免续跑已经把任务处理掉后再重启一次。
+        const latest = readAutoRun(store);
+        if (latest.requestedFingerprint !== fingerprint || Number(latest.restartAt ?? 0) <= 0) {
+          clearRestartWindow(store, latest);
+          return;
+        }
+        void performAutoRestart(ctx, store, latest, { ...options, fingerprint });
         return;
       }
       if (picked.includes('暂缓') || picked.includes('暂缓 / Defer') || picked.includes('取消')) {
@@ -2611,7 +2661,7 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
       requestedFingerprint: '',
       desktopBridge: Date.now(),
       restartBlocked: false,
-      autoRestarts: pushAutoRestart(state, fingerprint),
+      autoRestarts: pushAutoRestart(state, fingerprint, 'desktop'),
     });
     return { action: 'desktop-bridge', fingerprint };
   }
@@ -2632,7 +2682,13 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
       spawned = false;
     }
     if (!spawned) {
-      writeAutoRun(store, { ...state, restartBlocked: true });
+      // 拉起失败：清掉倒计时与待重启指纹，避免横幅停在 0:00 又被下一次 tick 无休止重试。
+      writeAutoRun(store, {
+        ...state,
+        restartAt: 0,
+        requestedFingerprint: '',
+        restartBlocked: true,
+      });
       return { action: 'no-restart-path' };
     }
   }
@@ -2644,7 +2700,7 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
     pendingFingerprint: fingerprint,
     attemptFingerprint: fingerprint,
     restartBlocked: false,
-    autoRestarts: pushAutoRestart(state, fingerprint),
+    autoRestarts: pushAutoRestart(state, fingerprint, supervisor ? 'supervisor' : 'builtin'),
   });
   exit(supervisor ? 75 : 0);
   return { action: supervisor ? 'restart-supervisor' : 'restart-builtin', fingerprint };
@@ -2999,6 +3055,7 @@ export function registerRoutes(ctx, store, connection) {
               ackFingerprint: batchFingerprint || state.ackFingerprint || '',
               // 用户确认＝要求再试一次，连窗口限次一起放行。
               autoRestarts: [],
+              restartBlocked: false,
             });
             return json(200, { ok: true, autoFailures: [], lastAuto: null });
           }
@@ -3405,7 +3462,7 @@ export function createToolDefinitions(ctx, store) {
  * @param {object} ctx - 宿主上下文。
  */
 export function apply(ctx) {
-  const store = createStore({ dataDir: process.env.DSH_PLANBOX_DIR || undefined });
+      const store = createStore({ dataDir: process.env.DSH_PLANBOX_DIR?.trim() || undefined });
   // 上一轮由桥发起的重启标记必须在新进程启动时清掉，否则新页面一读到就会再重启一次。
   clearStaleBridge(store);
   // 新轮次一开始就撤掉倒计时：事件是即时的，比等 20 秒巡检可靠。

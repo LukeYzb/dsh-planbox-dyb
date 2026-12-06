@@ -68,6 +68,7 @@ window.__ModuleLoader__.load({
 			anchorTurn: "第 {turn} 轮",
 			anchorTurnSeq: "第 {turn} 轮 · #{seq}",
 			resumeAllCount: "中断恢复（{count}）",
+			autoResumeConfirmIdle: "开启后，DSH 一空闲就会自动重启并续跑待续任务，可能产生模型调用费用。确认开启？",
 			fillCopied: "已复制续跑建议，粘贴到输入框即可",
 			defaultPrefix: "默认：{value}",
 			defaultKeywords: "重启后继续、重启后复验",
@@ -173,6 +174,7 @@ window.__ModuleLoader__.load({
 			anchorTurn: "Turn {turn}",
 			anchorTurnSeq: "Turn {turn} · #{seq}",
 			resumeAllCount: "Restore interrupted ({count})",
+			autoResumeConfirmIdle: "Once enabled, DSH restarts as soon as it is idle, resumes pending tasks and may incur model costs. Enable now?",
 			fillCopied: "Suggestion copied — paste it into the composer",
 			defaultPrefix: "Defaults: {value}",
 			defaultKeywords: "continue after restart, re-verify after restart",
@@ -1390,9 +1392,9 @@ window.__ModuleLoader__.load({
 						value: settingsDraft.keywords,
 						disabled: settingsBusy,
 						placeholder:
-							settingsDefaults.keywords === ""
+							settingsDraft.keywords.trim() === ""
 								? t("defaultPrefix", { value: t("defaultKeywords") })
-								: t("defaultPrefix", { value: settingsDefaults.keywords }),
+								: t("defaultPrefix", { value: settingsDefaults.keywords || t("defaultKeywords") }),
 						onChange: (event) =>
 							setSettingsDraft((current) => ({ ...current, keywords: event.target.value })),
 					}),
@@ -1412,9 +1414,9 @@ window.__ModuleLoader__.load({
 						value: settingsDraft.excludeKeywords,
 						disabled: settingsBusy,
 						placeholder:
-							settingsDefaults.excludeKeywords === ""
+							settingsDraft.excludeKeywords.trim() === ""
 								? t("defaultPrefix", { value: t("defaultExclude") })
-								: t("defaultPrefix", { value: settingsDefaults.excludeKeywords }),
+								: t("defaultPrefix", { value: settingsDefaults.excludeKeywords || t("defaultExclude") }),
 						onChange: (event) =>
 							setSettingsDraft((current) => ({ ...current, excludeKeywords: event.target.value })),
 					}),
@@ -1518,7 +1520,7 @@ window.__ModuleLoader__.load({
 							? h("div", { className: "dpb-banner" }, t("autoRestarting"))
 							: auto?.desktop === true && auto?.autoResume === true && desktopRestartBridge() === null
 								? h("div", { className: "dpb-banner" }, t("autoRestartDesktopManual"))
-							: auto?.restartBlocked === true && auto?.autoResume === true
+							: auto?.restartBlocked === true && auto?.autoResume === true && lastAuto === null
 								? h("div", { className: "dpb-banner" }, t("autoRestartBlocked"))
 								: lastAuto !== null
 									? h(
@@ -1549,7 +1551,14 @@ window.__ModuleLoader__.load({
 										onClick: (event) => event.stopPropagation(),
 									},
 									h("div", { className: "dpb-confirm-title" }, t("autoResumeConfirmTitle")),
-									h("div", null, t("autoResumeConfirm", { minutes: auto?.idleMinutes ?? 1 })),
+									h(
+										"div",
+										null,
+										// idleMinutes=0 表示空闲即重启，不能被 || / ?? 兜底成 1 分钟。
+										Number.isFinite(Number(auto?.idleMinutes)) && Number(auto.idleMinutes) > 0
+											? t("autoResumeConfirm", { minutes: Number(auto.idleMinutes) })
+											: t("autoResumeConfirmIdle"),
+									),
 									h(
 										"div",
 										{ className: "dpb-confirm-actions" },
@@ -1695,7 +1704,7 @@ window.__ModuleLoader__.load({
 			const [autoFailures, setAutoFailures] = React.useState({});
 			const [auto, setAuto] = React.useState({
 				autoResume: false,
-				idleMinutes: 1,
+				idleMinutes: 0,
 				supervisor: false,
 				pendingRestart: false,
 				restartBlocked: false,
@@ -1828,7 +1837,7 @@ window.__ModuleLoader__.load({
 						setItems(Array.isArray(data.items) ? data.items : []);
 						setAuto({
 							autoResume: data.autoResume === true,
-							idleMinutes: Number(data.idleMinutes) || 1,
+				idleMinutes: Number.isFinite(Number(data.idleMinutes)) ? Number(data.idleMinutes) : 0,
 							supervisor: data.supervisor === true,
 							desktop: data.desktop === true,
 							bridgeReady: data.bridgeReady === true,

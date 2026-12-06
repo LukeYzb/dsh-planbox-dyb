@@ -69,7 +69,7 @@
   <div class="panel" id="panel">
     <div class="head">
       <span class="icon"></span>
-      <span class="title" data-i18n="title">计划箱</span>
+      <span class="title" data-i18n="title">计划任务</span>
       <span class="count" id="count">5</span>
       <span class="spacer"></span>
       <span class="switch" id="switch"></span>
@@ -86,7 +86,7 @@
         <span class="tag" data-i18n="tagFound">发现</span><span class="title" data-i18n="r1title">补齐退款回调幂等</span>
         <div class="snippet" data-i18n="r1snippet">先把退款回调的幂等键补上，再跑一遍对账；上次失败在重试环节。</div>
         <div class="meta"><span data-i18n="r1meta">3 分钟前 · 第 12 轮 · #348</span></div>
-        <div class="actions"><button data-i18n="suggest">建议</button><button data-i18n="view">查看</button><button data-i18n="dismiss">忽略</button></div>
+        <div class="actions"><button data-i18n="suggest">建议</button><button data-i18n="view">详情</button><button data-i18n="dismiss">忽略</button></div>
         <div class="detail hidden" id="detail">
           <span data-i18n="detailText">说明：补齐退款回调幂等\n\n下一步：\n1. 补幂等键\n2. 重跑对账\n\n涉及文件：\nserver/refund.ts\n验证：npm test\n上次失败：node broken.mjs</span>
           <div class="anchor" data-i18n="detailAnchor">12-05 01:42</div>
@@ -96,34 +96,34 @@
       <div class="row"><span class="tag" data-i18n="tagManual">手动</span><span class="title" data-i18n="r2title">迁移接口文档到新目录</span>
         <div class="snippet" data-i18n="r2snippet">把 docs/api 下的旧文档迁到 docs/http，并补一份索引。</div>
         <div class="meta"><span data-i18n="r2meta">18 分钟前 · 第 9 轮 · #271</span></div>
-        <div class="actions"><button data-i18n="suggest">建议</button><button data-i18n="view">查看</button><button data-i18n="dismiss">忽略</button></div>
+        <div class="actions"><button data-i18n="suggest">建议</button><button data-i18n="view">详情</button><button data-i18n="dismiss">忽略</button></div>
       </div>
       <div class="row"><span class="tag interrupted" data-i18n="tagInterrupted">中断</span><span class="title" data-i18n="r3title">登录失败重试策略</span>
         <div class="snippet" data-i18n="r3snippet">异常中断：tool timeout：重试策略还没落盘。</div>
         <div class="meta"><span data-i18n="r3meta">1 小时前 · 第 7 轮 · #204</span></div>
-        <div class="actions"><button data-i18n="suggest">建议</button><button data-i18n="view">查看</button><button data-i18n="dismiss">忽略</button></div>
+        <div class="actions"><button data-i18n="suggest">建议</button><button data-i18n="view">详情</button><button data-i18n="dismiss">忽略</button></div>
       </div>
       <div class="row"><span class="tag" data-i18n="tagFound">发现</span><span class="title" data-i18n="r4title">导出 CSV 空行</span>
         <div class="snippet" data-i18n="r4snippet">等待重启后验证：空行过滤是否导致表头错位。</div>
         <div class="meta"><span data-i18n="r4meta">2 小时前 · 第 5 轮 · #156</span></div>
-        <div class="actions"><button data-i18n="suggest">建议</button><button data-i18n="view">查看</button><button data-i18n="dismiss">忽略</button></div>
+        <div class="actions"><button data-i18n="suggest">建议</button><button data-i18n="view">详情</button><button data-i18n="dismiss">忽略</button></div>
       </div>
       <div class="row"><span class="tag" data-i18n="tagManual">手动</span><span class="title" data-i18n="r5title">清理旧配置字段</span>
         <div class="snippet" data-i18n="r5snippet">把 config 里已废弃的三个字段删掉，并补迁移说明。</div>
         <div class="meta"><span data-i18n="r5meta">昨天 · 第 3 轮 · #98</span></div>
-        <div class="actions"><button data-i18n="suggest">建议</button><button data-i18n="view">查看</button><button data-i18n="dismiss">忽略</button></div>
+        <div class="actions"><button data-i18n="suggest">建议</button><button data-i18n="view">详情</button><button data-i18n="dismiss">忽略</button></div>
       </div>
     </div>
 
     <div class="settings hidden" id="settings">
       <div class="field">
         <label data-i18n="kw">触发词</label>
-        <input value="" placeholder="默认：重启后继续、重启后复验、重启后验证…" readonly />
+        <input value="" data-i18n="defaultKeywords" placeholder="默认：重启后继续、重启后复验" readonly />
         <div class="hint" data-i18n="kwHint">用逗号或顿号分隔；留空使用默认触发词。匹配允许中间最多 10 个字。</div>
       </div>
       <div class="field">
         <label data-i18n="ex">排除词</label>
-        <input value="" placeholder="默认：不排除" readonly />
+        <input value="" data-i18n="defaultExclude" placeholder="默认：不排除" readonly />
         <div class="hint" data-i18n="exHint">用逗号或顿号分隔；命中这些词的扫描结果不登记；手动/模型登记不受影响。</div>
       </div>
       <div class="foot" style="border-top:0;padding:0">
@@ -159,7 +159,7 @@
     const state = params.get("state") || "overview";
     const lang = params.get("lang") || "zh";
     const EN = {
-      title: "PlanBox", count: "5",
+      title: "Plan tasks", count: "5",
       bannerText: "Last auto-restart: 12-05 02:02, completed, resumed 2 task(s)",
       confirm: "Confirm", gear: "", refresh: "", close: "",
       group: "Payments refactor",
@@ -167,7 +167,9 @@
       r1title: "Make refund callbacks idempotent",
       r1snippet: "Add the idempotency key to refund callbacks, then re-run reconciliation.",
       r1meta: "3 min ago · turn 12 · #348",
-      suggest: "Suggest", view: "View", dismiss: "Dismiss",
+      suggest: "Fill", view: "Details", dismiss: "Dismiss",
+      defaultKeywords: "Defaults: continue after restart, re-verify after restart",
+      defaultExclude: "Defaults: none excluded",
       r2title: "Move API docs to the new folder",
       r2snippet: "Move docs/api to docs/http and add an index.",
       r2meta: "18 min ago · turn 9 · #271",
