@@ -1861,12 +1861,7 @@ window.__ModuleLoader__.load({
 					void load(false);
 				};
 				window.addEventListener("dsh-planbox-dyb:changed", onChanged);
-				// 面板打开时也要轮询：模型登记/自动续跑都可能随时改变列表。
-				const timer = window.setInterval(() => {
-					// 面板开着时别打断正在进行的操作，其余时候都刷新。
-					if (busyRef.current) return;
-					void load(false);
-				}, POLL_MS);
+				// 不再周期轮询：打开面板、标签页切回、操作后事件驱动刷新。
 				// 浏览器标签页切回来时立即刷新，避免看到旧列表。
 				const onVisible = () => {
 					if (document.visibilityState === "visible") void load(false);
@@ -1874,7 +1869,6 @@ window.__ModuleLoader__.load({
 				document.addEventListener("visibilitychange", onVisible);
 				return () => {
 					muted.current = true;
-					window.clearInterval(timer);
 					window.removeEventListener("dsh-planbox-dyb:changed", onChanged);
 					document.removeEventListener("visibilitychange", onVisible);
 				};
@@ -2460,26 +2454,40 @@ window.__ModuleLoader__.load({
 
 			React.useEffect(() => {
 				let alive = true;
+				let timer = null;
+				let at = 0;
+				const schedule = () => {
+					if (!alive || timer !== null || at <= 0) return;
+					// 只在倒计时临近时唤醒一次，不做常驻轮询。
+					timer = window.setTimeout(() => {
+						timer = null;
+						void load();
+					}, Math.max(500, at - Date.now() + 800));
+				};
 				const load = async () => {
 					try {
 						const data = await request(`${API}/state`);
 						if (!alive) return;
+						at = Number(data.restartAt) || 0;
 						setAuto({
 							autoResume: data.autoResume === true,
 							desktop: data.desktop === true,
-							restartAt: Number(data.restartAt) || 0,
+							restartAt: at,
 							pendingRestart: data.pendingRestart === true,
 							bridgeReady: data.bridgeReady === true,
 						});
 					} catch {
-						/* 网络抖动忽略，下一个周期再试 */
+						/* 网络抖动忽略；下一次事件或倒计时唤醒再试 */
 					}
+					schedule();
 				};
 				void load();
-				const timer = window.setInterval(() => void load(), 2000);
+				const onChanged = () => void load();
+				window.addEventListener("dsh-planbox-dyb:changed", onChanged);
 				return () => {
 					alive = false;
-					window.clearInterval(timer);
+					if (timer !== null) window.clearTimeout(timer);
+					window.removeEventListener("dsh-planbox-dyb:changed", onChanged);
 				};
 			}, []);
 

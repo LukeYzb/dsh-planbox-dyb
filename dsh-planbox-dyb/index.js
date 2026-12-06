@@ -3834,6 +3834,8 @@ export function apply(ctx) {
   const quickTick = createQuickTickScheduler(() => runTickNow?.());
   // 路由（登记任务、改开关）通过它请求一次巡检，不再依赖周期轮询。
   store.scheduleTick = () => quickTick.schedule();
+  // 每个会话「这一回合是否有真人发言」：只有真人回合结束才巡检一次。
+  const realTurns = new Set();
   // 插件在同一进程内被重载（安装新构建、热重载）时，内存里的倒计时会丢：
   // 按持久状态恢复——未到点就重挂定时器，已到点就立刻补一次巡检。
   const restored = restorePendingRestart(store, {
@@ -3865,16 +3867,21 @@ export function apply(ctx) {
     try {
       ctx.effect(
         () =>
-        ctx.on('session/event', (_session, event) => {
+        ctx.on('session/event', (session, event) => {
+          const sessionId = typeof session?.id === 'string' ? session.id : '';
           if (event?.type === 'user/message') {
-            // 用户继续对话：刷新本轮的一次性重启额度。
-            if (isRealUserMessage(event) && resetRestartBudget(store)) {
-              console.log('[planbox-dyb] 用户继续对话，重置重启额度');
+            // 用户继续对话：刷新本轮的一次性重启额度，并记下这一回合有真人发言。
+            if (isRealUserMessage(event)) {
+              realTurns.add(sessionId);
+              if (resetRestartBudget(store)) {
+                console.log('[planbox-dyb] 用户继续对话，重置重启额度');
+              }
             }
             return;
           }
           if (event?.type !== 'turn/end') return;
-          quickTick.schedule();
+          // 只在本回合有真实用户发言时巡检一次；插件续跑回合不触发，避免自我循环。
+          if (sessionId === '' || realTurns.delete(sessionId)) quickTick.schedule();
         }),
         'planbox: tick after turn end',
       );
