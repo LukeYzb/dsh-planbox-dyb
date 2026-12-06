@@ -1838,8 +1838,6 @@ const AUTO_MAX_ATTEMPTS = 2;
 const AUTO_SILENCE_MS = 60 * 1000;
 /** 自动重启前的倒计时提示时长。 */
 const AUTO_RESTART_NOTICE_MS = 60 * 1000;
-/** 空闲巡检间隔：20 秒，回答结束后能很快进入倒计时。 */
-const AUTO_TICK_MS = 20_000;
 /** 桥标记的存活时间：超过视为页面没接住，清掉重新计时。 */
 const BRIDGE_STALE_MS = 5 * 60 * 1000;
 /** 自动重启总闸：窗口内最多自动重启几次（按不同批次指纹计）。 */
@@ -3100,6 +3098,10 @@ export function registerRoutes(ctx, store, connection) {
           const config = store.saveConfig(patch);
           if (patch.autoResume === false) clearRestartWindow(store, readAutoRun(store));
           releaseAckOnEnable(store, previous, patch);
+          // 开关一打开就补一次巡检；关掉时也巡检一次以撤掉可能的倒计时。
+          if (patch.autoResume !== undefined || patch.autoRestartLimit !== undefined) {
+            store.scheduleTick?.();
+          }
           return json(200, { ok: true, config });
         } catch (error) {
           return json(400, { ok: false, message: String(error?.message ?? error) });
@@ -3382,6 +3384,8 @@ export function registerRoutes(ctx, store, connection) {
               origin: 'manual',
             },
           );
+          // 新任务登记后补一次巡检，不必等下一轮对话。
+          store.scheduleTick?.();
           return json(200, {
             ok: true,
             item: { id: item.id, sessionId: item.sessionId, title: item.title },
@@ -3739,6 +3743,8 @@ export function apply(ctx) {
   // 轮次开始立即撤倒计时；轮次结束立即补一次巡检，两者都不必等 20 秒周期。
   let runTickNow = null;
   const quickTick = createQuickTickScheduler(() => runTickNow?.());
+  // 路由（登记任务、改开关）通过它请求一次巡检，不再依赖周期轮询。
+  store.scheduleTick = () => quickTick.schedule();
   if (typeof ctx.on === 'function') {
     ctx.effect(
       () =>
@@ -3833,9 +3839,12 @@ export function apply(ctx) {
       return () => clearTimeout(timer);
     }, 'planbox: auto-resume');
   }
-  // 巡检按 AUTO_TICK_MS 跑；倒计时开始后另挂一次性定时器，保证 60 秒倒计时不会被巡检周期拖长。
+  // 不再周期轮询：轮次结束（session/event turn/end）、开关/任务变化、启动补检都会触发一次巡检；
+  // 倒计时到点仍由下面的一次性定时器负责，不会被任何周期拖长。
   ctx.effect(() => {
     let wake = null;
+    let bootTimer = null;
+    let bootAttempts = 0;
     const run = async () => {
       try {
         const result = await autoRestartTick(ctx, store);
@@ -3851,15 +3860,27 @@ export function apply(ctx) {
         console.warn('[planbox-dyb] 自动继续巡检失败：', error?.message ?? error);
       }
     };
-    const timer = setInterval(() => {
-      void run();
-    }, AUTO_TICK_MS);
+    // 启动时补一次：大 profile 启动慢时可能还没等到会话，用退避重试几次后停。
+    const bootTick = async () => {
+      const result = await run();
+      // boot-retry 表示启动续跑已经跑过，不能再循环触发；只对会话列表读取失败做退避重试。
+      const retryable = result?.action === 'list-failed';
+      if (retryable && bootAttempts < 5) {
+        bootAttempts += 1;
+        bootTimer = setTimeout(() => {
+          void bootTick();
+        }, 2_000 * bootAttempts);
+      }
+    };
+    bootTimer = setTimeout(() => {
+      void bootTick();
+    }, 3_000);
     // 供「轮次结束立即补一次巡检」使用。
     runTickNow = run;
     return () => {
       runTickNow = null;
       quickTick.cancel();
-      clearInterval(timer);
+      if (bootTimer !== null) clearTimeout(bootTimer);
       if (wake !== null) clearTimeout(wake);
     };
   }, 'planbox: auto-restart');
