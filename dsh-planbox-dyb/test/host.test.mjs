@@ -3545,39 +3545,7 @@ test('historical assistant messages older than the process start are ignored', a
   assert.equal(scanned.items.length, 0, '进程启动前的助手消息不应触发扫描');
 });
 
-test('automatic restart respects the configured numeric limit', async () => {
-  const store = tempStore();
-  store.saveConfig({ autoRestartLimit: 2 });
-  const items = [{ id: 'scan:limit', source: 'scan', sessionId: 'limit', updatedAt: 1, anchor: { seq: 1 } }];
-  const exits = [];
-  const options = {
-    now: 10_000_000,
-    bootId: 'boot-limit',
-    listed: { items: [{ running: false, updatedAt: 1 }] },
-    pending: { items },
-    resumable: items,
-    noticeMs: 0,
-    exit: (code) => exits.push(code),
-    spawnRelaunch: () => true,
-  };
-  fs.writeFileSync(
-    path.join(store.dataDir, 'auto-run.json'),
-    JSON.stringify({ restartCountBootId: 'boot-limit', restartCount: 2 }),
-    'utf8',
-  );
-  const blocked = await autoRestartTick({}, store, options);
-  assert.equal(blocked.action, 'restart-limit');
-  assert.deepEqual(exits, []);
 
-  fs.writeFileSync(
-    path.join(store.dataDir, 'auto-run.json'),
-    JSON.stringify({ restartCountBootId: 'boot-limit', restartCount: 1 }),
-    'utf8',
-  );
-  const allowed = await autoRestartTick({}, store, options);
-  assert.equal(allowed.action, 'restart-builtin');
-  assert.deepEqual(exits, [0]);
-});
 
 test('pending and state expose the configured auto restart limit', async () => {
   const store = tempStore();

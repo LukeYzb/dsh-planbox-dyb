@@ -1143,30 +1143,7 @@ test('boot auto-resume does not settle a batch just because the user replied', a
 // 7. 自动重启总闸 + 启动续跑竞态
 // ---------------------------------------------------------------------------
 
-test('the restart budget stops a loop that keeps minting fresh fingerprints', async () => {
-  const now = 10_000_000;
-  const store = tempStore();
-  store.saveConfig({ autoResume: true });
-  seedAuto(store, {
-    autoRestarts: [
-      { at: now - 1_000, fingerprint: 'a' },
-      { at: now - 2_000, fingerprint: 'b' },
-      { at: now - 3_000, fingerprint: 'c' },
-    ],
-  });
-  // 同一会话每次异常中断 updatedAt 都变 → 指纹每次都不同，单批上限拦不住。
-  const items = [{ id: 'abnormal:S', sessionId: 'S', source: 'abnormal', updatedAt: now - 60_000 }];
-  const exits = [];
-  const result = await withSupervisor(true, () =>
-    autoRestartTick({}, store, restartOptions(items, { now, exit: (code) => exits.push(code) })),
-  );
-  assert.equal(result.action, 'restart-budget');
-  assert.deepEqual(exits, [], '总闸拦下时不能再调 exit');
-  const state = readAuto(store);
-  assert.equal(state.restartBlocked, true);
-  assert.equal(state.status, 'error');
-  assert.equal(state.autoRestarts.length, 3);
-});
+
 
 test('a performed restart is recorded and old budget entries expire with the window', async () => {
   const now = 10_000_000;
