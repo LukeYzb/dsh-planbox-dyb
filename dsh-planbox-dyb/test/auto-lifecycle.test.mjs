@@ -774,7 +774,7 @@ test('a stale desktop bridge rolls back its budget entry', async () => {
   store.saveConfig({ autoResume: true });
   const now = Date.now();
   const bridgeAt = now - 10 * 60 * 1000;
-  const items = [{ id: 'queue:br1', source: 'queue', origin: 'model', sessionId: 'br1', updatedAt: 1, anchor: { seq: 1 } }];
+  const items = [{ id: 'scan:br1', source: 'scan', origin: 'scan', sessionId: 'br1', updatedAt: 1, anchor: { seq: 1 } }];
   const autoRun = path.join(store.dataDir, 'auto-run.json');
   fs.writeFileSync(
     autoRun,
@@ -908,12 +908,13 @@ test('boot auto-resume still resumes entries after the user kept chatting', asyn
     },
   });
 
-  assert.deepEqual(result, { resumed: 2, failed: 0, items: 2 });
-  assert.deepEqual([...resumedIds].sort(), ['queue:q1', 'scan:advanced'], '后来又说话不取消已登记任务');
+  // 模型登记的队列项不再自动续跑；只有扫描项参与自动链路。
+  assert.deepEqual(result, { resumed: 1, failed: 0, items: 1 });
+  assert.deepEqual([...resumedIds].sort(), ['scan:advanced'], '扫描项不因用户说话而取消');
   const state = readAuto(store);
   assert.equal(state.status, 'done');
-  assert.equal(state.resumed, 2);
-  assert.equal(state.fingerprint, pendingFingerprint(items));
+  assert.equal(state.resumed, 1);
+  assert.equal(state.fingerprint, pendingFingerprint([advanced]));
 });
 
 test('boot auto-resume does not settle a batch just because the user replied', async () => {
@@ -955,11 +956,11 @@ test('boot auto-resume does not settle a batch just because the user replied', a
     }),
   });
 
-  assert.deepEqual(result, { resumed: 2, failed: 0, items: 2 });
+  assert.deepEqual(result, { resumed: 1, failed: 0, items: 1 });
   assert.equal(store.dismissed().s1, undefined, '不能因为用户说话就把扫描项写忽略');
   const state = readAuto(store);
   assert.equal(state.status, 'done');
-  assert.equal(state.fingerprint, pendingFingerprint(items));
+  assert.equal(state.fingerprint, pendingFingerprint([scanItem]));
 });
 
 // ---------------------------------------------------------------------------
