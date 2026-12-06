@@ -218,7 +218,6 @@ test('config routes read, save and return defaults', async () => {
     autoResume: false,
     idleMinutes: 0,
     injectPolicy: true,
-    autoRestartLimit: 0,
     autoRestartModelTasks: false,
     keywords: [...DEFAULT_CONFIG.keywords],
     excludeKeywords: [...DEFAULT_CONFIG.excludeKeywords],
@@ -1621,9 +1620,9 @@ test('a quick tick retries once when the turn still looks busy', async () => {
 
 test('turning auto-restart off keeps the scan cache', () => {
   const store = tempStore();
-  store.saveConfig({ autoResume: true, autoRestartLimit: 1 });
+  store.saveConfig({ autoResume: true });
   store.scanCache = { at: 1, value: { items: [], scannedAt: 1 } };
-  store.saveConfig({ autoRestartLimit: 0 });
+  store.saveConfig({ autoResume: false });
   assert.notEqual(store.scanCache, null, '关开关不该触发全量重扫');
   assert.equal(store.config().autoResume, false);
 });
@@ -2082,17 +2081,16 @@ test('auto config defaults, clamps and merges field by field', () => {
   assert.equal(normalizeConfig({ idleMinutes: 0 }).idleMinutes, 0);
   assert.equal(normalizeConfig({ idleMinutes: 999 }).idleMinutes, 120);
   assert.equal(normalizeConfig({ idleMinutes: 'abc' }).idleMinutes, 0);
-  assert.equal(base.autoRestartLimit, 0);
-  assert.equal(normalizeConfig({ autoRestartLimit: 3 }).autoRestartLimit, 3);
-  assert.equal(normalizeConfig({ autoRestartLimit: 99 }).autoRestartLimit, 10);
-  assert.equal(normalizeConfig({ autoRestartLimit: -1 }).autoRestartLimit, 0);
-  assert.equal(normalizeConfig({ autoResume: true }).autoRestartLimit, 1);
+  assert.equal(base.autoResume, false);
+  assert.equal(normalizeConfig({ autoRestartLimit: 3 }).autoResume, true, '旧字段按开启迁移');
+  assert.equal(normalizeConfig({ autoRestartLimit: 0 }).autoResume, false);
+  assert.equal(normalizeConfig({ autoResume: true }).autoResume, true);
 
   const store = tempStore();
   store.saveConfig({ autoResume: true });
   const afterSwitch = store.saveConfig({ autoResume: false });
   assert.equal(afterSwitch.autoResume, false);
-  assert.equal(afterSwitch.autoRestartLimit, 0);
+  assert.equal(afterSwitch.autoResume, false);
   assert.equal(store.config().autoRestartModelTasks, false);
 });
 
@@ -3597,9 +3595,9 @@ test('historical assistant messages older than the process start are ignored', a
 
 
 
-test('pending and state expose the configured auto restart limit', async () => {
+test('pending and state expose autoResume without the removed limit', async () => {
   const store = tempStore();
-  store.saveConfig({ autoRestartLimit: 3 });
+  store.saveConfig({ autoResume: true });
   const routes = new Map();
   registerRoutes({}, store, {
     fetch: {
@@ -3614,7 +3612,7 @@ test('pending and state expose the configured auto restart limit', async () => {
     assert.ok(handler, `${path} 应存在`);
     const response = await handler.fetch(new Request(`http://localhost${path}`));
     const data = await response.json();
-    assert.equal(data.autoRestartLimit, 3, `${path} 必须返回 autoRestartLimit`);
+    assert.equal('autoRestartLimit' in data, false, `${path} 不应再返回已移除的 autoRestartLimit`);
     assert.equal(data.autoResume, true);
   }
 });

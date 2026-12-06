@@ -520,12 +520,18 @@ test('a deadline tick still restarts after permission was consumed', async () =>
 
 test('a restart announces 重启中 in the target session before exiting', async () => {
   const store = tempStore();
-  store.saveConfig({ autoResume: true, autoRestartLimit: 1 });
+  store.saveConfig({ autoResume: true });
   const items = [{ id: 'scan:notice', source: 'scan', sessionId: 's-notice', updatedAt: 1 }];
   const sent = [];
   const exits = [];
   const ctx = {
     sessionController: {
+      events: async () => ({
+        records: [
+          { type: 'event', event: { seq: 1, type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: '允许重启' }] } } },
+          { type: 'event', event: { seq: 2, type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } } },
+        ],
+      }),
       prompt: async (request) => {
         sent.push(request.content[0].text);
       },

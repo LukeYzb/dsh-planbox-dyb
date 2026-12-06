@@ -40,7 +40,7 @@
 
 `dismissed.json`：`{ "<sessionId>": <timestamp> }`。会话 `updatedAt` 超过该时间后忽略自动失效。
 
-`config.json`：`{ "version": 5, "autoResume": false, "idleMinutes": 0, "injectPolicy": true, "scanAssistant": true, "autoRestartModelTasks": false, "autoRestartLimit": 0, "keywords": [...], "excludeKeywords": [...] }`，由面板齿轮与 `/api/planbox/config` 字段级合并写入；空关键词回退默认触发词；触发/排除词支持最多 10 字间隔的模糊匹配。
+`config.json`：`{ "version": 5, "autoResume": false, "idleMinutes": 0, "injectPolicy": true, "autoRestartModelTasks": false, "keywords": [...], "excludeKeywords": [...] }`，由面板齿轮与 `/api/planbox/config` 字段级合并写入；`keywords`/`excludeKeywords` 每行一个正则，纳入命中登记「发现」，排除命中不登记；旧的 `autoRestartLimit` 只作为开启信号迁移。
 
 `undo.json`：最近 100 步忽略记录，每步保存被删除的登记项和忽略前状态；「全部忽略」不再二次确认，和单条忽略一样可撤回。
 
@@ -54,8 +54,6 @@
 |---|---|---|
 | `DSH_PLANBOX_DIR` | `~/.dsh/planbox` | 数据目录；测试或多实例时覆盖 |
 | `DSH_PLANBOX_ABNORMAL_DAYS` | `7` | 异常中断回溯天数；`0` 不限；非法值退回 7 |
-| `DSH_PLANBOX_RESTART_HOURS` | `24` | 助手“重启+需要”结论自动收集窗口（`scanAssistant` 默认开，但只收本进程启动后的助手消息）；`0` 不限 |
-| `DSH_PLANBOX_RESTART_GAP` | `10` | 「重启」「需要」最大间隔字符数（0–20） |
 
 ## 自动继续与重启
 
@@ -132,7 +130,8 @@
 
 - 不跟踪任务状态，恢复/继续后记录即出队（登记项删除，扫描/异常项转忽略）；
 - 不处理子代理、后台任务、goal；
-- 默认扫描最后一条真实用户消息 + 本进程启动后的助手消息（`scanAssistant` 默认开，可设 false 关闭）；每个进程最多自动重启 1 次；
+- 只扫描最后一条真实用户消息：纳入正则命中 →「发现」，排除正则命中 → 不登记；不再扫描助手消息；
+- 自动重启需消息末尾「允许重启」或 `allow restart` 授权，只放行一次；
 - 只回溯最近 7 天的异常中断（可调）；
 - 面板打开或关闭都会每 15 秒轮询，标签页切回时立即刷新，状态/列表也能手动刷新；
 - npm `0.8.7` 已发布为 latest（2026-12-04）；`0.8.6` 为上一发布版。
