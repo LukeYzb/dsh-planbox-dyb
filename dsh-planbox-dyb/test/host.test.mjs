@@ -3568,6 +3568,8 @@ test('clearStaleBridge drops the bridge flag left by the previous process', () =
     'utf8',
   );
   assert.equal(clearStaleBridge(store), true);
+  const after = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
+  assert.equal(after.pendingFingerprint ?? '', '', '桥陈旧时必须清掉 pendingFingerprint');
   const state = JSON.parse(fs.readFileSync(file, 'utf8'));
   assert.equal(state.desktopBridge, 0);
   assert.equal(state.restartAt, 0, '跨进程的旧 deadline 也要清掉');
@@ -3872,4 +3874,22 @@ test('pending and state expose the configured auto restart limit', async () => {
     assert.equal(data.autoRestartLimit, 3, `${path} 必须返回 autoRestartLimit`);
     assert.equal(data.autoResume, true);
   }
+});
+
+test('deferTask caps prompt, note and queue size', () => {
+  const store = tempStore();
+  const big = 'x'.repeat(1_000_000);
+  const entry = deferTask(store, { sessionId: 'cap', title: '上限', prompt: big, note: big });
+  assert.equal(entry.prompt.length, 4000);
+  assert.equal(entry.note.length, 2000);
+  for (let index = 0; index < 205; index += 1) {
+    deferTask(store, { sessionId: `cap-${index}`, title: `任务 ${index}`, prompt: '继续' });
+  }
+  assert.equal(store.queue().length, 200, '队列最多 200 条');
+});
+
+test('redaction covers DSH cookies and URL credentials', () => {
+  assert.equal(scrubSecrets('Cookie: dsh-auth-abc123=SECRETCOOKIE; path=/').includes('SECRETCOOKIE'), false);
+  assert.equal(scrubSecrets('https://user:pass@example.com/x').includes('user:pass'), false);
+  assert.equal(scrubSecrets('https://user:pass@example.com/x').includes('example.com'), true);
 });

@@ -41,6 +41,8 @@
 - 倒计时改为 **1 分钟**；「取消」更名为「暂缓」，语义为压住这一批、不关闭自动继续总开关。
 - 测试：补预算跨 boot 早退分支、桌面桥 `via`、版本一致性、浅色主题与键盘冒泡回归。
 - 变更：每次把「自动重启 ×N」调整到 >0 都会先弹费用确认。
+- 安全：`planbox_defer` 的 prompt ≤4000、note ≤2000、队列 ≤200；脱敏补 `dsh-auth-*` Cookie 与 `user:pass@`；`clearStaleBridge` 同时清 `pendingFingerprint`。
+- 证据：`docs/evidence/.../SHA256SUMS.txt` 改为 `shasum -c` 可校验格式（缺失日志已注明）。
 - 修复：`/pending` 与 `/state` 未返回 `autoRestartLimit`，导致确认后重新加载又显示 ×0。
 - 变更：自动继续开关改为「自动重启 ×N」（0–10，0 = 关闭）；每进程最多自动重启 N 次；重新开启会清空 ack/预算/计数，避免上次失败后卡死。
 - 变更：默认扫描本进程启动后的助手消息（`scanAssistant` 默认 true）；每个进程最多自动重启 1 次（`restartedBootId` 守卫），避免助手措辞造成重启循环。

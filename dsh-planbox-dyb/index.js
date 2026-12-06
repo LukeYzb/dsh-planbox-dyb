@@ -899,7 +899,8 @@ export function createStore(options = {}) {
         return itemTurn !== entryTurn;
       });
       items.unshift(entry);
-      writeJsonAtomic(queueFile, { version: 1, items });
+      // 队列上限 200：防止模型/异常写入无限放大本地文件。
+      writeJsonAtomic(queueFile, { version: 1, items: items.slice(0, 200) });
       return entry;
     },
 
@@ -1923,7 +1924,13 @@ export function clearStaleBridge(store) {
   const restartAt = Number(state.restartAt ?? 0);
   const requested = typeof state.requestedFingerprint === 'string' ? state.requestedFingerprint : '';
   if (bridge === 0 && restartAt === 0 && requested === '') return false;
-  writeAutoRun(store, { ...state, desktopBridge: 0, restartAt: 0, requestedFingerprint: '' });
+  writeAutoRun(store, {
+    ...state,
+    desktopBridge: 0,
+    restartAt: 0,
+    requestedFingerprint: '',
+    pendingFingerprint: '',
+  });
   return true;
 }
 
@@ -2809,8 +2816,8 @@ export function deferTask(store, input) {
     id: `queue:${randomUUID()}`,
     sessionId,
     title: title.slice(0, 120),
-    prompt: String(input.prompt ?? '').trim() || '继续完成此前未完成的任务。',
-    note: String(input.note ?? '').trim(),
+    prompt: (String(input.prompt ?? '').trim() || '继续完成此前未完成的任务。').slice(0, 4000),
+    note: String(input.note ?? '').trim().slice(0, 2000),
     origin: input.origin === 'model' ? 'model' : 'manual',
     snapshot: normalizeSnapshot(input),
     anchor: normalizeAnchor(input.anchor),
@@ -3361,7 +3368,7 @@ export function createToolDefinitions(ctx, store) {
       additionalProperties: false,
       properties: {
         title: { type: 'string', description: '任务名，用于面板显示（不超过 120 字）' },
-        prompt: { type: 'string', description: '重启后给模型的续跑说明：上次进度、下一步' },
+        prompt: { type: 'string', maxLength: 4000, description: '重启后给模型的续跑说明：上次进度、下一步（≤4000 字）' },
         nextSteps: {
           type: 'array',
           items: { type: 'string' },
@@ -3380,7 +3387,7 @@ export function createToolDefinitions(ctx, store) {
           type: 'string',
           description: '上次失败的命令；没有就留空',
         },
-        note: { type: 'string', description: '可选备注，仅内部参考' },
+        note: { type: 'string', maxLength: 2000, description: '可选备注，仅内部参考（≤2000 字）' },
       },
       required: ['title', 'prompt'],
     },
