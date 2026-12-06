@@ -745,23 +745,22 @@ test('resume button label is not replaced while undo is running', () => {
   assert.equal(resumeButtonLabel(t, false, null, 0), 'resumeAll');
 });
 
-test('keyword input helpers accept commas and join with 、', () => {
+test('keyword input helpers accept spaces and commas', () => {
   const { module } = loadClientModule();
   const { splitKeywordLines, joinKeywordLines } = module.__test;
-  const nl = String.fromCharCode(10);
-  assert.deepEqual(splitKeywordLines(' 重启后继续' + nl + nl + '不用重启 ' + String.fromCharCode(13) + nl), ['重启后继续', '不用重启']);
+  assert.deepEqual(splitKeywordLines(' 重启后继续  不用重启 '), ['重启后继续', '不用重启']);
   assert.deepEqual(splitKeywordLines('重启后继续，不用重启、重启完再继续;resume after restart'), [
     '重启后继续',
     '不用重启',
     '重启完再继续',
     'resume after restart',
   ]);
-  assert.equal(joinKeywordLines([' 重启后继续 ', '', '不用重启']), '重启后继续、不用重启');
+  assert.equal(joinKeywordLines([' 重启后继续 ', '', '不用重启']), '重启后继续 不用重启');
   assert.deepEqual(splitKeywordLines(null), []);
   assert.equal(joinKeywordLines(null), '');
 });
 
-test('the settings view no longer asks for keyword lists', () => {
+test('the settings view asks for include and exclude keyword lists', () => {
   const module = loadForRender(source, [
     [
       'const [settingsOpen, setSettingsOpen] = React.useState(false);',
@@ -786,8 +785,9 @@ test('the settings view no longer asks for keyword lists', () => {
     for (const child of node.children ?? []) visit(child);
   };
   visit(tree);
-  assert.equal(found.length, 0, '关键词扫描已移除，不应再有触发词输入框');
-  assert.match(fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8'), /settingsTrimmedNote/);
+  assert.equal(found.length, 2, '应有「纳入词」「排除词」两个输入框');
+  const hints = source.match(/每个字之间最多间隔 5 个字/g) ?? [];
+  assert.ok(hints.length >= 2, '两条提示都应说明最多间隔 5 个字');
 });
 
 test('EN dictionary covers the settings placeholders without Chinese text', () => {
