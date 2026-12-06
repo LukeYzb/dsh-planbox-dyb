@@ -423,6 +423,31 @@ test('supervisor mode exits 75 without spawning while builtin mode spawns and ex
   assert.equal(state.attemptFingerprint, pendingFingerprint(items));
 });
 
+test('a restart announces 重启中 in the target session before exiting', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true, autoRestartLimit: 1 });
+  const items = [{ id: 'scan:notice', source: 'scan', sessionId: 's-notice', updatedAt: 1 }];
+  const sent = [];
+  const exits = [];
+  const ctx = {
+    sessionController: {
+      prompt: async (request) => {
+        sent.push(request.content[0].text);
+      },
+    },
+  };
+
+  const result = await autoRestartTick(
+    ctx,
+    store,
+    restartOptions(items, { exit: (code) => exits.push(code), spawnRelaunch: () => true }),
+  );
+
+  assert.equal(result.action, 'restart-builtin');
+  assert.deepEqual(sent, ['重启中'], '重启前应先在会话里留一句');
+  assert.deepEqual(exits, [0]);
+});
+
 test('the builtin path blocks when no relauncher is available and never queues a restart', async () => {
   const items = [{ id: 'scan:blocked', sessionId: 'blocked', source: 'scan', updatedAt: 3 }];
   const store = tempStore();
