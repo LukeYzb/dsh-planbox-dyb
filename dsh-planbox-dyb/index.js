@@ -3675,6 +3675,16 @@ export function apply(ctx) {
         }),
       'planbox: cancel countdown on new turn',
     );
+    // api-session/status 只在 Agent 启动时报 true，轮次结束不一定报 false；
+    // 直接订阅会话事件流的 turn/end，轮次一结束就补一次巡检。
+    ctx.effect(
+      () =>
+        ctx.on('session/event', (_session, event) => {
+          if (event?.type !== 'turn/end') return;
+          quickTick.schedule();
+        }),
+      'planbox: tick after turn end',
+    );
   }
   // 市面上已有续跑类插件：检测到就停用自动继续，避免两边同时给同一会话发续跑提示。
   const profileContext = ctx.get?.('profileContext');
