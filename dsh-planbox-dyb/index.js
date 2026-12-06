@@ -3802,6 +3802,29 @@ export function apply(ctx) {
   const quickTick = createQuickTickScheduler(() => runTickNow?.());
   // 路由（登记任务、改开关）通过它请求一次巡检，不再依赖周期轮询。
   store.scheduleTick = () => quickTick.schedule();
+  // 插件在同一进程内被重载（安装新构建、热重载）时，内存里的倒计时会丢：
+  // 按持久状态恢复——未到点就重挂定时器，已到点就立刻补一次巡检。
+  {
+    const pending = readAutoRun(store);
+    const pendingAt = Number(pending.restartAt ?? 0);
+    if (pendingAt > 0) {
+      if (pendingAt > Date.now()) {
+        scheduleRestartDeadline(ctx, store, {}, pendingAt);
+        console.log('[planbox-dyb] 恢复未到点的重启倒计时');
+      } else {
+        quickTick.schedule();
+        console.log('[planbox-dyb] 倒计时已到点，补一次巡检');
+      }
+    } else if (
+      pending.restartPermissionSeqs !== null &&
+      typeof pending.restartPermissionSeqs === 'object' &&
+      Object.keys(pending.restartPermissionSeqs).length > 0
+    ) {
+      // 没有挂着的倒计时却留着已消费的授权：说明上次授权没用上，退还。
+      writeAutoRun(store, { ...pending, restartPermissionSeqs: {} });
+      console.log('[planbox-dyb] 退还上次未使用的重启授权');
+    }
+  }
   if (typeof ctx.on === 'function') {
     ctx.effect(
       () =>
