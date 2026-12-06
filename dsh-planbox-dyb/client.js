@@ -31,6 +31,7 @@ window.__ModuleLoader__.load({
 			settingsLoadFailed: "读取关键词失败：{message}",
 			settingsSaveFailed: "保存关键词失败：{message}",
 			autoResume: "自动继续",
+			autoRestartLabel: "自动重启",
 			autoResumeHint: "打开后：DSH 空闲时自动重启，重启后自动续跑待续任务",
 			autoResumeConfirmTitle: "开启自动继续？",
 			autoResumeConfirm:
@@ -137,6 +138,7 @@ window.__ModuleLoader__.load({
 			settingsLoadFailed: "Could not load keywords: {message}",
 			settingsSaveFailed: "Could not save keywords: {message}",
 			autoResume: "Auto-continue",
+			autoRestartLabel: "Auto-restart",
 			autoResumeHint: "When on: restart DSH after it has been idle, then resume pending tasks automatically.",
 			autoResumeConfirmTitle: "Turn on auto-continue?",
 			autoResumeConfirm:
@@ -425,6 +427,7 @@ window.__ModuleLoader__.load({
 			".dpb-anchor{flex:none;color:var(--dsw-alias-state-business-primary,#4c8dff)}",
 			".dpb-dot{opacity:.6}",
 			".dpb-row-actions{flex:none;display:flex;align-items:center;gap:2px}",
+			".dpb-limit{display:inline-flex;align-items:center;gap:4px;flex:none}.dpb-limit-label{font-size:11px;color:var(--dsw-alias-label-secondary,#9aa0a6);white-space:nowrap}.dpb-limit-select{height:22px;border-radius:6px;border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.16));background:transparent;color:inherit;font:inherit;font-size:11px}",
 			".dpb-switch{display:inline-flex;align-items:center;height:20px;padding:0;border:0;background:transparent;cursor:pointer;flex:none}",
 			".dpb-switch-track{position:relative;width:30px;height:17px;border-radius:999px;background:var(--dsw-alias-border-l2,rgba(128,128,128,.35));transition:background-color 120ms ease}",
 			".dpb-switch[aria-checked=\"true\"] .dpb-switch-track{background:var(--dsw-alias-state-business-primary,#4c8bf5)}",
@@ -1164,8 +1167,10 @@ window.__ModuleLoader__.load({
 		}
 
 		function Panel(props) {
-			const { t, items, loading, busy, busyAction, error, result, notice, missingIds, pinnedId, jumpingId, undoCount, auto, autoFailures, onToggleAutoResume, onAckAuto, onAckAutoBanner, onRestartNow, onRestartCancel, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll, onUndo } = props;
+			const { t, items, loading, busy, busyAction, error, result, notice, missingIds, pinnedId, jumpingId, undoCount, auto, autoFailures, onToggleAutoResume, onSetAutoRestartLimit, onAckAuto, onAckAutoBanner, onRestartNow, onRestartCancel, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll, onUndo } = props;
 			const [confirmAuto, setConfirmAuto] = React.useState(false);
+			const [pendingLimit, setPendingLimit] = React.useState(null);
+			const restartLimit = Math.min(10, Math.max(0, Number(auto?.autoRestartLimit ?? (auto?.autoResume === true ? 1 : 0))));
 			const [clock, setClock] = React.useState(() => Date.now());
 			React.useEffect(() => {
 				if (!auto?.restartAt) return undefined;
@@ -1455,20 +1460,32 @@ window.__ModuleLoader__.load({
 						settingsOpen
 							? null
 							: h(
-									"button",
-									{
-										type: "button",
-										className: "dpb-switch",
-										role: "switch",
-										"aria-checked": auto?.autoResume === true ? "true" : "false",
-										"aria-label": t("autoResume"),
-										title: t("autoResumeHint"),
-										onClick: () => {
-											if (auto?.autoResume === true) void onToggleAutoResume?.(false);
-											else setConfirmAuto(true);
+									"label",
+									{ className: "dpb-limit", title: t("autoResumeHint") },
+									h("span", { className: "dpb-limit-label" }, t("autoRestartLabel")),
+									h(
+										"select",
+										{
+											className: "dpb-limit-select",
+											"aria-label": t("autoRestartLabel"),
+											value: String(restartLimit),
+											onChange: (event) => {
+												const next = Number(event.target.value) || 0;
+												if (next === 0) {
+													setPendingLimit(null);
+													void onToggleAutoResume?.(false);
+												} else if (restartLimit === 0) {
+													setPendingLimit(next);
+													setConfirmAuto(true);
+												} else {
+													void onSetAutoRestartLimit?.(next);
+												}
+											},
 										},
-									},
-									h("span", { className: "dpb-switch-track" }, h("span", { className: "dpb-switch-knob" })),
+										Array.from({ length: 11 }, (_, index) =>
+											h("option", { key: index, value: String(index) }, `×${index}`),
+										),
+									),
 								),
 						h(
 							"button",
@@ -1583,7 +1600,12 @@ window.__ModuleLoader__.load({
 												className: "dpb-primary dpb-mini",
 												onClick: () => {
 													setConfirmAuto(false);
-													void onToggleAutoResume?.(true);
+													if (pendingLimit !== null) {
+														void onSetAutoRestartLimit?.(pendingLimit);
+														setPendingLimit(null);
+													} else {
+														void onToggleAutoResume?.(true);
+													}
 												},
 											},
 											t("autoResumeConfirmOk"),
@@ -1857,6 +1879,7 @@ window.__ModuleLoader__.load({
 							conflictPlugins: Array.isArray(data.conflictPlugins) ? data.conflictPlugins : [],
 							lastAuto: data.lastAuto ?? null,
 							restartAt: Number(data.restartAt) || 0,
+							autoRestartLimit: Number(data.autoRestartLimit) || 0,
 						});
 						if (typeof data.bootId === "string" && data.bootId !== "") {
 							if (initialBootId === "") initialBootId = data.bootId;
@@ -2060,6 +2083,22 @@ window.__ModuleLoader__.load({
 			const restartCancel = React.useCallback(async () => {
 				try {
 					await request(`${API}/restart`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "cancel" }) });
+					await load(false);
+				} catch (cause) {
+					setError(t("autoResumeFailed", { message: String(cause?.message ?? cause) }));
+				}
+			}, [load, t]);
+
+			const setAutoRestartLimit = React.useCallback(async (value) => {
+				const next = Math.max(0, Math.min(10, Math.floor(Number(value) || 0)));
+				try {
+					const data = await request(`${API}/config`, {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify({ autoRestartLimit: next, costAck: next > 0 }),
+					});
+					const saved = Number(data?.config?.autoRestartLimit) || 0;
+					setAuto((state) => ({ ...state, autoRestartLimit: saved, autoResume: saved > 0 }));
 					await load(false);
 				} catch (cause) {
 					setError(t("autoResumeFailed", { message: String(cause?.message ?? cause) }));
@@ -2364,6 +2403,7 @@ window.__ModuleLoader__.load({
 								auto,
 								autoFailures,
 								onToggleAutoResume: toggleAutoResume,
+								onSetAutoRestartLimit: setAutoRestartLimit,
 								onAckAuto: ackAutoFailure,
 								onAckAutoBanner: ackAutoBanner,
 								onRestartNow: restartNow,

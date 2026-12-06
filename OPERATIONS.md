@@ -40,7 +40,7 @@
 
 `dismissed.json`：`{ "<sessionId>": <timestamp> }`。会话 `updatedAt` 超过该时间后忽略自动失效。
 
-`config.json`：`{ "version": 5, "autoResume": false, "idleMinutes": 0, "injectPolicy": true, "scanAssistant": true, "autoRestartModelTasks": false, "keywords": [...], "excludeKeywords": [...] }`，由面板齿轮与 `/api/planbox/config` 字段级合并写入；空关键词回退默认触发词；触发/排除词支持最多 10 字间隔的模糊匹配。
+`config.json`：`{ "version": 5, "autoResume": false, "idleMinutes": 0, "injectPolicy": true, "scanAssistant": true, "autoRestartModelTasks": false, "autoRestartLimit": 0, "keywords": [...], "excludeKeywords": [...] }`，由面板齿轮与 `/api/planbox/config` 字段级合并写入；空关键词回退默认触发词；触发/排除词支持最多 10 字间隔的模糊匹配。
 
 `undo.json`：最近 100 步忽略记录，每步保存被删除的登记项和忽略前状态；「全部忽略」不再二次确认，和单条忽略一样可撤回。
 
@@ -59,9 +59,9 @@
 
 ## 自动继续与重启
 
-`config.json` 的 `autoResume` / `idleMinutes` 控制自动继续：
+`config.json` 的 `autoResume`（`autoRestartLimit > 0` 时为真） / `idleMinutes` 控制自动继续：
 
-- `autoResume`（默认 `false`）：开启后启动时自动续跑一次，并在空闲时请求重启；
+- `autoResume`（`autoRestartLimit > 0` 时为真）（默认 `false`）：开启后启动时自动续跑一次，并在空闲时请求重启；
 - `idleMinutes`（默认 `0`，0–120）：多久没有会话活动算空闲；`0` 表示不额外等待。
 
 重启路径：
