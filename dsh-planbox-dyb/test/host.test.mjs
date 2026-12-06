@@ -3851,3 +3851,25 @@ test('automatic restart respects the configured numeric limit', async () => {
   assert.equal(allowed.action, 'restart-builtin');
   assert.deepEqual(exits, [0]);
 });
+
+test('pending and state expose the configured auto restart limit', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoRestartLimit: 3 });
+  const routes = new Map();
+  registerRoutes({}, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  for (const path of ['/api/planbox/pending', '/api/planbox/state']) {
+    const handler = routes.get(path);
+    assert.ok(handler, `${path} 应存在`);
+    const response = await handler.fetch(new Request(`http://localhost${path}`));
+    const data = await response.json();
+    assert.equal(data.autoRestartLimit, 3, `${path} 必须返回 autoRestartLimit`);
+    assert.equal(data.autoResume, true);
+  }
+});
