@@ -1137,39 +1137,7 @@ test('boot auto-resume does not settle a batch just because the user replied', a
 // 5. 关键词设置
 // ---------------------------------------------------------------------------
 
-test('keyword config falls back to defaults when empty and normalizes custom words', async () => {
-  assert.deepEqual(normalizeConfig({}).keywords, [...DEFAULT_CONFIG.keywords]);
-  assert.deepEqual(normalizeConfig({ keywords: [] }).keywords, [...DEFAULT_CONFIG.keywords]);
-  assert.deepEqual(normalizeConfig({ keywords: ['', '   '] }).keywords, [...DEFAULT_CONFIG.keywords]);
-  assert.deepEqual(
-    normalizeConfig({ excludeKeywords: [''] }).excludeKeywords,
-    [...DEFAULT_CONFIG.excludeKeywords],
-  );
-  assert.deepEqual(
-    normalizeConfig({ keywords: [' 自定义 ', '自定义', 'CUSTOM', 'custom'] }).keywords,
-    ['自定义', 'CUSTOM'],
-  );
 
-  const store = tempStore();
-  const routes = testRoutes({}, store);
-  const custom = await postJson(routes, '/api/planbox/config', {
-    keywords: [' 自定义 ', ' 自定义 ', 'CUSTOM'],
-  });
-  assert.equal(custom.ok, true);
-  assert.deepEqual(custom.config.keywords, ['自定义', 'CUSTOM']);
-
-  const switched = await postJson(routes, '/api/planbox/config', { autoResume: true, costAck: true });
-  assert.equal(switched.config.autoResume, true);
-  assert.deepEqual(switched.config.keywords, ['自定义', 'CUSTOM'], '只改开关不应覆盖关键词');
-
-  const emptied = await postJson(routes, '/api/planbox/config', {
-    keywords: [],
-    excludeKeywords: [],
-  });
-  assert.deepEqual(emptied.config.keywords, [...DEFAULT_CONFIG.keywords]);
-  assert.deepEqual(emptied.config.excludeKeywords, [...DEFAULT_CONFIG.excludeKeywords]);
-  assert.equal(emptied.config.autoResume, true);
-});
 
 // ---------------------------------------------------------------------------
 // 7. 自动重启总闸 + 启动续跑竞态

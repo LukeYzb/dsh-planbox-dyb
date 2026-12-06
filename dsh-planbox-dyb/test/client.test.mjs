@@ -761,7 +761,7 @@ test('keyword input helpers accept commas and join with 、', () => {
   assert.equal(joinKeywordLines(null), '');
 });
 
-test('the keyword settings view renders two single-line inputs', () => {
+test('the settings view no longer asks for keyword lists', () => {
   const module = loadForRender(source, [
     [
       'const [settingsOpen, setSettingsOpen] = React.useState(false);',
@@ -786,11 +786,8 @@ test('the keyword settings view renders two single-line inputs', () => {
     for (const child of node.children ?? []) visit(child);
   };
   visit(tree);
-  assert.equal(found.length, 2);
-  assert.ok(found.every((node) => typeof node.props?.value === 'string'));
-  // 默认词表留空，用占位符提示，避免一长串重复词铺满输入框
-  assert.equal(found[0].props.value, '');
-  assert.match(String(found[0].props.placeholder), /默认：/);
+  assert.equal(found.length, 0, '关键词扫描已移除，不应再有触发词输入框');
+  assert.match(fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8'), /settingsTrimmedNote/);
 });
 
 test('EN dictionary covers the settings placeholders without Chinese text', () => {

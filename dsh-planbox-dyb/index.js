@@ -126,23 +126,9 @@ const RESTART_FOLLOWUP_PATTERN =
  * 老版本能识别的“等重启后继续”仍然保留，用户可再追加自己的说法。
  */
 export const DEFAULT_CONFIG = Object.freeze({
-  keywords: Object.freeze([
-    '重启后继续',
-    '重启后复验',
-    '重启后验证',
-    '重启后检查',
-    '重启后测试',
-    '重启后核对',
-    '重启完继续',
-    '重启后再试',
-    'resume after restart',
-    'continue after restart',
-  ]),
-  excludeKeywords: Object.freeze([]),
   autoResume: false,
   idleMinutes: 0,
   injectPolicy: true,
-  scanAssistant: true,
   autoRestartModelTasks: false,
   autoRestartLimit: 0,
 });
@@ -176,26 +162,6 @@ const LEGACY_DEFAULT_KEYWORDS = Object.freeze([
  * @returns {{ keywords: string[], excludeKeywords: string[] }} 归一化配置。
  */
 export function normalizeConfig(input = {}) {
-  const words = (value) =>
-    (Array.isArray(value) ? value : [])
-      .map((entry) => String(entry ?? '').trim())
-      .filter((entry) => entry !== '')
-      .map((entry) => entry.slice(0, CONFIG_WORD_LIMIT))
-      .filter((entry, index, list) => list.findIndex((other) => other.toLowerCase() === entry.toLowerCase()) === index)
-      .slice(0, CONFIG_LIMIT);
-  const normalizeWords = (list) => {
-    const seen = new Set();
-    const result = [];
-    for (const entry of list) {
-      const key = entry.toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      result.push(entry);
-    }
-    return result;
-  };
-  const customKeywords = words(input?.keywords);
-  const customExcludes = words(input?.excludeKeywords);
   const idleRaw = Number(input?.idleMinutes);
   const idleMinutes = Number.isFinite(idleRaw)
     ? Math.min(120, Math.max(0, Math.floor(idleRaw)))
@@ -211,18 +177,8 @@ export function normalizeConfig(input = {}) {
     autoResume: autoRestartLimit > 0,
     idleMinutes,
     injectPolicy: input?.injectPolicy !== false,
-    // 自动重启次数：0–10；0 = 关闭。
+    // 兼容字段：0 = 关闭，其余视为开启；次数本身已不再限制。
     autoRestartLimit,
-    // 用户保存的词表优先；留空才使用默认词，避免保存后又被默认词覆盖。
-    keywords:
-      customKeywords.length > 0
-        ? normalizeWords(customKeywords).slice(0, CONFIG_LIMIT)
-        : [...DEFAULT_CONFIG.keywords],
-    excludeKeywords:
-      customExcludes.length > 0
-        ? normalizeWords(customExcludes).slice(0, CONFIG_LIMIT)
-        : [...DEFAULT_CONFIG.excludeKeywords],
-    scanAssistant: input?.scanAssistant !== false,
     autoRestartModelTasks: input?.autoRestartModelTasks === true,
   };
 }
@@ -828,13 +784,6 @@ export function createStore(options = {}) {
       const next = normalizeConfig(merged);
       writeJsonAtomic(configFile, { version: CONFIG_VERSION, ...next });
       if (next.autoResume !== true) clearRestartState(store);
-      // 只有影响扫描结果的字段才需要丢缓存；开关/次数/注入策略不改变扫描内容，
-      // 每次调都清缓存会让下一次面板刷新触发全量扫描（关开关会明显卡一下）。
-      const scanChanged =
-        patch.keywords !== undefined ||
-        patch.excludeKeywords !== undefined ||
-        patch.scanAssistant !== undefined;
-      if (scanChanged) store.invalidateScan();
       return next;
     },
 
@@ -1181,6 +1130,15 @@ async function queueItemsWithDetails(ctx, store, options = {}) {
  * @param {{ dismissed: Record<string, number>, now: number, abnormalWindowMs?: number }} options - 判定参数。
  * @returns {object | null} 命中的待续项，或 null。
  */
+/**
+ * 只检测「异常中断」的回合。关键词扫描与助手消息扫描已移除：
+ * 面板里的任务只来自手动登记和异常中断两类。
+ * @param {object} summary - 会话摘要。
+ * @param {{lastAssistantText: string}} tail - 会话尾部消息。
+ * @param {{open: boolean, at: number, message: string}} turn - 回合状态。
+ * @param {object} options - 去重记录、时间与锚点等。
+ * @returns {object | null} 候选任务或 null。
+ */
 function detectCandidate(summary, tail, turn, options) {
   const sessionId = summary?.sessionId;
   if (typeof sessionId !== 'string') return null;
@@ -1218,60 +1176,7 @@ function detectCandidate(summary, tail, turn, options) {
       cwd: typeof summary.cwd === 'string' ? summary.cwd : undefined,
     };
   }
-
-  const restartWindow =
-    Number(summary.updatedAt ?? 0) > 0 &&
-    now - Number(summary.updatedAt ?? now) <= restartWindowMs();
-  if (
-    summary.running !== true &&
-    restartWindow &&
-    options.scanAssistant === true &&
-    Number(tail.lastAssistantAt ?? 0) > Number(options.assistantSince ?? 0) &&
-    (restartNeededIn(tail.lastAssistantText) || restartFollowupIn(tail.lastAssistantText))
-  ) {
-    return {
-      id: `scan:${sessionId}`,
-      source: 'scan',
-      kind: 'auto',
-      sessionId,
-      title: summaryTitle(summary),
-      snippet: snippetAround(tail.lastAssistantText, RESTART_HINT_PATTERNS),
-      prompt: tailOf(tail.lastAssistantText, 240),
-      anchor: normalizeAnchor(options.anchor),
-      updatedAt: Number(summary.updatedAt ?? options.now),
-      running: false,
-      cwd: typeof summary.cwd === 'string' ? summary.cwd : undefined,
-    };
-  }
-
-  const realUserText = tail.lastRealUserText ?? '';
-  const excludeKeywords = Array.isArray(options.excludeKeywords) ? options.excludeKeywords : [];
-  if (
-    realUserText === '' ||
-    isAutoPrompt(realUserText) ||
-    excludeKeywords.some(
-      (keyword) => keyword !== '' && fuzzyKeywordIn(realUserText, keyword),
-    ) ||
-    !positiveMarkerIn(realUserText, options.keywords ?? DEFAULT_CONFIG.keywords)
-  ) {
-    return null;
-  }
-
-  return {
-    id: `scan:${sessionId}`,
-    source: 'scan',
-    sessionId,
-    title: summaryTitle(summary),
-    snippet: snippetAround(realUserText, [
-      ...MARKER_PATTERNS,
-      ...keywordPatterns(options.keywords ?? DEFAULT_CONFIG.keywords),
-    ]),
-    prompt: '',
-    anchor: normalizeAnchor(options.anchor),
-    updatedAt: Number(summary.updatedAt ?? options.now),
-    running: summary.running === true,
-    cwd: typeof summary.cwd === 'string' ? summary.cwd : undefined,
-  };
+  return null;
 }
 
 /** 判断文本里“重启”和“需要”的间隔，可由 DSH_PLANBOX_RESTART_GAP 覆盖（0–20，默认 10）。 */
@@ -3081,7 +2986,7 @@ export function registerRoutes(ctx, store, connection) {
           const previous = store.config();
           // 字段级合并：只改开关不会清空关键词，反之亦然。
           const patch = {};
-          for (const key of ['autoResume', 'autoRestartLimit', 'idleMinutes', 'keywords', 'excludeKeywords', 'scanAssistant', 'injectPolicy', 'autoRestartModelTasks']) {
+          for (const key of ['autoResume', 'autoRestartLimit', 'idleMinutes', 'injectPolicy', 'autoRestartModelTasks']) {
             if (body !== null && typeof body === 'object' && Object.hasOwn(body, key)) patch[key] = body[key];
           }
           const enablingByLimit = Number(patch.autoRestartLimit) > 0 && Number(previous.autoRestartLimit ?? 0) === 0;

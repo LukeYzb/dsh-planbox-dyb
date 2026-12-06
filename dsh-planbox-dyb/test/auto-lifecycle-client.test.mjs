@@ -165,54 +165,9 @@ test('keyword input helpers split commas, 顿号 and newlines and join with 、'
   assert.equal(joinKeywordLines(null), '');
 });
 
-test('keyword settings render two single-line inputs with default placeholders', () => {
-  const module = loadForRender([
-    [
-      'const [settingsOpen, setSettingsOpen] = React.useState(false);',
-      'const [settingsOpen, setSettingsOpen] = React.useState(true);',
-    ],
-  ]);
-  const tree = renderPanel(module);
-  const inputs = collectElements(tree, (node) => node.type === 'input');
-  const textareas = collectElements(tree, (node) => node.type === 'textarea');
 
-  assert.equal(inputs.length, 2);
-  assert.equal(textareas.length, 0, '关键词编辑必须是单行输入，不能退化成 textarea');
-  assert.deepEqual(
-    inputs.map((node) => node.props.id),
-    ['dpb-keywords', 'dpb-exclude-keywords'],
-  );
-  for (const input of inputs) {
-    assert.equal(input.props.type, 'text');
-    assert.equal(input.props.rows, undefined);
-    assert.equal(input.props.value, '', '默认词表时输入框留空');
-  }
-  assert.equal(inputs[0].props.placeholder, '默认：重启后继续、重启后复验');
-  assert.equal(inputs[1].props.placeholder, '默认：不排除');
-});
 
-test('keyword settings show configured words joined with 、 and their placeholders', () => {
-  const module = loadForRender([
-    [
-      'const [settingsOpen, setSettingsOpen] = React.useState(false);',
-      'const [settingsOpen, setSettingsOpen] = React.useState(true);',
-    ],
-    [
-      'const [settingsDraft, setSettingsDraft] = React.useState({ keywords: "", excludeKeywords: "" });',
-      'const [settingsDraft, setSettingsDraft] = React.useState({ keywords: "自定义、另一个", excludeKeywords: "不用重启" });',
-    ],
-    [
-      'const [settingsDefaults, setSettingsDefaults] = React.useState({ keywords: "", excludeKeywords: "" });',
-      'const [settingsDefaults, setSettingsDefaults] = React.useState({ keywords: "默认一、默认二", excludeKeywords: "默认排除" });',
-    ],
-  ]);
-  const inputs = collectElements(renderPanel(module), (node) => node.type === 'input');
-  assert.equal(inputs.length, 2);
-  assert.equal(inputs[0].props.value, '自定义、另一个');
-  assert.equal(inputs[1].props.value, '不用重启');
-  assert.equal(inputs[0].props.placeholder, '默认：默认一、默认二');
-  assert.equal(inputs[1].props.placeholder, '默认：默认排除');
-});
+
 
 // ---------------------------------------------------------------------------
 // 6. 旧标签页关闭

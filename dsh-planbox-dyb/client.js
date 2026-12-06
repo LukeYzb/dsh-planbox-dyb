@@ -30,6 +30,7 @@ window.__ModuleLoader__.load({
 			excludeHint: "用逗号或顿号分隔；命中这些词的扫描结果不登记；手动/模型登记不受影响。",
 			settingsLoadFailed: "读取关键词失败：{message}",
 			settingsSaveFailed: "保存关键词失败：{message}",
+			settingsTrimmedNote: "关键词扫描已移除：任务只来自手动登记和异常中断，无需再配置触发词。",
 			autoResume: "自动继续",
 			autoRestartLabel: "自动重启",
 			autoRestartHelpLabel: "自动重启说明",
@@ -142,6 +143,7 @@ window.__ModuleLoader__.load({
 			excludeHint: "Separate with commas or 、; matching scan results are skipped. Manual/model registrations are not affected.",
 			settingsLoadFailed: "Could not load keywords: {message}",
 			settingsSaveFailed: "Could not save keywords: {message}",
+			settingsTrimmedNote: "Keyword scanning was removed: tasks now come only from manual registration and abnormal interruptions.",
 			autoResume: "Auto-continue",
 			autoRestartLabel: "Auto-restart",
 			autoRestartHelpLabel: "Auto-restart help",
@@ -1409,46 +1411,8 @@ window.__ModuleLoader__.load({
 			const settingsBody = h(
 				"div",
 				{ className: "dpb-settings" },
-				h(
-					"div",
-					{ className: "dpb-field" },
-					h("label", { className: "dpb-field-label", htmlFor: "dpb-keywords" }, t("keywords")),
-					h("input", {
-						id: "dpb-keywords",
-						type: "text",
-						value: settingsDraft.keywords,
-						disabled: settingsBusy,
-						placeholder:
-							settingsDraft.keywords.trim() === ""
-								? t("defaultPrefix", { value: t("defaultKeywords") })
-								: t("defaultPrefix", { value: settingsDefaults.keywords || t("defaultKeywords") }),
-						onChange: (event) =>
-							setSettingsDraft((current) => ({ ...current, keywords: event.target.value })),
-					}),
-					h("div", { className: "dpb-field-hint" }, t("keywordsHint")),
-				),
-				h(
-					"div",
-					{ className: "dpb-field" },
-					h(
-						"label",
-						{ className: "dpb-field-label", htmlFor: "dpb-exclude-keywords" },
-						t("excludeKeywords"),
-					),
-					h("input", {
-						id: "dpb-exclude-keywords",
-						type: "text",
-						value: settingsDraft.excludeKeywords,
-						disabled: settingsBusy,
-						placeholder:
-							settingsDraft.excludeKeywords.trim() === ""
-								? t("defaultPrefix", { value: t("defaultExclude") })
-								: t("defaultPrefix", { value: settingsDefaults.excludeKeywords || t("defaultExclude") }),
-						onChange: (event) =>
-							setSettingsDraft((current) => ({ ...current, excludeKeywords: event.target.value })),
-					}),
-					h("div", { className: "dpb-field-hint" }, t("excludeHint")),
-				),
+				// 关键词扫描已下线：任务只来自手动登记与异常中断，这里只留说明。
+				h("div", { className: "dpb-field-hint" }, t("settingsTrimmedNote")),
 				settingsError === null ? null : h("div", { className: "dpb-error" }, settingsError),
 			);
 
@@ -1644,32 +1608,6 @@ window.__ModuleLoader__.load({
 											onClick: () => setSettingsOpen(false),
 										},
 										t("back"),
-									),
-									h(
-										"button",
-										{
-											type: "button",
-											className: "dpb-secondary",
-											disabled: settingsBusy || !settingsLoaded,
-											onClick: () => setSettingsDraft({ ...settingsDefaults }),
-										},
-										t("resetKeywords"),
-									),
-									h(
-										"button",
-										{
-											type: "button",
-											className: "dpb-primary dpb-save",
-											disabled: settingsBusy || !settingsLoaded,
-											"aria-busy": settingsBusy ? "true" : undefined,
-											onClick: () => void saveSettings(),
-										},
-										t("save"),
-									),
-									h(
-										"span",
-										{ className: "dpb-settings-ok", "aria-live": "polite" },
-										settingsSaved ? t("saved") : "",
 									),
 								),
 							)

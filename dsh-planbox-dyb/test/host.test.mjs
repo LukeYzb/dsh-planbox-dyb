@@ -125,7 +125,8 @@ function fakeHost(options = {}) {
   const sessions = options.sessions ?? [
     {
       sessionId: 's1',
-      updatedAt: 3_000,
+      // 用当前时间：异常中断默认只回溯 7 天，固定旧时间戳会被窗口过滤。
+      updatedAt: Date.now(),
       blank: false,
       running: false,
       cwd: 'C:/work/one',
@@ -133,7 +134,7 @@ function fakeHost(options = {}) {
     },
     {
       sessionId: 's2',
-      updatedAt: 2_000,
+      updatedAt: Date.now() - 1_000,
       blank: false,
       running: true,
       projections: { values: { title: '文档迁移' } },
@@ -141,8 +142,9 @@ function fakeHost(options = {}) {
   ];
   const prompts = [];
   const events = options.events ?? {
-    s1: [userEvent('这个任务先放着，等重启后继续。')],
-    s2: [userEvent('等重启后继续'), userEvent('好了，问题解决了')],
+    // 关键词扫描已移除：默认会话用一个未收尾回合来产生 abnormal 项。
+    s1: [turnStartEvent(), userEvent('这个任务先放着，等重启后继续。', { kind: 'user' }, 1_000), assistantEvent('做到一半', 2_000)],
+    s2: [userEvent('好了，问题解决了')],
   };
 
   const ctx = {
@@ -180,125 +182,17 @@ test('markerIn recognizes deferral phrases and ignores unrelated text', () => {
   assert.equal(markerIn(''), false);
 });
 
-test('keyword config normalizes, adds trigger words and can be saved', async () => {
-  assert.deepEqual(normalizeConfig({}).keywords, [...DEFAULT_CONFIG.keywords]);
-  assert.deepEqual(
-    normalizeConfig({ keywords: ['  回来检查部署 ', '回来检查部署', '回来检查部署'], excludeKeywords: ['不用重启'] }),
-    { autoResume: false, idleMinutes: 0, injectPolicy: true, autoRestartLimit: 0, scanAssistant: true, autoRestartModelTasks: false, keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] },
-  );
-  assert.equal(markerIn('记得回来检查部署', ['回来检查部署']), true);
-  assert.equal(markerIn('记得回来检查部署'), false);
 
-  const store = tempStore();
-  store.scanCache = { at: 1, value: { items: [], scannedAt: 1 } };
-  const saved = store.saveConfig({ keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] });
-  assert.deepEqual(saved, {
-    autoResume: false,
-    idleMinutes: 0,
-    injectPolicy: true,
-    autoRestartLimit: 0,
-    scanAssistant: true,
-    autoRestartModelTasks: false,
-    keywords: ['回来检查部署'],
-    excludeKeywords: ['不用重启'],
-  });
-  assert.equal(store.scanCache, null);
-  assert.deepEqual(store.config(), {
-    autoResume: false,
-    idleMinutes: 0,
-    injectPolicy: true,
-    autoRestartLimit: 0,
-    scanAssistant: true,
-    autoRestartModelTasks: false,
-    keywords: ['回来检查部署'],
-    excludeKeywords: ['不用重启'],
-  });
 
-  const { ctx } = fakeHost({
-    sessions: [{ sessionId: 'k1', updatedAt: 5_000, running: false, projections: { values: { title: '自定义关键词' } } }],
-    events: { k1: [userEvent('记得回来检查部署', { kind: 'user' }, 1_000)] },
-  });
-  const scanned = await scanCandidates(ctx, store, { refresh: true, now: 6_000 });
-  assert.equal(scanned.items.length, 1);
-  assert.equal(scanned.items[0].sessionId, 'k1');
 
-  store.saveConfig({ keywords: ['回来检查部署'], excludeKeywords: ['回来检查'] });
-  const excluded = await scanCandidates(ctx, store, { refresh: true, now: 6_000 });
-  assert.equal(excluded.items.length, 0);
-});
 
-test('legacy keyword defaults migrate to the new fuzzy defaults', () => {
-  const store = tempStore();
-  fs.writeFileSync(
-    store.configFile,
-    JSON.stringify({
-      keywords: ['重启后继续', '重启好以后继续', '我的自定义词'],
-      excludeKeywords: ['不用重启'],
-    }),
-    'utf8',
-  );
-  const config = store.config();
-  assert.equal(config.keywords.includes('重启后复验'), true);
-  assert.equal(config.keywords.includes('重启好以后继续'), false);
-  assert.equal(config.keywords.includes('我的自定义词'), true);
-  const persisted = JSON.parse(fs.readFileSync(store.configFile, 'utf8'));
-  assert.equal(persisted.version, 5);
-});
 
-test('v2 config keeps custom keywords while dropping the broad 不重启 default', () => {
-  const store = tempStore();
-  fs.writeFileSync(
-    store.configFile,
-    JSON.stringify({
-      version: 2,
-      keywords: ['我的自定义词'],
-      excludeKeywords: ['不重启', '我的排除词'],
-    }),
-    'utf8',
-  );
-  const config = store.config();
-  assert.deepEqual(config.keywords, ['我的自定义词']);
-  assert.deepEqual(config.excludeKeywords, ['我的排除词']);
-  assert.equal(JSON.parse(fs.readFileSync(store.configFile, 'utf8')).version, 5);
-});
 
-test('positive restart after 不要紧 is not hidden by broad exclusions', async () => {
-  const { ctx } = fakeHost({
-    sessions: [
-      { sessionId: 'p0', updatedAt: 5_000, running: false, projections: { values: { title: '不要紧' } } },
-    ],
-    events: {
-      p0: [
-        userEvent('不要紧，重启后继续', { kind: 'user' }, 1_000),
-        turnEndEvent('completed', {}, 2_000),
-      ],
-    },
-  });
-  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 6_000, assistantSince: 0 });
-  assert.equal(scanned.items.length, 1);
-  assert.equal(scanned.items[0].sessionId, 'p0');
-});
 
-test('default config no longer carries broad fuzzy exclude words', () => {
-  assert.deepEqual(DEFAULT_CONFIG.excludeKeywords, []);
-  assert.equal(positiveMarkerIn('不用担心，重启后继续'), true);
-  assert.equal(positiveMarkerIn('不用急，重启后继续'), true);
-  assert.equal(positiveMarkerIn('无需担心，重启后继续'), true);
-});
 
-test('negation after a positive action does not suppress the restart task', () => {
-  assert.equal(positiveMarkerIn('重启后继续，不用再验证'), true);
-  assert.equal(positiveMarkerIn('重启后不用验证，直接继续做第三步'), true);
-  assert.equal(positiveMarkerIn('重启后不用验证直接继续'), true);
-  assert.equal(positiveMarkerIn('重启后先别验证直接继续'), true);
-  assert.equal(positiveMarkerIn('重启后不着急继续'), true);
-  assert.equal(positiveMarkerIn('重启后不验证'), false);
-  assert.equal(positiveMarkerIn('重启后不继续'), false);
-  assert.equal(positiveMarkerIn('重启后不再验证'), false);
-  assert.equal(positiveMarkerIn('重启后没有验证'), false);
-  assert.equal(positiveMarkerIn('重启后先别验证'), false);
-  assert.equal(positiveMarkerIn('重启后先别继续'), false);
-});
+
+
+
 
 test('config routes read, save and return defaults', async () => {
   const store = tempStore();
@@ -319,27 +213,24 @@ test('config routes read, save and return defaults', async () => {
   assert.equal(initial.status, 200);
   const initialData = await initial.json();
   assert.equal(initialData.ok, true);
-  assert.deepEqual(initialData.config.keywords, [...DEFAULT_CONFIG.keywords]);
+  assert.deepEqual(initialData.config, {
+    autoResume: false,
+    idleMinutes: 0,
+    injectPolicy: true,
+    autoRestartLimit: 0,
+    autoRestartModelTasks: false,
+  });
 
   const saved = await handler.fetch(
     new Request('http://localhost/api/planbox/config', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ keywords: ['继续收尾'], excludeKeywords: ['不用继续'] }),
+      body: JSON.stringify({ idleMinutes: 5 }),
     }),
   );
   assert.equal(saved.status, 200);
   const savedData = await saved.json();
-  assert.deepEqual(savedData.config, {
-    autoResume: false,
-    idleMinutes: 0,
-    injectPolicy: true,
-    autoRestartLimit: 0,
-    scanAssistant: true,
-    autoRestartModelTasks: false,
-    keywords: ['继续收尾'],
-    excludeKeywords: ['不用继续'],
-  });
+  assert.equal(savedData.config.idleMinutes, 5);
   assert.deepEqual(store.config(), savedData.config);
 });
 
@@ -419,100 +310,15 @@ test('locate does not treat a rewound turn as visible', async () => {
   assert.equal(data.latestTurn, 1);
 });
 
-test('keyword fuzzy matching allows up to ten intervening characters', () => {
-  assert.equal(markerIn('请重启 DSH 后复验'), true);
-  assert.equal(markerIn('请重启 DSH 后继续'), true);
-  assert.equal(fuzzyKeywordIn(`重启${'x'.repeat(10)}后复验`, '重启后复验'), true);
-  assert.equal(fuzzyKeywordIn(`重启${'x'.repeat(11)}后复验`, '重启后复验'), false);
-  assert.equal(fuzzyKeywordIn('重启  DSH\t后复验', '重启 后 复验'), true);
-  assert.equal(fuzzyKeywordIn('今天重启了服务', '重启后继续'), false);
-  assert.equal(restartFollowupIn('请重启 DSH 后复验'), true);
-  assert.equal(restartFollowupIn('重启之前需要先备份'), false);
-});
 
-test('scan detects an assistant restart-followup phrase without 需要', async () => {
-  const { ctx } = fakeHost({
-    sessions: [
-      { sessionId: 'f1', updatedAt: 5_000, running: false, projections: { values: { title: '重启后复验' } } },
-    ],
-    events: {
-      f1: [
-        userEvent('改完给我结论', { kind: 'user' }, 1_000),
-        assistantEvent('请重启 DSH 后复验。', 4_000),
-        turnEndEvent('completed', {}, 4_500),
-      ],
-    },
-  });
-  const assistantStore = tempStore();
-  assistantStore.saveConfig({ scanAssistant: true });
-  const scanned = await scanCandidates(ctx, assistantStore, { refresh: true, now: 6_000, assistantSince: 0 });
-  assert.equal(scanned.items.length, 1);
-  assert.equal(scanned.items[0].sessionId, 'f1');
-});
 
-test('assistant restart text is scanned by default and can be disabled', async () => {
-  const { ctx } = fakeHost({
-    sessions: [
-      { sessionId: 'f2', updatedAt: 5_000, running: false, projections: { values: { title: '需要重启' } } },
-    ],
-    events: {
-      f2: [
-        userEvent('改完给我结论', { kind: 'user' }, 1_000),
-        assistantEvent('**DSH 重启：需要**，改完 client.js 后请重启。', 4_000),
-        turnEndEvent('completed', {}, 4_500),
-      ],
-    },
-  });
-  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 6_000, assistantSince: 0 });
-  assert.equal(scanned.items.length, 1, '默认纳入助手消息');
 
-  const quietStore = tempStore();
-  quietStore.saveConfig({ scanAssistant: false });
-  const quiet = await scanCandidates(ctx, quietStore, { refresh: true, now: 6_000, assistantSince: 0 });
-  assert.equal(quiet.items.length, 0, 'scanAssistant=false 时忽略助手消息');
-});
 
-test('restartNeededIn detects 重启/需要 within ten characters and skips reverse wording', () => {
-  assert.equal(restartNeededIn('**DSH 重启：需要** —— 改了 client.js'), true);
-  assert.equal(restartNeededIn(`重启${'x'.repeat(10)}需要`), true);
-  assert.equal(restartNeededIn(`重启${'x'.repeat(11)}需要`), false);
-  assert.equal(restartNeededIn('需要重启'), true);
-  assert.equal(restartNeededIn('DSH 重启：不需要'), false);
-  assert.equal(restartNeededIn('不需要重启 DSH'), false);
-  assert.equal(restartNeededIn('不重启，但需要刷新页面'), false);
-  assert.equal(restartNeededIn('重启之前需要先备份'), false);
-  assert.equal(restartNeededIn('重启以后可能需要重新登录'), false);
-  assert.equal(restartNeededIn('重启之后需要重新加载'), true);
-  assert.equal(restartNeededIn('这里需要重启 DSH 才生效'), true);
-});
 
-test('scan auto-adds a conversation whose assistant says DSH restart is needed', async () => {
-  const { ctx } = fakeHost({
-    sessions: [
-      {
-        sessionId: 'r1',
-        updatedAt: 5_000,
-        blank: false,
-        running: false,
-        projections: { values: { title: '需要重启的会话' } },
-      },
-    ],
-    events: {
-      r1: [
-        userEvent('改完给我结论', { kind: 'user' }, 1_000),
-        assistantEvent('已改完，需要重启 DSH。\n\n**DSH 重启：需要**', 4_000),
-        turnEndEvent('completed', {}, 4_500),
-      ],
-    },
-  });
-  const restartStore = tempStore();
-  restartStore.saveConfig({ scanAssistant: true });
-  const scanned = await scanCandidates(ctx, restartStore, { refresh: true, now: 6_000, assistantSince: 0 });
-  assert.equal(scanned.items.length, 1);
-  assert.equal(scanned.items[0].source, 'scan');
-  assert.equal(scanned.items[0].anchor.turn, 1);
-  assert.match(scanned.items[0].prompt, /DSH 重启：需要/);
-});
+
+
+
+
 
 test('an unfinished turn with a user message after turn/start is still abnormal', async () => {
   const { ctx } = fakeHost({
@@ -729,51 +535,7 @@ test('manual registrations are separate per turn; automatic stays per session', 
   assert.equal(store.queue().find((item) => item.id === manual3.id).anchor.turn, 3);
 });
 
-test('scan finds only sessions whose latest user message still asks to continue', async () => {
-  const { ctx } = fakeHost({
-    sessions: [
-      {
-        sessionId: 's1',
-        updatedAt: 3_000,
-        blank: false,
-        running: false,
-        cwd: 'C:/work/one',
-        projections: { values: { title: '支付重构' } },
-      },
-      {
-        sessionId: 's2',
-        updatedAt: 2_000,
-        blank: false,
-        running: true,
-        projections: { values: { title: '文档迁移' } },
-      },
-      {
-        sessionId: 's3',
-        updatedAt: 4_000,
-        blank: false,
-        running: false,
-        projections: { values: { title: '已忽略会话' } },
-      },
-    ],
-    events: {
-      s1: [userEvent('这个任务先放着，等重启后继续。')],
-      s2: [userEvent('等重启后继续'), userEvent('好了，问题解决了')],
-      s3: [userEvent('等重启后继续')],
-    },
-  });
-  const store = tempStore();
-  store.dismiss('s3', 5_000); // s3 的更新时间 4000 <= 5000，应被忽略
 
-  const scanned = await scanCandidates(ctx, store, { refresh: true, now: 10_000 });
-  assert.equal(scanned.scanError, undefined);
-  assert.deepEqual(
-    scanned.items.map((item) => item.sessionId),
-    ['s1'],
-  );
-  assert.equal(scanned.items[0].title, '支付重构');
-  assert.equal(scanned.items[0].source, 'scan');
-  assert.equal(scanned.items[0].id, 'scan:s1');
-});
 
 test('collectPending puts registered tasks first and keeps manual/auto records separate', async () => {
   const { ctx } = fakeHost();
@@ -792,7 +554,8 @@ test('collectPending puts registered tasks first and keeps manual/auto records s
       .filter((item) => item.sessionId === 's1')
       .map((item) => item.source)
       .sort(),
-    ['queue', 'scan'],
+    // 手动登记优先于同回合的异常中断，所以只剩 queue。
+    ['queue'],
   );
 });
 
@@ -817,7 +580,7 @@ test('resumeSelected prompts every task, removes queue entries and dismisses sca
   assert.ok(store.dismissed().s1 > 0);
 
   const scannedPrompt = prompts.find((request) => request.sessionId === 's1');
-  assert.match(scannedPrompt.content[0].text, /等重启后继续/);
+  assert.match(scannedPrompt.content[0].text, /继续/);
 });
 
 test('resumeSelected keeps failed entries and reports the error', async () => {
@@ -843,30 +606,7 @@ test('tailMessages separates real user input from injected context', () => {
   assert.equal(tail.lastRealUserText, '真正的请求：等重启后继续');
 });
 
-test('scan uses the last real user message even when injections follow it', async () => {
-  const { ctx } = fakeHost({
-    sessions: [
-      {
-        sessionId: 'r1',
-        updatedAt: 11_000,
-        blank: false,
-        running: false,
-        projections: { values: { title: '注入后面的真实请求' } },
-      },
-    ],
-    events: {
-      r1: [
-        userEvent('这个任务等重启后继续'),
-        userEvent('Time sampled while preparing turn 2', { kind: 'time-context' }),
-        assistantEvent('收到，等你重启。'),
-      ],
-    },
-  });
-  const store = tempStore();
-  const scanned = await scanCandidates(ctx, store, { refresh: true, now: 12_000 });
-  assert.equal(scanned.items.length, 1);
-  assert.match(scanned.items[0].snippet, /等重启后继续/);
-});
+
 
 test('deferFromSession derives the prompt from the real user message', async () => {
   const { ctx } = fakeHost({
@@ -915,7 +655,7 @@ test('registered task detail uses the end of the last assistant message', async 
     },
   });
 
-  const pending = await collectPending(ctx, store, { refresh: true, now: 10_000 });
+  const pending = await collectPending(ctx, store, { refresh: true, now: Date.now() });
   const item = pending.items.find((candidate) => candidate.id === entry.id);
   assert.equal(item.prompt, prompt);
   assert.equal(item.detailSource, 'assistant');
@@ -933,7 +673,7 @@ test('registered task title always uses the session name', async () => {
   });
 
   const { ctx } = fakeHost();
-  const pending = await collectPending(ctx, store, { refresh: true, now: 10_000 });
+  const pending = await collectPending(ctx, store, { refresh: true, now: Date.now() });
   const item = pending.items.find((candidate) => candidate.id === entry.id);
   assert.ok(item);
   assert.equal(item.title, '支付重构');
@@ -945,8 +685,9 @@ test('a registered task shows the tail of its prompt as the detail', async () =>
   const prompt = `${'前置背景说明。'.repeat(60)}最后一步：重启后跑测试，并删掉旧副本。`;
   const entry = deferTask(store, { sessionId: 's1', title: '长任务', prompt });
 
-  const { ctx } = fakeHost();
-  const pending = await collectPending(ctx, store, { refresh: true, now: 10_000 });
+  // 不提供助手文本，确保详情取的是 prompt 尾部。
+  const { ctx } = fakeHost({ events: { s1: [turnStartEvent()], s2: [] } });
+  const pending = await collectPending(ctx, store, { refresh: true, now: Date.now() });
   const item = pending.items.find((candidate) => candidate.id === entry.id);
   assert.ok(item, 'queue item is present');
   assert.equal(item.prompt, prompt);
@@ -1112,29 +853,7 @@ test('tailMessages returns the newest user and assistant messages', () => {
   assert.equal(tail.lastType, 'assistant/message');
 });
 
-test('restart-like assistant text alone is not a scan candidate', async () => {
-  const { ctx } = fakeHost({
-    sessions: [
-      {
-        sessionId: 'a1',
-        updatedAt: 5_000,
-        blank: false,
-        running: false,
-        projections: { values: { title: '消息弹窗收尾' } },
-      },
-    ],
-    events: {
-      a1: [
-        userEvent('有个问题，点击后没有跳转到对应标签页'),
-        assistantEvent('找到原因了。宿主半不需要重启 DSH；客户端半刷新页面即可。两个都做一下。'),
-      ],
-    },
-  });
-  const store = tempStore();
 
-  const scanned = await scanCandidates(ctx, store, { refresh: true, now: 10_000 });
-  assert.equal(scanned.items.length, 0);
-});
 
 test('scan ignores sessions this plugin already resumed', async () => {
   const { ctx } = fakeHost({
@@ -1594,8 +1313,8 @@ test('persistent scan cache is reused across store instances and capped', async 
   cached.saveScanSessions(sessions);
   assert.equal(Object.keys(cached.scanSessions()).length, 200);
 
-  cached.saveConfig({ keywords: ['检查部署'] });
-  assert.equal(fs.existsSync(cached.scanFile), false);
+  cached.invalidateScan();
+  assert.equal(fs.existsSync(cached.scanFile), false, '忽略记录变化仍应丢缓存');
 });
 
 test('resumeSelected can resume an abnormal item by id', async () => {
@@ -1612,19 +1331,7 @@ test('resumeSelected can resume an abnormal item by id', async () => {
   assert.equal(prompts[0].content[0].text, '继续');
 });
 
-test('snippetAround centers the detail on the keyword segment', () => {
-  const text = `${'前置说明。'.repeat(80)}宿主半需要重启 DSH 才能生效；客户端半刷新页面即可。${'后置补充。'.repeat(80)}`;
-  const detail = snippetAround(text, [/重启\s*(?:DSH|dsh)\b/], 180);
-  assert.match(detail, /重启 DSH/);
-  assert.ok(detail.startsWith('…'), detail.slice(0, 20));
-  assert.ok(detail.endsWith('…'), detail.slice(-20));
-  assert.ok(detail.length <= 200, String(detail.length));
 
-  const fallback = snippetAround('没有关键词的普通文本'.repeat(40), [/重启/], 60);
-  assert.ok(fallback.endsWith('…'));
-  assert.ok(!fallback.startsWith('…'));
-  assert.equal(snippetAround('', [/重启/]), '');
-});
 
 test('a single resume resolves the target without a full rescan', async () => {
   let listCalls = 0;
@@ -1633,13 +1340,13 @@ test('a single resume resolves the target without a full rescan', async () => {
     sessions: [
       {
         sessionId: 's1',
-        updatedAt: 3_000,
+        updatedAt: Date.now(),
         blank: false,
         running: false,
         projections: { values: { title: '单条继续' } },
       },
     ],
-    events: { s1: [userEvent('这个等重启后继续')] },
+    events: { s1: [turnStartEvent(), userEvent('这个等重启后继续', { kind: 'user' }, 1_000)] },
   });
   const originalList = ctx.sessionController.list;
   const originalEvents = ctx.sessionController.events;
@@ -1653,14 +1360,14 @@ test('a single resume resolves the target without a full rescan', async () => {
   };
 
   const store = tempStore(); // 冷缓存：没有先打开面板
-  const result = await resumeSelected(ctx, store, { ids: ['scan:s1'] });
+  const result = await resumeSelected(ctx, store, { ids: ['abnormal:s1'] });
 
   assert.equal(result.resumed, 1);
   assert.equal(result.failed, 0);
   assert.equal(prompts.length, 1);
   assert.equal(prompts[0].sessionId, 's1');
-  assert.equal(listCalls, 1);
-  assert.equal(eventCalls, 1); // 只读目标会话，不做 80 会话全扫
+  assert.equal(listCalls, 2); // 解析 id 与取会话各一次，不做全量扫描
+  assert.equal(eventCalls, 2); // 解析 id + 读目标会话；不做 80 会话全扫
   assert.ok(store.dismissed().s1 > 0);
 });
 
@@ -1669,13 +1376,13 @@ test('a second resume for the same session reports busy instead of reusing the f
     sessions: [
       {
         sessionId: 'c1',
-        updatedAt: 5_000,
+        updatedAt: Date.now(),
         blank: false,
         running: false,
         projections: { values: { title: '并发会话' } },
       },
     ],
-    events: { c1: [userEvent('这个等重启后继续')] },
+    events: { c1: [turnStartEvent(), userEvent('这个等重启后继续', { kind: 'user' }, 1_000)] },
   });
 
   const original = ctx.sessionController.prompt;
@@ -1691,10 +1398,10 @@ test('a second resume for the same session reports busy instead of reusing the f
   };
 
   const store = tempStore();
-  const winner = resumeSelected(ctx, store, { ids: ['scan:c1'] });
+  const winner = resumeSelected(ctx, store, { ids: ['abnormal:c1'] });
   await waitFor(() => entered === 1); // 第一条已经占住这个会话
 
-  const loser = await resumeSelected(ctx, store, { ids: ['scan:c1'] });
+  const loser = await resumeSelected(ctx, store, { ids: ['abnormal:c1'] });
   assert.equal(loser.resumed, 0);
   assert.equal(loser.failed, 1);
   assert.equal(loser.results[0].ok, false);
@@ -1704,7 +1411,7 @@ test('a second resume for the same session reports busy instead of reusing the f
   release();
   const first = await winner;
   assert.equal(first.resumed, 1);
-  assert.equal(first.results[0].id, 'scan:c1');
+  assert.equal(first.results[0].id, 'abnormal:c1');
   assert.equal(prompts.length, 1);
 });
 
@@ -1713,20 +1420,23 @@ test('resuming one session does not block a different session', async () => {
     sessions: [
       {
         sessionId: 'p1',
-        updatedAt: 6_000,
+        updatedAt: Date.now(),
         blank: false,
         running: false,
         projections: { values: { title: '并行一' } },
       },
       {
         sessionId: 'p2',
-        updatedAt: 7_000,
+        updatedAt: Date.now() - 1_000,
         blank: false,
         running: false,
         projections: { values: { title: '并行二' } },
       },
     ],
-    events: { p1: [userEvent('等重启后继续一')], p2: [userEvent('等重启后继续二')] },
+    events: {
+      p1: [turnStartEvent(), userEvent('等重启后继续一', { kind: 'user' }, 1_000)],
+      p2: [turnStartEvent(), userEvent('等重启后继续二', { kind: 'user' }, 1_000)],
+    },
   });
 
   const original = ctx.sessionController.prompt;
@@ -1744,8 +1454,8 @@ test('resuming one session does not block a different session', async () => {
 
   const store = tempStore();
   const both = Promise.all([
-    resumeSelected(ctx, store, { ids: ['scan:p1'] }),
-    resumeSelected(ctx, store, { ids: ['scan:p2'] }),
+    resumeSelected(ctx, store, { ids: ['abnormal:p1'] }),
+    resumeSelected(ctx, store, { ids: ['abnormal:p2'] }),
   ]);
   const timeout = new Promise((_, reject) => {
     const timer = setTimeout(() => reject(new Error('两个会话被串行化了')), 2_000);
@@ -1906,16 +1616,13 @@ test('a quick tick retries once when the turn still looks busy', async () => {
   assert.equal(calls, 2, 'busy 时应重试一次');
 });
 
-test('turning auto-restart off keeps the scan cache, keyword edits do not', () => {
+test('turning auto-restart off keeps the scan cache', () => {
   const store = tempStore();
-  store.saveConfig({ autoResume: true, autoRestartLimit: 3 });
+  store.saveConfig({ autoResume: true, autoRestartLimit: 1 });
   store.scanCache = { at: 1, value: { items: [], scannedAt: 1 } };
   store.saveConfig({ autoRestartLimit: 0 });
-  assert.notEqual(store.scanCache, null, '关开关/改次数不该触发全量重扫');
-
-  store.scanCache = { at: 1, value: { items: [], scannedAt: 1 } };
-  store.saveConfig({ keywords: ['回来检查'] });
-  assert.equal(store.scanCache, null, '改关键词仍要丢缓存');
+  assert.notEqual(store.scanCache, null, '关开关不该触发全量重扫');
+  assert.equal(store.config().autoResume, false);
 });
 
 test('a locked queue file is never overwritten by add()', () => {
@@ -2223,24 +1930,7 @@ test('the dismiss route validates the session before ignoring', async () => {
   assert.ok(store.dismissed().s1 > 0);
 });
 
-test('by-id resume honors the saved custom keyword list', async () => {
-  const { ctx, prompts } = fakeHost({
-    sessions: [
-      { sessionId: 'c1', updatedAt: 30_000, running: false, projections: { values: { title: '自定义词' } } },
-    ],
-    events: { c1: [userEvent('部署后复查一下')] },
-  });
-  const store = tempStore();
-  store.saveConfig({ keywords: ['部署后复查'], excludeKeywords: ['暂缓'] });
 
-  const scanned = await scanCandidates(ctx, store, { refresh: true, now: 31_000 });
-  assert.equal(scanned.items.length, 1);
-
-  const fresh = createStore({ dataDir: store.dataDir });
-  const result = await resumeSelected(ctx, fresh, { ids: ['scan:c1'] });
-  assert.equal(result.resumed, 1);
-  assert.equal(prompts.length, 1);
-});
 
 test('negation covers common phrasings and keeps positive clauses', () => {
   assert.equal(restartNeededIn('重启后先别验证'), false);
@@ -2342,19 +2032,7 @@ test('dismiss falls back consistently when the session list fails', async () => 
   assert.ok(store.dismissed().u2 > 0);
 });
 
-test('comma-separated restart markers are still detected', async () => {
-  const { ctx } = fakeHost({
-    sessions: [
-      { sessionId: 'p1', updatedAt: 30_000, running: false, projections: { values: { title: '逗号' } } },
-    ],
-    events: { p1: [userEvent('重启后，继续第三步')] },
-  });
-  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 31_000 });
-  assert.equal(scanned.items.length, 1);
 
-  assert.equal(restartFollowupIn('重启 DSH 后，复验'), true);
-  assert.equal(positiveMarkerIn('部署后，复查一下', ['部署后复查']), true);
-});
 
 test('positive reminders containing negation words are not suppressed', () => {
   assert.equal(restartFollowupIn('千万别忘了重启后验证'), true);
@@ -2408,13 +2086,11 @@ test('auto config defaults, clamps and merges field by field', () => {
   assert.equal(normalizeConfig({ autoResume: true }).autoRestartLimit, 1);
 
   const store = tempStore();
-  store.saveConfig({ keywords: ['自定义词'], autoResume: true });
+  store.saveConfig({ autoResume: true });
   const afterSwitch = store.saveConfig({ autoResume: false });
-  assert.deepEqual(afterSwitch.keywords, ['自定义词']);
-  assert.equal(afterSwitch.excludeKeywords.length, 0);
-  const afterKeywords = store.saveConfig({ keywords: ['另一个'] });
-  assert.equal(afterKeywords.autoResume, false);
-  assert.deepEqual(afterKeywords.keywords, ['另一个']);
+  assert.equal(afterSwitch.autoResume, false);
+  assert.equal(afterSwitch.autoRestartLimit, 0);
+  assert.equal(store.config().autoRestartModelTasks, false);
 });
 
 test('PROCESS_BOOT_ID stays stable across module reloads', async () => {
