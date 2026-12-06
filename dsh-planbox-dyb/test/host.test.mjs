@@ -3666,3 +3666,47 @@ test('package version matches CLIENT_VERSION', () => {
   assert.ok(match, 'client.js 必须声明 CLIENT_VERSION');
   assert.equal(match[1], pkg.version, 'package.json 与 CLIENT_VERSION 必须一致');
 });
+
+test('boot early returns keep the 30-minute restart budget', async () => {
+  for (const scenario of ['no-sessions', 'skipped-advanced']) {
+    const store = tempStore();
+    store.saveConfig({ autoResume: true });
+    fs.writeFileSync(
+      path.join(store.dataDir, 'auto-run.json'),
+      JSON.stringify({ autoRestarts: [{ at: 1, fingerprint: 'a' }, { at: 2, fingerprint: 'b' }] }),
+      'utf8',
+    );
+    const items = [{ id: 'scan:x', source: 'scan', sessionId: 'x', updatedAt: 1, anchor: { seq: 1 } }];
+    const options =
+      scenario === 'no-sessions'
+        ? { bootId: `boot-${scenario}`, listed: null }
+        : { bootId: `boot-${scenario}`, listed: { items: [] }, pending: { items }, resumable: [] };
+    await autoResumeOnBoot({}, store, options);
+    const state = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
+    assert.equal(state.autoRestarts.length, 2, `${scenario} 分支不能清空重启预算`);
+  }
+});
+
+test('desktop bridge records how the restart was requested', async () => {
+  if (process.env.DSH_PLANBOX_SUPERVISOR === '1') return;
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [{ id: 'scan:d', source: 'scan', sessionId: 'd', updatedAt: 1, anchor: { seq: 1 } }];
+  const previous = process.env.DSH_INSTALL_DIR;
+  process.env.DSH_INSTALL_DIR = '/Applications/DSH.app/Contents/Resources/app.asar';
+  try {
+    const result = await autoRestartTick({}, store, {
+      now: 10_000_000,
+      listed: { items: [{ running: false, updatedAt: 1 }] },
+      pending: { items },
+      resumable: items,
+      noticeMs: 0,
+    });
+    assert.equal(result.action, 'desktop-bridge');
+    const state = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
+    assert.equal(state.autoRestarts.at(-1).via, 'desktop');
+  } finally {
+    if (previous === undefined) delete process.env.DSH_INSTALL_DIR;
+    else process.env.DSH_INSTALL_DIR = previous;
+  }
+});
