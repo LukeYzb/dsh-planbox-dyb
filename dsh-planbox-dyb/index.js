@@ -1824,7 +1824,8 @@ const AUTO_RESTART_BUDGET_MAX = 1;
 
 /** 用户消息末尾写这句话，才授权一次自动重启。 */
 export const RESTART_PERMISSION_TEXT = '允许重启';
-const RESTART_PERMISSION_PATTERN = /允许重启[\s。.!！?？]*$/;
+export const RESTART_PERMISSION_TEXT_EN = 'allow restart';
+const RESTART_PERMISSION_PATTERN = /(?:允许重启|allow restart)[\s。.!！?？]*$/i;
 
 /**
  * 文本末尾是否写了「允许重启」。
@@ -1832,7 +1833,11 @@ const RESTART_PERMISSION_PATTERN = /允许重启[\s。.!！?？]*$/;
  * @returns {boolean} 是否授权。
  */
 export function hasRestartPermission(text) {
-  return typeof text === 'string' && RESTART_PERMISSION_PATTERN.test(text.trim());
+  const value = typeof text === 'string' ? text.trim() : '';
+  if (!RESTART_PERMISSION_PATTERN.test(value)) return false;
+  // 否定写法不算授权：不允许重启 / do not allow restart。
+  return !/(?:不|别|勿|未|无需|不用)\s*允许重启[\s。.!！?？]*$/i.test(value) &&
+    !/(?:do not|don't|not|never)\s+allow restart[\s.!?]*$/i.test(value);
 }
 
 /**
@@ -2696,6 +2701,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
         requestedFingerprint: fingerprint,
         desktopBridge: 0,
         restartBlocked: false,
+        restartItems: (Array.isArray(safe) ? safe : []).map((item) => ({ sessionId: item.sessionId })),
         // 授权即消费：同一句「允许重启」只放行一次。
         restartPermissionSeqs: {
           ...(latest.restartPermissionSeqs ?? {}),
@@ -2852,7 +2858,7 @@ async function announceRestarting(ctx, items) {
           sessionId,
           mode: 'queue',
           // 会话消息只能是用户角色；加自动继续前缀，避免被误认为用户手打。
-          content: [{ type: 'text', text: `${RESUME_PREFIX}重启中` }],
+          content: [{ type: 'text', text: `${RESUME_PREFIX}重启中 / restarting` }],
         },
         withTimeout(undefined, 5_000),
       );
@@ -2876,7 +2882,13 @@ async function performAutoRestart(ctx, store, state, options = {}) {
 async function performAutoRestartInner(ctx, store, state, options = {}) {
   const fingerprint = String(options.fingerprint ?? '');
   // 重启前在目标会话里留一句提示，方便在会话里看出「这次重启是自动继续触发的」。
-  await announceRestarting(ctx, Array.isArray(options.items) ? options.items : []);
+  const announceItems =
+    Array.isArray(options.items) && options.items.length > 0
+      ? options.items
+      : Array.isArray(state.restartItems)
+        ? state.restartItems
+        : [];
+  await announceRestarting(ctx, announceItems);
   // 桌面版：不 spawn、不 exit，只留下标记，等客户端（有 dshDesktop 桥）执行受控重启。
   if (desktopHostDetected()) {
     writeAutoRun(store, {
