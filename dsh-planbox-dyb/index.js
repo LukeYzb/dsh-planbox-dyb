@@ -143,6 +143,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   idleMinutes: 0,
   injectPolicy: true,
   scanAssistant: false,
+  autoRestartModelTasks: false,
 });
 
 const FUZZY_GAP = 10;
@@ -212,6 +213,7 @@ export function normalizeConfig(input = {}) {
         ? normalizeWords(customExcludes).slice(0, CONFIG_LIMIT)
         : [...DEFAULT_CONFIG.excludeKeywords],
     scanAssistant: input?.scanAssistant === true,
+    autoRestartModelTasks: input?.autoRestartModelTasks === true,
   };
 }
 
@@ -2035,15 +2037,17 @@ export function autoNoticeVisible(auto) {
 }
 
 /**
- * 自动链路（自动重启 / 自动续跑）只处理系统发现的「重启 / 中断」项：
- * 手动登记（origin=manual）的任务由用户自己决定什么时候继续。
+ * 自动链路（自动重启 / 自动续跑）默认只处理系统发现的「重启 / 中断」项：
+ * 手动登记（origin=manual）的任务由用户自己决定什么时候继续；
+ * 模型登记（origin=model）默认也让用户审核，可通过 autoRestartModelTasks 打开。
  * @param {object} item - 待续项。
+ * @param {boolean} [allowModel] - 是否允许模型登记的任务参与自动链路。
  * @returns {boolean} 是否参与自动链路。
  */
-export function autoEligible(item) {
-  // 自动链路只处理系统发现的「重启 / 中断」项。
-  // 手动登记与模型登记（planbox_defer）都必须由用户审核，不自动重启/续跑。
-  return item?.origin !== 'manual' && item?.origin !== 'model';
+export function autoEligible(item, allowModel = false) {
+  if (item?.origin === 'manual') return false;
+  if (item?.origin === 'model') return allowModel === true;
+  return true;
 }
 
 /** 待续任务指纹：id + updatedAt，用来避免同一批任务反复重启。 */
@@ -2133,8 +2137,10 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
       ? options.pending
       : await collectPending(ctx, store, { refresh: true });
     const allItems = Array.isArray(pending?.items) ? pending.items : [];
-    // 自动链路只处理系统发现的「重启 / 中断」项；手动登记的任务留给用户自己处理。
-    const items = allItems.filter(autoEligible);
+    // 自动链路默认只处理系统发现的「重启 / 中断」项；手动登记永远留给用户，
+    // 模型登记可用 autoRestartModelTasks 打开（默认关）。
+    const allowModel = config.autoRestartModelTasks === true;
+    const items = allItems.filter((item) => autoEligible(item, allowModel));
     if (state.ackFingerprint && pendingFingerprint(items) === state.ackFingerprint) {
       // 已确认的批次：只更新启动标识，不动 ranAt/failed，避免重启后又弹出失败横幅。
       writeAutoRun(store, { ...state, bootId, status: 'acknowledged' });
@@ -2421,8 +2427,9 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     ? options.pending
     : await collectPending(ctx, store, { refresh: false }).catch(() => null);
   const allItems = Array.isArray(pending?.items) ? pending.items : [];
-  // 手动登记的任务不参与自动重启：只有系统发现的「重启 / 中断」项才会触发。
-  const items = allItems.filter(autoEligible);
+  // 手动登记的任务不参与自动重启；模型登记需显式打开 autoRestartModelTasks。
+  const allowModel = config.autoRestartModelTasks === true;
+  const items = allItems.filter((item) => autoEligible(item, allowModel));
   if (items.length === 0) {
     clearRestartWindow(store, state);
     return { action: allItems.length === 0 ? 'empty' : 'manual-only' };
@@ -2820,7 +2827,7 @@ export function registerRoutes(ctx, store, connection) {
           const previous = store.config();
           // 字段级合并：只改开关不会清空关键词，反之亦然。
           const patch = {};
-          for (const key of ['autoResume', 'idleMinutes', 'keywords', 'excludeKeywords', 'scanAssistant', 'injectPolicy']) {
+          for (const key of ['autoResume', 'idleMinutes', 'keywords', 'excludeKeywords', 'scanAssistant', 'injectPolicy', 'autoRestartModelTasks']) {
             if (body !== null && typeof body === 'object' && Object.hasOwn(body, key)) patch[key] = body[key];
           }
           if (
