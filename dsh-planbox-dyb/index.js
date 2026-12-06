@@ -1984,6 +1984,8 @@ export function releaseAckOnEnable(store, previous, patch) {
     autoRestarts: [],
     restartCountBootId: '',
     restartCount: 0,
+    restartBlocked: false,
+    message: '',
   });
   return true;
 }
@@ -3199,6 +3201,8 @@ export function registerRoutes(ctx, store, connection) {
               // 用户确认＝要求再试一次，连窗口限次一起放行。
               autoRestarts: [],
               restartBlocked: false,
+              // 旧提示可能来自已删除的限次逻辑，确认后一并清掉，避免下次误显示。
+              message: '',
             });
             return json(200, { ok: true, autoFailures: [], lastAuto: null });
           }

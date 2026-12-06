@@ -3322,13 +3322,60 @@ test('a stale desktopBridge is cleared so the countdown can restart', async () =
   assert.ok(Number(state.restartAt) > 10_000_000);
 });
 
+test('acknowledging the banner clears stale messages and failures', async () => {
+  const store = tempStore();
+  const autoRun = path.join(store.dataDir, 'auto-run.json');
+  fs.writeFileSync(
+    autoRun,
+    JSON.stringify({
+      status: 'error',
+      message: '旧的限次提示',
+      ranAt: 10,
+      lastAutoAckAt: 0,
+      restartBlocked: true,
+      lastFailure: { fingerprint: 'fp', items: [] },
+    }),
+    'utf8',
+  );
+  const routes = new Map();
+  registerRoutes({}, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  const handler = routes.get('/api/planbox/auto-ack');
+  const response = await handler.fetch(
+    new Request('http://localhost/api/planbox/auto-ack', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ auto: true }),
+    }),
+  );
+  assert.equal(response.status, 200);
+  const state = JSON.parse(fs.readFileSync(autoRun, 'utf8'));
+  assert.equal(state.message, '', '确认后旧提示不能留到下一次');
+  assert.equal(state.restartBlocked, false);
+  assert.equal(state.lastFailure, null);
+  assert.ok(Number(state.lastAutoAckAt) > 10);
+});
+
 test('re-enabling auto-resume releases the suppressed batch', () => {
   const store = tempStore();
   const autoRun = path.join(store.dataDir, 'auto-run.json');
-  fs.writeFileSync(autoRun, JSON.stringify({ ackFingerprint: 'fp-acked' }), 'utf8');
+  fs.writeFileSync(
+    autoRun,
+    JSON.stringify({ ackFingerprint: 'fp-acked', restartBlocked: true, message: '旧的限次提示' }),
+    'utf8',
+  );
 
   assert.equal(releaseAckOnEnable(store, { autoResume: false }, { autoResume: true }), true);
-  assert.equal(JSON.parse(fs.readFileSync(autoRun, 'utf8')).ackFingerprint, '');
+  const released = JSON.parse(fs.readFileSync(autoRun, 'utf8'));
+  assert.equal(released.ackFingerprint, '');
+  assert.equal(released.restartBlocked, false, '重新开启要清掉旧的 blocked 标记');
+  assert.equal(released.message, '', '重新开启要清掉旧的提示文案');
 
   fs.writeFileSync(autoRun, JSON.stringify({ ackFingerprint: 'fp-acked' }), 'utf8');
   assert.equal(releaseAckOnEnable(store, { autoResume: true }, { autoResume: true }), false, '已经是开的就不动');
