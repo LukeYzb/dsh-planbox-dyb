@@ -2544,7 +2544,7 @@ test('unreadable events are classified apart from advanced items', async () => {
 test('boot auto-resume keeps queue items when a session is unreadable', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
-  store.add({ sessionId: 'x', title: '读不到也要留着', prompt: '继续', origin: 'model' });
+  store.add({ sessionId: 'x', title: '读不到也要留着', prompt: '继续', origin: 'scan' });
   const items = store.queue();
   assert.equal(items.length, 1);
 
@@ -2569,7 +2569,7 @@ test('boot auto-resume keeps queue items when a session is unreadable', async ()
 test('idle tick never settles or restarts on unreadable sessions', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
-  store.add({ sessionId: 'y', title: '读不到', prompt: '继续', origin: 'model' });
+  store.add({ sessionId: 'y', title: '读不到', prompt: '继续', origin: 'scan' });
   const items = store.queue();
   const exits = [];
 
@@ -2614,7 +2614,7 @@ test('tick clears a stale countdown when nothing is pending', async () => {
 test('a transient unreadable read keeps the armed countdown', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
-  const items = [{ id: 'queue:u1', source: 'queue', origin: 'model', sessionId: 'u1', updatedAt: 1, anchor: { seq: 1 } }];
+  const items = [{ id: 'queue:u1', source: 'scan', origin: 'scan', sessionId: 'u1', updatedAt: 1, anchor: { seq: 1 } }];
   const autoRun = path.join(store.dataDir, 'auto-run.json');
   fs.writeFileSync(autoRun, JSON.stringify({ restartAt: 10_000_030, requestedFingerprint: 'fp' }), 'utf8');
 
@@ -2693,7 +2693,7 @@ test('session activity cancels the countdown immediately', () => {
 test('countdown arms a confirmation card that can restart immediately', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
-  const items = [{ id: 'queue:g1', source: 'queue', origin: 'model', sessionId: 't1', updatedAt: 1, anchor: { seq: 1 } }];
+  const items = [{ id: 'queue:g1', source: 'scan', origin: 'scan', sessionId: 't1', updatedAt: 1, anchor: { seq: 1 } }];
   const exits = [];
   const asked = [];
   let answer;
@@ -2735,7 +2735,7 @@ test('countdown arms a confirmation card that can restart immediately', async ()
 test('declining the confirmation card suppresses the batch', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
-  const items = [{ id: 'queue:g2', source: 'queue', origin: 'model', sessionId: 't2', updatedAt: 1, anchor: { seq: 1 } }];
+  const items = [{ id: 'queue:g2', source: 'scan', origin: 'scan', sessionId: 't2', updatedAt: 1, anchor: { seq: 1 } }];
   const exits = [];
   let answer;
   const ctx = {
@@ -2873,27 +2873,38 @@ test('auto restart respects the attempt cap and silence window', async () => {
   assert.equal(silent.action, 'silence');
 });
 
-test('model queue items ignore the post-resume cooldown', async () => {
+test('model queue items are left for manual review', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
   store.add({ sessionId: 'q1', title: '模型登记', prompt: '继续', origin: 'model' });
   const items = store.queue();
   assert.equal(items.length, 1);
-  fs.writeFileSync(
-    path.join(store.dataDir, 'auto-run.json'),
-    JSON.stringify({ lastResumedAt: 10_000_000 - 30_000 }),
-    'utf8',
-  );
 
-  const result = await autoRestartTick({}, store, {
+  const exits = [];
+  const tick = await autoRestartTick({}, store, {
     now: 10_000_000,
     listed: { items: [{ running: false, updatedAt: 1 }] },
     pending: { items },
     resumable: items,
-    exit: () => {},
+    exit: (code) => exits.push(code),
   });
+  assert.equal(tick.action, 'manual-only', '模型登记任务不能触发自动重启');
+  assert.deepEqual(exits, []);
 
-  assert.equal(result.action, 'countdown', '模型登记的任务不能被冷却挡住');
+  let resumed = null;
+  const boot = await autoResumeOnBoot({}, store, {
+    bootId: 'boot-model-queue',
+    listed: { items: [] },
+    pending: { items },
+    resumable: items,
+    resume: async () => {
+      resumed = true;
+      return { resumed: items.length, failed: 0, results: [] };
+    },
+  });
+  assert.deepEqual(boot, { resumed: 0, failed: 0, items: 0 }, '模型登记任务不能自动续跑');
+  assert.equal(resumed, null, '不能调用 resume');
+  assert.equal(store.queue().length, 1, '任务仍留在面板等待人工审核');
 });
 
 test('boot auto-resume records failures and the ack route clears them', async () => {
@@ -3501,7 +3512,7 @@ test('clearStaleBridge drops the bridge flag left by the previous process', () =
 test('a stale desktopBridge is cleared so the countdown can restart', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
-  const items = [{ id: 'queue:s1', source: 'queue', origin: 'model', sessionId: 's1', updatedAt: 1, anchor: { seq: 1 } }];
+  const items = [{ id: 'queue:s1', source: 'scan', origin: 'scan', sessionId: 's1', updatedAt: 1, anchor: { seq: 1 } }];
   const autoRun = path.join(store.dataDir, 'auto-run.json');
   fs.writeFileSync(autoRun, JSON.stringify({ desktopBridge: 10_000_000 - 6 * 60 * 1000 }), 'utf8');
 

@@ -2041,7 +2041,9 @@ export function autoNoticeVisible(auto) {
  * @returns {boolean} 是否参与自动链路。
  */
 export function autoEligible(item) {
-  return item?.origin !== 'manual';
+  // 自动链路只处理系统发现的「重启 / 中断」项。
+  // 手动登记与模型登记（planbox_defer）都必须由用户审核，不自动重启/续跑。
+  return item?.origin !== 'manual' && item?.origin !== 'model';
 }
 
 /** 待续任务指纹：id + updatedAt，用来避免同一批任务反复重启。 */
