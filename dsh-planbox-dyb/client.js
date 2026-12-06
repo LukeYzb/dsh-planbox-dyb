@@ -34,6 +34,7 @@ window.__ModuleLoader__.load({
 			autoRestartLabel: "自动重启",
 			autoRestartDecrease: "减少自动重启次数",
 			autoRestartIncrease: "增加自动重启次数",
+			autoRestartLimitMax: "已经是最大值 ×10",
 			autoResumeHint: "打开后：DSH 空闲时自动重启，重启后自动续跑待续任务",
 			autoResumeConfirmTitle: "开启自动继续？",
 			autoResumeConfirm:
@@ -143,6 +144,7 @@ window.__ModuleLoader__.load({
 			autoRestartLabel: "Auto-restart",
 			autoRestartDecrease: "Decrease auto-restart limit",
 			autoRestartIncrease: "Increase auto-restart limit",
+			autoRestartLimitMax: "Already at the maximum: ×10",
 			autoResumeHint: "When on: restart DSH after it has been idle, then resume pending tasks automatically.",
 			autoResumeConfirmTitle: "Turn on auto-continue?",
 			autoResumeConfirm:
@@ -1182,7 +1184,12 @@ window.__ModuleLoader__.load({
 			const restartLimit = Math.min(10, Math.max(0, Number(auto?.autoRestartLimit ?? (auto?.autoResume === true ? 1 : 0))));
 			// 次数调整：0 直接关掉开关（不再确认）；调大（>0）一律先确认，避免误改次数。
 			const changeLimit = (next) => {
-				const clamped = Math.min(10, Math.max(0, Number(next) || 0));
+				if (next > 10) {
+					// 已在最大值：给一句提示，而不是让按钮静默失效。
+					setNotice(t("autoRestartLimitMax"));
+					return;
+				}
+				const clamped = Math.max(0, Number(next) || 0);
 				if (clamped === restartLimit) return;
 				if (clamped === 0) {
 					setPendingLimit(null);
@@ -1502,7 +1509,6 @@ window.__ModuleLoader__.load({
 											type: "button",
 											className: "dpb-limit-btn",
 											"aria-label": t("autoRestartIncrease"),
-											disabled: restartLimit >= 10,
 											onClick: () => changeLimit(restartLimit + 1),
 										},
 										"+",

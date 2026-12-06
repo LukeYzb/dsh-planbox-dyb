@@ -983,6 +983,8 @@ test('panel renders the numeric auto-restart selector', () => {
   assert.equal(buttons.length, 2, '减少 / 增加两个按钮');
   assert.ok(buttons.every((button) => typeof button.props.onClick === 'function'));
   assert.equal(findAll(tree, 'dpb-limit-select').length, 0, '不应再有原生下拉');
+  assert.ok(buttons.every((button) => button.props.disabled !== true), '最大值不再靠 disabled 静默失效');
+  assert.match(fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8'), /autoRestartLimitMax/);
 
   const offTree = Panel({
     ...base,
