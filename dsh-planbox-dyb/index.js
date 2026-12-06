@@ -1877,10 +1877,12 @@ async function checkRestartPermission(ctx, store, items) {
       : {};
   const seqs = {};
   let checked = false;
+  let attempted = 0;
   for (const item of items) {
     const sessionId = item?.sessionId;
     if (typeof sessionId !== 'string' || sessionId === '') continue;
     try {
+      attempted += 1;
       const page = await controller.events(
         { address: { kind: 'session', sessionId }, maxMessages: 30 },
         withTimeout(undefined, 5_000),
@@ -1894,6 +1896,11 @@ async function checkRestartPermission(ctx, store, items) {
     } catch {
       /* 单个会话读失败不拦截其它会话 */
     }
+  }
+  if (attempted > 0 && checked === false) {
+    // 有会话读不出来：宁可这次不重启，也不要绕过授权门。
+    console.warn('[planbox-dyb] 读不到待续会话，本次不自动重启');
+    return { checked: true, seqs: {} };
   }
   return { checked, seqs };
 }
@@ -2639,6 +2646,9 @@ async function autoRestartTickInner(ctx, store, options = {}) {
 
   // 授权门：只有最后一条真实用户消息末尾写了「允许重启」，才允许自动重启。
   const permission = await checkRestartPermission(ctx, store, safe);
+  console.log(
+    `[planbox-dyb] permission checked=${permission.checked ? 1 : 0} granted=${Object.keys(permission.seqs).length}`,
+  );
   if (permission.checked === true) {
     safe = safe.filter((item) => Number(permission.seqs[item.sessionId] ?? 0) > 0);
     if (safe.length === 0) {
