@@ -10,6 +10,7 @@ for (const key of ['DSH_DESKTOP_PROFILE', 'DSH_INSTALL_DIR', 'DSH_NODE_EXECUTABL
 }
 
 import {
+  AUTO_MESSAGE_MARKER,
   autoResumeOnBoot,
   autoRestartTick,
   cancelCountdownForActivity,
@@ -458,7 +459,9 @@ test('a restart announces 重启中 in the target session before exiting', async
   );
 
   assert.equal(result.action, 'restart-builtin');
-  assert.deepEqual(sent, ['[自动继续] 重启中 / restarting'], '重启前应先在会话里留一句（带自动继续前缀，避免像用户手打）');
+  assert.equal(sent.length, 1);
+  assert.ok(sent[0].startsWith('[自动继续] 重启中 / restarting'), '重启前应先在会话里留一句');
+  assert.ok(sent[0].endsWith(AUTO_MESSAGE_MARKER), '插件代发消息要带不可见标记');
   assert.deepEqual(exits, [0]);
 });
 

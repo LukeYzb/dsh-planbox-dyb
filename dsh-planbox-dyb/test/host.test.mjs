@@ -31,6 +31,8 @@ import {
   fuzzyKeywordIn,
   idleState,
   isAutoPrompt,
+  markAutoMessage,
+  AUTO_MESSAGE_MARKER,
   hardenDataDir,
   negatedRestart,
   positiveMarkerIn,
@@ -359,6 +361,22 @@ test('isAutoPrompt excludes our own prompts', () => {
   assert.equal(isAutoPrompt('[自动继续] DSH 已重启'), true);
   assert.equal(isAutoPrompt('  [自动继续] x'), true);
   assert.equal(isAutoPrompt('用户说等重启后继续'), false);
+});
+
+test('plugin messages carry an invisible marker and never count as real user input', () => {
+  assert.equal(isAutoPrompt('普通消息'), false);
+  assert.equal(isAutoPrompt(markAutoMessage('[自动继续] 重启中 / restarting')), true);
+  const marked = markAutoMessage('[自动继续] DSH 已重启');
+  assert.ok(marked.endsWith(AUTO_MESSAGE_MARKER), '标记应加在末尾');
+  assert.equal(markAutoMessage(marked), marked, '重复加标记应幂等');
+
+  const records = [
+    userEvent('真实需求', { kind: 'user' }, 1),
+    userEvent(marked, { kind: 'user' }, 2),
+  ];
+  const tail = tailMessages(records);
+  assert.equal(tail.lastUserText, marked);
+  assert.equal(tail.lastRealUserText, '真实需求', '插件代发消息不能顶替真实用户消息');
 });
 
 test('lastUserText returns the newest user message', () => {
@@ -1332,7 +1350,8 @@ test('resumeSelected can resume an abnormal item by id', async () => {
   const result = await resumeSelected(ctx, store, { ids: ['abnormal:e2'] });
   assert.equal(result.resumed, 1);
   assert.equal(prompts.length, 1);
-  assert.equal(prompts[0].content[0].text, '继续');
+  assert.equal(prompts[0].content[0].text, `继续${AUTO_MESSAGE_MARKER}`, '异常续跑也要带插件标记');
+  assert.equal(isAutoPrompt(prompts[0].content[0].text), true);
 });
 
 
