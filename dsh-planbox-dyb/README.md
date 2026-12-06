@@ -112,3 +112,11 @@ Tasks from the same session are grouped by turn, oldest to newest. Manual tasks,
 - Windows and macOS hosts are both device-verified for 0.9.0; the Mac Web client is verified by the user. Linux and iPadOS are not claimed as verified.
 - Automatic resume is off by default; turn on “Auto-continue” to enable idle auto-restart and post-restart resume. No task-completion tracking; review progress in the session.
 - Coexists with auto-resume plugins; sessions already resumed automatically are skipped before delivery.
+
+## 安全与隐私
+
+- 默认向**所有会话**注入 `planbox-dyb:policy` 系统提示，用于约定登记/重启语义；
+- 不需要时可在 `~/.dsh/planbox/config.json` 写入 `"injectPolicy": false`，**重启 DSH 后生效**；
+- 数据仅落本地 `~/.dsh/planbox`（可用 `DSH_PLANBOX_DIR` 覆盖），目录 0700、文件 0600，不访问外部网络；
+- 自动继续默认关闭；开启前会确认可能产生模型调用费用；
+- 模型登记的 `planbox_defer` 任务只进面板等待人工审核，不会自动重启或自动续跑。

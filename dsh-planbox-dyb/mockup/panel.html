@@ -88,7 +88,16 @@
         <div class="meta"><span data-i18n="r1meta">3 分钟前 · 第 12 轮 · #348</span></div>
         <div class="actions"><button data-i18n="suggest">建议</button><button data-i18n="view">详情</button><button data-i18n="dismiss">忽略</button></div>
         <div class="detail hidden" id="detail">
-          <span data-i18n="detailText">说明：补齐退款回调幂等\n\n下一步：\n1. 补幂等键\n2. 重跑对账\n\n涉及文件：\nserver/refund.ts\n验证：npm test\n上次失败：node broken.mjs</span>
+          <span data-i18n="detailText">说明：补齐退款回调幂等
+
+下一步：
+1. 补幂等键
+2. 重跑对账
+
+涉及文件：
+server/refund.ts
+验证：npm test
+上次失败：node broken.mjs</span>
           <div class="anchor" data-i18n="detailAnchor">12-05 01:42</div>
         </div>
         <div class="fail hidden" id="fail"><span class="grow" data-i18n="failText">自动续跑失败：投递超时。请手动处理，确认后不再自动重试。</span><button data-i18n="confirm">确认</button></div>
@@ -182,7 +191,7 @@
       r5title: "Remove legacy config fields",
       r5snippet: "Drop three deprecated fields and document the migration.",
       r5meta: "yesterday · turn 3 · #98",
-      detailText: "Notes: make refund callbacks idempotent\\n\\nNext:\\n1. Add idempotency key\\n2. Re-run reconciliation\\n\\nFiles:\\nserver/refund.ts\\nVerify: npm test\\nLast failed: node broken.mjs",
+      detailText: "Notes: make refund callbacks idempotent\n\nNext:\n1. Add idempotency key\n2. Re-run reconciliation\n\nFiles:\nserver/refund.ts\nVerify: npm test\nLast failed: node broken.mjs",
       detailAnchor: "12-05 01:42",
       failText: "Auto-resume failed: delivery timed out. Handle it manually; it will not retry after you confirm.",
       undo: "Undo ignore", ignoreAll: "Ignore all", restore: "Resume interrupted (1)",
@@ -190,6 +199,8 @@
       confirmText: "This wakes sessions and may incur model calls and cost. DSH restarts after 1 idle minute and then resumes pending tasks.",
       cancel: "Cancel", turnOn: "Turn on",
       kw: "Trigger words", ex: "Exclude words",
+      defaultKeywords: "Default: restart then continue, restart then re-verify",
+      defaultExclude: "Default: none",
       kwHint: "Separate with commas; leave empty for defaults. Up to 10 characters may sit between matched characters.",
       exHint: "Separate with commas; matching scan results are skipped. Manual/model registrations are unaffected.",
       back: "Back", reset: "Reset defaults", save: "Save",
