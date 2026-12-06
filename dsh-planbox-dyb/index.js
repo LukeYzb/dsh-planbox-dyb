@@ -1923,19 +1923,36 @@ let restartInFlight = false;
  * @param {number} [delayMs] - 合并窗口。
  * @returns {{ schedule: () => void, cancel: () => void }} 调度器。
  */
-export function createQuickTickScheduler(run, delayMs = 800) {
+export function createQuickTickScheduler(run, delayMs = 1_200, maxRetries = 2, retryMs = 1_500) {
   let timer = null;
+  let retries = 0;
+  const fire = () => {
+    timer = null;
+    let result;
+    try {
+      result = run();
+    } catch {
+      return;
+    }
+    Promise.resolve(result)
+      .then((value) => {
+        // 轮次刚结束时机可能还在 running：巡检会返回 busy，稍后重试。
+        if (value?.action === 'busy' && retries < maxRetries) {
+          retries += 1;
+          timer = setTimeout(fire, retryMs);
+          return;
+        }
+        retries = 0;
+      })
+      .catch(() => {
+        retries = 0;
+      });
+  };
   return {
     schedule() {
+      retries = 0;
       if (timer !== null) return;
-      timer = setTimeout(() => {
-        timer = null;
-        try {
-          void run();
-        } catch {
-          /* 巡检失败由自身日志处理 */
-        }
-      }, delayMs);
+      timer = setTimeout(fire, delayMs);
     },
     cancel() {
       if (timer === null) return;
@@ -3607,6 +3624,7 @@ export function apply(ctx) {
     ctx.effect(
       () =>
         ctx.on('api-session/status', (_sessionId, running) => {
+          console.log(`[planbox-dyb] session status running=${String(running)}`);
           if (running !== true) {
             // 本轮结束：稍等片刻让状态落盘/事件稳定，然后立刻判断是否需要重启。
             quickTick.schedule();
@@ -3694,6 +3712,7 @@ export function apply(ctx) {
             void run();
           }, delay);
         }
+        return result;
       } catch (error) {
         console.warn('[planbox-dyb] 自动继续巡检失败：', error?.message ?? error);
       }
