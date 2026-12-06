@@ -3660,3 +3660,24 @@ test('keyword config accepts one regex per line and defaults', () => {
   assert.deepEqual(normalizeConfig({}).keywords, [...DEFAULT_CONFIG.keywords]);
   assert.deepEqual(normalizeConfig({}).excludeKeywords, [...DEFAULT_CONFIG.excludeKeywords]);
 });
+
+test('countdown wakes itself at the deadline without a periodic tick', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [{ id: 'scan:timer', source: 'scan', sessionId: 'timer', updatedAt: 1, anchor: { seq: 1 } }];
+  const exits = [];
+  const options = {
+    now: Date.now(),
+    bootId: 'boot-timer',
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    noticeMs: 40,
+    exit: (code) => exits.push(code),
+    spawnRelaunch: () => true,
+  };
+  const first = await autoRestartTick({}, store, options);
+  assert.equal(first.action, 'countdown');
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  assert.deepEqual(exits, [0], '到点应自动执行重启');
+});

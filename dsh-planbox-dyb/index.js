@@ -2698,6 +2698,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
         },
       });
       armRestartPrompt(ctx, store, fingerprint, safe, { ...options, items: safe });
+      scheduleRestartDeadline(ctx, store, { ...options, items: safe }, deadline);
       return { action: 'countdown', restartAt: deadline, seconds: Math.ceil(noticeMs / 1000) };
     }
     if (now < restartAt) {
@@ -2716,6 +2717,8 @@ async function autoRestartTickInner(ctx, store, options = {}) {
 
 /** 当前挂着的那张重启确认卡（同一批只挂一张）。 */
 let restartPrompt = null;
+/** 倒计时到点的宿主定时器；事件驱动模式下没有周期巡检，必须自己唤醒。 */
+let restartDeadlineTimer = null;
 
 /** 撤掉确认卡：倒计时被取消、新轮次开始、或已经到点执行时调用。 */
 function abortRestartPrompt() {
@@ -2726,6 +2729,19 @@ function abortRestartPrompt() {
     /* 撤销失败不影响主流程 */
   }
   restartPrompt = null;
+}
+
+/** 倒计时到点后唤醒一次巡检；restartAt 已被取消/改写时自动作废。 */
+function scheduleRestartDeadline(ctx, store, options, deadline) {
+  if (restartDeadlineTimer !== null) clearTimeout(restartDeadlineTimer);
+  const delay = Math.max(0, Number(deadline) - Date.now()) + 50;
+  restartDeadlineTimer = setTimeout(() => {
+    restartDeadlineTimer = null;
+    const state = readAutoRun(store);
+    if (Number(state.restartAt ?? 0) !== Number(deadline)) return;
+    void autoRestartTick(ctx, store, { ...options, now: Date.now() }).catch(() => {});
+  }, delay);
+  restartDeadlineTimer.unref?.();
 }
 
 /**
