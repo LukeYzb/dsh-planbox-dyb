@@ -19,6 +19,10 @@ const RULES = [
   [/(\btoken\s*[:=]\s*)[^\s,"'<>]+/gi, '$1***'],
   // Cookie 头里的 token=xxx
   [/(\bCookie:[^\n]*?[A-Za-z0-9_-]*(?:token|session|auth)=)[^;\s]+/gi, '$1***'],
+  // DSH 的 cookie 名是 dsh-auth-<hash>=，auth 与 = 之间还有 hash。
+  [/(\bCookie:[^\n]*?dsh-auth-[A-Za-z0-9_-]*=)[^;\s]+/gi, '$1***'],
+  // URL 里的 user:pass@
+  [/(\b[a-z][a-z0-9+.-]*:\/\/)[^\s/@:]+:[^\s/@]+@/gi, '$1***@'],
   // JWT 形状
   [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, 'eyJ***'],
   // GitHub 细粒度 PAT
