@@ -34,7 +34,7 @@ window.__ModuleLoader__.load({
 			autoResume: "自动继续",
 			autoRestartLabel: "自动重启",
 			autoRestartHelpLabel: "自动重启说明",
-			autoRestartHelpText: "需要自动重启时，在消息末尾写「允许重启」，插件才会在需要时自动重启一次。",
+			autoRestartHelpText: "需要自动重启时，在消息末尾写「允许重启」，插件会在需要时自动重启一次。",
 			autoRestartDecrease: "减少自动重启次数",
 			autoRestartIncrease: "增加自动重启次数",
 			autoRestartLimitMax: "已经是最大值 ×10",
@@ -147,7 +147,7 @@ window.__ModuleLoader__.load({
 			autoResume: "Auto-continue",
 			autoRestartLabel: "Auto-restart",
 			autoRestartHelpLabel: "Auto-restart help",
-			autoRestartHelpText: "To allow one automatic restart when needed, end a message with the phrase below.",
+			autoRestartHelpText: "To allow one automatic restart when needed, end a message with the Chinese phrase “allow restart”.",
 			autoRestartDecrease: "Decrease auto-restart limit",
 			autoRestartIncrease: "Increase auto-restart limit",
 			autoRestartLimitMax: "Already at the maximum: ×10",
@@ -443,7 +443,6 @@ window.__ModuleLoader__.load({
 			".dpb-help-btn{width:18px;height:18px;padding:0;border-radius:50%;border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.28));background:transparent;color:inherit;font:inherit;font-size:11px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}",
 			".dpb-help-btn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.14))}",
 			".dpb-help-pop{position:absolute;top:24px;right:0;z-index:5;width:min(260px,70vw);padding:8px 10px;border-radius:8px;background:var(--dsw-alias-bg-layer-1,#1e1e1f);border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.16));box-shadow:0 6px 24px rgba(0,0,0,.35);font-size:11.5px;line-height:1.5;color:var(--dsw-alias-label-primary,#e8eaed)}",
-			".dpb-help-code{display:inline-block;margin-top:4px;padding:1px 6px;border-radius:5px;background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.18));font:inherit;font-size:11.5px}",
 			".dpb-switch{display:inline-flex;align-items:center;height:20px;padding:0;border:0;background:transparent;cursor:pointer;flex:none}",
 			".dpb-switch-track{position:relative;width:30px;height:17px;border-radius:999px;background:var(--dsw-alias-border-l2,rgba(128,128,128,.35));transition:background-color 120ms ease}",
 			".dpb-switch[aria-checked=\"true\"] .dpb-switch-track{background:var(--dsw-alias-state-business-primary,#4c8bf5)}",
@@ -1450,13 +1449,7 @@ window.__ModuleLoader__.load({
 										"?",
 									),
 									helpOpen
-										? h(
-											"div",
-											{ className: "dpb-help-pop", role: "note" },
-											h("div", null, t("autoRestartHelpText")),
-											// 触发短语本身是中文，放在词表外，保证两种语言都能看到原文。
-											h("code", { className: "dpb-help-code" }, "允许重启"),
-										)
+										? h("div", { className: "dpb-help-pop", role: "note" }, t("autoRestartHelpText"))
 										: null,
 								),
 						h(
