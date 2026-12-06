@@ -1474,11 +1474,10 @@ window.__ModuleLoader__.load({
 												if (next === 0) {
 													setPendingLimit(null);
 													void onToggleAutoResume?.(false);
-												} else if (restartLimit === 0) {
+												} else {
+													// 任何调大（>0）都先确认，避免误改次数导致额外重启/费用。
 													setPendingLimit(next);
 													setConfirmAuto(true);
-												} else {
-													void onSetAutoRestartLimit?.(next);
 												}
 											},
 										},
