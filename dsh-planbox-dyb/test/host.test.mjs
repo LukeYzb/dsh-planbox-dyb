@@ -3743,3 +3743,29 @@ test('auto restart leaves a restarting notice in the session', async () => {
   assert.equal(notice.sessionId, 'note');
 });
 
+
+test('restart authorization fails closed when events cannot be read', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [{ id: 'scan:deny', source: 'scan', sessionId: 'deny', updatedAt: 1, anchor: { seq: 1 } }];
+  const ctx = { sessionController: { async list() { return { items: [] }; } } };
+  const exits = [];
+  const result = await autoRestartTick(ctx, store, {
+    now: 10_000_000,
+    bootId: 'boot-deny',
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    noticeMs: 0,
+    exit: (code) => exits.push(code),
+    spawnRelaunch: () => true,
+  });
+  assert.equal(result.action, 'no-permission');
+  assert.deepEqual(exits, []);
+});
+
+test('keyword regexes are capped in length', () => {
+  const long = 'a'.repeat(500);
+  const config = normalizeConfig({ keywords: [long] });
+  assert.equal(config.keywords[0].length, 120);
+});
