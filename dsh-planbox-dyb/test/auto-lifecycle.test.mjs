@@ -461,12 +461,61 @@ test('auto restart requires 允许重启 at the end of the last user message', a
   );
   assert.equal(allowed.action, 'countdown', '有授权短语时起倒计时');
 
+  // 倒计时被新轮次撤掉后（restartAt 清零），同一句授权不能再次放行。
+  const autoPath = path.join(store.dataDir, 'auto-run.json');
+  const armedState = JSON.parse(fs.readFileSync(autoPath, 'utf8'));
+  fs.writeFileSync(
+    autoPath,
+    JSON.stringify({ ...armedState, restartAt: 0, requestedFingerprint: '' }),
+    'utf8',
+  );
   const again = await autoRestartTick(
     ctxWith('请继续处理，允许重启'),
     store,
     restartOptions(items, { noticeMs: 60_000, spawnRelaunch: () => true, exit: () => {} }),
   );
   assert.equal(again.action, 'no-permission', '同一句授权只能用一次');
+});
+
+test('a deadline tick still restarts after permission was consumed', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [{ id: 'scan:deadline', source: 'scan', sessionId: 'dl', updatedAt: 1 }];
+  const ctx = {
+    sessionController: {
+      events: async () => ({
+        records: [
+          {
+            type: 'event',
+            event: {
+              type: 'user/message',
+              seq: 5,
+              time: 2,
+              data: { source: { kind: 'user' }, content: [{ type: 'text', text: '允许重启' }] },
+            },
+          },
+        ],
+      }),
+    },
+  };
+  const exits = [];
+  const base = {
+    now: 10_000_000,
+    listed: { items: [{ sessionId: 'dl', running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    noticeMs: 60_000,
+    exit: (code) => exits.push(code),
+    spawnRelaunch: () => true,
+  };
+
+  const armed = await autoRestartTick(ctx, store, base);
+  assert.equal(armed.action, 'countdown');
+
+  // 到点再巡检：授权 seq 已消费，不能因此把倒计时撤掉。
+  const done = await autoRestartTick(ctx, store, { ...base, now: Number(armed.restartAt) + 1 });
+  assert.equal(done.action, 'restart-builtin', '到点必须真正重启');
+  assert.deepEqual(exits, [0]);
 });
 
 test('a restart announces 重启中 in the target session before exiting', async () => {

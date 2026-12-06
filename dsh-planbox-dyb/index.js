@@ -2627,20 +2627,27 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     return { action: 'no-resumable' };
   }
 
+  const fingerprint = pendingFingerprint(safe);
   // 授权门：只有最后一条真实用户消息末尾写了「允许重启」，才允许自动重启。
-  const permission = await checkRestartPermission(ctx, store, safe);
+  // 已经为同一批任务排好倒计时时不再复查：授权在排倒计时时已消费，
+  // 到点唤醒的这一轮必须放行，否则会把手里的倒计时撤掉。
+  const alreadyArmed =
+    Number(state.restartAt ?? 0) > 0 && state.requestedFingerprint === fingerprint;
+  const permission = alreadyArmed
+    ? { checked: false, seqs: {} }
+    : await checkRestartPermission(ctx, store, safe);
   console.log(
-    `[planbox-dyb] permission checked=${permission.checked ? 1 : 0} granted=${Object.keys(permission.seqs).length}`,
+    `[planbox-dyb] permission checked=${permission.checked ? 1 : 0} granted=${Object.keys(permission.seqs).length}${
+      alreadyArmed ? ' armed=1' : ''
+    }`,
   );
-  if (permission.checked === true) {
+  if (!alreadyArmed && permission.checked === true) {
     safe = safe.filter((item) => Number(permission.seqs[item.sessionId] ?? 0) > 0);
     if (safe.length === 0) {
       clearRestartWindow(store, state);
       return { action: 'no-permission' };
     }
   }
-
-  const fingerprint = pendingFingerprint(safe);
   if (state.ackFingerprint === fingerprint) {
     clearRestartWindow(store, state);
     return { action: 'acknowledged' };
