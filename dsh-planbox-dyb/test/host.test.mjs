@@ -36,6 +36,7 @@ import {
   positiveMarkerIn,
   latestTurnOf,
   normalizeConfig,
+  isSafeRegexSource,
   normalizeSnapshot,
   lastUserText,
   pendingFingerprint,
@@ -3768,4 +3769,49 @@ test('keyword regexes are capped in length', () => {
   const long = 'a'.repeat(500);
   const config = normalizeConfig({ keywords: [long] });
   assert.equal(config.keywords[0].length, 120);
+});
+
+test('unsafe regexes are dropped by normalization and rejected at save', async () => {
+  assert.equal(isSafeRegexSource('(?:重启后.{0,5}(?:继续|验证))'), true, '默认规则应通过');
+  assert.equal(isSafeRegexSource('(?:不需要|无需)(?:重启|继续)'), true);
+  assert.equal(isSafeRegexSource('(a|b)+'), true, '组内没有量词时允许组量化');
+  assert.equal(isSafeRegexSource('(?<![区分])别'), true, '默认排除用的后顾允许');
+  assert.equal(isSafeRegexSource('(a+)+$'), false, '嵌套量词必须拒绝');
+  assert.equal(isSafeRegexSource('(a*)*'), false);
+  assert.equal(isSafeRegexSource('(a+){2,}'), false);
+  assert.equal(isSafeRegexSource('(x)\\1'), false, '反向引用必须拒绝');
+
+  const config = normalizeConfig({ keywords: ['(a+)+$', '重启后继续'] });
+  assert.equal(config.keywords.includes('(a+)+$'), false, '归一化要丢掉危险写法');
+  assert.ok(config.keywords.length >= 1);
+
+  const store = tempStore();
+  const routes = new Map();
+  registerRoutes({}, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  const handler = routes.get('/api/planbox/config');
+  const rejected = await handler.fetch(
+    new Request('http://localhost/api/planbox/config', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ keywords: ['(a+)+$'] }),
+    }),
+  );
+  assert.equal(rejected.status, 400);
+  assert.match((await rejected.json()).message, /可能导致卡顿/);
+
+  const saved = await handler.fetch(
+    new Request('http://localhost/api/planbox/config', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ keywords: ['(?:重启后继续|继续收尾)'] }),
+    }),
+  );
+  assert.equal(saved.status, 200);
 });
