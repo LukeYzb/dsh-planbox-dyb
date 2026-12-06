@@ -24,7 +24,9 @@ if (-not (Test-Path -LiteralPath (Join-Path $SourceDir 'cordis.patch.yml'))) {
 }
 
 if ([string]::IsNullOrWhiteSpace($ProfileDir)) {
-  $ProfileDir = Join-Path $env:USERPROFILE ".dsh\profiles\$ProfileName"
+  # 与 DSH 一致：优先 DSH_HOME，其次 ~/.dsh；不要硬编码 USERPROFILE。
+  $dshHome = if (-not [string]::IsNullOrWhiteSpace($env:DSH_HOME)) { $env:DSH_HOME.Trim() } else { Join-Path $env:USERPROFILE '.dsh' }
+  $ProfileDir = Join-Path $dshHome "profiles\$ProfileName"
 }
 $ProfileDir = (Resolve-Path -LiteralPath $ProfileDir).Path
 if (-not (Test-Path -LiteralPath (Join-Path $ProfileDir 'package.json'))) {

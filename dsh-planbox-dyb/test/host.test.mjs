@@ -3657,3 +3657,12 @@ test('redaction covers command-line, header, colon and JWT shapes', () => {
   assert.equal(out.includes('cookieSECRET'), false);
   assert.equal(out.includes('eyJhbGciOiJIUzI1NiJ9'), false);
 });
+
+
+test('package version matches CLIENT_VERSION', () => {
+  const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const src = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  const match = src.match(/CLIENT_VERSION\s*=\s*"([^"]+)"/);
+  assert.ok(match, 'client.js 必须声明 CLIENT_VERSION');
+  assert.equal(match[1], pkg.version, 'package.json 与 CLIENT_VERSION 必须一致');
+});

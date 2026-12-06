@@ -4,7 +4,7 @@
 
 DSH 插件：把“重启前没做完的活”变成可审核的计划任务。模型主动登记 + 兜底扫描 + 异常中断检测，用户在侧栏面板里查看详情、填建议、恢复或忽略。
 
-**状态：`0.8.7` 是 npm latest；`0.9.0` 是当前发布候选（自动继续开关已合入，等待实机验收）。** 插件目录为 `dsh-planbox-dyb/`；最终从 `main` 打包发布。
+**状态：`0.8.7` 是 npm latest；`0.9.0` 是当前发布候选（Windows 与 macOS 实机验证已完成）。** 插件目录为 `dsh-planbox-dyb/`；最终从 `main` 打包发布。
 
 **平台**：宿主 Windows / macOS（0.9.0 两平台均已实机验证）；客户端为 DSH Web（Windows 桌面端 / Mac 浏览器）。Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。
 
@@ -83,7 +83,7 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 ## 取代码
 
 ```bash
-git clone --branch main git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
+git clone --branch main https://github.com/LukeYzb/dsh-planbox-dyb.git
 cd dsh-planbox-dyb
 ```
 
@@ -99,7 +99,7 @@ git switch -c feat/<主题>
 华为云 CodeArts（IPD 项目 `dsh-planbox-dyb`）：
 
 ```
-git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
+https://github.com/LukeYzb/dsh-planbox-dyb.git
 ```
 
 ## 不要提交

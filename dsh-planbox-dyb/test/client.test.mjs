@@ -457,6 +457,17 @@ test('clicking the row opens the session while the detail button toggles details
   assert.equal(prevented, 2);
   assert.equal(opened.length, 3);
 
+  // 子按钮的 Enter/Space 冒泡到整行时不能触发“打开会话”
+  const openedBefore = opened.length;
+  tree.props.onKeyDown({
+    key: 'Enter',
+    preventDefault,
+    target: { tag: 'button' },
+    currentTarget: { tag: 'row' },
+  });
+  assert.equal(opened.length, openedBefore, '子按钮不应被行键盘处理吞掉');
+  assert.equal(prevented, 2, '子按钮事件不应被 preventDefault');
+
   // 行内按钮阻止冒泡，各自只做自己的事
   const actions = tree.children.find(
     (child) => child && child.props && child.props.className === 'dpb-row-actions',
@@ -1307,4 +1318,12 @@ test('stale-boot comparison retires only older tabs', () => {
   assert.equal(isStaleBoot('300:3000', '200:2000'), false, '新页不应被旧广播关掉');
   assert.equal(isStaleBoot('', '200:2000'), false, '未知 bootId 不误伤');
   assert.equal(isStaleBoot('100:abc', '200:2000'), false, '无效时间戳不误伤');
+});
+
+
+test('panel styles follow light/dark theme tokens', () => {
+  assert.equal(source.includes('background:#e5484d'), false, '徽标不能写死浅色主题色');
+  assert.equal(source.includes('color:#ff9a9d'), false, '错误色不能写死');
+  assert.ok(source.includes('body[data-ds-dark-theme]'), '必须有深色主题变量');
+  assert.ok(source.includes('--dpb-error'), '必须有主题变量');
 });
