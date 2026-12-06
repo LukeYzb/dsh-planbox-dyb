@@ -2816,6 +2816,33 @@ function abortRestartPrompt() {
 }
 
 /** 倒计时到点后唤醒一次巡检；restartAt 已被取消/改写时自动作废。 */
+/**
+ * 插件重载后按持久状态恢复倒计时。
+ * 未到点重挂定时器；已到点补一次巡检；没有倒计时却留着已消费授权则退还。
+ * @param {object} store - 持久存储。
+ * @param {{scheduleDeadline?: (at: number) => void, scheduleTick?: () => void, now?: number}} [hooks] - 调度钩子。
+ * @returns {'rescheduled' | 'expired' | 'refunded' | 'idle'} 恢复结果。
+ */
+export function restorePendingRestart(store, hooks = {}) {
+  const pending = readAutoRun(store);
+  const at = Number(pending.restartAt ?? 0);
+  const now = Number.isFinite(Number(hooks.now)) ? Number(hooks.now) : Date.now();
+  if (at > 0) {
+    if (at > now) {
+      hooks.scheduleDeadline?.(at);
+      return 'rescheduled';
+    }
+    hooks.scheduleTick?.();
+    return 'expired';
+  }
+  const seqs = pending.restartPermissionSeqs;
+  if (seqs !== null && typeof seqs === 'object' && Object.keys(seqs).length > 0) {
+    writeAutoRun(store, { ...pending, restartPermissionSeqs: {} });
+    return 'refunded';
+  }
+  return 'idle';
+}
+
 function scheduleRestartDeadline(ctx, store, options, deadline) {
   if (restartDeadlineTimer !== null) clearTimeout(restartDeadlineTimer);
   const delay = Math.max(0, Number(deadline) - Date.now()) + 50;
@@ -3804,27 +3831,13 @@ export function apply(ctx) {
   store.scheduleTick = () => quickTick.schedule();
   // 插件在同一进程内被重载（安装新构建、热重载）时，内存里的倒计时会丢：
   // 按持久状态恢复——未到点就重挂定时器，已到点就立刻补一次巡检。
-  {
-    const pending = readAutoRun(store);
-    const pendingAt = Number(pending.restartAt ?? 0);
-    if (pendingAt > 0) {
-      if (pendingAt > Date.now()) {
-        scheduleRestartDeadline(ctx, store, {}, pendingAt);
-        console.log('[planbox-dyb] 恢复未到点的重启倒计时');
-      } else {
-        quickTick.schedule();
-        console.log('[planbox-dyb] 倒计时已到点，补一次巡检');
-      }
-    } else if (
-      pending.restartPermissionSeqs !== null &&
-      typeof pending.restartPermissionSeqs === 'object' &&
-      Object.keys(pending.restartPermissionSeqs).length > 0
-    ) {
-      // 没有挂着的倒计时却留着已消费的授权：说明上次授权没用上，退还。
-      writeAutoRun(store, { ...pending, restartPermissionSeqs: {} });
-      console.log('[planbox-dyb] 退还上次未使用的重启授权');
-    }
-  }
+  const restored = restorePendingRestart(store, {
+    scheduleDeadline: (at) => scheduleRestartDeadline(ctx, store, {}, at),
+    scheduleTick: () => quickTick.schedule(),
+  });
+  if (restored === 'rescheduled') console.log('[planbox-dyb] 恢复未到点的重启倒计时');
+  if (restored === 'expired') console.log('[planbox-dyb] 倒计时已到点，补一次巡检');
+  if (restored === 'refunded') console.log('[planbox-dyb] 退还上次未使用的重启授权');
   if (typeof ctx.on === 'function') {
     ctx.effect(
       () =>
