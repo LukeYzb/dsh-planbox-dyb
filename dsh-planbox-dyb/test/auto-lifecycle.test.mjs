@@ -802,6 +802,27 @@ test('a stale desktop bridge rolls back its budget entry', async () => {
   assert.equal(state.autoRestarts[0].via, 'builtin');
 });
 
+test('model-registered tasks join the auto chain only when enabled', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  store.add({ source: 'queue', origin: 'model', sessionId: 'm9', updatedAt: 1, anchor: { seq: 1 } });
+  const items = store.queue();
+  const base = {
+    now: 10_000_000,
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    exit: () => {},
+  };
+
+  const off = await autoRestartTick({}, store, base);
+  assert.equal(off.action, 'manual-only', '默认不把模型登记的任务算进自动链路');
+
+  store.saveConfig({ autoResume: true, autoRestartModelTasks: true });
+  const on = await autoRestartTick({}, store, base);
+  assert.equal(on.action, 'countdown', '打开开关后应按系统任务一样倒计时');
+});
+
 test('manual-only queue does not trigger an automatic restart', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });

@@ -183,7 +183,7 @@ test('keyword config normalizes, adds trigger words and can be saved', async () 
   assert.deepEqual(normalizeConfig({}).keywords, [...DEFAULT_CONFIG.keywords]);
   assert.deepEqual(
     normalizeConfig({ keywords: ['  回来检查部署 ', '回来检查部署', '回来检查部署'], excludeKeywords: ['不用重启'] }),
-    { autoResume: false, idleMinutes: 0, injectPolicy: true, scanAssistant: false, keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] },
+    { autoResume: false, idleMinutes: 0, injectPolicy: true, scanAssistant: false, autoRestartModelTasks: false, keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] },
   );
   assert.equal(markerIn('记得回来检查部署', ['回来检查部署']), true);
   assert.equal(markerIn('记得回来检查部署'), false);
@@ -196,6 +196,7 @@ test('keyword config normalizes, adds trigger words and can be saved', async () 
     idleMinutes: 0,
     injectPolicy: true,
     scanAssistant: false,
+    autoRestartModelTasks: false,
     keywords: ['回来检查部署'],
     excludeKeywords: ['不用重启'],
   });
@@ -205,6 +206,7 @@ test('keyword config normalizes, adds trigger words and can be saved', async () 
     idleMinutes: 0,
     injectPolicy: true,
     scanAssistant: false,
+    autoRestartModelTasks: false,
     keywords: ['回来检查部署'],
     excludeKeywords: ['不用重启'],
   });
@@ -330,6 +332,7 @@ test('config routes read, save and return defaults', async () => {
     idleMinutes: 0,
     injectPolicy: true,
     scanAssistant: false,
+    autoRestartModelTasks: false,
     keywords: ['继续收尾'],
     excludeKeywords: ['不用继续'],
   });
