@@ -125,6 +125,18 @@ const RESTART_FOLLOWUP_PATTERN =
  * 默认触发/排除词。触发词是固定正则的补充，不是替代：
  * 老版本能识别的“等重启后继续”仍然保留，用户可再追加自己的说法。
  */
+const DEFAULT_EXCLUDE_KEYWORDS = Object.freeze([
+  '不用重启',
+  '不重启',
+  '无需重启',
+  '不需要重启',
+  '先别重启',
+  '别重启',
+  'no need to restart',
+  "don't restart",
+  'do not restart',
+]);
+
 const DEFAULT_KEYWORDS = Object.freeze([
   '重启后继续',
   '重启后复验',
@@ -145,7 +157,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   autoRestartModelTasks: false,
   autoRestartLimit: 0,
   keywords: DEFAULT_KEYWORDS,
-  excludeKeywords: Object.freeze([]),
+  excludeKeywords: DEFAULT_EXCLUDE_KEYWORDS,
 });
 
 const FUZZY_GAP = 5;
@@ -201,7 +213,7 @@ export function normalizeConfig(input = {}) {
     idleMinutes,
     injectPolicy: input?.injectPolicy !== false,
     keywords: keywords.length > 0 ? keywords : [...DEFAULT_KEYWORDS],
-    excludeKeywords,
+    excludeKeywords: excludeKeywords.length > 0 ? excludeKeywords : [...DEFAULT_EXCLUDE_KEYWORDS],
     // 兼容字段：0 = 关闭，其余视为开启；次数本身已不再限制。
     autoRestartLimit,
     autoRestartModelTasks: input?.autoRestartModelTasks === true,
