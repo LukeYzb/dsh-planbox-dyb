@@ -221,12 +221,9 @@
 
 ```powershell
 cd <repo>\dsh-planbox-dyb
-git switch 0.9.0
+git switch main
 npm test
 npm pack --dry-run
-# 验收通过后同步到 main，再从 main 发布
-git switch main
-git merge --no-ff 0.9.0
 npm test
 npm publish --access public
 ```

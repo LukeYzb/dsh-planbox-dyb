@@ -87,10 +87,10 @@ git clone --branch main https://github.com/LukeYzb/dsh-planbox-dyb.git
 cd dsh-planbox-dyb
 ```
 
-功能改动在 `0.9.0` 上开短命分支：
+功能改动在 `main` 上开短命分支：
 
 ```bash
-git switch 0.9.0
+git switch main
 git switch -c feat/<主题>
 ```
 
