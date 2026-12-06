@@ -2586,38 +2586,8 @@ async function autoRestartTickInner(ctx, store, options = {}) {
   }
 
   const exit = options.exit ?? ctx.get?.('appExit');
-  // 窗口限次总闸：同一会话每次异常中断 updatedAt 都会变，指纹跟着变，
-  // 「单批最多 2 次」拦不住「续跑成功 → 回合又中断 → 再重启」的循环，这里按时间窗限次。
-  const budget = Array.isArray(state.autoRestarts) ? state.autoRestarts : [];
-  const recentRestarts = budget.filter(
-    (entry) => Number.isFinite(Number(entry?.at)) && now - Number(entry.at) <= AUTO_RESTART_BUDGET_MS,
-  );
-  if (recentRestarts.length >= AUTO_RESTART_BUDGET_MAX) {
-    clearRestartWindow(store, state);
-    // 只在第一次拦下时写一次，之后每 20 秒的巡检不再重复写盘、重复弹横幅。
-    if (state.restartBlocked !== true) {
-      writeAutoRun(store, {
-        ...state,
-        autoRestarts: recentRestarts,
-        restartBlocked: true,
-        ranAt: now,
-        status: 'error',
-        message:
-          `自动继续在 ${Math.round(AUTO_RESTART_BUDGET_MS / 60_000)} 分钟内已自动重启 ${recentRestarts.length} 次，` +
-          '已暂停以免循环；请手动处理这批任务，或关闭后重新打开「自动继续」开关再试。',
-      });
-    }
-    return { action: 'restart-budget', restarts: recentRestarts.length };
-  }
-  // 每个进程最多自动重启 N 次（0–10）：扫描到助手消息后也不会无限循环。
-  const restartLimit = Math.min(10, Math.max(0, Number(config.autoRestartLimit ?? 0)));
-  const restartUsed = state.restartCountBootId === (options.bootId ?? PROCESS_BOOT_ID)
-    ? Number(state.restartCount ?? 0)
-    : 0;
-  if (restartUsed >= restartLimit) {
-    clearRestartWindow(store, state);
-    return { action: 'restart-limit', used: restartUsed, limit: restartLimit };
-  }
+  // 不再有窗口限次/每进程限次：自动重启只由「允许重启」一次性授权放行，
+  // 每句授权最多触发一次（见上面的授权门），续跑成功后不会再次授权。
   // 桌面版不看 appExit：到点后交给客户端调 dshDesktop.restartHarness()。
   if (!desktopHostDetected() && typeof exit !== 'function') {
     clearRestartWindow(store, state);
@@ -2671,7 +2641,6 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     ...options,
     fingerprint,
     items: safe,
-    restartCount: restartUsed + 1,
   });
 }
 
