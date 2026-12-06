@@ -380,6 +380,34 @@ test('plugin messages carry an invisible marker and never count as real user inp
   assert.equal(tail.lastRealUserText, '真实需求', '插件代发消息不能顶替真实用户消息');
 });
 
+test('a resumed scan item does not reappear for the same user message', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      {
+        sessionId: 'sc',
+        updatedAt: 5_000,
+        blank: false,
+        running: false,
+        projections: { values: { title: '扫描会话' } },
+      },
+    ],
+    events: { sc: [userEvent('这个任务，等重启后继续')] },
+  });
+  const store = tempStore();
+  const first = await scanCandidates(ctx, store, { refresh: true, now: 10_000 });
+  assert.equal(first.items.length, 1);
+  assert.equal(first.items[0].source, 'scan');
+  assert.ok(Number(first.items[0].userSeq) > 0, 'scan 项要带命中的用户消息 seq');
+
+  await resumeSelected(ctx, store, { ids: [first.items[0].id] });
+  const second = await scanCandidates(ctx, store, { refresh: true, now: 20_000 });
+  assert.equal(
+    second.items.some((item) => item.source === 'scan'),
+    false,
+    '同一句用户消息已续跑过，不能再产出 scan 项',
+  );
+});
+
 test('lastUserText returns the newest user message', () => {
   const records = [userEvent('第一句'), userEvent('第二句'), { type: 'event', event: { type: 'assistant/message' } }];
   assert.equal(lastUserText(records), '第二句');
