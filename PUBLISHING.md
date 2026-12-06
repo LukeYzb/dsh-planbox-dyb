@@ -44,7 +44,7 @@ description:
 ```
 
 > 描述里含 `: `（冒号+空格）必须加引号，否则 YAML 解析失败。
-> 若要图标：`icon: https://raw.githubusercontent.com/<owner>/<repo>/main/assets/icon-180.png`。
+> 若要图标：`icon: https://raw.githubusercontent.com/<owner>/<repo>/main/dsh-planbox-dyb/assets/icon-180.png`。
 
 PR 合并后，`awesome-dsh-plugin.com` 与 dsh-market 通常一天内自动收录。
 
