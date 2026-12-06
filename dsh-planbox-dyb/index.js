@@ -3009,6 +3009,7 @@ export function registerRoutes(ctx, store, connection) {
             ...pending,
             undoCount: store.undoCount(),
             autoResume: config.autoResume === true,
+            autoRestartLimit: Number(config.autoRestartLimit ?? 0),
             idleMinutes: config.idleMinutes,
             supervisor: process.env.DSH_PLANBOX_SUPERVISOR === '1',
             desktop: desktopHostDetected(),
@@ -3058,6 +3059,7 @@ export function registerRoutes(ctx, store, connection) {
           return json(200, {
             ok: true,
             autoResume: config.autoResume === true,
+            autoRestartLimit: Number(config.autoRestartLimit ?? 0),
             idleMinutes: config.idleMinutes,
             desktop: desktopHostDetected(),
             supervisor: process.env.DSH_PLANBOX_SUPERVISOR === '1',
