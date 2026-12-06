@@ -3820,11 +3820,20 @@ export function apply(ctx) {
     let bootTimer = null;
     let bootRetryTimer = null;
     let bootAttempts = 0;
+    // 启动续跑在飞时的补巡检：2 秒一次，最多 30 次（约 1 分钟）就停，
+    // 避免续跑卡住时这里退化成永久轮询。
+    let bootRetryCount = 0;
+    const BOOT_RETRY_MAX = 30;
     const run = async () => {
       try {
         const result = await autoRestartTick(ctx, store);
         // 启动续跑在飞时巡检会被跳过；续跑结束后补一次，否则要等下一轮对话。
-        if (result?.action === 'boot-in-flight' && bootRetryTimer === null) {
+        if (
+          result?.action === 'boot-in-flight' &&
+          bootRetryTimer === null &&
+          bootRetryCount < BOOT_RETRY_MAX
+        ) {
+          bootRetryCount += 1;
           bootRetryTimer = setTimeout(() => {
             bootRetryTimer = null;
             void run();
