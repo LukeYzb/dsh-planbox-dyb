@@ -3681,3 +3681,12 @@ test('countdown wakes itself at the deadline without a periodic tick', async () 
   await new Promise((resolve) => setTimeout(resolve, 150));
   assert.deepEqual(exits, [0], '到点应自动执行重启');
 });
+
+test('legacy default keyword list migrates to condensed regexes', () => {
+  const migrated = normalizeConfig({
+    keywords: ['重启后继续', '重启后验证', 'resume after restart'],
+  });
+  assert.deepEqual(migrated.keywords, [...DEFAULT_CONFIG.keywords]);
+  const custom = normalizeConfig({ keywords: ['自定义词'] });
+  assert.deepEqual(custom.keywords, ['自定义词'], '自定义词不能被迁移覆盖');
+});

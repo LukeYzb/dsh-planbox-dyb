@@ -134,10 +134,8 @@ const DEFAULT_EXCLUDE_KEYWORDS = Object.freeze([
 ]);
 
 const DEFAULT_KEYWORDS = Object.freeze([
-  '重启后.{0,5}(?:继续|验证|复验|检查|测试|核对)',
-  '必须.{0,10}后重启',
-  'resume after restart',
-  'continue after restart',
+  '(?:重启后.{0,5}(?:继续|验证|复验|检查|测试|核对)|必须.{0,10}后重启)',
+  '(?:resume|continue) after restart',
 ]);
 
 export const DEFAULT_CONFIG = Object.freeze({
@@ -165,10 +163,16 @@ const LEGACY_DEFAULT_EXCLUDES = Object.freeze([
 /** 0.9.0 之前的默认词；只用于把旧默认值迁移到新默认值，不覆盖用户自定义词。 */
 const LEGACY_DEFAULT_KEYWORDS = Object.freeze([
   '重启后继续',
-  '重启之后再继续',
+  '重启后复验',
+  '重启后验证',
+  '重启后检查',
+  '重启后测试',
+  '重启后核对',
   '重启完继续',
+  '重启之后再继续',
   '重启完成后继续',
   '重启好以后继续',
+  '重启后再试',
   'resume after restart',
   'continue after restart',
 ]);
@@ -196,7 +200,11 @@ export function normalizeConfig(input = {}) {
       .map((word) => word.slice(0, 200))
       .slice(0, CONFIG_LIMIT);
   };
-  const keywords = splitWords(input?.keywords);
+  const rawKeywords = splitWords(input?.keywords);
+  const legacySet = new Set(LEGACY_DEFAULT_KEYWORDS.map((word) => word.toLowerCase()));
+  const looksLegacyDefault =
+    rawKeywords.length > 0 && rawKeywords.every((word) => legacySet.has(word.toLowerCase()));
+  const keywords = looksLegacyDefault ? [...DEFAULT_KEYWORDS] : rawKeywords;
   const excludeKeywords = splitWords(input?.excludeKeywords);
   return {
     autoResume: autoRestartLimit > 0,
