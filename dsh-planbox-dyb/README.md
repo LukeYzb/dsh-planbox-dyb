@@ -120,5 +120,5 @@ Tasks from the same session are grouped by turn, oldest to newest. Manual tasks,
 - 默认向**所有会话**注入 `planbox-dyb:policy` 系统提示，用于约定登记/重启语义；
 - 不需要时可在 `~/.dsh/planbox/config.json` 写入 `"injectPolicy": false`，**重启 DSH 后生效**；
 - 数据仅落本地 `~/.dsh/planbox`（可用 `DSH_PLANBOX_DIR` 覆盖），目录 0700、文件 0600，不访问外部网络；
-- 自动继续默认关闭；开启前会确认可能产生模型调用费用；
+- 自动继续默认关闭；开启前会确认可能产生模型调用费用；开启后仍需在某条用户消息末尾写「允许重启」，插件才在需要时自动重启一次（用过即消费）；
 - 模型登记的 `planbox_defer` 任务默认只进面板等待人工审核，不会自动重启或自动续跑；把 `config.json` 的 `autoRestartModelTasks` 设为 `true` 后，它们会与系统任务一样参与自动链路。

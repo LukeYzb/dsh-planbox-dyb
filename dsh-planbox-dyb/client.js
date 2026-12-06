@@ -32,6 +32,8 @@ window.__ModuleLoader__.load({
 			settingsSaveFailed: "保存关键词失败：{message}",
 			autoResume: "自动继续",
 			autoRestartLabel: "自动重启",
+			autoRestartHelpLabel: "自动重启说明",
+			autoRestartHelpText: "需要自动重启时，在消息末尾写「允许重启」，插件才会在需要时自动重启一次。",
 			autoRestartDecrease: "减少自动重启次数",
 			autoRestartIncrease: "增加自动重启次数",
 			autoRestartLimitMax: "已经是最大值 ×10",
@@ -142,6 +144,8 @@ window.__ModuleLoader__.load({
 			settingsSaveFailed: "Could not save keywords: {message}",
 			autoResume: "Auto-continue",
 			autoRestartLabel: "Auto-restart",
+			autoRestartHelpLabel: "Auto-restart help",
+			autoRestartHelpText: "To allow one automatic restart when needed, end a message with the phrase below.",
 			autoRestartDecrease: "Decrease auto-restart limit",
 			autoRestartIncrease: "Increase auto-restart limit",
 			autoRestartLimitMax: "Already at the maximum: ×10",
@@ -433,12 +437,11 @@ window.__ModuleLoader__.load({
 			".dpb-anchor{flex:none;color:var(--dsw-alias-state-business-primary,#4c8dff)}",
 			".dpb-dot{opacity:.6}",
 			".dpb-row-actions{flex:none;display:flex;align-items:center;gap:2px}",
-			".dpb-limit{display:inline-flex;align-items:center;gap:4px;flex:none}",
-			".dpb-limit-label{font-size:11px;color:var(--dsw-alias-label-secondary,#9aa0a6);white-space:nowrap}",
-			".dpb-limit-btn{width:20px;height:20px;padding:0;border-radius:6px;border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.16));background:transparent;color:inherit;font:inherit;font-size:13px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}",
-			".dpb-limit-btn:disabled{opacity:.45;cursor:default}",
-			".dpb-limit-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.14))}",
-			".dpb-limit-value{font-size:11px;font-variant-numeric:tabular-nums;min-width:22px;text-align:center}",
+			".dpb-help{position:relative;display:inline-flex;align-items:center;flex:none}",
+			".dpb-help-btn{width:18px;height:18px;padding:0;border-radius:50%;border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.28));background:transparent;color:inherit;font:inherit;font-size:11px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}",
+			".dpb-help-btn:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.14))}",
+			".dpb-help-pop{position:absolute;top:24px;right:0;z-index:5;width:min(260px,70vw);padding:8px 10px;border-radius:8px;background:var(--dsw-alias-bg-layer-1,#1e1e1f);border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.16));box-shadow:0 6px 24px rgba(0,0,0,.35);font-size:11.5px;line-height:1.5;color:var(--dsw-alias-label-primary,#e8eaed)}",
+			".dpb-help-code{display:inline-block;margin-top:4px;padding:1px 6px;border-radius:5px;background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.18));font:inherit;font-size:11.5px}",
 			".dpb-switch{display:inline-flex;align-items:center;height:20px;padding:0;border:0;background:transparent;cursor:pointer;flex:none}",
 			".dpb-switch-track{position:relative;width:30px;height:17px;border-radius:999px;background:var(--dsw-alias-border-l2,rgba(128,128,128,.35));transition:background-color 120ms ease}",
 			".dpb-switch[aria-checked=\"true\"] .dpb-switch-track{background:var(--dsw-alias-state-business-primary,#4c8bf5)}",
@@ -1177,50 +1180,10 @@ window.__ModuleLoader__.load({
 			}
 		}
 
-		/**
-		 * 自动重启次数调整决策：只有「0 → 1」需要费用确认，到最大值给提示，其余直接生效。
-		 * @param {number} current - 当前次数（0–10）。
-		 * @param {number} next - 目标次数。
-		 * @returns {'max' | 'noop' | 'off' | 'confirm' | 'apply'} 动作。
-		 */
-		function limitAction(current, next) {
-			if (Number(next) > 10) return "max";
-			const from = Math.max(0, Number(current) || 0);
-			const to = Math.max(0, Number(next) || 0);
-			if (to === from) return "noop";
-			if (to === 0) return "off";
-			return from === 0 ? "confirm" : "apply";
-		}
-
 		function Panel(props) {
-			const { t, items, loading, busy, busyAction, error, result, notice, missingIds, pinnedId, jumpingId, undoCount, auto, autoFailures, onToggleAutoResume, onSetAutoRestartLimit, onAckAuto, onAckAutoBanner, onRestartNow, onRestartCancel, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll, onUndo } = props;
+			const { t, items, loading, busy, busyAction, error, result, notice, missingIds, pinnedId, jumpingId, undoCount, auto, autoFailures, onToggleAutoResume, onAckAuto, onAckAutoBanner, onRestartNow, onRestartCancel, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll, onUndo } = props;
 			const [confirmAuto, setConfirmAuto] = React.useState(false);
-			const [pendingLimit, setPendingLimit] = React.useState(null);
-			const restartLimit = Math.min(10, Math.max(0, Number(auto?.autoRestartLimit ?? (auto?.autoResume === true ? 1 : 0))));
-			// 次数调整：0 直接关掉开关（不再确认）；调大（>0）一律先确认，避免误改次数。
-			const changeLimit = (next) => {
-				const action = limitAction(restartLimit, next);
-				if (action === "max") {
-					// 已在最大值：给一句提示，而不是让按钮静默失效。
-					setNotice(t("autoRestartLimitMax"));
-					return;
-				}
-				if (action === "noop") return;
-				if (action === "off") {
-					setPendingLimit(null);
-					void onToggleAutoResume?.(false);
-					return;
-				}
-				const target = Math.min(10, Math.max(1, Number(next) || 1));
-				if (action === "confirm") {
-					// 只有「0 → 1」属于开启动作，需要费用确认；其余调整直接生效。
-					setPendingLimit(target);
-					setConfirmAuto(true);
-					return;
-				}
-				setPendingLimit(null);
-				void onSetAutoRestartLimit?.(target);
-			};
+			const [helpOpen, setHelpOpen] = React.useState(false);
 			const [clock, setClock] = React.useState(() => Date.now());
 			React.useEffect(() => {
 				if (!auto?.restartAt) return undefined;
@@ -1510,32 +1473,28 @@ window.__ModuleLoader__.load({
 						settingsOpen
 							? null
 							: h(
-									// 不能用 label 包两个按钮：label 会把点击转发给第一个控件，导致一次点击触发两遍。
 									"span",
-									{ className: "dpb-limit", role: "group", "aria-label": t("autoRestartLabel"), title: t("autoResumeHint") },
-									h("span", { className: "dpb-limit-label" }, t("autoRestartLabel")),
+									{ className: "dpb-help" },
 									h(
 										"button",
 										{
 											type: "button",
-											className: "dpb-limit-btn",
-											"aria-label": t("autoRestartDecrease"),
-											disabled: auto?.autoResume !== true && restartLimit === 0,
-											onClick: () => changeLimit(restartLimit - 1),
+											className: "dpb-help-btn",
+											"aria-label": t("autoRestartHelpLabel"),
+											"aria-expanded": helpOpen ? "true" : "false",
+											onClick: () => setHelpOpen((value) => !value),
 										},
-										"−",
+										"?",
 									),
-									h("span", { className: "dpb-limit-value", "aria-live": "polite" }, `×${restartLimit}`),
-									h(
-										"button",
-										{
-											type: "button",
-											className: "dpb-limit-btn",
-											"aria-label": t("autoRestartIncrease"),
-											onClick: () => changeLimit(restartLimit + 1),
-										},
-										"+",
-									),
+									helpOpen
+										? h(
+											"div",
+											{ className: "dpb-help-pop", role: "note" },
+											h("div", null, t("autoRestartHelpText")),
+											// 触发短语本身是中文，放在词表外，保证两种语言都能看到原文。
+											h("code", { className: "dpb-help-code" }, "允许重启"),
+										)
+										: null,
 								),
 						h(
 							"button",
@@ -1650,12 +1609,7 @@ window.__ModuleLoader__.load({
 												className: "dpb-primary dpb-mini",
 												onClick: () => {
 													setConfirmAuto(false);
-													if (pendingLimit !== null) {
-														void onSetAutoRestartLimit?.(pendingLimit);
-														setPendingLimit(null);
-													} else {
-														void onToggleAutoResume?.(true);
-													}
+													void onToggleAutoResume?.(true);
 												},
 											},
 											t("autoResumeConfirmOk"),
@@ -1929,7 +1883,6 @@ window.__ModuleLoader__.load({
 							conflictPlugins: Array.isArray(data.conflictPlugins) ? data.conflictPlugins : [],
 							lastAuto: data.lastAuto ?? null,
 							restartAt: Number(data.restartAt) || 0,
-							autoRestartLimit: Number(data.autoRestartLimit) || 0,
 						});
 						if (typeof data.bootId === "string" && data.bootId !== "") {
 							if (initialBootId === "") initialBootId = data.bootId;
@@ -2133,22 +2086,6 @@ window.__ModuleLoader__.load({
 			const restartCancel = React.useCallback(async () => {
 				try {
 					await request(`${API}/restart`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "cancel" }) });
-					await load(false);
-				} catch (cause) {
-					setError(t("autoResumeFailed", { message: String(cause?.message ?? cause) }));
-				}
-			}, [load, t]);
-
-			const setAutoRestartLimit = React.useCallback(async (value) => {
-				const next = Math.max(0, Math.min(10, Math.floor(Number(value) || 0)));
-				try {
-					const data = await request(`${API}/config`, {
-						method: "POST",
-						headers: { "content-type": "application/json" },
-						body: JSON.stringify({ autoRestartLimit: next, costAck: next > 0 }),
-					});
-					const saved = Number(data?.config?.autoRestartLimit) || 0;
-					setAuto((state) => ({ ...state, autoRestartLimit: saved, autoResume: saved > 0 }));
 					await load(false);
 				} catch (cause) {
 					setError(t("autoResumeFailed", { message: String(cause?.message ?? cause) }));
@@ -2453,7 +2390,6 @@ window.__ModuleLoader__.load({
 								auto,
 								autoFailures,
 								onToggleAutoResume: toggleAutoResume,
-								onSetAutoRestartLimit: setAutoRestartLimit,
 								onAckAuto: ackAutoFailure,
 								onAckAutoBanner: ackAutoBanner,
 								onRestartNow: restartNow,
@@ -2774,7 +2710,6 @@ window.__ModuleLoader__.load({
 				resolveConversationRoot,
 				shouldCloseStaleTab,
 				EN,
-				limitAction,
 				scrollTurnStart,
 				nudgeTurnRail,
 				nextStep,

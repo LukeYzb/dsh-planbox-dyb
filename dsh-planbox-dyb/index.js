@@ -472,6 +472,7 @@ export function tailMessages(records) {
   const result = {
     lastUserText: '',
     lastRealUserText: '',
+    lastRealUserSeq: 0,
     lastAssistantText: '',
     lastType: '',
     lastUserAt: 0,
@@ -494,6 +495,7 @@ export function tailMessages(records) {
       if (result.lastUserAt === 0) result.lastUserAt = at;
       if (result.lastRealUserText === '' && !isInjectedSource(event.data?.source)) {
         result.lastRealUserText = text;
+        result.lastRealUserSeq = Number(event.seq ?? record.seq ?? 0) || 0;
       }
     }
     if (event.type === 'assistant/message' && result.lastAssistantText === '') {
@@ -1842,7 +1844,59 @@ const AUTO_TICK_MS = 20_000;
 const BRIDGE_STALE_MS = 5 * 60 * 1000;
 /** 自动重启总闸：窗口内最多自动重启几次（按不同批次指纹计）。 */
 const AUTO_RESTART_BUDGET_MS = 30 * 60 * 1000;
-const AUTO_RESTART_BUDGET_MAX = 3;
+const AUTO_RESTART_BUDGET_MAX = 1;
+
+/** 用户消息末尾写这句话，才授权一次自动重启。 */
+export const RESTART_PERMISSION_TEXT = '允许重启';
+const RESTART_PERMISSION_PATTERN = /允许重启[\s。.!！?？]*$/;
+
+/**
+ * 文本末尾是否写了「允许重启」。
+ * @param {unknown} text - 消息文本。
+ * @returns {boolean} 是否授权。
+ */
+export function hasRestartPermission(text) {
+  return typeof text === 'string' && RESTART_PERMISSION_PATTERN.test(text.trim());
+}
+
+/**
+ * 读取待续会话的最后一条真实用户消息，判断是否授权重启。
+ * 读不到会话（旧宿主/测试）时不拦截，保持原行为。
+ * @param {object} ctx - 宿主上下文。
+ * @param {ReturnType<typeof createStore>} store - 持久存储。
+ * @param {object[]} items - 待续条目。
+ * @returns {Promise<{checked: boolean, seqs: Record<string, number>}>} 授权结果。
+ */
+async function checkRestartPermission(ctx, store, items) {
+  const controller = ctx?.sessionController;
+  if (typeof controller?.events !== 'function') return { checked: false, seqs: {} };
+  const state = readAutoRun(store);
+  const consumed =
+    state.restartPermissionSeqs !== null && typeof state.restartPermissionSeqs === 'object'
+      ? state.restartPermissionSeqs
+      : {};
+  const seqs = {};
+  let checked = false;
+  for (const item of items) {
+    const sessionId = item?.sessionId;
+    if (typeof sessionId !== 'string' || sessionId === '') continue;
+    try {
+      const page = await controller.events(
+        { address: { kind: 'session', sessionId }, maxMessages: 30 },
+        withTimeout(undefined, 5_000),
+      );
+      checked = true;
+      const tail = tailMessages(page?.records);
+      const seq = Number(tail.lastRealUserSeq ?? 0) || 0;
+      if (hasRestartPermission(tail.lastRealUserText) && seq > Number(consumed[sessionId] ?? 0)) {
+        seqs[sessionId] = seq;
+      }
+    } catch {
+      /* 单个会话读失败不拦截其它会话 */
+    }
+  }
+  return { checked, seqs };
+}
 
 /**
  * 当前宿主是不是 DSH Desktop。
@@ -2571,7 +2625,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     resumable = classified.keep;
     unreadable = classified.unreadable;
   }
-  const safe = Array.isArray(resumable) ? resumable : [];
+  let safe = Array.isArray(resumable) ? resumable : [];
   const safeIds = new Set(safe.map((item) => item.id));
   const unreadableIds = new Set(unreadable.map((item) => item.id));
   const stale = items.filter((item) => !safeIds.has(item.id) && !unreadableIds.has(item.id));
@@ -2581,6 +2635,16 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     if (unreadableIds.size > 0) return { action: 'unreadable', unreadable: unreadableIds.size };
     clearRestartWindow(store, state);
     return { action: 'no-resumable' };
+  }
+
+  // 授权门：只有最后一条真实用户消息末尾写了「允许重启」，才允许自动重启。
+  const permission = await checkRestartPermission(ctx, store, safe);
+  if (permission.checked === true) {
+    safe = safe.filter((item) => Number(permission.seqs[item.sessionId] ?? 0) > 0);
+    if (safe.length === 0) {
+      clearRestartWindow(store, state);
+      return { action: 'no-permission' };
+    }
   }
 
   const fingerprint = pendingFingerprint(safe);
@@ -2674,6 +2738,11 @@ async function autoRestartTickInner(ctx, store, options = {}) {
         requestedFingerprint: fingerprint,
         desktopBridge: 0,
         restartBlocked: false,
+        // 授权即消费：同一句「允许重启」只放行一次。
+        restartPermissionSeqs: {
+          ...(latest.restartPermissionSeqs ?? {}),
+          ...permission.seqs,
+        },
       });
       armRestartPrompt(ctx, store, fingerprint, safe, { ...options, items: safe });
       return { action: 'countdown', restartAt: deadline, seconds: Math.ceil(noticeMs / 1000) };

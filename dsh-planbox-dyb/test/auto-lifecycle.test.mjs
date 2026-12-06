@@ -423,6 +423,52 @@ test('supervisor mode exits 75 without spawning while builtin mode spawns and ex
   assert.equal(state.attemptFingerprint, pendingFingerprint(items));
 });
 
+test('auto restart requires 允许重启 at the end of the last user message', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [{ id: 'scan:perm', source: 'scan', sessionId: 'perm', updatedAt: 1 }];
+  const ctxWith = (text) => ({
+    sessionController: {
+      events: async () => ({
+        records: [
+          { type: 'event', event: { type: 'turn/start', seq: 1, time: 1, data: {} } },
+          {
+            type: 'event',
+            event: {
+              type: 'user/message',
+              seq: 2,
+              time: 2,
+              data: { source: { kind: 'user' }, content: [{ type: 'text', text }] },
+            },
+          },
+          { type: 'event', event: { type: 'turn/end', seq: 3, time: 3, data: { kind: 'completed' } } },
+        ],
+      }),
+    },
+  });
+
+  const denied = await autoRestartTick(
+    ctxWith('这句话没有授权'),
+    store,
+    restartOptions(items, { noticeMs: 60_000, spawnRelaunch: () => true, exit: () => {} }),
+  );
+  assert.equal(denied.action, 'no-permission', '没有授权短语时不能起倒计时');
+
+  const allowed = await autoRestartTick(
+    ctxWith('请继续处理，允许重启'),
+    store,
+    restartOptions(items, { noticeMs: 60_000, spawnRelaunch: () => true, exit: () => {} }),
+  );
+  assert.equal(allowed.action, 'countdown', '有授权短语时起倒计时');
+
+  const again = await autoRestartTick(
+    ctxWith('请继续处理，允许重启'),
+    store,
+    restartOptions(items, { noticeMs: 60_000, spawnRelaunch: () => true, exit: () => {} }),
+  );
+  assert.equal(again.action, 'no-permission', '同一句授权只能用一次');
+});
+
 test('a restart announces 重启中 in the target session before exiting', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true, autoRestartLimit: 1 });
