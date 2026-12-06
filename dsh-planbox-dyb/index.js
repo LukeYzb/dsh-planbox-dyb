@@ -144,6 +144,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   injectPolicy: true,
   scanAssistant: true,
   autoRestartModelTasks: false,
+  autoRestartLimit: 0,
 });
 
 const FUZZY_GAP = 10;
@@ -199,10 +200,19 @@ export function normalizeConfig(input = {}) {
   const idleMinutes = Number.isFinite(idleRaw)
     ? Math.min(120, Math.max(0, Math.floor(idleRaw)))
     : DEFAULT_CONFIG.idleMinutes;
+  const limitRaw = Number(input?.autoRestartLimit);
+  let autoRestartLimit = Number.isFinite(limitRaw)
+    ? Math.min(10, Math.max(0, Math.floor(limitRaw)))
+    : 0;
+  // 兼容旧字段：autoResume 显式 true/false 优先于残留的 limit。
+  if (input?.autoResume === false) autoRestartLimit = 0;
+  if (input?.autoResume === true && autoRestartLimit === 0) autoRestartLimit = 1;
   return {
-    autoResume: input?.autoResume === true,
+    autoResume: autoRestartLimit > 0,
     idleMinutes,
     injectPolicy: input?.injectPolicy !== false,
+    // 自动重启次数：0–10；0 = 关闭。
+    autoRestartLimit,
     // 用户保存的词表优先；留空才使用默认词，避免保存后又被默认词覆盖。
     keywords:
       customKeywords.length > 0
@@ -807,7 +817,13 @@ export function createStore(options = {}) {
 
     /** 保存配置（字段级合并，只传一部分不会重置其它字段），并让下一次扫描丢弃旧结果。 */
     saveConfig(value) {
-      const next = normalizeConfig({ ...store.config(), ...(value ?? {}) });
+      const patch = value ?? {};
+      const merged = { ...store.config(), ...patch };
+      // 只改次数时，别让旧的 autoResume:false 把新 limit 清零。
+      if (patch.autoRestartLimit !== undefined && patch.autoResume === undefined) {
+        delete merged.autoResume;
+      }
+      const next = normalizeConfig(merged);
       writeJsonAtomic(configFile, { version: CONFIG_VERSION, ...next });
       if (next.autoResume !== true) clearRestartState(store);
       store.invalidateScan();
@@ -1931,13 +1947,22 @@ export function cancelCountdownForActivity(store) {
  * @returns {boolean} 是否真的解除了。
  */
 export function releaseAckOnEnable(store, previous, patch) {
-  if (patch?.autoResume !== true || previous?.autoResume === true) return false;
+  const enablingByFlag = patch?.autoResume === true && previous?.autoResume !== true;
+  const enablingByLimit =
+    Number(patch?.autoRestartLimit) > 0 && Number(previous?.autoRestartLimit ?? 0) === 0;
+  if (!enablingByFlag && !enablingByLimit) return false;
   const state = readAutoRun(store);
   const hasAck = typeof state.ackFingerprint === 'string' && state.ackFingerprint !== '';
   const hasBudget = Array.isArray(state.autoRestarts) && state.autoRestarts.length > 0;
   if (!hasAck && !hasBudget) return false;
-  // 用户重新打开开关＝明确要求再试一次，连窗口限次一起放行。
-  writeAutoRun(store, { ...state, ackFingerprint: '', autoRestarts: [] });
+  // 用户重新打开开关＝明确要求再试一次，连窗口限次与进程计数一起放行。
+  writeAutoRun(store, {
+    ...state,
+    ackFingerprint: '',
+    autoRestarts: [],
+    restartCountBootId: '',
+    restartCount: 0,
+  });
   return true;
 }
 
@@ -2549,10 +2574,14 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     }
     return { action: 'restart-budget', restarts: recentRestarts.length };
   }
-  // 每个进程最多自动重启一次：扫描到助手消息后也不会自我循环。
-  if (state.restartedBootId === (options.bootId ?? PROCESS_BOOT_ID)) {
+  // 每个进程最多自动重启 N 次（0–10）：扫描到助手消息后也不会无限循环。
+  const restartLimit = Math.min(10, Math.max(0, Number(config.autoRestartLimit ?? 0)));
+  const restartUsed = state.restartCountBootId === (options.bootId ?? PROCESS_BOOT_ID)
+    ? Number(state.restartCount ?? 0)
+    : 0;
+  if (restartUsed >= restartLimit) {
     clearRestartWindow(store, state);
-    return { action: 'once-used' };
+    return { action: 'restart-limit', used: restartUsed, limit: restartLimit };
   }
   // 桌面版不看 appExit：到点后交给客户端调 dshDesktop.restartHarness()。
   if (!desktopHostDetected() && typeof exit !== 'function') {
@@ -2598,7 +2627,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
 
   abortRestartPrompt();
   // 同理：到点执行时也用最新状态，别把 await 期间写下的失败记录/尝试次数抹掉。
-  return performAutoRestart(ctx, store, readAutoRun(store), { ...options, fingerprint });
+  return performAutoRestart(ctx, store, readAutoRun(store), { ...options, fingerprint, restartCount: restartUsed + 1 });
 }
 
 /** 当前挂着的那张重启确认卡（同一批只挂一张）。 */
@@ -2716,7 +2745,8 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
       requestedFingerprint: '',
       desktopBridge: Date.now(),
       restartBlocked: false,
-      restartedBootId: options.bootId ?? PROCESS_BOOT_ID,
+      restartCountBootId: options.bootId ?? PROCESS_BOOT_ID,
+      restartCount: Number(options.restartCount ?? 1),
       autoRestarts: pushAutoRestart(state, fingerprint, 'desktop'),
     });
     return { action: 'desktop-bridge', fingerprint };
@@ -2756,7 +2786,8 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
     pendingFingerprint: fingerprint,
     attemptFingerprint: fingerprint,
     restartBlocked: false,
-    restartedBootId: options.bootId ?? PROCESS_BOOT_ID,
+    restartCountBootId: options.bootId ?? PROCESS_BOOT_ID,
+    restartCount: Number(options.restartCount ?? 1),
     autoRestarts: pushAutoRestart(state, fingerprint, supervisor ? 'supervisor' : 'builtin'),
   });
   exit(supervisor ? 75 : 0);
@@ -2875,12 +2906,12 @@ export function registerRoutes(ctx, store, connection) {
           const previous = store.config();
           // 字段级合并：只改开关不会清空关键词，反之亦然。
           const patch = {};
-          for (const key of ['autoResume', 'idleMinutes', 'keywords', 'excludeKeywords', 'scanAssistant', 'injectPolicy', 'autoRestartModelTasks']) {
+          for (const key of ['autoResume', 'autoRestartLimit', 'idleMinutes', 'keywords', 'excludeKeywords', 'scanAssistant', 'injectPolicy', 'autoRestartModelTasks']) {
             if (body !== null && typeof body === 'object' && Object.hasOwn(body, key)) patch[key] = body[key];
           }
+          const enablingByLimit = Number(patch.autoRestartLimit) > 0 && Number(previous.autoRestartLimit ?? 0) === 0;
           if (
-            patch.autoResume === true &&
-            previous.autoResume !== true &&
+            (patch.autoResume === true && previous.autoResume !== true || enablingByLimit) &&
             body?.costAck !== true
           ) {
             return json(428, {

@@ -933,7 +933,7 @@ test('pruneMissingState drops vanished, refreshed and expired badges', () => {
   assert.equal(expired.ids.size, 0);
 });
 
-test('panel renders the auto-continue switch with aria state', () => {
+test('panel renders the numeric auto-restart selector', () => {
   const module = loadForRender(source);
   const Panel = module.__test.Panel;
   const base = {
@@ -958,34 +958,37 @@ test('panel renders the auto-continue switch with aria state', () => {
     onDismissAll() {},
     onUndo() {},
     onToggleAutoResume() {},
+    onSetAutoRestartLimit() {},
   };
-  const findSwitch = (node, found = []) => {
+  const findSelect = (node, found = []) => {
     if (node === null || node === undefined) return found;
     if (Array.isArray(node)) {
-      for (const child of node) findSwitch(child, found);
+      for (const child of node) findSelect(child, found);
       return found;
     }
     if (typeof node !== 'object') return found;
-    if (node.props?.role === 'switch') found.push(node);
-    for (const child of node.children ?? []) findSwitch(child, found);
+    if (node.props?.className === 'dpb-limit-select') found.push(node);
+    for (const child of node.children ?? []) findSelect(child, found);
     return found;
   };
+  const tree = Panel({
+    ...base,
+    auto: { autoResume: true, autoRestartLimit: 3, idleMinutes: 10, supervisor: true, pendingRestart: false, restartBlocked: false },
+  });
+  const selects = findSelect(tree);
+  assert.equal(selects.length, 1);
+  assert.equal(selects[0].props.value, '3');
+  assert.equal(typeof selects[0].props.onChange, 'function');
+  const options = (selects[0].children ?? []).flat(Infinity).filter((entry) => entry && entry.props && entry.props.value !== undefined);
+  assert.equal(options.length, 11, '0–10 共 11 档');
+  assert.deepEqual(options.map((option) => option.props.value), ['0','1','2','3','4','5','6','7','8','9','10']);
 
-  for (const [flag, expected] of [
-    [false, 'false'],
-    [true, 'true'],
-  ]) {
-    const tree = Panel({
-      ...base,
-      auto: { autoResume: flag, idleMinutes: 10, supervisor: true, pendingRestart: false, restartBlocked: false },
-    });
-    const switches = findSwitch(tree);
-    assert.equal(switches.length, 1);
-    assert.equal(switches[0].props['aria-checked'], expected);
-    assert.equal(typeof switches[0].props.onClick, 'function');
-  }
+  const offTree = Panel({
+    ...base,
+    auto: { autoResume: false, autoRestartLimit: 0, idleMinutes: 10, supervisor: true, pendingRestart: false, restartBlocked: false },
+  });
+  assert.equal(findSelect(offTree)[0].props.value, '0');
 });
-
 test('panel shows a conflict banner when another resume plugin is installed', () => {
   const module = loadForRender(source);
   const Panel = module.__test.Panel;
