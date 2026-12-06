@@ -1939,6 +1939,9 @@ function readAutoRun(store) {
     }
     delete value.restartPermissionSeqs;
   }
+  // 旧的每进程计数已废弃，顺手清掉，避免状态文件里留死字段。
+  delete value.restartCount;
+  delete value.restartCountBootId;
   return value;
 }
 
