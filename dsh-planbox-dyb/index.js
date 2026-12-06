@@ -416,8 +416,7 @@ export function normalizeSnapshot(input = {}) {
 /** 是否是本插件自己投递的续跑提示。 */
 export function isAutoPrompt(text) {
   if (typeof text !== 'string') return false;
-  // 前缀是给人看的；不可见标记是给程序判定用的，两者任一都算插件消息。
-  if (text.trimStart().startsWith(RESUME_PREFIX.trim())) return true;
+  // 程序判定只认不可见标记：前缀是给人看的，用户也可能原样引用，不能当成插件消息。
   return text.endsWith(AUTO_MESSAGE_MARKER);
 }
 

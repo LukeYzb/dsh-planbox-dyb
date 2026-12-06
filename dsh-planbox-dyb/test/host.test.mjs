@@ -358,8 +358,8 @@ test('bulk resume requires an explicit all flag', async () => {
 });
 
 test('isAutoPrompt excludes our own prompts', () => {
-  assert.equal(isAutoPrompt('[自动继续] DSH 已重启'), true);
-  assert.equal(isAutoPrompt('  [自动继续] x'), true);
+  assert.equal(isAutoPrompt('[自动继续] DSH 已重启'), false, '只认零宽标记，前缀不算');
+  assert.equal(isAutoPrompt('  [自动继续] x'), false, '用户引用前缀不能被误伤');
   assert.equal(isAutoPrompt('用户说等重启后继续'), false);
 });
 
