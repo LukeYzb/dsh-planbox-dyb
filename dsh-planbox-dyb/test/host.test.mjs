@@ -42,6 +42,7 @@ import {
   normalizeSnapshot,
   lastUserText,
   pendingFingerprint,
+  PROCESS_BOOT_ID,
   markerIn,
   restartFollowupIn,
   restartNeededIn,
@@ -1670,6 +1671,38 @@ test('restorePendingRestart reschedules, ticks or refunds', () => {
 
   fs.writeFileSync(autoRun, JSON.stringify({}), 'utf8');
   assert.equal(restorePendingRestart(store), 'idle');
+});
+
+test('nested quantified groups and repeated unbounded atoms are rejected', () => {
+  assert.equal(isSafeRegexSource('((a+))+$'), false, '嵌套组的量词要向上传递');
+  assert.equal(isSafeRegexSource('(?:a*a*)b'), false, '相邻无界量词要拒绝');
+  assert.equal(isSafeRegexSource('(?:foo|bar)c'), true, '普通分支不受影响');
+});
+
+test('clearStaleBridge keeps a same-process countdown', () => {
+  const store = tempStore();
+  const autoRun = path.join(store.dataDir, 'auto-run.json');
+  const future = Date.now() + 60_000;
+  fs.writeFileSync(
+    autoRun,
+    JSON.stringify({ bootId: PROCESS_BOOT_ID, restartAt: future, desktopBridge: 1 }),
+    'utf8',
+  );
+  assert.equal(clearStaleBridge(store), false, '同进程重载不能清倒计时');
+  assert.equal(Number(JSON.parse(fs.readFileSync(autoRun, 'utf8')).restartAt), future);
+
+  fs.writeFileSync(autoRun, JSON.stringify({ bootId: 'old-boot', restartAt: future }), 'utf8');
+  assert.equal(clearStaleBridge(store), true, '跨进程残留才清');
+  assert.equal(JSON.parse(fs.readFileSync(autoRun, 'utf8')).restartAt, 0);
+});
+
+test('restoreQueue refuses to overwrite an unreadable queue file', () => {
+  const store = tempStore();
+  store.add({ source: 'queue', origin: 'manual', sessionId: 'lock-1', title: 'A', anchor: { turn: 1, seq: 1 } });
+  fs.rmSync(store.queueFile);
+  fs.mkdirSync(store.queueFile);
+  assert.throws(() => store.restoreQueue([{ id: 'queue:c', sessionId: 'lock-1' }]), '读不到队列时应抛错而不是覆盖');
+  fs.rmSync(store.queueFile, { recursive: true, force: true });
 });
 
 test('a locked queue file is never overwritten by add()', () => {

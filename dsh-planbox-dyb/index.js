@@ -476,6 +476,7 @@ export function tailMessages(records) {
     lastUserText: '',
     lastRealUserText: '',
     lastRealUserSeq: 0,
+    lastRealUserAt: 0,
     lastAssistantText: '',
     lastType: '',
     lastUserAt: 0,
@@ -503,6 +504,7 @@ export function tailMessages(records) {
       ) {
         result.lastRealUserText = text;
         result.lastRealUserSeq = Number(event.seq ?? record.seq ?? 0) || 0;
+        result.lastRealUserAt = Number(event.time ?? record.time ?? 0) || 0;
       }
     }
     if (event.type === 'assistant/message' && result.lastAssistantText === '') {
@@ -955,7 +957,9 @@ export function createStore(options = {}) {
         (entry) => entry && typeof entry.id === 'string' && typeof entry.sessionId === 'string',
       );
       if (wanted.length === 0) return 0;
-      const current = store.queue();
+      // 写路径必须用会抛错的读：宽松读在文件被锁时会返回 []，再把队列整体覆盖掉。
+      const data = readJsonForWrite(queueFile, { version: 1, items: [] });
+      const current = Array.isArray(data?.items) ? data.items : [];
       const ids = new Set(current.map((entry) => entry.id));
       const restored = wanted.filter((entry) => !ids.has(entry.id));
       if (restored.length === 0) return 0;
@@ -967,7 +971,7 @@ export function createStore(options = {}) {
     restoreDismissed(entries) {
       const list = Array.isArray(entries) ? entries : [];
       if (list.length === 0) return 0;
-      const dismissed = store.dismissed();
+      const dismissed = { ...readJsonForWrite(dismissedFile, {}) };
       let changed = 0;
       for (const entry of list) {
         if (!entry || typeof entry.sessionId !== 'string') continue;
@@ -1216,6 +1220,8 @@ export function isSafeRegexSource(source) {
   // 反向引用容易写出非线性匹配；环视（(?= (?! (?<= (?<!）本身不拦，
   // 默认排除规则里就用了 (?<!...)，只靠嵌套量词拦截兜底。
   if (/\\[1-9]/.test(value)) return false;
+  // 同一个原子被连续无界量化（a*a*、.*.*）也会爆炸。
+  if (/(.)[*+]\1[*+]/.test(value)) return false;
 
   const stack = [];
   let escaped = false;
@@ -1249,7 +1255,10 @@ export function isSafeRegexSource(source) {
       const quantified = /^(?:[+*?]|\{\d+(?:,\d*)?\})/.test(value.slice(index + 1));
       // 组内已经量化，或组内有分支（(a|a)* 这类重叠分支会指数回溯），再整体量化就拒绝。
       if (quantified && (group.quantified || group.alt)) return false;
-      if (quantified && stack.length > 0) stack[stack.length - 1].quantified = true;
+      // 组内量词要向上传递，否则 ((a+))+$ 会绕过。
+      if (stack.length > 0 && (group.quantified || quantified)) {
+        stack[stack.length - 1].quantified = true;
+      }
       continue;
     }
     if (char === '|') {
@@ -1279,10 +1288,12 @@ function detectCandidate(summary, tail, turn, options) {
   // 只有显式给出有限窗口时才按时间过滤；显式续跑单条（itemsForIds）不看窗口。
   const withinWindow = !Number.isFinite(window) || now - Number(summary.updatedAt ?? now) <= window;
 
-  // 中断回合之后又出现了用户消息：说明已被自动续跑插件或用户手动继续，
-  // 不再作为「异常中断」重复列出。
+  // 中断回合之后又出现了**真实用户**消息：说明用户已手动继续，不再重复列出。
+  // 插件自己发的「重启中/续跑指令」不算，否则播报会把中断项永久吃掉。
   const promptedAfter =
-    !turn.open && turn.at > 0 && tail.lastUserAt > turn.at;
+    !turn.open &&
+    turn.at > 0 &&
+    Number(tail.lastRealUserAt ?? 0) > turn.at;
 
   if (summary.running !== true && !promptedAfter && withinWindow && isAbnormalTurn(turn)) {
     const detail =
@@ -1931,7 +1942,14 @@ function autoRunPath(store) {
 }
 
 function readAutoRun(store) {
-  const value = readJson(autoRunPath(store), null);
+  let value = null;
+  try {
+    value = readJson(autoRunPath(store), null);
+  } catch (error) {
+    // 状态文件被锁/被替换成目录时不能让整个插件加载失败：按空状态继续并告警。
+    console.warn('[planbox-dyb] auto-run.json 读取失败，按空状态继续：', error?.message ?? error);
+    value = null;
+  }
   if (value === null || typeof value !== 'object') return {};
   // 旧版本用「授权 seq」记录额度：有记录说明当时已经占用过一次重启，
   // 迁移成 restartBudgetUsed，避免升级后的第一轮又立即重启。
@@ -2048,6 +2066,9 @@ export function createQuickTickScheduler(run, delayMs = 1_200, maxRetries = 2, r
  */
 export function clearStaleBridge(store) {
   const state = readAutoRun(store);
+  // 同一进程内的插件重载（安装新构建/热重载）不能清掉倒计时：
+  // 交给 restorePendingRestart 重挂或补检，否则会丢倒计时、额度还卡在已用。
+  if (state.bootId === PROCESS_BOOT_ID) return false;
   const bridge = Number(state.desktopBridge ?? 0);
   const restartAt = Number(state.restartAt ?? 0);
   const requested = typeof state.requestedFingerprint === 'string' ? state.requestedFingerprint : '';
@@ -2612,10 +2633,17 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     const kept = list.filter(
       (entry) => !(entry?.via === 'desktop' && Math.abs(Number(entry?.at) - bridgeAt) <= 5_000),
     );
-    writeAutoRun(store, { ...state, desktopBridge: 0, autoRestarts: kept });
+    writeAutoRun(store, {
+      ...state,
+      desktopBridge: 0,
+      autoRestarts: kept,
+      // 桥没被接住＝这次重启没发生，把本轮额度也退回来，否则这一批永远 user-limit。
+      restartBudgetUsed: false,
+    });
     // 后续的倒计时写入用的是同一份 state，这里同步更新，避免把扣掉的预算又写回去。
     state.desktopBridge = 0;
     state.autoRestarts = kept;
+    state.restartBudgetUsed = false;
   }
   // 启动时没等到会话（大 profile 启动慢）：这里补一次自动续跑。
   if (state.status === 'no-sessions') {
@@ -2751,7 +2779,10 @@ async function autoRestartTickInner(ctx, store, options = {}) {
         requestedFingerprint: fingerprint,
         desktopBridge: 0,
         restartBlocked: false,
-        restartItems: (Array.isArray(safe) ? safe : []).map((item) => ({ sessionId: item.sessionId })),
+        restartItems: (Array.isArray(safe) ? safe : []).map((item) => ({
+          sessionId: item.sessionId,
+          source: item.source,
+        })),
         // 本轮用户发言的重启额度已用掉：再要重启需用户继续说一句话。
         restartBudgetUsed: true,
       });
@@ -2957,7 +2988,12 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
       : Array.isArray(state.restartItems)
         ? state.restartItems
         : [];
-  await announceRestarting(ctx, announceItems);
+  // 中断会话不能再被播报「重启中」：那会起一个回合，把 interrupted 尾巴改写成 aborted，
+  // 重启后既扫不到也续跑不了。中断项靠 boot 的「继续」恢复。
+  await announceRestarting(
+    ctx,
+    announceItems.filter((item) => item?.source !== 'abnormal'),
+  );
   // 桌面版：不 spawn、不 exit，只留下标记，等客户端（有 dshDesktop 桥）执行受控重启。
   if (desktopHostDetected()) {
     writeAutoRun(store, {
@@ -3897,7 +3933,9 @@ export function apply(ctx) {
 
   // 自动继续：启动就绪后自动续跑一次；此后每分钟巡检是否该空闲重启。
   const startAuto = () => {
-    void autoResumeOnBoot(ctx, store);
+    void autoResumeOnBoot(ctx, store).catch((error) => {
+      console.warn('[planbox-dyb] 启动续跑失败：', error?.message ?? error);
+    });
   };
   const ready = ctx.get?.('appReady');
   if (ready !== undefined && typeof ready.onReady === 'function') {
