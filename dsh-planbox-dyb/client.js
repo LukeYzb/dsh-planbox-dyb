@@ -2455,6 +2455,7 @@ window.__ModuleLoader__.load({
 			React.useEffect(() => {
 				let alive = true;
 				let timer = null;
+				let pickup = null;
 				let at = 0;
 				const schedule = () => {
 					if (!alive || timer !== null || at <= 0) return;
@@ -2463,6 +2464,19 @@ window.__ModuleLoader__.load({
 						timer = null;
 						void load();
 					}, Math.max(500, at - Date.now() + 800));
+				};
+				// Desktop 桥必须由页面调起：宿主写 desktopBridge 后没有推送通道，
+				// 只能在页面可见时低频拾取一次（不参与重启判断，只负责把桥接住）。
+				const startPickup = () => {
+					if (pickup !== null) return;
+					pickup = window.setInterval(() => {
+						if (document.visibilityState === "visible") void load();
+					}, 5000);
+				};
+				const stopPickup = () => {
+					if (pickup === null) return;
+					window.clearInterval(pickup);
+					pickup = null;
 				};
 				const load = async () => {
 					try {
@@ -2477,17 +2491,29 @@ window.__ModuleLoader__.load({
 							bridgeReady: data.bridgeReady === true,
 						});
 					} catch {
-						/* 网络抖动忽略；下一次事件或倒计时唤醒再试 */
+						/* 网络抖动忽略；下一次桥拾取再试 */
 					}
 					schedule();
 				};
 				void load();
+				startPickup();
 				const onChanged = () => void load();
+				const onVisible = () => {
+					if (document.visibilityState === "visible") {
+						void load();
+						startPickup();
+					} else {
+						stopPickup();
+					}
+				};
 				window.addEventListener("dsh-planbox-dyb:changed", onChanged);
+				document.addEventListener("visibilitychange", onVisible);
 				return () => {
 					alive = false;
 					if (timer !== null) window.clearTimeout(timer);
+					stopPickup();
 					window.removeEventListener("dsh-planbox-dyb:changed", onChanged);
+					document.removeEventListener("visibilitychange", onVisible);
 				};
 			}, []);
 
