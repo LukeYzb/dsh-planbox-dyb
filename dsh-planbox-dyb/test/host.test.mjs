@@ -183,7 +183,7 @@ test('keyword config normalizes, adds trigger words and can be saved', async () 
   assert.deepEqual(normalizeConfig({}).keywords, [...DEFAULT_CONFIG.keywords]);
   assert.deepEqual(
     normalizeConfig({ keywords: ['  回来检查部署 ', '回来检查部署', '回来检查部署'], excludeKeywords: ['不用重启'] }),
-    { autoResume: false, idleMinutes: 0, injectPolicy: true, scanAssistant: false, autoRestartModelTasks: false, keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] },
+    { autoResume: false, idleMinutes: 0, injectPolicy: true, scanAssistant: true, autoRestartModelTasks: false, keywords: ['回来检查部署'], excludeKeywords: ['不用重启'] },
   );
   assert.equal(markerIn('记得回来检查部署', ['回来检查部署']), true);
   assert.equal(markerIn('记得回来检查部署'), false);
@@ -195,7 +195,7 @@ test('keyword config normalizes, adds trigger words and can be saved', async () 
     autoResume: false,
     idleMinutes: 0,
     injectPolicy: true,
-    scanAssistant: false,
+    scanAssistant: true,
     autoRestartModelTasks: false,
     keywords: ['回来检查部署'],
     excludeKeywords: ['不用重启'],
@@ -205,7 +205,7 @@ test('keyword config normalizes, adds trigger words and can be saved', async () 
     autoResume: false,
     idleMinutes: 0,
     injectPolicy: true,
-    scanAssistant: false,
+    scanAssistant: true,
     autoRestartModelTasks: false,
     keywords: ['回来检查部署'],
     excludeKeywords: ['不用重启'],
@@ -271,7 +271,7 @@ test('positive restart after 不要紧 is not hidden by broad exclusions', async
       ],
     },
   });
-  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 6_000 });
+  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 6_000, assistantSince: 0 });
   assert.equal(scanned.items.length, 1);
   assert.equal(scanned.items[0].sessionId, 'p0');
 });
@@ -331,7 +331,7 @@ test('config routes read, save and return defaults', async () => {
     autoResume: false,
     idleMinutes: 0,
     injectPolicy: true,
-    scanAssistant: false,
+    scanAssistant: true,
     autoRestartModelTasks: false,
     keywords: ['继续收尾'],
     excludeKeywords: ['不用继续'],
@@ -441,12 +441,12 @@ test('scan detects an assistant restart-followup phrase without 需要', async (
   });
   const assistantStore = tempStore();
   assistantStore.saveConfig({ scanAssistant: true });
-  const scanned = await scanCandidates(ctx, assistantStore, { refresh: true, now: 6_000 });
+  const scanned = await scanCandidates(ctx, assistantStore, { refresh: true, now: 6_000, assistantSince: 0 });
   assert.equal(scanned.items.length, 1);
   assert.equal(scanned.items[0].sessionId, 'f1');
 });
 
-test('assistant restart text is ignored unless scanAssistant is on', async () => {
+test('assistant restart text is scanned by default and can be disabled', async () => {
   const { ctx } = fakeHost({
     sessions: [
       { sessionId: 'f2', updatedAt: 5_000, running: false, projections: { values: { title: '需要重启' } } },
@@ -459,8 +459,13 @@ test('assistant restart text is ignored unless scanAssistant is on', async () =>
       ],
     },
   });
-  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 6_000 });
-  assert.equal(scanned.items.length, 0, '默认不扫描助手消息，避免模型自己的措辞触发重启');
+  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 6_000, assistantSince: 0 });
+  assert.equal(scanned.items.length, 1, '默认纳入助手消息');
+
+  const quietStore = tempStore();
+  quietStore.saveConfig({ scanAssistant: false });
+  const quiet = await scanCandidates(ctx, quietStore, { refresh: true, now: 6_000, assistantSince: 0 });
+  assert.equal(quiet.items.length, 0, 'scanAssistant=false 时忽略助手消息');
 });
 
 test('restartNeededIn detects 重启/需要 within ten characters and skips reverse wording', () => {
@@ -498,7 +503,7 @@ test('scan auto-adds a conversation whose assistant says DSH restart is needed',
   });
   const restartStore = tempStore();
   restartStore.saveConfig({ scanAssistant: true });
-  const scanned = await scanCandidates(ctx, restartStore, { refresh: true, now: 6_000 });
+  const scanned = await scanCandidates(ctx, restartStore, { refresh: true, now: 6_000, assistantSince: 0 });
   assert.equal(scanned.items.length, 1);
   assert.equal(scanned.items[0].source, 'scan');
   assert.equal(scanned.items[0].anchor.turn, 1);
@@ -3762,4 +3767,45 @@ test('desktop bridge records how the restart was requested', async () => {
     if (previous === undefined) delete process.env.DSH_INSTALL_DIR;
     else process.env.DSH_INSTALL_DIR = previous;
   }
+});
+
+test('automatic restart happens at most once per process', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [{ id: 'scan:once', source: 'scan', sessionId: 'once', updatedAt: 1, anchor: { seq: 1 } }];
+  const exits = [];
+  const base = {
+    now: 10_000_000,
+    bootId: 'boot-once',
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    noticeMs: 0,
+    exit: (code) => exits.push(code),
+    spawnRelaunch: () => true,
+  };
+  const first = await autoRestartTick({}, store, base);
+  assert.equal(first.action, 'restart-builtin');
+  const second = await autoRestartTick({}, store, base);
+  assert.ok(!String(second.action).startsWith('restart'), '同一进程第二次不能再重启');
+  assert.deepEqual(exits, [0], '只能真正退出一次');
+});
+
+test('historical assistant messages older than the process start are ignored', async () => {
+  const { ctx } = fakeHost({
+    sessions: [{ sessionId: 'old', updatedAt: 5_000, running: false, projections: { values: { title: '旧会话' } } }],
+    events: {
+      old: [
+        userEvent('改完给我结论', { kind: 'user' }, 1_000),
+        assistantEvent('**DSH 重启：需要**', 4_000),
+        turnEndEvent('completed', {}, 4_500),
+      ],
+    },
+  });
+  const scanned = await scanCandidates(ctx, tempStore(), {
+    refresh: true,
+    now: 6_000,
+    assistantSince: 5_000,
+  });
+  assert.equal(scanned.items.length, 0, '进程启动前的助手消息不应触发扫描');
 });
