@@ -3678,14 +3678,19 @@ export function apply(ctx) {
     );
     // api-session/status 只在 Agent 启动时报 true，轮次结束不一定报 false；
     // 直接订阅会话事件流的 turn/end，轮次一结束就补一次巡检。
-    ctx.effect(
-      () =>
-        ctx.on('session/event', (_session, event) => {
-          if (event?.type !== 'turn/end') return;
-          quickTick.schedule();
-        }),
-      'planbox: tick after turn end',
-    );
+    // 老宿主（如 0.2.2-rc.x）可能没有 session/event：注册失败不能拖垮整个插件。
+    try {
+      ctx.effect(
+        () =>
+          ctx.on('session/event', (_session, event) => {
+            if (event?.type !== 'turn/end') return;
+            quickTick.schedule();
+          }),
+        'planbox: tick after turn end',
+      );
+    } catch (error) {
+      console.warn('[planbox-dyb] 当前宿主不支持 session/event，轮次结束的即时巡检退化为周期巡检：', error?.message ?? error);
+    }
   }
   // 市面上已有续跑类插件：检测到就停用自动继续，避免两边同时给同一会话发续跑提示。
   const profileContext = ctx.get?.('profileContext');
