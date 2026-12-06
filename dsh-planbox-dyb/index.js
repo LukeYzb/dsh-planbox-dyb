@@ -2809,7 +2809,8 @@ async function announceRestarting(ctx, items) {
           requestId: `planbox-restarting-${randomUUID()}`,
           sessionId,
           mode: 'queue',
-          content: [{ type: 'text', text: '重启中' }],
+          // 会话消息只能是用户角色；加自动继续前缀，避免被误认为用户手打。
+          content: [{ type: 'text', text: `${RESUME_PREFIX}重启中` }],
         },
         withTimeout(undefined, 5_000),
       );
