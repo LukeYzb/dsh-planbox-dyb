@@ -745,22 +745,17 @@ test('resume button label is not replaced while undo is running', () => {
   assert.equal(resumeButtonLabel(t, false, null, 0), 'resumeAll');
 });
 
-test('keyword input helpers accept spaces and commas', () => {
+test('keyword input helpers accept one regex per line', () => {
   const { module } = loadClientModule();
   const { splitKeywordLines, joinKeywordLines } = module.__test;
-  assert.deepEqual(splitKeywordLines(' 重启后继续  不用重启 '), ['重启后继续', '不用重启']);
-  assert.deepEqual(splitKeywordLines('重启后继续，不用重启、重启完再继续;resume after restart'), [
-    '重启后继续',
-    '不用重启',
-    '重启完再继续',
-    'resume after restart',
-  ]);
-  assert.equal(joinKeywordLines([' 重启后继续 ', '', '不用重启']), '重启后继续 不用重启');
+  assert.deepEqual(splitKeywordLines('甲.*乙\n 丙 '), ['甲.*乙', '丙']);
+  assert.deepEqual(splitKeywordLines(''), []);
+  assert.equal(joinKeywordLines(['甲.*乙', '', '丙']), '甲.*乙\n丙');
   assert.deepEqual(splitKeywordLines(null), []);
   assert.equal(joinKeywordLines(null), '');
 });
 
-test('the settings view asks for include and exclude keyword lists', () => {
+test('the settings view asks for include and exclude regex lists', () => {
   const module = loadForRender(source, [
     [
       'const [settingsOpen, setSettingsOpen] = React.useState(false);',
@@ -777,7 +772,7 @@ test('the settings view asks for include and exclude keyword lists', () => {
       return;
     }
     if (typeof node !== 'object') return;
-    if (node.type === 'input' && node.props?.type === 'text') found.push(node);
+    if (node.type === 'textarea') found.push(node);
     if (typeof node.type === 'function') {
       visit(node.type(node.props));
       return;
@@ -785,9 +780,8 @@ test('the settings view asks for include and exclude keyword lists', () => {
     for (const child of node.children ?? []) visit(child);
   };
   visit(tree);
-  assert.equal(found.length, 2, '应有「纳入词」「排除词」两个输入框');
-  const hints = source.match(/每个字之间最多间隔 5 个字/g) ?? [];
-  assert.ok(hints.length >= 2, '两条提示都应说明最多间隔 5 个字');
+  assert.equal(found.length, 2, '应有「纳入」「排除」两个正则输入框');
+  assert.ok(source.includes('每行一个正则'), '提示应说明每行一个正则');
 });
 
 test('EN dictionary covers the settings placeholders without Chinese text', () => {

@@ -26,10 +26,11 @@ window.__ModuleLoader__.load({
 			settingsTitle: "关键词设置",
 			keywords: "纳入词",
 			excludeKeywords: "排除词",
-			keywordsHint: "空格分隔；命中任一纳入词即登记「发现」；每个字之间最多间隔 5 个字。",
-			excludeHint: "空格分隔；命中任一排除词则不登记；每个字之间最多间隔 5 个字。",
+			keywordsHint: "每行一个正则；命中任一即登记「发现」；支持 . * ? (?:) 等语法。",
+			excludeHint: "每行一个正则；命中任一则不登记；无效正则会被忽略并在保存时提示。",
 			settingsLoadFailed: "读取关键词失败：{message}",
 			settingsSaveFailed: "保存关键词失败：{message}",
+			invalidRegex: "正则无效：{pattern}",
 			settingsTrimmedNote: "关键词扫描已移除：任务只来自手动登记和异常中断，无需再配置触发词。",
 			autoResume: "自动继续",
 			autoRestartLabel: "自动重启",
@@ -139,10 +140,11 @@ window.__ModuleLoader__.load({
 			settingsTitle: "Keyword settings",
 			keywords: "Include words",
 			excludeKeywords: "Exclude words",
-			keywordsHint: "Space-separated; a match adds a “Found” task; up to 5 characters may sit between characters.",
-			excludeHint: "Space-separated; a match suppresses the task; up to 5 characters may sit between characters.",
+			keywordsHint: "One regular expression per line; any match adds a “Found” task.",
+			excludeHint: "One regular expression per line; any match suppresses the task.",
 			settingsLoadFailed: "Could not load keywords: {message}",
 			settingsSaveFailed: "Could not save keywords: {message}",
+			invalidRegex: "Invalid regular expression: {pattern}",
 			settingsTrimmedNote: "Keyword scanning was removed: tasks now come only from manual registration and abnormal interruptions.",
 			autoResume: "Auto-continue",
 			autoRestartLabel: "Auto-restart",
@@ -286,14 +288,8 @@ window.__ModuleLoader__.load({
 		}
 
 		function splitKeywordLines(value) {
-			const raw = String(value ?? "").trim();
-			if (raw === "") return [];
-			// 空格只在中文词边界处当分隔符；英文短语（resume after restart）保留整体。
-			const normalized = raw
-				.replace(/\s+(?=[\u4e00-\u9fff])/g, ",")
-				.replace(/(?<=[\u4e00-\u9fff])\s+/g, ",");
-			return normalized
-				.split(/[,，、;；\r\n]+/)
+			return String(value ?? "")
+				.split(/\r?\n/)
 				.map((entry) => entry.trim())
 				.filter((entry) => entry !== "");
 		}
@@ -302,7 +298,7 @@ window.__ModuleLoader__.load({
 			return (Array.isArray(value) ? value : [])
 				.map((entry) => String(entry ?? "").trim())
 				.filter((entry) => entry !== "")
-				.join(" ");
+				.join("\n");
 		}
 
 		function resumeButtonLabel(t, busy, busyAction, count) {
@@ -399,6 +395,7 @@ window.__ModuleLoader__.load({
 			".dpb-settings{display:flex;flex-direction:column;gap:12px;padding:6px 4px 8px}",
 			".dpb-field{display:flex;flex-direction:column;gap:5px}",
 			".dpb-field-label{font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary,#e8eaed)}",
+			".dpb-field textarea{width:100%;box-sizing:border-box;padding:8px 9px;border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.16));border-radius:8px;background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.04));color:var(--dsw-alias-label-primary,#e8eaed);font:inherit;font-size:12px;line-height:18px;resize:vertical;min-height:64px}",
 			".dpb-field input[type=\"text\"]{width:100%;box-sizing:border-box;padding:8px 9px;border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.16));border-radius:8px;background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.04));color:var(--dsw-alias-label-primary,#e8eaed);font:inherit;font-size:12px;line-height:18px}",
 			".dpb-field input[type=\"text\"]:focus{outline:2px solid var(--dsw-alias-state-business-primary,#4c8dff);outline-offset:0;border-color:transparent}",
 			".dpb-field-hint{font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary,#8b8f95)}",
@@ -1280,6 +1277,15 @@ window.__ModuleLoader__.load({
 				setSettingsError(null);
 				const parseLines = (value) => splitKeywordLines(value);
 				try {
+					for (const pattern of [...parseLines(settingsDraft.keywords), ...parseLines(settingsDraft.excludeKeywords)]) {
+						try {
+							new RegExp(pattern);
+						} catch {
+							setSettingsError(t("invalidRegex", { pattern }));
+							setSettingsBusy(false);
+							return;
+						}
+					}
 					const data = await request(`${API}/config`, {
 						method: "POST",
 						headers: { "content-type": "application/json" },
@@ -1397,8 +1403,8 @@ window.__ModuleLoader__.load({
 					"div",
 					{ className: "dpb-field" },
 					h("label", { className: "dpb-field-label" }, t("keywords")),
-					h("input", {
-						type: "text",
+					h("textarea", {
+						rows: 4,
 						value: settingsDraft.keywords,
 						placeholder: settingsDefaults.keywords || t("defaultKeywords"),
 						disabled: settingsBusy,
@@ -1410,8 +1416,8 @@ window.__ModuleLoader__.load({
 					"div",
 					{ className: "dpb-field" },
 					h("label", { className: "dpb-field-label" }, t("excludeKeywords")),
-					h("input", {
-						type: "text",
+					h("textarea", {
+						rows: 3,
 						value: settingsDraft.excludeKeywords,
 						placeholder: settingsDefaults.excludeKeywords || "—",
 						disabled: settingsBusy,
