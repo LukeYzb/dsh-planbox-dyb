@@ -44,6 +44,7 @@ import {
   restartFollowupIn,
   restartNeededIn,
   registerRoutes,
+  restorePendingRestart,
   renameWithRetry,
   resumeSelected,
   rewindRanges,
@@ -1626,6 +1627,34 @@ test('turning auto-restart off keeps the scan cache', () => {
   store.saveConfig({ autoResume: false });
   assert.notEqual(store.scanCache, null, '关开关不该触发全量重扫');
   assert.equal(store.config().autoResume, false);
+});
+
+test('restorePendingRestart reschedules, ticks or refunds', () => {
+  const store = tempStore();
+  const autoRun = path.join(store.dataDir, 'auto-run.json');
+
+  fs.writeFileSync(autoRun, JSON.stringify({ restartAt: 50_000 }), 'utf8');
+  let scheduled = 0;
+  assert.equal(
+    restorePendingRestart(store, { now: 10_000, scheduleDeadline: (at) => { scheduled = at; } }),
+    'rescheduled',
+  );
+  assert.equal(scheduled, 50_000);
+
+  fs.writeFileSync(autoRun, JSON.stringify({ restartAt: 5_000 }), 'utf8');
+  let ticks = 0;
+  assert.equal(
+    restorePendingRestart(store, { now: 10_000, scheduleTick: () => { ticks += 1; } }),
+    'expired',
+  );
+  assert.equal(ticks, 1);
+
+  fs.writeFileSync(autoRun, JSON.stringify({ restartPermissionSeqs: { s1: 3 } }), 'utf8');
+  assert.equal(restorePendingRestart(store), 'refunded');
+  assert.deepEqual(JSON.parse(fs.readFileSync(autoRun, 'utf8')).restartPermissionSeqs, {});
+
+  fs.writeFileSync(autoRun, JSON.stringify({}), 'utf8');
+  assert.equal(restorePendingRestart(store), 'idle');
 });
 
 test('a locked queue file is never overwritten by add()', () => {
