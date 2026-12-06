@@ -332,6 +332,18 @@ test('resolveConversationRoot waits then falls back to the conversation scroller
   assert.equal(resolve('', 0, withoutScoped), withoutScoped, '无 sessionId 时用 document');
 });
 
+test('only turning auto-restart on asks for confirmation', () => {
+  const { module } = loadClientModule();
+  const action = module.__test?.limitAction;
+  assert.equal(typeof action, 'function');
+  assert.equal(action(0, 1), 'confirm', '0 → 1 是开启，需要确认');
+  assert.equal(action(1, 2), 'apply', '已开启时调大不打扰');
+  assert.equal(action(3, 2), 'apply', '调小也不打扰');
+  assert.equal(action(1, 0), 'off', '减到 0 直接关');
+  assert.equal(action(10, 11), 'max', '超过 10 给提示');
+  assert.equal(action(2, 2), 'noop');
+});
+
 test('tail add shows a done state and the countdown banner is aria-quiet', () => {
   const source = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8');
   assert.match(source, /setState\("done"\)/, '加入成功要有 done 态');
