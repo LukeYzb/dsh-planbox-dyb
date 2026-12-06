@@ -492,6 +492,26 @@ test('auto restart uses a one-shot budget per user message', async () => {
   assert.equal(again.action, 'countdown', '用户继续对话后额度刷新');
 });
 
+test('legacy permission seqs migrate to a spent budget', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  fs.writeFileSync(
+    autoPath(store),
+    JSON.stringify({ restartPermissionSeqs: { 'session-old': 99 } }),
+    'utf8',
+  );
+  const items = [{ id: 'scan:migrate', source: 'scan', sessionId: 'migrate', updatedAt: 1 }];
+  const result = await autoRestartTick({}, store, {
+    now: 10_000_000,
+    listed: { items: [{ sessionId: 'migrate', running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    noticeMs: 60_000,
+    exit: () => {},
+  });
+  assert.equal(result.action, 'user-limit', '旧授权记录应视为本轮额度已用');
+});
+
 test('a deadline tick still restarts after the budget was spent', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });

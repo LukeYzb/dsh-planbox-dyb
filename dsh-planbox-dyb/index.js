@@ -1927,7 +1927,19 @@ function autoRunPath(store) {
 
 function readAutoRun(store) {
   const value = readJson(autoRunPath(store), null);
-  return value !== null && typeof value === 'object' ? value : {};
+  if (value === null || typeof value !== 'object') return {};
+  // 旧版本用「授权 seq」记录额度：有记录说明当时已经占用过一次重启，
+  // 迁移成 restartBudgetUsed，避免升级后的第一轮又立即重启。
+  if (value.restartPermissionSeqs !== undefined) {
+    if (value.restartBudgetUsed === undefined) {
+      value.restartBudgetUsed =
+        value.restartPermissionSeqs !== null &&
+        typeof value.restartPermissionSeqs === 'object' &&
+        Object.keys(value.restartPermissionSeqs).length > 0;
+    }
+    delete value.restartPermissionSeqs;
+  }
+  return value;
 }
 
 function writeAutoRun(store, value) {
