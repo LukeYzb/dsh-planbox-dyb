@@ -332,16 +332,12 @@ test('resolveConversationRoot waits then falls back to the conversation scroller
   assert.equal(resolve('', 0, withoutScoped), withoutScoped, '无 sessionId 时用 document');
 });
 
-test('only turning auto-restart on asks for confirmation', () => {
-  const { module } = loadClientModule();
-  const action = module.__test?.limitAction;
-  assert.equal(typeof action, 'function');
-  assert.equal(action(0, 1), 'confirm', '0 → 1 是开启，需要确认');
-  assert.equal(action(1, 2), 'apply', '已开启时调大不打扰');
-  assert.equal(action(3, 2), 'apply', '调小也不打扰');
-  assert.equal(action(1, 0), 'off', '减到 0 直接关');
-  assert.equal(action(10, 11), 'max', '超过 10 给提示');
-  assert.equal(action(2, 2), 'noop');
+test('the header shows a help button instead of a restart counter', () => {
+  const source = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8');
+  assert.equal(source.includes('dpb-limit-btn'), false, '次数步进器已移除');
+  assert.match(source, /className: "dpb-help-btn"/, '应有带圈问号按钮');
+  assert.match(source, /autoRestartHelpText/, '点开后应有说明文案');
+  assert.match(source, /允许重启/, '说明里要提到授权短语');
 });
 
 test('tail add shows a done state and the countdown banner is aria-quiet', () => {
@@ -970,7 +966,6 @@ test('panel renders the numeric auto-restart selector', () => {
     onDismissAll() {},
     onUndo() {},
     onToggleAutoResume() {},
-    onSetAutoRestartLimit() {},
   };
   const findAll = (node, className, found = []) => {
     if (node === null || node === undefined) return found;
@@ -985,24 +980,14 @@ test('panel renders the numeric auto-restart selector', () => {
   };
   const tree = Panel({
     ...base,
-    auto: { autoResume: true, autoRestartLimit: 3, idleMinutes: 10, supervisor: true, pendingRestart: false, restartBlocked: false },
+    auto: { autoResume: true, idleMinutes: 10, supervisor: true, pendingRestart: false, restartBlocked: false },
   });
-  // 不再用原生 select（Electron 里弹层会渲染成一块白色竖条），改用 −/×N/+ 步进器。
-  const values = findAll(tree, 'dpb-limit-value');
-  assert.equal(values.length, 1);
-  assert.equal(values[0].children[0], '×3');
-  const buttons = findAll(tree, 'dpb-limit-btn');
-  assert.equal(buttons.length, 2, '减少 / 增加两个按钮');
-  assert.ok(buttons.every((button) => typeof button.props.onClick === 'function'));
-  assert.equal(findAll(tree, 'dpb-limit-select').length, 0, '不应再有原生下拉');
-  assert.ok(buttons.every((button) => button.props.disabled !== true), '最大值不再靠 disabled 静默失效');
-  assert.match(fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8'), /autoRestartLimitMax/);
-
-  const offTree = Panel({
-    ...base,
-    auto: { autoResume: false, autoRestartLimit: 0, idleMinutes: 10, supervisor: true, pendingRestart: false, restartBlocked: false },
-  });
-  assert.equal(findAll(offTree, 'dpb-limit-value')[0].children[0], '×0');
+  // 次数设置已下线：标题栏只留一个带圈问号，点开说明「消息末尾写允许重启」。
+  const help = findAll(tree, 'dpb-help-btn');
+  assert.equal(help.length, 1, '应有且仅有一个问号按钮');
+  assert.equal(typeof help[0].props.onClick, 'function');
+  assert.equal(findAll(tree, 'dpb-help-pop').length, 0, '默认不展开说明');
+  assert.equal(findAll(tree, 'dpb-limit-value').length, 0, '不再显示次数');
 });
 test('panel shows a conflict banner when another resume plugin is installed', () => {
   const module = loadForRender(source);
