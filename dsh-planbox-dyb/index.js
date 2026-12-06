@@ -142,7 +142,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   autoResume: false,
   idleMinutes: 0,
   injectPolicy: true,
-  scanAssistant: false,
+  scanAssistant: true,
   autoRestartModelTasks: false,
 });
 
@@ -212,7 +212,7 @@ export function normalizeConfig(input = {}) {
       customExcludes.length > 0
         ? normalizeWords(customExcludes).slice(0, CONFIG_LIMIT)
         : [...DEFAULT_CONFIG.excludeKeywords],
-    scanAssistant: input?.scanAssistant === true,
+    scanAssistant: input?.scanAssistant !== false,
     autoRestartModelTasks: input?.autoRestartModelTasks === true,
   };
 }
@@ -1201,6 +1201,7 @@ function detectCandidate(summary, tail, turn, options) {
     summary.running !== true &&
     restartWindow &&
     options.scanAssistant === true &&
+    Number(tail.lastAssistantAt ?? 0) > Number(options.assistantSince ?? 0) &&
     (restartNeededIn(tail.lastAssistantText) || restartFollowupIn(tail.lastAssistantText))
   ) {
     return {
@@ -1386,6 +1387,7 @@ export async function scanCandidates(ctx, store, options = {}) {
               keywords: keywordConfig.keywords,
               excludeKeywords: keywordConfig.excludeKeywords,
               scanAssistant: keywordConfig.scanAssistant === true,
+              assistantSince: Number(options.assistantSince ?? bootStartedAt(PROCESS_BOOT_ID)),
             },
           );
           settled[index] = item;
@@ -1562,6 +1564,7 @@ async function itemsForIds(ctx, store, ids, options = {}) {
         keywords: keywordConfig.keywords,
         excludeKeywords: keywordConfig.excludeKeywords,
         scanAssistant: keywordConfig.scanAssistant === true,
+        assistantSince: bootStartedAt(PROCESS_BOOT_ID),
       });
       // 只接受与请求 id 完全一致的条目：避免请求 abnormal:x 却恢复了 scan:x。
       if (item !== null && item.id === id) selected.push(item);
@@ -1793,6 +1796,12 @@ export async function resumeSelected(ctx, store, options = {}) {
 
 /** 本进程的启动标识；缓存在 globalThis 上，热重载重新求值也保持不变。 */
 const BOOT_ID_KEY = Symbol.for('dsh-planbox-dyb:boot-id');
+/** 从 `${pid}:${启动毫秒}` 取启动毫秒；无效返回 0。 */
+export function bootStartedAt(bootId) {
+  const ms = Number(String(bootId ?? '').split(':')[1]);
+  return Number.isFinite(ms) && ms > 0 ? ms : 0;
+}
+
 export const PROCESS_BOOT_ID =
   globalThis[BOOT_ID_KEY] ??
   (globalThis[BOOT_ID_KEY] = `${process.pid}:${Math.round(performance.timeOrigin)}`);
@@ -2404,6 +2413,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
   // 否则两边抢同一批任务（实测会出现「倒计时被续跑写回抹掉、确认卡却仍能触发重启」）。
   if (autoBootInFlight !== null) return { action: 'boot-in-flight' };
   const now = Number(options.now ?? Date.now());
+  const bootId = options.bootId ?? PROCESS_BOOT_ID;
   const state = readAutoRun(store);
   if (typeof state.pendingFingerprint === 'string' && state.pendingFingerprint !== '') {
     return { action: 'pending' };
@@ -2538,6 +2548,11 @@ async function autoRestartTickInner(ctx, store, options = {}) {
       });
     }
     return { action: 'restart-budget', restarts: recentRestarts.length };
+  }
+  // 每个进程最多自动重启一次：扫描到助手消息后也不会自我循环。
+  if (state.restartedBootId === (options.bootId ?? PROCESS_BOOT_ID)) {
+    clearRestartWindow(store, state);
+    return { action: 'once-used' };
   }
   // 桌面版不看 appExit：到点后交给客户端调 dshDesktop.restartHarness()。
   if (!desktopHostDetected() && typeof exit !== 'function') {
@@ -2701,6 +2716,7 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
       requestedFingerprint: '',
       desktopBridge: Date.now(),
       restartBlocked: false,
+      restartedBootId: options.bootId ?? PROCESS_BOOT_ID,
       autoRestarts: pushAutoRestart(state, fingerprint, 'desktop'),
     });
     return { action: 'desktop-bridge', fingerprint };
@@ -2740,6 +2756,7 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
     pendingFingerprint: fingerprint,
     attemptFingerprint: fingerprint,
     restartBlocked: false,
+    restartedBootId: options.bootId ?? PROCESS_BOOT_ID,
     autoRestarts: pushAutoRestart(state, fingerprint, supervisor ? 'supervisor' : 'builtin'),
   });
   exit(supervisor ? 75 : 0);
