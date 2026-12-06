@@ -1869,6 +1869,18 @@ test('planbox_list lists model-registered tasks under 发现', async () => {
   assert.doesNotMatch(text, /【手动】/);
 });
 
+test('turning auto-restart off keeps the scan cache, keyword edits do not', () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true, autoRestartLimit: 3 });
+  store.scanCache = { at: 1, value: { items: [], scannedAt: 1 } };
+  store.saveConfig({ autoRestartLimit: 0 });
+  assert.notEqual(store.scanCache, null, '关开关/改次数不该触发全量重扫');
+
+  store.scanCache = { at: 1, value: { items: [], scannedAt: 1 } };
+  store.saveConfig({ keywords: ['回来检查'] });
+  assert.equal(store.scanCache, null, '改关键词仍要丢缓存');
+});
+
 test('a locked queue file is never overwritten by add()', () => {
   const store = tempStore();
   store.add({ source: 'queue', origin: 'manual', sessionId: 'lock-1', title: 'A', anchor: { turn: 1, seq: 1 } });

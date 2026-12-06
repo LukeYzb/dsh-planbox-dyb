@@ -826,7 +826,13 @@ export function createStore(options = {}) {
       const next = normalizeConfig(merged);
       writeJsonAtomic(configFile, { version: CONFIG_VERSION, ...next });
       if (next.autoResume !== true) clearRestartState(store);
-      store.invalidateScan();
+      // 只有影响扫描结果的字段才需要丢缓存；开关/次数/注入策略不改变扫描内容，
+      // 每次调都清缓存会让下一次面板刷新触发全量扫描（关开关会明显卡一下）。
+      const scanChanged =
+        patch.keywords !== undefined ||
+        patch.excludeKeywords !== undefined ||
+        patch.scanAssistant !== undefined;
+      if (scanChanged) store.invalidateScan();
       return next;
     },
 
