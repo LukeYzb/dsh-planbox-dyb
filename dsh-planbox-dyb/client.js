@@ -44,6 +44,7 @@ window.__ModuleLoader__.load({
 			autoResumeFailed: "切换自动继续失败：{message}",
 			autoConflict: "检测到其他续跑插件（{plugins}），自动继续已停用，避免重复续跑",
 			autoRestartCountdown: "将在 {time} 后重启 DSH",
+			autoRestartBannerLabel: "计划任务：DSH 将自动重启，可立即重启或暂缓",
 			autoRestartNow: "立即重启",
 			autoRestartCancel: "暂缓",
 			autoFailureHint: "自动续跑失败：{message}。请手动处理，确认后不再自动重试。",
@@ -149,6 +150,7 @@ window.__ModuleLoader__.load({
 			autoResumeFailed: "Could not toggle auto-continue: {message}",
 			autoConflict: "Another resume plugin is installed ({plugins}); auto-continue stays off to avoid duplicate resumes.",
 			autoRestartCountdown: "DSH restarts in {time}",
+			autoRestartBannerLabel: "PlanBox: DSH will restart automatically; restart now or defer",
 			autoRestartNow: "Restart now",
 			autoRestartCancel: "Postpone",
 			autoFailureHint: "Auto-resume failed: {message}. Please handle it manually; after you confirm, it will not retry automatically.",
@@ -436,6 +438,7 @@ window.__ModuleLoader__.load({
 			".dpb-banner{margin:0 12px 8px;padding:7px 9px;border-radius:8px;background:rgba(255,170,0,.12);color:var(--dsw-alias-label-secondary,#b6bac0);font-size:11.5px;line-height:17px}",
 			".dpb-topbanner{position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:2147483000;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;background:rgba(198,40,40,.94);color:#fff;font-size:13px;line-height:18px;box-shadow:0 10px 30px rgba(0,0,0,.4);-webkit-app-region:no-drag;pointer-events:auto}",
 			".dpb-topbanner-text{font-weight:600;white-space:nowrap}",
+			".dpb-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}",
 			".dpb-topbanner-btn{height:30px;min-width:58px;padding:0 14px;border:1px solid rgba(255,255,255,.6);border-radius:8px;background:rgba(255,255,255,.18);color:#fff;font:inherit;font-size:12.5px;cursor:pointer;-webkit-app-region:no-drag;pointer-events:auto}",
 			".dpb-topbanner-btn:hover:not(:disabled){background:rgba(255,255,255,.3)}",
 			".dpb-topbanner-btn:disabled{opacity:.55;cursor:default}",
@@ -2412,7 +2415,11 @@ window.__ModuleLoader__.load({
 						}),
 					});
 					window.dispatchEvent(new CustomEvent("dsh-planbox-dyb:changed"));
-					setState("idle");
+					// 成功要给可见反馈：先显示「已加入」，2.5 秒后回落（0.9.0 曾直接回 idle，用户以为没生效）。
+					setState("done");
+					window.dispatchEvent(new CustomEvent("dsh-planbox-dyb:added"));
+					window.clearTimeout(timer.current);
+					timer.current = window.setTimeout(() => setState("idle"), 2500);
 					return;
 				} catch (cause) {
 					setState("error");
@@ -2426,7 +2433,9 @@ window.__ModuleLoader__.load({
 					? t("adding")
 					: state === "error"
 						? t("addFailed")
-						: t("addPending");
+						: state === "done"
+							? t("added")
+							: t("addPending");
 
 			return h(
 				"div",
@@ -2568,12 +2577,15 @@ window.__ModuleLoader__.load({
 
 			return h(
 				"div",
-				{ className: "dpb-topbanner", role: "alert", "aria-live": "assertive" },
+				// 倒计时文本每秒更新：不能让读屏跟着每秒播报，文字节点设 aria-hidden，
+				// 另放一段不变的 role=status 说明。
+				{ className: "dpb-topbanner" },
 				h(
 					"span",
-					{ className: "dpb-topbanner-text" },
+					{ className: "dpb-topbanner-text", "aria-hidden": "true" },
 					restartAt > 0 ? t("autoRestartCountdown", { time: formatCountdown(seconds) }) : t("autoRestarting"),
 				),
+				h("span", { className: "dpb-sr-only", role: "status" }, t("autoRestartBannerLabel")),
 				h(
 					"button",
 					{ type: "button", className: "dpb-topbanner-btn", disabled: busy, onClick: restart },

@@ -5,7 +5,7 @@
 ## 分支同步
 
 ```bash
-# 当前开发/验证分支
+# 唯一长期分支（开发/验证/发布同一条线）
 git fetch origin
 git switch main
 git pull --ff-only
@@ -22,8 +22,8 @@ git push origin main
 
 - 插件：`dsh-planbox-dyb` 0.9.0（`main`；npm latest 仍为 0.8.7；MIT）
 - 分支：只保留 `main`（开发/验证/发布同一条线）；旧分支已删除，历史在 `archive/*` tag
-- 验证环境：宿主 151 通过（2 项 POSIX 权限测试按平台跳过）、客户端 41 通过、生命周期 30 + 4 通过；macOS 已跑通
-- 测试：`npm test`（宿主 149、客户端 41、生命周期 30 + 4，共 226）
+- 验证环境：宿主 153 通过（2 项 POSIX 权限测试按平台跳过）、客户端 42 通过、生命周期 33 + 4 通过；macOS 已跑通
+- 测试：`npm test`（宿主 151 通过 + 2 跳过、客户端 42、生命周期 33 + 4，共 232）
 - 干净 profile：0.8.7 npm 安装与截图资源已验证；0.9.0 发布后复验
 - 未包含：`node_modules`、`~/.dsh/profiles`、`~/.dsh/planbox` 数据、会话日志
 
@@ -73,5 +73,5 @@ dsh --profile web --dump-config | grep planbox-dyb
 - 单次最多扫最近 80 个会话，异常中断默认只回溯 7 天（`DSH_PLANBOX_ABNORMAL_DAYS` 可调）；
 - 可与自动续跑类插件共存；已被自动续跑的异常项会从列表消失/恢复时跳过，不会重复发。
 - 浏览器接口复用 DSH 鉴权：无 token 请求返回 401；端口对外暴露时 `/api/planbox/resume` 仍是可写入口，不能裸露公网；
-- 系统提示全局注入 `planbox-dyb:policy`，公共发布前建议做成可配置关闭。
+- 系统提示默认注入 `planbox-dyb:policy`，可用 `config.json` 的 `injectPolicy` 关闭（重启生效，暂无 UI 开关）。
 - 剩余任务与验收命令：见 `docs/REMAINING.md`（随仓库同步）

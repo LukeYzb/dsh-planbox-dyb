@@ -1852,13 +1852,63 @@ test('planbox_list lists model-registered tasks under 发现', async () => {
 
   const tools = createToolDefinitions(ctx, store);
   const list = tools.find((tool) => tool.name === 'planbox_list');
-  const value = await list.execute({});
+  const value = await list.execute({}, { agent: { session: { id: 'm1' } } });
   assert.equal(value.count, 1);
 
   const text = list.output.render({}, value)[0].text;
   assert.match(text, /【发现】/);
   assert.match(text, /模型登记会话/);
   assert.doesNotMatch(text, /【手动】/);
+});
+
+test('a locked queue file is never overwritten by add()', () => {
+  const store = tempStore();
+  store.add({ source: 'queue', origin: 'manual', sessionId: 'lock-1', title: 'A', anchor: { turn: 1, seq: 1 } });
+  const file = path.join(store.dataDir, 'pending.json');
+  const before = fs.readFileSync(file, 'utf8');
+  const original = fs.readFileSync;
+  fs.readFileSync = function readFileSync(target, ...rest) {
+    if (String(target) === file) {
+      const error = new Error('locked');
+      error.code = 'EPERM';
+      throw error;
+    }
+    return original.call(fs, target, ...rest);
+  };
+  try {
+    assert.throws(
+      () => store.add({ source: 'queue', origin: 'manual', sessionId: 'lock-2', title: 'B', anchor: { turn: 1, seq: 1 } }),
+      /locked/,
+    );
+  } finally {
+    fs.readFileSync = original;
+  }
+  assert.equal(original.call(fs, file, 'utf8'), before, '读不到队列时不能写回空列表');
+});
+
+test('planbox_list never returns another session\'s task content', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'a1', updatedAt: 7_000, blank: false, running: false, projections: { values: { title: '会话 A' } } },
+      { sessionId: 'b1', updatedAt: 7_000, blank: false, running: false, projections: { values: { title: '会话 B' } } },
+    ],
+    events: {
+      a1: [userEvent('A 的任务')],
+      b1: [userEvent('B 的机密任务')],
+    },
+  });
+  const store = tempStore();
+  deferTask(store, { sessionId: 'a1', title: 'A 的登记', prompt: 'A 的内容', origin: 'model' });
+  deferTask(store, { sessionId: 'b1', title: 'B 的登记', prompt: 'B 的机密内容', origin: 'model' });
+
+  const list = createToolDefinitions(ctx, store).find((tool) => tool.name === 'planbox_list');
+  const mine = await list.execute({}, { agent: { session: { id: 'a1' } } });
+  assert.equal(mine.count, 1);
+  assert.equal(mine.items[0].sessionId, 'a1');
+  assert.doesNotMatch(JSON.stringify(mine), /机密/);
+
+  const anonymous = await list.execute({}, {});
+  assert.equal(anonymous.count, 0, '拿不到会话 id 时应 fail closed');
 });
 
 

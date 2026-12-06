@@ -332,6 +332,15 @@ test('resolveConversationRoot waits then falls back to the conversation scroller
   assert.equal(resolve('', 0, withoutScoped), withoutScoped, '无 sessionId 时用 document');
 });
 
+test('tail add shows a done state and the countdown banner is aria-quiet', () => {
+  const source = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8');
+  assert.match(source, /setState\("done"\)/, '加入成功要有 done 态');
+  assert.match(source, /state === "done"[\s\S]{0,40}?t\("added"\)/, 'done 态要显示「已加入」');
+  assert.doesNotMatch(source, /role: "alert", "aria-live": "assertive"/, '倒计时每秒更新不能走 assertive');
+  assert.match(source, /"aria-hidden": "true"/, '倒计时文字要对读屏隐藏');
+  assert.match(source, /autoRestartBannerLabel/, '另给一段不变的读屏说明');
+});
+
 test('stale tabs are only closed on the web client, never in Desktop', () => {
   const { module } = loadClientModule();
   const shouldClose = module.__test?.shouldCloseStaleTab;
