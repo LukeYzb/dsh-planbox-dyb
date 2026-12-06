@@ -332,12 +332,11 @@ test('resolveConversationRoot waits then falls back to the conversation scroller
   assert.equal(resolve('', 0, withoutScoped), withoutScoped, '无 sessionId 时用 document');
 });
 
-test('the header shows a help button instead of a restart counter', () => {
+test('the header shows an auto-restart switch', () => {
   const source = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8');
-  assert.equal(source.includes('dpb-limit-btn'), false, '次数步进器已移除');
-  assert.match(source, /className: "dpb-help-btn"/, '应有带圈问号按钮');
-  assert.match(source, /autoRestartHelpText/, '点开后应有说明文案');
-  assert.match(source, /允许重启/, '说明里要提到授权短语');
+  assert.match(source, /className: "dpb-switch"/, '标题栏应有开关');
+  assert.match(source, /role: "switch"/);
+  assert.equal(source.includes('dpb-help-btn'), false, '问号说明已移除');
 });
 
 test('tail add shows a done state and the countdown banner is aria-quiet', () => {
@@ -973,11 +972,12 @@ test('panel renders the numeric auto-restart selector', () => {
     ...base,
     auto: { autoResume: true, idleMinutes: 10, supervisor: true, pendingRestart: false, restartBlocked: false },
   });
-  // 次数设置已下线：标题栏只留一个带圈问号，点开说明「消息末尾写允许重启」。
-  const help = findAll(tree, 'dpb-help-btn');
-  assert.equal(help.length, 1, '应有且仅有一个问号按钮');
-  assert.equal(typeof help[0].props.onClick, 'function');
-  assert.equal(findAll(tree, 'dpb-help-pop').length, 0, '默认不展开说明');
+  // 标题栏只留一个自动重启开关。
+  const switches = findAll(tree, 'dpb-switch');
+  assert.equal(switches.length, 1, '应有且仅有一个开关');
+  assert.equal(switches[0].props.role, 'switch');
+  assert.equal(switches[0].props['aria-checked'], 'true');
+  assert.equal(typeof switches[0].props.onClick, 'function');
   assert.equal(findAll(tree, 'dpb-limit-value').length, 0, '不再显示次数');
 });
 test('panel shows a conflict banner when another resume plugin is installed', () => {

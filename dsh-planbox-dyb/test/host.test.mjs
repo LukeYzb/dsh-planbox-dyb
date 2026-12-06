@@ -11,7 +11,7 @@ import {
   abnormalWindowMs,
   anchorOf,
   autoNoticeVisible,
-  hasRestartPermission,
+  resetRestartBudget,
   autoResumeOnBoot,
   autoRestartTick,
   classifyAnchors,
@@ -1648,10 +1648,6 @@ test('restorePendingRestart reschedules, ticks or refunds', () => {
     'expired',
   );
   assert.equal(ticks, 1);
-
-  fs.writeFileSync(autoRun, JSON.stringify({ restartPermissionSeqs: { s1: 3 } }), 'utf8');
-  assert.equal(restorePendingRestart(store), 'refunded');
-  assert.deepEqual(JSON.parse(fs.readFileSync(autoRun, 'utf8')).restartPermissionSeqs, {});
 
   fs.writeFileSync(autoRun, JSON.stringify({}), 'utf8');
   assert.equal(restorePendingRestart(store), 'idle');
@@ -3720,13 +3716,7 @@ test('legacy default keyword list migrates to condensed regexes', () => {
   assert.deepEqual(custom.keywords, ['自定义词'], '自定义词不能被迁移覆盖');
 });
 
-test('restart permission accepts English and rejects negation', () => {
-  assert.equal(hasRestartPermission('允许重启'), true);
-  assert.equal(hasRestartPermission('allow restart'), true);
-  assert.equal(hasRestartPermission('ALLOW RESTART.'), true);
-  assert.equal(hasRestartPermission('不允许重启'), false);
-  assert.equal(hasRestartPermission('do not allow restart'), false);
-});
+
 
 test('auto restart leaves a restarting notice in the session', async () => {
   const store = tempStore();
@@ -3774,25 +3764,7 @@ test('auto restart leaves a restarting notice in the session', async () => {
 });
 
 
-test('restart authorization fails closed when events cannot be read', async () => {
-  const store = tempStore();
-  store.saveConfig({ autoResume: true });
-  const items = [{ id: 'scan:deny', source: 'scan', sessionId: 'deny', updatedAt: 1, anchor: { seq: 1 } }];
-  const ctx = { sessionController: { async list() { return { items: [] }; } } };
-  const exits = [];
-  const result = await autoRestartTick(ctx, store, {
-    now: 10_000_000,
-    bootId: 'boot-deny',
-    listed: { items: [{ running: false, updatedAt: 1 }] },
-    pending: { items },
-    resumable: items,
-    noticeMs: 0,
-    exit: (code) => exits.push(code),
-    spawnRelaunch: () => true,
-  });
-  assert.equal(result.action, 'no-permission');
-  assert.deepEqual(exits, []);
-});
+
 
 test('keyword regexes are capped in length', () => {
   const long = 'a'.repeat(500);

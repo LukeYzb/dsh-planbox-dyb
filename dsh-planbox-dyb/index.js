@@ -1874,76 +1874,6 @@ const BRIDGE_STALE_MS = 5 * 60 * 1000;
 /** 重启历史只保留最近 30 分钟，用于面板与排查；不再作为限次总闸。 */
 const AUTO_RESTART_BUDGET_MS = 30 * 60 * 1000;
 
-/** 用户消息末尾写这句话，才授权一次自动重启。 */
-export const RESTART_PERMISSION_TEXT = '允许重启';
-export const RESTART_PERMISSION_TEXT_EN = 'allow restart';
-const RESTART_PERMISSION_PATTERN = /(?:允许重启|allow restart)[\s。.!！?？]*$/i;
-
-/**
- * 文本末尾是否写了「允许重启」。
- * @param {unknown} text - 消息文本。
- * @returns {boolean} 是否授权。
- */
-export function hasRestartPermission(text) {
-  const value = typeof text === 'string' ? text.trim() : '';
-  if (!RESTART_PERMISSION_PATTERN.test(value)) return false;
-  // 否定写法不算授权：不允许重启 / do not allow restart。
-  return !/(?:不|别|勿|未|无需|不用)\s*允许重启[\s。.!！?？]*$/i.test(value) &&
-    !/(?:do not|don't|not|never)\s+allow restart[\s.!?]*$/i.test(value);
-}
-
-/**
- * 读取待续会话的最后一条真实用户消息，判断是否授权重启。
- * 读不到会话（旧宿主/测试）时不拦截，保持原行为。
- * @param {object} ctx - 宿主上下文。
- * @param {ReturnType<typeof createStore>} store - 持久存储。
- * @param {object[]} items - 待续条目。
- * @returns {Promise<{checked: boolean, seqs: Record<string, number>}>} 授权结果。
- */
-async function checkRestartPermission(ctx, store, items) {
-  const controller = ctx?.sessionController;
-  if (typeof controller?.events !== 'function') {
-    // 宿主有 controller 却读不到 events = 生产环境异常，必须 fail closed。
-    // 测试里完全不传 sessionController 时保持旧行为，避免把注入式用例全判死。
-    return controller === undefined || controller === null
-      ? { checked: false, seqs: {} }
-      : { checked: true, seqs: {} };
-  }
-  const state = readAutoRun(store);
-  const consumed =
-    state.restartPermissionSeqs !== null && typeof state.restartPermissionSeqs === 'object'
-      ? state.restartPermissionSeqs
-      : {};
-  const seqs = {};
-  let checked = false;
-  let attempted = 0;
-  for (const item of items) {
-    const sessionId = item?.sessionId;
-    if (typeof sessionId !== 'string' || sessionId === '') continue;
-    try {
-      attempted += 1;
-      const page = await controller.events(
-        { address: { kind: 'session', sessionId }, maxMessages: 30 },
-        withTimeout(undefined, 5_000),
-      );
-      checked = true;
-      const tail = tailMessages(page?.records);
-      const seq = Number(tail.lastRealUserSeq ?? 0) || 0;
-      if (hasRestartPermission(tail.lastRealUserText) && seq > Number(consumed[sessionId] ?? 0)) {
-        seqs[sessionId] = seq;
-      }
-    } catch {
-      /* 单个会话读失败不拦截其它会话 */
-    }
-  }
-  if (attempted > 0 && checked === false) {
-    // 有会话读不出来：宁可这次不重启，也不要绕过授权门。
-    console.warn('[planbox-dyb] 读不到待续会话，本次不自动重启');
-    return { checked: true, seqs: {} };
-  }
-  return { checked, seqs };
-}
-
 /**
  * 当前宿主是不是 DSH Desktop。
  * 桌面版的宿主由 Electron 主进程用 IPC + desktop-auth 启动，
@@ -2127,19 +2057,32 @@ function clearRestartWindow(store, state) {
   const restartAt = Number(state?.restartAt ?? 0);
   const requested = typeof state?.requestedFingerprint === 'string' ? state.requestedFingerprint : '';
   const bridge = Number(state?.desktopBridge ?? 0);
-  const consumed =
-    state?.restartPermissionSeqs !== null && typeof state?.restartPermissionSeqs === 'object'
-      ? Object.keys(state.restartPermissionSeqs)
-      : [];
-  if (restartAt === 0 && requested === '' && bridge === 0 && consumed.length === 0) return;
-  writeAutoRun(store, {
-    ...state,
-    restartAt: 0,
-    requestedFingerprint: '',
-    desktopBridge: 0,
-    // 倒计时被撤＝这次授权没用上，退还，让同一句「允许重启」下次还能放行。
-    restartPermissionSeqs: {},
-  });
+  if (restartAt === 0 && requested === '' && bridge === 0) return;
+  writeAutoRun(store, { ...state, restartAt: 0, requestedFingerprint: '', desktopBridge: 0 });
+}
+
+/**
+ * 只有真实用户输入才算「继续对话」：注入上下文与插件自带前缀都不算。
+ * @param {{type: string, data?: object}} event - 会话事件。
+ * @returns {boolean} 是否真实用户消息。
+ */
+function isRealUserMessage(event) {
+  const source = event?.data?.source;
+  if (source !== undefined && isInjectedSource(source)) return false;
+  const text = textOf(event?.data?.content);
+  return text !== '' && !isAutoPrompt(text);
+}
+
+/**
+ * 用户继续对话：重置本轮的一次性重启额度。
+ * @param {object} store - 持久存储。
+ * @returns {boolean} 是否真的重置了。
+ */
+export function resetRestartBudget(store) {
+  const state = readAutoRun(store);
+  if (state.restartBudgetUsed !== true) return false;
+  writeAutoRun(store, { ...state, restartBudgetUsed: false });
+  return true;
 }
 
 /**
@@ -2257,6 +2200,7 @@ export function settleAdvancedItems(store, items, keep) {
 }
 
 /** 「上次自动重启」只在真的续跑/失败时展示，普通启动不弹假回执。 */
+
 export function autoNoticeVisible(auto) {
   if (auto === null || typeof auto !== 'object') return false;
   const status = String(auto.status ?? '');
@@ -2718,29 +2662,15 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     return { action: 'failed-limit' };
   }
 
-  // 授权门：只有最后一条真实用户消息末尾写了「允许重启」，才允许自动重启。
-  // 已经为同一批任务排好倒计时时不再复查：授权在排倒计时时已消费，
-  // 到点唤醒的这一轮必须放行，否则会把手里的倒计时撤掉。
+  // 每轮用户发言最多自动重启一次：用户继续对话时由 session/event 监听重置。
   const alreadyArmed =
     Number(state.restartAt ?? 0) > 0 && state.requestedFingerprint === fingerprint;
-  const permission = alreadyArmed
-    ? { checked: false, seqs: {} }
-    : await checkRestartPermission(ctx, store, safe);
-  console.log(
-    `[planbox-dyb] permission checked=${permission.checked ? 1 : 0} granted=${Object.keys(permission.seqs).length}${
-      alreadyArmed ? ' armed=1' : ''
-    }`,
-  );
-  if (!alreadyArmed && permission.checked === true) {
-    safe = safe.filter((item) => Number(permission.seqs[item.sessionId] ?? 0) > 0);
-    if (safe.length === 0) {
-      clearRestartWindow(store, state);
-      return { action: 'no-permission' };
-    }
+  if (!alreadyArmed && state.restartBudgetUsed === true) {
+    clearRestartWindow(store, readAutoRun(store));
+    return { action: 'user-limit' };
   }
   const exit = options.exit ?? ctx.get?.('appExit');
-  // 不再有窗口限次/每进程限次：自动重启只由「允许重启」一次性授权放行，
-  // 每句授权最多触发一次（见上面的授权门），续跑成功后不会再次授权。
+  // 不再有窗口限次/每进程限次：只保留「每轮用户发言最多一次」的用户级预算。
   // 桌面版不看 appExit：到点后交给客户端调 dshDesktop.restartHarness()。
   if (!desktopHostDetected() && typeof exit !== 'function') {
     clearRestartWindow(store, state);
@@ -2775,11 +2705,8 @@ async function autoRestartTickInner(ctx, store, options = {}) {
         desktopBridge: 0,
         restartBlocked: false,
         restartItems: (Array.isArray(safe) ? safe : []).map((item) => ({ sessionId: item.sessionId })),
-        // 授权即消费：同一句「允许重启」只放行一次。
-        restartPermissionSeqs: {
-          ...(latest.restartPermissionSeqs ?? {}),
-          ...permission.seqs,
-        },
+        // 本轮用户发言的重启额度已用掉：再要重启需用户继续说一句话。
+        restartBudgetUsed: true,
       });
       armRestartPrompt(ctx, store, fingerprint, safe, { ...options, items: safe });
       scheduleRestartDeadline(ctx, store, { ...options, items: safe }, deadline);
@@ -2834,11 +2761,6 @@ export function restorePendingRestart(store, hooks = {}) {
     }
     hooks.scheduleTick?.();
     return 'expired';
-  }
-  const seqs = pending.restartPermissionSeqs;
-  if (seqs !== null && typeof seqs === 'object' && Object.keys(seqs).length > 0) {
-    writeAutoRun(store, { ...pending, restartPermissionSeqs: {} });
-    return 'refunded';
   }
   return 'idle';
 }
@@ -3860,10 +3782,17 @@ export function apply(ctx) {
     try {
       ctx.effect(
         () =>
-          ctx.on('session/event', (_session, event) => {
-            if (event?.type !== 'turn/end') return;
-            quickTick.schedule();
-          }),
+        ctx.on('session/event', (_session, event) => {
+          if (event?.type === 'user/message') {
+            // 用户继续对话：刷新本轮的一次性重启额度。
+            if (isRealUserMessage(event) && resetRestartBudget(store)) {
+              console.log('[planbox-dyb] 用户继续对话，重置重启额度');
+            }
+            return;
+          }
+          if (event?.type !== 'turn/end') return;
+          quickTick.schedule();
+        }),
         'planbox: tick after turn end',
       );
     } catch (error) {
