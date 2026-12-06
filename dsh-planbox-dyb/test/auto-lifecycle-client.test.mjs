@@ -144,7 +144,7 @@ function renderPanel(module) {
 // 5. 关键词设置（客户端解析与渲染）
 // ---------------------------------------------------------------------------
 
-test('keyword input helpers split commas, 顿号 and newlines and join with 、', () => {
+test('keyword input helpers split commas, 顿号, newlines and spaces', () => {
   const { __test } = loadClientModule();
   const { splitKeywordLines, joinKeywordLines } = __test;
   const nl = String.fromCharCode(10);
@@ -159,7 +159,7 @@ test('keyword input helpers split commas, 顿号 and newlines and join with 、'
   assert.deepEqual(splitKeywordLines(null), []);
   assert.deepEqual(splitKeywordLines(undefined), []);
 
-  assert.equal(joinKeywordLines([' 重启后继续 ', '', '不用重启']), '重启后继续、不用重启');
+  assert.equal(joinKeywordLines([' 重启后继续 ', '', '不用重启']), '重启后继续 不用重启');
   assert.equal(joinKeywordLines(['CUSTOM', '  ']), 'CUSTOM');
   assert.equal(joinKeywordLines([]), '');
   assert.equal(joinKeywordLines(null), '');
