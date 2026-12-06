@@ -220,7 +220,7 @@ test('config routes read, save and return defaults', async () => {
     autoRestartLimit: 0,
     autoRestartModelTasks: false,
     keywords: [...DEFAULT_CONFIG.keywords],
-    excludeKeywords: [],
+    excludeKeywords: [...DEFAULT_CONFIG.excludeKeywords],
   });
 
   const saved = await handler.fetch(
@@ -3670,5 +3670,5 @@ test('keyword config accepts space separated words and defaults', () => {
   assert.deepEqual(parsed.keywords, ['甲', '乙', '丙']);
   assert.deepEqual(parsed.excludeKeywords, ['不用重启', '别继续']);
   assert.deepEqual(normalizeConfig({}).keywords, [...DEFAULT_CONFIG.keywords]);
-  assert.deepEqual(normalizeConfig({}).excludeKeywords, []);
+  assert.deepEqual(normalizeConfig({}).excludeKeywords, [...DEFAULT_CONFIG.excludeKeywords]);
 });

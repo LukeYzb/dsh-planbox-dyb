@@ -1257,22 +1257,10 @@ window.__ModuleLoader__.load({
 					const data = await request(`${API}/config`);
 					const config = data?.config ?? {};
 					const defaults = data?.defaults ?? {};
-					const sameWords = (left, right) =>
-						Array.isArray(left) &&
-						Array.isArray(right) &&
-						left.length === right.length &&
-						left.every(
-							(word, index) =>
-								String(word).toLowerCase() === String(right[index]).toLowerCase(),
-						);
 					setSettingsDraft({
-						// 等于默认词表时留空，由占位符提示默认值，避免重复铺满一行。
-						keywords: sameWords(config.keywords, defaults.keywords)
-							? ""
-							: linesOf(config.keywords),
-						excludeKeywords: sameWords(config.excludeKeywords, defaults.excludeKeywords)
-							? ""
-							: linesOf(config.excludeKeywords),
+						// 默认词直接填进输入框，用户能看到并直接编辑。
+						keywords: linesOf(config.keywords),
+						excludeKeywords: linesOf(config.excludeKeywords),
 					});
 					setSettingsDefaults({
 						keywords: linesOf(defaults.keywords),
@@ -1303,18 +1291,7 @@ window.__ModuleLoader__.load({
 					const config = data?.config ?? {};
 					const nextKeywords = linesOf(config.keywords);
 					const nextExclude = linesOf(config.excludeKeywords);
-					setSettingsDraft({
-						// 保存后等于默认词表时继续留空，由占位符提示，避免又把默认词铺出来。
-						keywords:
-							settingsDefaults.keywords !== "" && nextKeywords === settingsDefaults.keywords
-								? ""
-								: nextKeywords,
-						excludeKeywords:
-							settingsDefaults.excludeKeywords !== "" &&
-							nextExclude === settingsDefaults.excludeKeywords
-								? ""
-								: nextExclude,
-					});
+					setSettingsDraft({ keywords: nextKeywords, excludeKeywords: nextExclude });
 					setSettingsSaved(true);
 					window.clearTimeout(settingsSavedTimer.current);
 					settingsSavedTimer.current = window.setTimeout(() => setSettingsSaved(false), 2000);
