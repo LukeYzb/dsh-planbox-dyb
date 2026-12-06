@@ -126,11 +126,8 @@ const RESTART_FOLLOWUP_PATTERN =
  * 老版本能识别的“等重启后继续”仍然保留，用户可再追加自己的说法。
  */
 const DEFAULT_EXCLUDE_KEYWORDS = Object.freeze([
-  '不(?:需要|用|必)?重启',
-  '无需重启',
-  '(?:不需要|不用|无需|不必|先别|别)(?:继续|验证|复验|检查|测试)',
-  '先别重启',
-  '(?:no need to|do not|don\'t) restart',
+  '(?:不需要|不用|不必|无需|先别|(?<![区分个特性能级类识告派])别)(?:重启|继续|验证|复验|检查|测试)',
+  '(?:no need to|do not|don\'t|without)\\s+(?:restart|resume|continue|verify)',
 ]);
 
 const DEFAULT_KEYWORDS = Object.freeze([
