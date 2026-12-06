@@ -144,30 +144,26 @@ function renderPanel(module) {
 // 5. 关键词设置（客户端解析与渲染）
 // ---------------------------------------------------------------------------
 
-test('keyword input helpers split commas, 顿号, newlines and spaces', () => {
+test('keyword input helpers split one regex per line', () => {
   const { __test } = loadClientModule();
   const { splitKeywordLines, joinKeywordLines } = __test;
   const nl = String.fromCharCode(10);
   const crlf = String.fromCharCode(13) + nl;
 
   assert.deepEqual(
-    splitKeywordLines(` 重启后继续，重启后复验、重启完再继续;resume after restart；继续检查${crlf}${crlf}  `),
-    ['重启后继续', '重启后复验', '重启完再继续', 'resume after restart', '继续检查'],
+    splitKeywordLines(` 甲.*乙${crlf}${crlf} 丙 `),
+    ['甲.*乙', '丙'],
   );
-  assert.deepEqual(splitKeywordLines('a,,b、 、c'), ['a', 'b', 'c']);
+  assert.deepEqual(splitKeywordLines('a，b'), ['a，b'], '逗号不再是分隔符');
   assert.deepEqual(splitKeywordLines(''), []);
   assert.deepEqual(splitKeywordLines(null), []);
   assert.deepEqual(splitKeywordLines(undefined), []);
 
-  assert.equal(joinKeywordLines([' 重启后继续 ', '', '不用重启']), '重启后继续\n不用重启');
+  assert.equal(joinKeywordLines([' 甲 ', '', '丙']), '甲\n丙');
   assert.equal(joinKeywordLines(['CUSTOM', '  ']), 'CUSTOM');
   assert.equal(joinKeywordLines([]), '');
   assert.equal(joinKeywordLines(null), '');
 });
-
-
-
-
 
 // ---------------------------------------------------------------------------
 // 6. 旧标签页关闭
