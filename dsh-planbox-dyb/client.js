@@ -1513,7 +1513,7 @@ window.__ModuleLoader__.load({
 									{ className: "dpb-banner" },
 									t("autoConflict", { plugins: auto.conflictPlugins.join("、") }),
 								)
-							: Number(auto?.restartAt ?? 0) > 0
+							: auto?.autoResume === true && Number(auto?.restartAt ?? 0) > 0
 								? h(
 										"div",
 										{ className: "dpb-banner bad" },
@@ -2000,12 +2000,14 @@ window.__ModuleLoader__.load({
 							body: JSON.stringify({ autoResume: next, costAck: next === true }),
 						});
 						setAuto((state) => ({ ...state, autoResume: data?.config?.autoResume === true }));
+						// 关闭后宿主会清掉倒计时；重新拉一次状态，避免面板继续显示旧倒计时。
+						await load(false);
 					} catch (cause) {
 						setAuto((state) => ({ ...state, autoResume: previous }));
 						setError(t("autoResumeFailed", { message: String(cause?.message ?? cause) }));
 					}
 				},
-				[auto.autoResume, t],
+				[auto.autoResume, load, t],
 			);
 
 			const restartNow = React.useCallback(async () => {

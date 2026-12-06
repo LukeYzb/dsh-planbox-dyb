@@ -117,6 +117,8 @@ function restartOptions(items, extra = {}) {
     resumable: items,
     noticeMs: 0,
     exit: () => {},
+    // 测试绝不能拉起真实重启器：它会写真实 HOME，并用测试 argv 重跑整套用例。
+    spawnRelaunch: () => true,
     ...extra,
   };
 }
@@ -431,6 +433,26 @@ test('supervisor mode exits 75 without spawning while builtin mode spawns and ex
 
 
 
+
+test('restart announcements skip abnormal sessions', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [
+    { id: 'scan:a', source: 'scan', sessionId: 's-scan', updatedAt: 1 },
+    { id: 'abnormal:b', source: 'abnormal', sessionId: 's-abn', updatedAt: 1 },
+  ];
+  const prompted = [];
+  const ctx = {
+    sessionController: {
+      prompt: async (request) => {
+        prompted.push(request.sessionId);
+      },
+    },
+  };
+  const result = await autoRestartTick(ctx, store, restartOptions(items, { exit: () => {} }));
+  assert.equal(result.action, 'restart-builtin');
+  assert.deepEqual(prompted, ['s-scan'], '中断会话不能收到「重启中」，否则会覆盖中断尾巴');
+});
 
 test('a restart announces 重启中 in the target session before exiting', async () => {
   const store = tempStore();

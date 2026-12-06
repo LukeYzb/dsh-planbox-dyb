@@ -88,7 +88,7 @@ Restart DSH and refresh the page.
 4. Click **Fill** to put a continuation suggestion into the composer without sending it. If the composer already has content, PlanBox asks before appending. When the host does not expose the composer, the suggestion is copied to the clipboard and a copied notice is shown.
 5. Click **Restore interrupted** to send `继续` to **every interrupted task currently listed**; delivered records are removed, and completion is not tracked.
 6. **Dismiss** / **Ignore all** both add a persistent undo step (up to 100); use **Undo** in the footer to restore the last one. Ignore-all no longer asks for confirmation.
-7. Click the gear to edit trigger words and exclude words (comma or 、 separated; leave empty for defaults). They are saved to `~/.dsh/planbox/config.json` and apply on the next scan; jump preflight keeps missing sessions in place and falls back to the latest turn when an anchor is gone.
+7. Click the gear to edit include and exclude regexes (one regex per line; leave empty for defaults). They are saved to `~/.dsh/planbox/config.json` and apply on the next scan; jump preflight keeps missing sessions in place and falls back to the latest turn when an anchor is gone.
 
 ### Interface illustration
 
@@ -103,7 +103,7 @@ Synthetic data, not a real session capture.
 ### Panel
 
 - **Manual**: tasks you added with **Add plan task**.
-- **Found**: model-registered tasks, or tasks found by keyword matches in the latest user message. Assistant messages are not scanned by default (`scanAssistant` is off).
+- **Found**: model-registered tasks, or tasks found when the latest real user message matches an include regex and no exclude regex.
 - **Interrupted**: sessions whose previous turn errored or was interrupted.
 
 Tasks from the same session are grouped by turn, oldest to newest. Manual tasks, found tasks, and interrupted tasks are mixed in that order. Recently opened sessions come first.
@@ -120,5 +120,5 @@ Tasks from the same session are grouped by turn, oldest to newest. Manual tasks,
 - 默认向**所有会话**注入 `planbox-dyb:policy` 系统提示，用于约定登记/重启语义；
 - 不需要时可在 `~/.dsh/planbox/config.json` 写入 `"injectPolicy": false`，**重启 DSH 后生效**；
 - 数据仅落本地 `~/.dsh/planbox`（可用 `DSH_PLANBOX_DIR` 覆盖），目录 0700、文件 0600，不访问外部网络；
-- 自动继续默认关闭；开启前会确认可能产生模型调用费用；开启后每轮用户发言最多自动重启一次，继续对话会刷新额度；插件代发的消息带不可见标记，不会被当作用户发言；
+- 自动继续默认关闭；开启前会确认可能产生模型调用费用；开启后只要有「发现 / 中断」任务且空闲，就会起 60 秒倒计时并自动重启续跑；每轮用户发言最多一次，你继续对话会刷新额度；插件代发的消息带不可见标记，不会被当作用户发言；
 - 模型登记的 `planbox_defer` 任务默认只进面板等待人工审核，不会自动重启或自动续跑；把 `config.json` 的 `autoRestartModelTasks` 设为 `true` 后，它们会与系统任务一样参与自动链路。
