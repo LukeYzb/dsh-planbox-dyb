@@ -126,26 +126,16 @@ const RESTART_FOLLOWUP_PATTERN =
  * 老版本能识别的“等重启后继续”仍然保留，用户可再追加自己的说法。
  */
 const DEFAULT_EXCLUDE_KEYWORDS = Object.freeze([
-  '不用重启',
-  '不重启',
+  '不(?:需要|用|必)?重启',
   '无需重启',
-  '不需要重启',
+  '(?:不需要|不用|无需|不必|先别|别)(?:继续|验证|复验|检查|测试)',
   '先别重启',
-  '别重启',
-  'no need to restart',
-  "don't restart",
-  'do not restart',
+  '(?:no need to|do not|don\'t) restart',
 ]);
 
 const DEFAULT_KEYWORDS = Object.freeze([
-  '重启后继续',
-  '重启后复验',
-  '重启后验证',
-  '重启后检查',
-  '重启后测试',
-  '重启后核对',
-  '重启完继续',
-  '重启后再试',
+  '重启后.{0,5}(?:继续|验证|复验|检查|测试|核对)',
+  '必须.{0,10}后重启',
   'resume after restart',
   'continue after restart',
 ]);
@@ -201,9 +191,9 @@ export function normalizeConfig(input = {}) {
   if (input?.autoResume === false) autoRestartLimit = 0;
   if (input?.autoResume === true && autoRestartLimit === 0) autoRestartLimit = 1;
   const splitWords = (value) => {
-    const list = Array.isArray(value) ? value : String(value ?? '').split(/[\s,，、;；]+/);
+    const list = Array.isArray(value) ? value : String(value ?? '').split(/[\r\n]+/);
     return [...new Set(list.map((word) => String(word ?? '').trim()).filter((word) => word !== ''))]
-      .map((word) => word.slice(0, CONFIG_WORD_LIMIT))
+      .map((word) => word.slice(0, 200))
       .slice(0, CONFIG_LIMIT);
   };
   const keywords = splitWords(input?.keywords);
@@ -1178,6 +1168,21 @@ async function queueItemsWithDetails(ctx, store, options = {}) {
  * @param {object} options - 去重记录、时间与锚点等。
  * @returns {object | null} 候选任务或 null。
  */
+/** 逐个正则匹配；单条写错只忽略该条，不影响其余规则。 */
+export function regexListMatches(text, patterns) {
+  const value = String(text ?? '');
+  if (value === '') return false;
+  for (const source of Array.isArray(patterns) ? patterns : []) {
+    if (typeof source !== 'string' || source === '') continue;
+    try {
+      if (new RegExp(source, 'i').test(value)) return true;
+    } catch {
+      /* 忽略无效正则 */
+    }
+  }
+  return false;
+}
+
 function detectCandidate(summary, tail, turn, options) {
   const sessionId = summary?.sessionId;
   if (typeof sessionId !== 'string') return null;
@@ -1221,8 +1226,8 @@ function detectCandidate(summary, tail, turn, options) {
   if (
     realUserText !== '' &&
     !isAutoPrompt(realUserText) &&
-    positiveMarkerIn(realUserText, includes) &&
-    !excludes.some((word) => word !== '' && fuzzyKeywordIn(realUserText, word))
+    regexListMatches(realUserText, includes) &&
+    !regexListMatches(realUserText, excludes)
   ) {
     return {
       id: `scan:${sessionId}`,

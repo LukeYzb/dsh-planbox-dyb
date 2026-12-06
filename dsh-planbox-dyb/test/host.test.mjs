@@ -3636,38 +3636,26 @@ test('redaction covers DSH cookies and URL credentials', () => {
   assert.equal(scrubSecrets('https://user:pass@example.com/x').includes('example.com'), true);
 });
 
-test('keyword scan matches includes with gap 5 and then applies excludes', async () => {
+test('keyword scan applies include regexes then exclude regexes', async () => {
   const make = (text) =>
     fakeHost({
       sessions: [{ sessionId: 'kw', updatedAt: 10_000_000, running: false, projections: { values: { title: '关键词' } } }],
       events: { kw: [turnStartEvent(), userEvent(text, { kind: 'user' }, 9_999_000), turnEndEvent('completed', {}, 9_999_500)] },
     }).ctx;
 
-  const hit = await scanCandidates(make('请重启一二三四五后继续'), tempStore(), {
-    refresh: true,
-    now: 10_000_000,
-  });
+  const hit = await scanCandidates(make('必须改完后重启'), tempStore(), { refresh: true, now: 10_000_000 });
   assert.equal(hit.items.length, 1);
   assert.equal(hit.items[0].source, 'scan', '命中的应是「发现」任务');
 
-  const missGap = await scanCandidates(make('请重启一二三四五六后继续'), tempStore(), {
-    refresh: true,
-    now: 10_000_000,
-  });
-  assert.equal(missGap.items.length, 0, '间隔 6 个字不应命中');
-
   const excludedStore = tempStore();
-  excludedStore.saveConfig({ excludeKeywords: ['后继续'] });
-  const excluded = await scanCandidates(make('请重启一二三四五后继续'), excludedStore, {
-    refresh: true,
-    now: 10_000_000,
-  });
-  assert.equal(excluded.items.length, 0, '命中排除词不应登记');
+  excludedStore.saveConfig({ excludeKeywords: '必须' });
+  const excluded = await scanCandidates(make('必须改完后重启'), excludedStore, { refresh: true, now: 10_000_000 });
+  assert.equal(excluded.items.length, 0, '命中排除正则不应登记');
 });
 
-test('keyword config accepts space separated words and defaults', () => {
-  const parsed = normalizeConfig({ keywords: '甲 乙，丙', excludeKeywords: '不用重启 别继续' });
-  assert.deepEqual(parsed.keywords, ['甲', '乙', '丙']);
+test('keyword config accepts one regex per line and defaults', () => {
+  const parsed = normalizeConfig({ keywords: '甲.*乙\n丙', excludeKeywords: '不用重启\n别继续' });
+  assert.deepEqual(parsed.keywords, ['甲.*乙', '丙']);
   assert.deepEqual(parsed.excludeKeywords, ['不用重启', '别继续']);
   assert.deepEqual(normalizeConfig({}).keywords, [...DEFAULT_CONFIG.keywords]);
   assert.deepEqual(normalizeConfig({}).excludeKeywords, [...DEFAULT_CONFIG.excludeKeywords]);

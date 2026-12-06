@@ -159,7 +159,7 @@ test('keyword input helpers split commas, 顿号, newlines and spaces', () => {
   assert.deepEqual(splitKeywordLines(null), []);
   assert.deepEqual(splitKeywordLines(undefined), []);
 
-  assert.equal(joinKeywordLines([' 重启后继续 ', '', '不用重启']), '重启后继续 不用重启');
+  assert.equal(joinKeywordLines([' 重启后继续 ', '', '不用重启']), '重启后继续\n不用重启');
   assert.equal(joinKeywordLines(['CUSTOM', '  ']), 'CUSTOM');
   assert.equal(joinKeywordLines([]), '');
   assert.equal(joinKeywordLines(null), '');
