@@ -74,3 +74,4 @@ dsh --profile web --dump-config | grep planbox-dyb
 - 可与自动续跑类插件共存；已被自动续跑的异常项会从列表消失/恢复时跳过，不会重复发。
 - 浏览器接口复用 DSH 鉴权：无 token 请求返回 401；端口对外暴露时 `/api/planbox/resume` 仍是可写入口，不能裸露公网；
 - 系统提示全局注入 `planbox-dyb:policy`，公共发布前建议做成可配置关闭。
+- 剩余任务与验收命令：见 `docs/REMAINING.md`（随仓库同步）
