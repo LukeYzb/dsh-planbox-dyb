@@ -391,6 +391,7 @@ window.__ModuleLoader__.load({
 			".dpb-head{display:flex;align-items:center;gap:8px;padding:10px 10px 9px 12px;border-bottom:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.1));flex:none}",
 			".dpb-head-icon{display:inline-flex;align-items:center;color:var(--dsw-alias-label-tertiary,#8b8f95);flex:none}",
 			".dpb-head-title{font-weight:600;font-size:13px;flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+			".dpb-count{flex:none;min-width:20px;height:18px;padding:0 5px;border-radius:9px;background:var(--dsw-alias-bg-layer-2,rgba(255,255,255,.08));color:var(--dsw-alias-label-secondary,#b6bac0);font-size:11px;line-height:18px;text-align:center;font-variant-numeric:tabular-nums}",
 			".dpb-iconbtn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary,#9aa0a6);cursor:pointer}",
 			".dpb-iconbtn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,rgba(255,255,255,.08));color:var(--dsw-alias-label-primary,#e8eaed)}",
 			".dpb-iconbtn:disabled{opacity:.4;cursor:default}",
@@ -1200,6 +1201,20 @@ window.__ModuleLoader__.load({
 			// 页面不再按本地时间到点就重启，否则新轮次开始时倒计时还没撤就会被误触发。
 			const [detailId, setDetailId] = React.useState(null);
 			const [settingsOpen, setSettingsOpen] = React.useState(false);
+			const [settingsBusy, setSettingsBusy] = React.useState(false);
+			const [settingsLoaded, setSettingsLoaded] = React.useState(false);
+			const [settingsSaved, setSettingsSaved] = React.useState(false);
+			const settingsSavedTimer = React.useRef(0);
+			const [settingsError, setSettingsError] = React.useState(null);
+			const [settingsDraft, setSettingsDraft] = React.useState({ keywords: "", excludeKeywords: "" });
+			const [settingsDefaults, setSettingsDefaults] = React.useState({ keywords: "", excludeKeywords: "" });
+
+			React.useEffect(
+				() => () => {
+					window.clearTimeout(settingsSavedTimer.current);
+				},
+				[],
+			);
 			// 「中断恢复」只处理异常中断项，其余任务由用户自己审核。
 			const interrupted = restorableItems(items);
 			const lastAuto = auto?.lastAuto ?? null;
@@ -1229,10 +1244,87 @@ window.__ModuleLoader__.load({
 				setDetailId((current) => (current === item.id ? null : item.id));
 			}, []);
 
-			// 关键词扫描已下线，设置页只剩说明，不再加载/保存配置。
-			const openSettings = React.useCallback(() => {
+			const linesOf = (value) => joinKeywordLines(value);
+
+			const openSettings = React.useCallback(async () => {
 				setSettingsOpen(true);
-			}, []);
+				setSettingsError(null);
+				setSettingsSaved(false);
+				window.clearTimeout(settingsSavedTimer.current);
+				setSettingsBusy(true);
+				setSettingsLoaded(false);
+				try {
+					const data = await request(`${API}/config`);
+					const config = data?.config ?? {};
+					const defaults = data?.defaults ?? {};
+					const sameWords = (left, right) =>
+						Array.isArray(left) &&
+						Array.isArray(right) &&
+						left.length === right.length &&
+						left.every(
+							(word, index) =>
+								String(word).toLowerCase() === String(right[index]).toLowerCase(),
+						);
+					setSettingsDraft({
+						// 等于默认词表时留空，由占位符提示默认值，避免重复铺满一行。
+						keywords: sameWords(config.keywords, defaults.keywords)
+							? ""
+							: linesOf(config.keywords),
+						excludeKeywords: sameWords(config.excludeKeywords, defaults.excludeKeywords)
+							? ""
+							: linesOf(config.excludeKeywords),
+					});
+					setSettingsDefaults({
+						keywords: linesOf(defaults.keywords),
+						excludeKeywords: linesOf(defaults.excludeKeywords),
+					});
+					setSettingsLoaded(true);
+				} catch (cause) {
+					setSettingsError(t("settingsLoadFailed", { message: String(cause?.message ?? cause) }));
+				} finally {
+					setSettingsBusy(false);
+				}
+			}, [t]);
+
+			const saveSettings = React.useCallback(async () => {
+				if (settingsBusy || !settingsLoaded) return;
+				setSettingsBusy(true);
+				setSettingsError(null);
+				const parseLines = (value) => splitKeywordLines(value);
+				try {
+					const data = await request(`${API}/config`, {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify({
+							keywords: parseLines(settingsDraft.keywords),
+							excludeKeywords: parseLines(settingsDraft.excludeKeywords),
+						}),
+					});
+					const config = data?.config ?? {};
+					const nextKeywords = linesOf(config.keywords);
+					const nextExclude = linesOf(config.excludeKeywords);
+					setSettingsDraft({
+						// 保存后等于默认词表时继续留空，由占位符提示，避免又把默认词铺出来。
+						keywords:
+							settingsDefaults.keywords !== "" && nextKeywords === settingsDefaults.keywords
+								? ""
+								: nextKeywords,
+						excludeKeywords:
+							settingsDefaults.excludeKeywords !== "" &&
+							nextExclude === settingsDefaults.excludeKeywords
+								? ""
+								: nextExclude,
+					});
+					setSettingsSaved(true);
+					window.clearTimeout(settingsSavedTimer.current);
+					settingsSavedTimer.current = window.setTimeout(() => setSettingsSaved(false), 2000);
+					onRefresh();
+				} catch (cause) {
+					setSettingsError(t("settingsSaveFailed", { message: String(cause?.message ?? cause) }));
+				} finally {
+					setSettingsBusy(false);
+				}
+			}, [onRefresh, settingsBusy, settingsDraft.excludeKeywords, settingsDraft.keywords, settingsLoaded, t]);
 
 			React.useEffect(() => {
 				const onKeyDown = (event) => {
@@ -1543,6 +1635,7 @@ window.__ModuleLoader__.load({
 										{
 											type: "button",
 											className: "dpb-secondary",
+											disabled: settingsBusy,
 											onClick: () => setSettingsOpen(false),
 										},
 										t("back"),
