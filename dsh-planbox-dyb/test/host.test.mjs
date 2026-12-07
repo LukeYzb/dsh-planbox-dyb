@@ -460,6 +460,19 @@ test('Windows data dir ACL excludes Everyone and builtin Users', (t) => {
   assert.doesNotMatch(out, /BUILTIN\\Users:[^\n]*\([FM]\)/i, '内置 Users 不应有写权限');
 });
 
+test('short phrase 重启验证 triggers discovery', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'kw', updatedAt: 5_000, blank: false, running: false, projections: { values: { title: '短句' } } },
+    ],
+    events: { kw: [userEvent('重启验证')] },
+  });
+  const store = tempStore();
+  const scanned = await scanCandidates(ctx, store, { refresh: true, now: 10_000 });
+  assert.equal(scanned.items.length, 1, '「重启验证」应命中默认触发词');
+  assert.equal(scanned.items[0].source, 'scan');
+});
+
 test('lastUserText returns the newest user message', () => {
   const records = [userEvent('第一句'), userEvent('第二句'), { type: 'event', event: { type: 'assistant/message' } }];
   assert.equal(lastUserText(records), '第二句');

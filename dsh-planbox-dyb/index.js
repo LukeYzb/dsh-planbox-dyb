@@ -147,7 +147,8 @@ const DEFAULT_EXCLUDE_KEYWORDS = Object.freeze([
 ]);
 
 const DEFAULT_KEYWORDS = Object.freeze([
-  '(?:重启后.{0,5}(?:继续|验证|复验|检查|测试|核对)|必须.{0,10}后重启)',
+  // 「后」可选：同时覆盖「重启后继续」与「重启验证 / 重启检查」这类短说法。
+  '(?:重启后?.{0,5}(?:继续|验证|复验|检查|测试|核对)|必须.{0,10}后重启)',
   '(?:resume|continue) after restart',
 ]);
 
