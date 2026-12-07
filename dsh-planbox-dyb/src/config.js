@@ -23,6 +23,24 @@ export const PREVIOUS_DEFAULT_KEYWORDS = Object.freeze([
   '(?:重启后?.{0,8}(?:继续|验证|复验|检查|测试|核对)|必须.{0,10}后重启)',
   '(?:resume|continue) after restart',
 ]);
+/** 历史上出现过的默认关键词数组；命中任一整套才迁移，避免覆盖自定义。 */
+export const PREVIOUS_DEFAULT_KEYWORD_SETS = Object.freeze([
+  Object.freeze([
+    '(?:重启后?.{0,8}(?:继续|验证|复验|检查|测试|核对)|必须.{0,10}后重启)',
+    '(?:resume|continue) after restart',
+  ]),
+  Object.freeze([
+    '(?:重启后.{0,5}(?:继续|验证|复验|检查|测试|核对)|必须.{0,10}后重启)',
+    '(?:resume|continue) after restart',
+  ]),
+  Object.freeze([
+    '重启后.{0,5}(?:继续|验证|复验|检查|测试|核对)',
+    '必须.{0,10}后重启',
+    'resume after restart',
+    'continue after restart',
+  ]),
+]);
+
 export const PREVIOUS_DEFAULT_EXCLUDES = Object.freeze([
   '(?:不需要|不用|不必|无需|先别|(?<![区分个特性能级类识告派])别)(?:重启|继续|验证|复验|检查|测试)',
   '(?:no need to|do not|don\'t|without)\\s+(?:restart|resume|continue|verify)',
@@ -84,7 +102,7 @@ export function normalizeConfig(input = {}) {
   const legacySet = new Set(LEGACY_DEFAULT_KEYWORDS.map((word) => word.toLowerCase()));
   const looksLegacyDefault =
     rawKeywords.length > 0 && rawKeywords.every((word) => legacySet.has(word.toLowerCase()));
-  const looksPreviousDefault = sameList(rawKeywords, PREVIOUS_DEFAULT_KEYWORDS);
+  const looksPreviousDefault = PREVIOUS_DEFAULT_KEYWORD_SETS.some((known) => sameList(rawKeywords, known));
   // 显式清空（[] 或空串）= 一个都不要；只有字段缺失时才用默认值。
   const keywords = looksLegacyDefault || looksPreviousDefault
     ? [...DEFAULT_KEYWORDS]

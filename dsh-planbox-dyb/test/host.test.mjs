@@ -53,7 +53,7 @@ import {
   tailMessages,
   tailOf,
 } from '../index.js';
-import { PREVIOUS_DEFAULT_KEYWORDS, PREVIOUS_DEFAULT_EXCLUDES } from '../src/config.js';
+import { PREVIOUS_DEFAULT_KEYWORDS, PREVIOUS_DEFAULT_KEYWORD_SETS, PREVIOUS_DEFAULT_EXCLUDES } from '../src/config.js';
 import { regexListMatches } from '../src/scan.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -4230,6 +4230,11 @@ test('previous regex defaults migrate to the improved defaults', () => {
   });
   assert.deepEqual(migrated.keywords, [...DEFAULT_CONFIG.keywords]);
   assert.deepEqual(migrated.excludeKeywords, [...DEFAULT_CONFIG.excludeKeywords]);
+  const migratedOlder = normalizeConfig({
+    keywords: [...PREVIOUS_DEFAULT_KEYWORD_SETS[1]],
+    excludeKeywords: [...PREVIOUS_DEFAULT_EXCLUDES],
+  });
+  assert.deepEqual(migratedOlder.keywords, [...DEFAULT_CONFIG.keywords], '旧压缩版默认也要迁移');
   const custom = normalizeConfig({ keywords: ['自定义正则'], excludeKeywords: ['自定义排除'] });
   assert.deepEqual(custom.keywords, ['自定义正则']);
   assert.deepEqual(custom.excludeKeywords, ['自定义排除']);
