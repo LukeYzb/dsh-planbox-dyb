@@ -68,6 +68,23 @@ export {
   tailTurnState,
 } from './src/scan.js';
 
+import {
+  CONFIG_LIMIT,
+  CONFIG_VERSION,
+  DEFAULT_CONFIG,
+  LEGACY_DEFAULT_EXCLUDES,
+  LEGACY_DEFAULT_KEYWORDS,
+  normalizeConfig,
+} from './src/config.js';
+export {
+  CONFIG_LIMIT,
+  CONFIG_VERSION,
+  DEFAULT_CONFIG,
+  LEGACY_DEFAULT_EXCLUDES,
+  LEGACY_DEFAULT_KEYWORDS,
+  normalizeConfig,
+} from './src/config.js';
+
 export const name = 'planbox-dyb';
 export const inject = ['connection', 'tools', 'sessionController'];
 
@@ -155,109 +172,6 @@ const SCAN_CONCURRENCY = 6;
  * 默认触发/排除词。触发词是固定正则的补充，不是替代：
  * 老版本能识别的“等重启后继续”仍然保留，用户可再追加自己的说法。
  */
-export const DEFAULT_CONFIG = Object.freeze({
-  autoResume: false,
-  idleMinutes: 0,
-  injectPolicy: true,
-  keywords: DEFAULT_KEYWORDS,
-  excludeKeywords: DEFAULT_EXCLUDE_KEYWORDS,
-});
-
-const FUZZY_GAP = 5;
-
-const CONFIG_LIMIT = 20;
-/** 扫描时最多匹配的文本长度：正则由用户提供，限制输入面以降低灾难性回溯风险。 */
-const CONFIG_VERSION = 5;
-/** 旧版本里过宽的默认排除词；模糊匹配会误伤“不用担心，重启后继续”。 */
-const LEGACY_DEFAULT_EXCLUDES = Object.freeze([
-  '不重启',
-  '不用重启',
-  '无需重启',
-  '不需要重启',
-]);
-/** 0.9.0 之前的默认词；只用于把旧默认值迁移到新默认值，不覆盖用户自定义词。 */
-const LEGACY_DEFAULT_KEYWORDS = Object.freeze([
-  '重启后继续',
-  '重启后复验',
-  '重启后验证',
-  '重启后检查',
-  '重启后测试',
-  '重启后核对',
-  '重启完继续',
-  '重启之后再继续',
-  '重启完成后继续',
-  '重启好以后继续',
-  '重启后再试',
-  'resume after restart',
-  'continue after restart',
-]);
-
-/**
- * 归一化用户关键词配置：去空、去重、限长、限条数。
- * @param {unknown} input - 原始配置。
- * @returns {{ keywords: string[], excludeKeywords: string[] }} 归一化配置。
- */
-export function normalizeConfig(input = {}) {
-  const idleRaw = Number(input?.idleMinutes);
-  const idleMinutes = Number.isFinite(idleRaw)
-    ? Math.min(120, Math.max(0, Math.floor(idleRaw)))
-    : DEFAULT_CONFIG.idleMinutes;
-  // 旧配置里的 autoRestartLimit 只作为开启信号迁移，不再保留字段。
-  const legacyLimit = Number(input?.autoRestartLimit);
-  const autoResume = input?.autoResume === true || (Number.isFinite(legacyLimit) && legacyLimit > 0);
-  const splitWords = (value) => {
-    const list = Array.isArray(value) ? value : String(value ?? '').split(/[\r\n]+/);
-    return [...new Set(list.map((word) => String(word ?? '').trim()).filter((word) => word !== ''))]
-      .map((word) => word.slice(0, CONFIG_WORD_LIMIT))
-      // 丢掉嵌套量词/反向引用这类可能卡住事件循环的写法。
-      .filter((word) => isSafeRegexSource(word))
-      .slice(0, CONFIG_LIMIT);
-  };
-  const rawKeywords = splitWords(input?.keywords);
-  const legacySet = new Set(LEGACY_DEFAULT_KEYWORDS.map((word) => word.toLowerCase()));
-  const looksLegacyDefault =
-    rawKeywords.length > 0 && rawKeywords.every((word) => legacySet.has(word.toLowerCase()));
-  // 显式清空（[] 或空串）= 一个都不要；只有字段缺失时才用默认值。
-  const keywords = looksLegacyDefault
-    ? [...DEFAULT_KEYWORDS]
-    : Object.hasOwn(input ?? {}, 'keywords')
-      ? rawKeywords
-      : [...DEFAULT_KEYWORDS];
-  const excludeKeywords = Object.hasOwn(input ?? {}, 'excludeKeywords')
-    ? splitWords(input?.excludeKeywords)
-    : [...DEFAULT_EXCLUDE_KEYWORDS];
-  return {
-    autoResume,
-    idleMinutes,
-    injectPolicy: input?.injectPolicy !== false,
-    keywords,
-    excludeKeywords,
-  };
-}
-
-
-/**
- * 关键词模糊匹配：字符按顺序出现，相邻字符之间最多间隔 FUZZY_GAP 个字符。
- * 例如“重启后复验”可匹配“请重启 DSH 后复验”；关键词中的空格会被忽略。
- * @param {string} text - 被搜索文本。
- * @param {string} keyword - 配置关键词。
- * @param {number} [gap] - 相邻字符最大间隔。
- * @returns {boolean} 是否命中。
- */
-export function fuzzyKeywordIn(text, keyword, gap = FUZZY_GAP) {
-  if (typeof text !== 'string' || typeof keyword !== 'string') return false;
-  const needle = keyword.replace(/\s+/g, '').toLowerCase();
-  if (needle === '') return false;
-  const haystack = text.toLowerCase();
-  let cursor = 0;
-  for (const char of needle) {
-    const index = haystack.indexOf(char, cursor);
-    if (index < 0) return false;
-    if (cursor > 0 && index - cursor > gap) return false;
-    cursor = index + char.length;
-  }
-  return true;
-}
 
 /** 助手结尾是否明确说了“重启后再继续/复验/验证”等。 */
 
