@@ -31,6 +31,7 @@ window.__ModuleLoader__.load({
 			settingsLoadFailed: "读取关键词失败：{message}",
 			settingsSaveFailed: "保存关键词失败：{message}",
 			invalidRegex: "正则无效：{pattern}",
+			unsafeRegex: "这条正则会引发灾难性回溯，已拒绝：{pattern}",
 			autoResume: "自动继续",
 			autoRestartLabel: "自动重启",
 			autoRestartDecrease: "减少自动重启次数",
@@ -42,7 +43,7 @@ window.__ModuleLoader__.load({
 			autoResumeConfirmOk: "开启",
 			autoResumeConfirmCancel: "取消",
 			autoRestarting: "已请求重启，正在重启…",
-			autoRestartBlocked: "当前启动方式不支持自动重启，只会重启后续跑；请用 scripts/planbox-supervise.sh web 启动",
+			autoRestartBlocked: "当前启动方式不支持自动重启，只会重启后续跑；请用 scripts/planbox-supervise.sh web 启动（Windows 用同目录 planbox-supervise.ps1）",
 			autoRestartDesktopManual: "DSH Desktop 不支持自动重启；请手动重启，重启后会自动续跑。",
 			autoRestartBridgeFailed: "Desktop 拒绝了这次重启，请手动退出并重新打开 DSH。",
 			autoResumeFailed: "切换自动继续失败：{message}",
@@ -141,6 +142,7 @@ window.__ModuleLoader__.load({
 			settingsLoadFailed: "Could not load keywords: {message}",
 			settingsSaveFailed: "Could not save keywords: {message}",
 			invalidRegex: "Invalid regular expression: {pattern}",
+			unsafeRegex: "This regex can cause catastrophic backtracking: {pattern}",
 			autoResume: "Auto-continue",
 			autoRestartLabel: "Auto-restart",
 			autoRestartDecrease: "Decrease auto-restart limit",
@@ -152,7 +154,7 @@ window.__ModuleLoader__.load({
 			autoResumeConfirmOk: "Turn on",
 			autoResumeConfirmCancel: "Cancel",
 			autoRestarting: "Restart requested; restarting…",
-			autoRestartBlocked: "This launch mode cannot auto-restart; only post-restart auto-resume works. Start with scripts/planbox-supervise.sh web.",
+			autoRestartBlocked: "This launch mode cannot auto-restart; only post-restart auto-resume works. Start with scripts/planbox-supervise.sh web (use planbox-supervise.ps1 on Windows).",
 			autoRestartDesktopManual: "DSH Desktop cannot auto-restart; restart manually and pending tasks resume automatically.",
 			autoRestartBridgeFailed: "Desktop declined the restart; quit and reopen DSH manually.",
 			autoResumeFailed: "Could not toggle auto-continue: {message}",
@@ -284,6 +286,57 @@ window.__ModuleLoader__.load({
 				.split(/\r?\n/)
 				.map((entry) => entry.trim())
 				.filter((entry) => entry !== "");
+		}
+
+		/**
+		 * 客户端预检：与宿主 isSafeRegexSource 同口径，提前挡住会灾难性回溯的写法。
+		 * 安全边界仍在宿主，这里只负责早失败与本地化提示。
+		 * @param {string} source - 正则源码。
+		 * @returns {boolean} 是否安全。
+		 */
+		function isSafeRegexSource(source) {
+			if (typeof source !== "string") return false;
+			const value = source.trim();
+			if (value === "" || value.length > 120) return false;
+			if (/\\[1-9]/.test(value)) return false;
+			if (/(.)[*+]\1[*+]/.test(value)) return false;
+			const stack = [];
+			let escaped = false;
+			let inClass = false;
+			for (let index = 0; index < value.length; index += 1) {
+				const char = value[index];
+				if (escaped) { escaped = false; continue; }
+				if (char === "\\") { escaped = true; continue; }
+				if (inClass) { if (char === "]") inClass = false; continue; }
+				if (char === "[") { inClass = true; continue; }
+				if (char === "(") {
+					if (value[index + 1] === "?") index += 2;
+					stack.push({ quantified: false, alt: false });
+					continue;
+				}
+				if (char === ")") {
+					const group = stack.pop() ?? { quantified: false, alt: false };
+					const quantified = /^(?:[+*?]|\{\d+(?:,\d*)?\})/.test(value.slice(index + 1));
+					if (quantified && (group.quantified || group.alt)) return false;
+					if (stack.length > 0 && (group.quantified || quantified)) {
+						stack[stack.length - 1].quantified = true;
+					}
+					continue;
+				}
+				if (char === "|") {
+					if (stack.length > 0) stack[stack.length - 1].alt = true;
+					continue;
+				}
+				if (char === "+" || char === "*" || char === "?") {
+					if (stack.length > 0) stack[stack.length - 1].quantified = true;
+					continue;
+				}
+				if (char === "{" && /^\{\d+(?:,\d*)?\}/.test(value.slice(index))) {
+					if (stack.length > 0) stack[stack.length - 1].quantified = true;
+					index = value.indexOf("}", index);
+				}
+			}
+			return true;
 		}
 
 		function joinKeywordLines(value) {
@@ -1272,6 +1325,11 @@ window.__ModuleLoader__.load({
 							setSettingsBusy(false);
 							return;
 						}
+						if (!isSafeRegexSource(pattern)) {
+							setSettingsError(t("unsafeRegex", { pattern }));
+							setSettingsBusy(false);
+							return;
+						}
 					}
 					const data = await request(`${API}/config`, {
 						method: "POST",
@@ -2249,7 +2307,7 @@ window.__ModuleLoader__.load({
 						type: "button",
 						className: "dpb-trigger",
 						title: badge > 0 ? t("badge", { n: badge }) : label,
-						"aria-label": label,
+						"aria-label": badge > 0 ? t("badge", { n: badge }) : label,
 						"aria-haspopup": "dialog",
 						"aria-expanded": open,
 						"data-active": open ? "true" : "false",

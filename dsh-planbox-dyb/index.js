@@ -1966,9 +1966,7 @@ const AUTO_RESTART_BUDGET_MS = 30 * 60 * 1000;
 export function desktopHostDetected() {
   // 1) 部分版本会显式给出 profile 标记。
   if (typeof process.env.DSH_DESKTOP_PROFILE === 'string' && process.env.DSH_DESKTOP_PROFILE !== '') return true;
-  // 2) 宿主由 Electron 主进程以 IPC 拉起时 process.connected 为 true。
-  if (process.connected === true) return true;
-  // 3) Desktop 把安装目录指向 app.asar 内的 dsh 包，CLI 安装不会有这一段。
+  // 2) Desktop 把安装目录指向 app.asar 内的 dsh 包，CLI 安装不会有这一段。
   if (/app\.asar/i.test(String(process.env.DSH_INSTALL_DIR ?? ''))) return true;
   // 4) Desktop 用自身可执行文件当 node 运行宿主。
   if (/DSH Desktop(?:\.exe)?$/i.test(String(process.env.DSH_NODE_EXECUTABLE ?? ''))) return true;
@@ -2382,6 +2380,8 @@ export async function autoResumeOnBoot(ctx, store, options = {}) {
 }
 
 async function autoResumeOnBootInner(ctx, store, options = {}) {
+  // 启动续跑可能跑几十秒：每次写盘都基于最新持久状态，避免覆盖期间的用户操作。
+  const freshState = () => ({ ...readAutoRun(store), restartAt: 0, requestedFingerprint: '' });
   const config = store.config();
   if (config.autoResume !== true) {
     clearRestartState(store);
@@ -2400,7 +2400,7 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
     // 不写 bootId：留给下一次空闲巡检重试，避免启动慢时永久错过自动续跑。
     // 必须保留 autoRestarts：30 分钟重启预算跨重启生效，不能被一次空扫描清掉。
     writeAutoRun(store, {
-      ...state,
+      ...freshState(),
       bootId: '',
       ranAt: Date.now(),
       status: 'no-sessions',
@@ -2412,7 +2412,7 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
 
   // 带上旧状态：启动续跑要跑几十秒，中途崩溃时 attempt 上限/lastFailure/ack 不能丢，
   // 否则重启一次就把「同一批最多 2 次」的预算清零。
-  writeAutoRun(store, { ...state, bootId, ranAt: Date.now(), status: 'running' });
+  writeAutoRun(store, { ...freshState(), bootId, ranAt: Date.now(), status: 'running' });
   try {
     const pending = Object.hasOwn(options, 'pending')
       ? options.pending
@@ -2424,12 +2424,19 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
     const items = allItems.filter((item) => autoEligible(item, allowModel));
     if (state.ackFingerprint && pendingFingerprint(items) === state.ackFingerprint) {
       // 已确认的批次：只更新启动标识，不动 ranAt/failed，避免重启后又弹出失败横幅。
-      writeAutoRun(store, { ...state, bootId, status: 'acknowledged' });
+      // 已确认批次：保留原 ranAt/failed，避免重启后又弹失败横幅。
+      writeAutoRun(store, {
+        ...freshState(),
+        ranAt: Number(state.ranAt ?? 0),
+        failed: Number(state.failed ?? 0),
+        bootId,
+        status: 'acknowledged',
+      });
       return { skipped: 'acknowledged' };
     }
     if (items.length === 0) {
       writeAutoRun(store, {
-        ...state,
+        ...freshState(),
         bootId,
         ranAt: Date.now(),
         status: 'empty',
@@ -2455,7 +2462,7 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
       if (unreadableIds.size > 0) {
         // 读不到不等于已推进：条目留在队列里，等下一次巡检再判，也不触发重启。
         writeAutoRun(store, {
-          ...state,
+          ...freshState(),
           bootId,
           ranAt: Date.now(),
           status: 'anchor-unverified',
@@ -2472,7 +2479,7 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
         };
       }
       writeAutoRun(store, {
-        ...state,
+        ...freshState(),
         bootId,
         ranAt: Date.now(),
         status: 'skipped-advanced',
@@ -2492,7 +2499,7 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
     const now = Date.now();
     if (failedItems.length > 0) {
       writeAutoRun(store, {
-        ...state,
+        ...freshState(),
         bootId,
         ranAt: now,
         status: 'done',
@@ -2511,7 +2518,7 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
       });
     } else {
       writeAutoRun(store, {
-        ...state,
+        ...freshState(),
         bootId,
         ranAt: now,
         status: 'done',
@@ -2533,7 +2540,7 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
     };
   } catch (error) {
     writeAutoRun(store, {
-      ...state,
+      ...freshState(),
       bootId,
       ranAt: Date.now(),
       status: 'error',
@@ -3268,12 +3275,27 @@ export function registerRoutes(ctx, store, connection) {
             const list = Array.isArray(patch[key])
               ? patch[key]
               : String(patch[key] ?? '').split(/\r?\n/);
-            const unsafe = list
-              .map((word) => String(word ?? '').trim())
-              .filter((word) => word !== '' && !isSafeRegexSource(word));
+            const words = list.map((word) => String(word ?? '').trim()).filter((word) => word !== '');
+            const invalid = words.find((word) => {
+              try {
+                new RegExp(word);
+                return false;
+              } catch {
+                return true;
+              }
+            });
+            if (invalid !== undefined) {
+              return json(400, {
+                ok: false,
+                code: 'invalid-regex',
+                message: `正则无效，已拒绝保存：${invalid.slice(0, 40)}`,
+              });
+            }
+            const unsafe = words.filter((word) => !isSafeRegexSource(word));
             if (unsafe.length > 0) {
               return json(400, {
                 ok: false,
+                code: 'unsafe-regex',
                 message: `正则包含可能导致卡顿的写法，已拒绝保存：${unsafe[0].slice(0, 40)}`,
               });
             }
@@ -3471,7 +3493,16 @@ export function registerRoutes(ctx, store, connection) {
           const fingerprint = String(state.requestedFingerprint ?? '');
           restartInFlight = true;
           setTimeout(() => {
-            void performAutoRestartInner(ctx, store, state, { fingerprint }).finally(() => {
+            // 30ms 等待期间用户可能已取消：执行前重读，仍指向同一批才继续。
+            const latest = readAutoRun(store);
+            const stillArmed =
+              Number(latest.restartAt ?? 0) > 0 &&
+              String(latest.requestedFingerprint ?? '') === fingerprint;
+            if (!stillArmed) {
+              restartInFlight = false;
+              return;
+            }
+            void performAutoRestartInner(ctx, store, latest, { fingerprint }).finally(() => {
               restartInFlight = false;
             });
           }, 30);

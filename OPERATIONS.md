@@ -135,3 +135,16 @@
 - 只回溯最近 7 天的异常中断（可调）；
 - 面板不再周期轮询：打开/切回/操作后刷新；顶部横幅仅在页面可见时每 5 秒拾取 Desktop 桥标记（不参与重启判断）；状态/列表也能手动刷新；
 - npm `0.8.7` 已发布为 latest（2026-12-04）；`0.8.6` 为上一发布版。
+
+## Windows 数据目录 ACL（实测记录）
+
+```
+icacls %USERPROFILE%\.dsh\planbox
+  SYSTEM:(I)(OI)(CI)(F)
+  BUILTIN\Administrators:(I)(OI)(CI)(F)
+  <当前用户>:(I)(OI)(CI)(F)
+```
+
+- 目录与文件都只继承「SYSTEM / Administrators / 本人」三条 ACE；
+- `chmod 0700/0600` 在 Windows 上是空操作，真实保护来自父目录 `%USERPROFILE%` 的 ACL 继承；
+- 若把 `DSH_PLANBOX_DIR` 指到 `C:\Users\Public` 等共享位置，ACL 会随之放宽，请自行加 `icacls /inheritance:r /grant:r`。
