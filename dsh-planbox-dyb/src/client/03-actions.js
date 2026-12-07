@@ -1,0 +1,772 @@
+// 片段：03-actions（由 scripts/build-client.mjs 拼接为 client.js，勿直接改产物）
+		function AutoResumeAction(props) {
+			const t = React.useMemo(() => translator(props.t), [props.t]);
+			const [open, setOpen] = React.useState(panelState.open);
+			const [items, setItems] = React.useState([]);
+			const [autoFailures, setAutoFailures] = React.useState({});
+			const [auto, setAuto] = React.useState({
+				autoResume: false,
+				idleMinutes: 0,
+				supervisor: false,
+				pendingRestart: false,
+				restartBlocked: false,
+				conflictPlugins: [],
+				lastAuto: null,
+				restartAt: 0,
+			});
+			const [loading, setLoading] = React.useState(false);
+			const [busyAction, setBusyAction] = React.useState(null);
+			const busy = busyAction !== null;
+			const [error, setError] = React.useState(null);
+			const [result, setResult] = React.useState(null);
+			const [notice, setNotice] = React.useState(panelState.notice);
+			const [missingIds, setMissingIds] = React.useState(() => new Set(panelState.missingIds));
+			const [pinnedId, setPinnedId] = React.useState(panelState.pinnedId);
+			const [undoCount, setUndoCount] = React.useState(0);
+			// 「建议」：pendingFill 非空时弹确认框。
+			const [pendingFill, setPendingFill] = React.useState(null);
+			const [jumpingId, setJumpingState] = React.useState(panelState.jumpingId);
+			const [, bumpRecent] = React.useState(0);
+			const loadSeq = React.useRef(0);
+			const busyRef = React.useRef(false);
+
+			React.useEffect(() => {
+				panelState.open = open;
+			}, [open]);
+
+			React.useEffect(() => {
+				panelState.pinnedId = pinnedId;
+			}, [pinnedId]);
+
+			React.useEffect(() => {
+				panelState.notice = notice;
+			}, [notice]);
+
+			const itemsRef = React.useRef(items);
+			itemsRef.current = items;
+
+			const pruneMissing = React.useCallback(() => {
+				const result = pruneMissingState(
+					panelState.missingIds,
+					panelState.missingAt,
+					panelState.missingItemAt,
+					itemsRef.current,
+					Date.now(),
+				);
+				if (!result.changed) return;
+				panelState.missingIds = result.ids;
+				panelState.missingAt = result.at;
+				panelState.missingItemAt = result.itemAt;
+				writeStoredMissing(result.ids);
+				setMissingIds(new Set(result.ids));
+			}, []);
+
+			React.useEffect(() => {
+				panelState.missingIds = missingIds;
+			}, [missingIds]);
+
+			// 条目变化时清理，并每分钟按 TTL 主动过期一次（面板常开也能掉徽标）。
+			React.useEffect(() => {
+				pruneMissing();
+				const timer = window.setInterval(pruneMissing, 60_000);
+				return () => window.clearInterval(timer);
+			}, [items, pruneMissing]);
+
+			React.useEffect(() => {
+				const syncJumping = () => setJumpingState(panelState.jumpingId);
+				window.addEventListener("dsh-planbox-dyb:jumping", syncJumping);
+				return () => window.removeEventListener("dsh-planbox-dyb:jumping", syncJumping);
+			}, []);
+
+			const markJumping = React.useCallback((id) => {
+				panelState.jumpingId = id;
+				setJumpingState(id);
+				emitJumping();
+			}, []);
+
+			const markMissing = React.useCallback((id, persist = true) => {
+				if (id === null || id === undefined) return;
+				const current = itemsRef.current.find((item) => item.id === id);
+				panelState.missingAt.set(id, Date.now());
+				panelState.missingItemAt.set(id, Number(current?.updatedAt ?? 0));
+				if (!panelState.missingIds.has(id)) {
+					const next = new Set(panelState.missingIds);
+					next.add(id);
+					panelState.missingIds = next;
+					if (persist) writeStoredMissing(next);
+				} else if (persist) {
+					writeStoredMissing(panelState.missingIds);
+				}
+				setMissingIds((previous) => (previous.has(id) ? previous : new Set(panelState.missingIds)));
+			}, []);
+
+			const clearMissing = React.useCallback((id) => {
+				if (id === null || id === undefined || !panelState.missingIds.has(id)) return;
+				const next = new Set(panelState.missingIds);
+				next.delete(id);
+				panelState.missingIds = next;
+				panelState.missingAt.delete(id);
+				writeStoredMissing(next);
+				setMissingIds(new Set(next));
+			}, []);
+
+			const clearJumping = React.useCallback((id) => {
+				finishJump(id);
+			}, []);
+
+			const closePanel = React.useCallback(() => {
+				panelState.open = false;
+				panelState.pinnedId = null;
+				panelState.jumpingId = null;
+				panelState.notice = null;
+				setOpen(false);
+				setPinnedId(null);
+				setJumpingState(null);
+				setNotice(null);
+				// 追加确认框不属于面板层级：关面板时必须一起收掉，避免残留在遮罩上。
+				setPendingFill(null);
+			}, []);
+
+			const muted = React.useRef(false);
+
+			const load = React.useCallback(
+				async (refresh) => {
+					if (muted.current || busyRef.current) return;
+					const seq = loadSeq.current + 1;
+					loadSeq.current = seq;
+					setLoading(true);
+					try {
+						const data = await request(`${API}/pending${refresh ? "?refresh=1" : ""}`);
+						if (seq !== loadSeq.current || muted.current) return;
+						setItems(Array.isArray(data.items) ? data.items : []);
+						hostDesktopHint = data.desktop === true;
+						setAuto({
+							autoResume: data.autoResume === true,
+				idleMinutes: Number.isFinite(Number(data.idleMinutes)) ? Number(data.idleMinutes) : 0,
+							supervisor: data.supervisor === true,
+							desktop: data.desktop === true,
+							bridgeReady: data.bridgeReady === true,
+							pendingRestart: data.pendingRestart === true,
+							restartBlocked: data.restartBlocked === true,
+							conflictPlugins: Array.isArray(data.conflictPlugins) ? data.conflictPlugins : [],
+							lastAuto: data.lastAuto ?? null,
+							restartAt: Number(data.restartAt) || 0,
+						});
+						if (typeof data.bootId === "string" && data.bootId !== "") {
+							if (initialBootId === "") initialBootId = data.bootId;
+							else if (isStaleBoot(initialBootId, data.bootId)) retireStaleTab();
+						}
+						announceBoot(data.bootId);
+						setAutoFailures(
+							Object.fromEntries(
+								(Array.isArray(data.autoFailures) ? data.autoFailures : []).map((entry) => [
+									entry.id,
+									String(entry.error ?? "unknown"),
+								]),
+							),
+						);
+						setUndoCount(Number(data.undoCount) || 0);
+						setError(data.scanError ? t("scanFailed", { message: data.scanError }) : null);
+					} catch (cause) {
+						if (seq === loadSeq.current && !muted.current) {
+							setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
+						}
+					} finally {
+						setLoading(false);
+					}
+				},
+				[t],
+			);
+
+			React.useEffect(() => {
+				muted.current = false;
+				void load(false);
+				const onChanged = () => {
+					void load(false);
+				};
+				window.addEventListener("dsh-planbox-dyb:changed", onChanged);
+				// 不再周期轮询：打开面板、标签页切回、操作后事件驱动刷新。
+				// 浏览器标签页切回来时立即刷新，避免看到旧列表。
+				const onVisible = () => {
+					if (document.visibilityState === "visible") void load(false);
+				};
+				document.addEventListener("visibilitychange", onVisible);
+				return () => {
+					muted.current = true;
+					window.removeEventListener("dsh-planbox-dyb:changed", onChanged);
+					document.removeEventListener("visibilitychange", onVisible);
+				};
+			}, [load, open]);
+
+			React.useEffect(() => {
+				if (pinnedId !== null && !items.some((item) => item.id === pinnedId)) {
+					setPinnedId(null);
+				}
+			}, [items, pinnedId]);
+
+			const restore = React.useCallback(
+				async (ids) => {
+					if (busy) return;
+					const wanted = Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : [];
+					if (wanted.length === 0) return;
+					busyRef.current = true;
+					loadSeq.current += 1;
+					setBusyAction("resume");
+					setResult(null);
+					try {
+						const data = await request(`${API}/resume`, {
+							method: "POST",
+							headers: { "content-type": "application/json" },
+							body: JSON.stringify({ ids: wanted }),
+						});
+						const failed = Array.isArray(data.results)
+							? data.results.filter((item) => item && item.ok === false)
+							: [];
+						if (failed.length > 0) {
+							setResult({
+								bad: true,
+								text: t("partial", {
+									ok: data.resumed,
+									failed: data.failed,
+									first: failed[0]?.error ?? "",
+								}),
+							});
+						}
+						// 成功的记录宿主已删除/忽略，客户端同步移除。
+						const failedIds = new Set(failed.map((item) => item.id));
+						const done = new Set(wanted.filter((id) => !failedIds.has(id)));
+						setItems((previous) => previous.filter((item) => !done.has(item.id)));
+						setPinnedId((current) => (current !== null && done.has(current) ? null : current));
+					} catch (cause) {
+						setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
+					} finally {
+						busyRef.current = false;
+						setBusyAction(null);
+					}
+				},
+				[busy, t],
+			);
+
+			/** 单条忽略：先本地移除，再后台确认；失败恢复原列表。 */
+			const dismiss = React.useCallback(
+				async (id) => {
+					if (busy) return;
+					const snapshot = items;
+					busyRef.current = true;
+					loadSeq.current += 1;
+					setBusyAction("dismiss");
+					setResult(null);
+					setItems((previous) => previous.filter((item) => item.id !== id));
+					setPinnedId((current) => (current === id ? null : current));
+					try {
+						const data = await request(`${API}/dismiss`, {
+							method: "POST",
+							headers: { "content-type": "application/json" },
+							body: JSON.stringify({ ids: [id] }),
+						});
+						setUndoCount(Number(data.undoCount) || 0);
+					} catch (cause) {
+						setItems(snapshot);
+						setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
+					} finally {
+						busyRef.current = false;
+						setBusyAction(null);
+					}
+				},
+				[busy, items, t],
+			);
+
+			/** 全部忽略：先清空列表，再一次性请求；失败恢复。 */
+			const dismissAll = React.useCallback(
+				async (ids) => {
+					if (busy) return;
+					const wanted = Array.isArray(ids) ? ids : [];
+					if (wanted.length === 0) return;
+					const snapshot = items;
+					busyRef.current = true;
+					loadSeq.current += 1;
+					setBusyAction("dismiss");
+					setResult(null);
+					try {
+						const data = await request(`${API}/dismiss`, {
+							method: "POST",
+							headers: { "content-type": "application/json" },
+							body: JSON.stringify({ ids: wanted }),
+						});
+						setItems([]);
+						setPinnedId(null);
+						setUndoCount(Number(data.undoCount) || 0);
+					} catch (cause) {
+						setItems(snapshot);
+						setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
+					} finally {
+						busyRef.current = false;
+						setBusyAction(null);
+					}
+				},
+				[busy, items, t],
+			);
+
+			const toggleAutoResume = React.useCallback(
+				async (next) => {
+					const previous = auto.autoResume;
+					setAuto((state) => ({ ...state, autoResume: next }));
+					try {
+						const data = await request(`${API}/config`, {
+							method: "POST",
+							headers: { "content-type": "application/json" },
+							body: JSON.stringify({ autoResume: next, costAck: next === true }),
+						});
+						setAuto((state) => ({ ...state, autoResume: data?.config?.autoResume === true }));
+						// 关闭后宿主会清掉倒计时；重新拉一次状态，避免面板继续显示旧倒计时。
+						await load(false);
+					} catch (cause) {
+						setAuto((state) => ({ ...state, autoResume: previous }));
+						setError(t("autoResumeFailed", { message: String(cause?.message ?? cause) }));
+					}
+				},
+				[auto.autoResume, load, t],
+			);
+
+			const restartNow = React.useCallback(async () => {
+				const bridge = desktopRestartBridge();
+				if (bridge !== null) {
+					try {
+						const accepted = await bridge();
+						if (accepted === false) setError(t("autoRestartBridgeFailed"));
+						return;
+					} catch (cause) {
+						setError(t("autoResumeFailed", { message: String(cause?.message ?? cause) }));
+						return;
+					}
+				}
+				try {
+					await request(`${API}/restart`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "now" }) });
+				} catch (cause) {
+					setError(t("autoResumeFailed", { message: String(cause?.message ?? cause) }));
+				}
+			}, [t]);
+
+			const restartCancel = React.useCallback(async () => {
+				try {
+					await request(`${API}/restart`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "cancel" }) });
+					await load(false);
+				} catch (cause) {
+					setError(t("autoResumeFailed", { message: String(cause?.message ?? cause) }));
+				}
+			}, [load, t]);
+
+			const ackAutoBanner = React.useCallback(async () => {
+				try {
+					await request(`${API}/auto-ack`, {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify({ auto: true }),
+					});
+					await load(false);
+				} catch (cause) {
+					setError(t("autoResumeFailed", { message: String(cause?.message ?? cause) }));
+				}
+			}, [load, t]);
+
+			const ackAutoFailure = React.useCallback(
+				async (id) => {
+					try {
+						await request(`${API}/auto-ack`, {
+							method: "POST",
+							headers: { "content-type": "application/json" },
+							body: JSON.stringify({ ids: [id] }),
+						});
+						await load(false);
+					} catch (cause) {
+						setError(t("autoResumeFailed", { message: String(cause?.message ?? cause) }));
+					}
+				},
+				[load, t],
+			);
+
+			const undo = React.useCallback(
+				async () => {
+					if (busy || undoCount === 0) return;
+					busyRef.current = true;
+					loadSeq.current += 1;
+					setBusyAction("undo");
+					setResult(null);
+					let restored = false;
+					try {
+						await request(`${API}/undo`, { method: "POST" });
+						restored = true;
+					} catch (cause) {
+						setError(t("undoFailed", { message: String(cause?.message ?? cause) }));
+					}
+					busyRef.current = false;
+					try {
+						if (restored) await load(true);
+					} finally {
+						setBusyAction(null);
+					}
+				},
+				[busy, load, t, undoCount],
+			);
+
+			const openSession = React.useCallback(
+				async (sessionId, itemId, anchor) => {
+					// 会话切换可能让组件重挂载，先把“面板开着 + 看的是哪条”同步写进模块状态。
+					panelState.open = true;
+					panelState.pinnedId = itemId ?? null;
+					setPinnedId(itemId ?? null);
+					setNotice(null);
+					panelState.notice = null;
+					if (itemId !== null && itemId !== undefined) markJumping(itemId);
+					let targetTurn = Number(anchor?.turn ?? 0) || 0;
+					let turnWasMissing = false;
+					try {
+						const query = new URLSearchParams({ sessionId });
+						if (targetTurn > 0) query.set("turn", String(targetTurn));
+						const located = await request(`${API}/locate?${query.toString()}`);
+						if (located?.sessionExists === false) {
+							markMissing(itemId);
+							if (itemId !== null && itemId !== undefined) clearJumping(itemId);
+							return;
+						}
+						// 会话恢复后先清掉旧的缺失标记；如果回合仍缺，下面会重新标记。
+						if (located?.sessionExists === true) clearMissing(itemId);
+						if (located?.turnCheckUnavailable === true) {
+							// 预检不可用只提示，不据此判定缺失。
+							const message = t("turnCheckUnavailable");
+							panelState.notice = message;
+							setNotice(message);
+						} else if (targetTurn > 0 && located?.turnExists === null) {
+							// 尾部窗口证明不了，交给下面按原回合尝试定位；不提前标缺失。
+						} else if (targetTurn > 0 && located?.turnExists === false) {
+							turnWasMissing = true;
+							markMissing(itemId);
+							targetTurn = Number(located?.latestTurn ?? 0) || 0;
+						}
+					} catch (cause) {
+						/* 预检失败不代表缺失：继续按原回合打开 */
+					}
+					// 最近点开过的会话排到最前；切换可能导致组件重挂载，顺序也写进模块级缓存。
+					markSessionOpened(sessionId);
+					bumpRecent((value) => value + 1);
+					let workspace = null;
+					try {
+						workspace = pluginCtx?.get?.("uiWorkspace") ?? null;
+					} catch (cause) {
+						workspace = null;
+					}
+					if (workspace !== null && typeof workspace.openSession === "function") {
+						try {
+							workspace.openSession(sessionId);
+							revealTurn(targetTurn, sessionId, (found) => {
+								if (found) {
+									if (!turnWasMissing) clearMissing(itemId);
+								} else if (targetTurn > 0 && turnWasMissing) {
+									// 预检已确认缺失才落标记；定位超时可能只是加载慢。
+									markMissing(itemId);
+								}
+								if (itemId !== null && itemId !== undefined) clearJumping(itemId);
+							});
+							return;
+						} catch (cause) {
+							/* 回退到 URL 跳转 */
+						}
+					}
+					if (itemId !== null && itemId !== undefined) clearJumping(itemId);
+					window.location.assign(`/?session=${encodeURIComponent(sessionId)}`);
+				},
+				[t, markJumping, markMissing, clearMissing, clearJumping],
+			);
+			const copySuggestion = React.useCallback(
+				async (text) => {
+					try {
+						await navigator.clipboard.writeText(text);
+						// 宿主没有输入框接口时走这里：必须给可见反馈，否则按钮看起来没反应。
+						setNotice(t("fillCopied"));
+					} catch (cause) {
+						setError(t("fillFailed", { message: String(cause?.message ?? cause) }));
+					}
+				},
+				[t, setNotice],
+			);
+
+			/**
+			 * 把任务的建议内容填进输入框：
+			 * 先切到目标会话，等 binding 就绪；空输入框直接填，已有内容则弹确认框，
+			 * 确认后从下一行追加（whenDraftExists: 'append'）。
+			 */
+			const suggest = React.useCallback(
+				async (item) => {
+					const text = typeof item?.suggestion === "string" ? item.suggestion : "";
+					if (text === "") return;
+
+					const workspace = clientService("uiWorkspace");
+					if (workspace && typeof workspace.openSession === "function") {
+						try {
+							markSessionOpened(item.sessionId);
+							bumpRecent((value) => value + 1);
+							workspace.openSession(item.sessionId);
+						} catch (cause) {
+							/* 切不过去也继续尝试填当前会话 */
+						}
+					}
+
+					let binding = sessionBindingOf(item.sessionId);
+					if (binding === null) binding = await waitForValue(() => sessionBindingOf(item.sessionId));
+					const conversation = clientService("conversation");
+					const input = conversation && conversation.input;
+					if (
+						binding === null ||
+						!input ||
+						typeof input.requestDraftInitialization !== "function"
+					) {
+						await copySuggestion(text);
+						return;
+					}
+
+					try {
+						const first = input.requestDraftInitialization(binding, {
+							prompt: text,
+							whenDraftExists: "keep",
+						});
+						if (first === "applied") {
+							return;
+						}
+						if (first !== "preserved") throw new Error(String(first));
+						setPendingFill({
+							apply: () =>
+								input.requestDraftInitialization(binding, {
+									prompt: text,
+									whenDraftExists: "append",
+								}),
+						});
+					} catch (cause) {
+						await copySuggestion(text);
+					}
+				},
+				[copySuggestion, t],
+			);
+
+			const confirmFill = React.useCallback(() => {
+				const pending = pendingFill;
+				setPendingFill(null);
+				if (pending === null) return;
+				try {
+					const result = pending.apply();
+					if (result !== "applied") {
+						setError(t("fillFailed", { message: String(result) }));
+					}
+				} catch (cause) {
+					setError(t("fillFailed", { message: String(cause?.message ?? cause) }));
+				}
+			}, [pendingFill, t]);
+
+			const label = t("open");
+			const badge = items.length;
+
+			return h(
+				React.Fragment,
+				null,
+				h(
+					"button",
+					{
+						type: "button",
+						className: "dpb-trigger",
+						title: badge > 0 ? t("badge", { n: badge }) : label,
+						"aria-label": badge > 0 ? t("badge", { n: badge }) : label,
+						"aria-haspopup": "dialog",
+						"aria-expanded": open,
+						"data-active": open ? "true" : "false",
+						onClick: () => {
+							if (open) closePanel();
+							else {
+								setOpen(true);
+								void load(true);
+							}
+						},
+					},
+					ICON,
+					typeof props.wide === "boolean" && !props.wide
+						? null
+						: h("span", { className: "dpb-trigger-label" }, label),
+					badge > 0 ? h("span", { className: "dpb-badge" }, badge > 99 ? "99+" : badge) : null,
+				),
+				pendingFill === null
+					? null
+					: ReactDOM.createPortal(
+							h(
+								"div",
+								{
+									className: "dpb-modal-backdrop",
+									onClick: () => setPendingFill(null),
+								},
+								h(
+									"div",
+									{
+										className: "dpb-modal",
+										role: "dialog",
+										"aria-modal": "true",
+										onClick: (event) => event.stopPropagation(),
+									},
+									h("div", { className: "dpb-modal-title" }, t("fillAppendTitle")),
+									h("div", { className: "dpb-modal-text" }, t("fillAppendText")),
+									h(
+										"div",
+										{ className: "dpb-modal-actions" },
+										h(
+											"button",
+											{
+												type: "button",
+												className: "dpb-modal-btn",
+												onClick: () => setPendingFill(null),
+											},
+											t("fillCancel"),
+										),
+										h(
+											"button",
+											{
+												type: "button",
+												className: "dpb-modal-btn primary",
+												onClick: confirmFill,
+											},
+											t("fillOk"),
+										),
+									),
+								),
+							),
+							document.body,
+						),
+				open
+					? ReactDOM.createPortal(
+							h(Panel, {
+								t,
+								items,
+								loading,
+								busy,
+								busyAction,
+								error,
+								result,
+								notice,
+								missingIds,
+								pinnedId,
+								jumpingId,
+								undoCount,
+								auto,
+								autoFailures,
+								onToggleAutoResume: toggleAutoResume,
+								onAckAuto: ackAutoFailure,
+								onAckAutoBanner: ackAutoBanner,
+								onRestartNow: restartNow,
+								onRestartCancel: restartCancel,
+								onClose: closePanel,
+								onRefresh: () => load(true),
+								onOpen: openSession,
+								onDismiss: dismiss,
+								onSuggest: suggest,
+								onResume: restore,
+								onDismissAll: dismissAll,
+								onUndo: undo,
+							}),
+							document.body,
+						)
+					: null,
+			);
+		}
+
+		function TailAdd(props) {
+			const t = React.useMemo(() => translator(props.t), [props.t]);
+			const [state, setState] = React.useState("idle");
+			const timer = React.useRef(0);
+			const sessionId = props.sessionId;
+			const turn = Number(props.turn?.turn ?? props.turn ?? 0) || 0;
+			const seq = Number(props.seq ?? 0) || 0;
+
+			React.useEffect(
+				() => () => {
+					window.clearTimeout(timer.current);
+				},
+				[],
+			);
+
+			if (typeof sessionId !== "string" || sessionId === "") return null;
+
+			const add = async () => {
+				if (state === "busy") return;
+				setState("busy");
+				try {
+					await request(`${API}/defer`, {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify({
+							sessionId,
+							...(turn > 0
+								? { anchor: { turn, seq, at: Date.now(), kind: "user" } }
+								: {}),
+						}),
+					});
+					window.dispatchEvent(new CustomEvent("dsh-planbox-dyb:changed"));
+					// 成功要给可见反馈：先显示「已加入」，2.5 秒后回落（0.9.0 曾直接回 idle，用户以为没生效）。
+					setState("done");
+					window.dispatchEvent(new CustomEvent("dsh-planbox-dyb:added"));
+					window.clearTimeout(timer.current);
+					timer.current = window.setTimeout(() => setState("idle"), 2500);
+					return;
+				} catch (cause) {
+					setState("error");
+				}
+				window.clearTimeout(timer.current);
+				timer.current = window.setTimeout(() => setState("idle"), 2500);
+			};
+
+			const label =
+				state === "busy"
+					? t("adding")
+					: state === "error"
+						? t("addFailed")
+						: state === "done"
+							? t("added")
+							: t("addPending");
+
+			return h(
+				"div",
+				{ className: "dpb-tail" },
+				h(
+					"button",
+					{
+						type: "button",
+						className: "dpb-tail-btn",
+						"data-state": state,
+						disabled: state === "busy",
+						onClick: add,
+					},
+					label,
+				),
+			);
+		}
+
+		/** 没有注入 t 时的兜底翻译：按页面语言选词典。 */
+		function fallbackT() {
+			let zh = true;
+			try {
+				const lang = document?.documentElement?.lang || navigator?.language || "zh";
+				zh = /^zh/i.test(String(lang));
+			} catch {
+				/* 无 DOM 时按中文 */
+			}
+			const dict = zh ? FALLBACK : EN;
+			return (key, vars) => {
+				const template = dict[key] ?? FALLBACK[key] ?? key;
+				if (vars === undefined) return template;
+				return String(template).replace(/\{(\w+)\}/g, (match, name) =>
+					vars[name] === undefined ? match : String(vars[name]),
+				);
+			};
+		}
+
+		/** 倒计时统一按 m:ss 展示（3 分钟 = 3:00）。 */
+		function formatCountdown(seconds) {
+			const total = Math.max(0, Math.floor(Number(seconds) || 0));
+			return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+		}
+
+		/** 全屏顶部的重启倒计时横幅：面板没打开也能看见。 */
