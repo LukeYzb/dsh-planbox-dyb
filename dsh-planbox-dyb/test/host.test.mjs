@@ -27,6 +27,7 @@ import {
   createStore,
   createToolDefinitions,
   DEFAULT_CONFIG,
+  apply,
   deferTask,
   deferFromSession,
   desktopHostDetected,
@@ -1046,6 +1047,84 @@ test('the defer route registers the current session for one click', async () => 
     }),
   );
   assert.equal(bad.status, 400);
+});
+
+test('apply registers routes, tools and listeners then cleans up', () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'planbox-apply-'));
+  const before = process.env.DSH_PLANBOX_DIR;
+  process.env.DSH_PLANBOX_DIR = dataDir;
+  try {
+    const routes = new Map();
+    const tools = new Map();
+    const handlers = [];
+    const disposers = [];
+    const ctx = {
+      get() {
+        return undefined;
+      },
+      connection: {
+        fetch: {
+          register(spec) {
+            routes.set(spec.path, spec);
+            return () => routes.delete(spec.path);
+          },
+        },
+      },
+      tools: {
+        register(definition) {
+          tools.set(definition.name, definition);
+          return () => tools.delete(definition.name);
+        },
+      },
+      on(event, handler) {
+        handlers.push({ event, handler });
+        return () => {};
+      },
+      effect(fn) {
+        const dispose = fn();
+        if (typeof dispose === 'function') disposers.push(dispose);
+        return dispose;
+      },
+      logger: { warn() {}, info() {} },
+      sessionController: {
+        async list() {
+          return { items: [] };
+        },
+        async events() {
+          return { records: [] };
+        },
+        async search() {
+          return { items: [], hasMore: false };
+        },
+        async prompt() {
+          return { accepted: true };
+        },
+      },
+    };
+
+    apply(ctx);
+
+    assert.ok(routes.has('/api/planbox/config'), 'config route registered');
+    assert.ok(routes.has('/api/planbox/state'), 'state route registered');
+    assert.deepEqual([...tools.keys()], ['planbox_list']);
+    const events = handlers.map((entry) => entry.event);
+    assert.ok(events.includes('api-session/status'));
+    assert.ok(events.includes('session/event'));
+
+    for (const dispose of disposers) {
+      try {
+        dispose();
+      } catch {
+        /* 忽略清理异常 */
+      }
+    }
+    assert.equal(routes.size, 0, 'routes released');
+    assert.equal(tools.size, 0, 'tools released');
+  } finally {
+    if (before === undefined) delete process.env.DSH_PLANBOX_DIR;
+    else process.env.DSH_PLANBOX_DIR = before;
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
 });
 
 test('model tools expose listing only after registration was removed', () => {
