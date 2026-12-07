@@ -119,11 +119,7 @@ const SCAN_CONCURRENCY = 6;
 /** 异常中断默认只回溯 7 天，避免历史 error/interrupted 会话永远堆在面板里。 */
 const DEFAULT_ABNORMAL_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 /** 助手结尾的“需要重启”只自动收最近 24 小时的会话，避免历史会话全部堆进来。 */
-const DEFAULT_RESTART_WINDOW_MS = 24 * 60 * 60 * 1000;
-const DEFAULT_RESTART_GAP = 10;
 /** 「重启…需要」里不该被当成待续的反向说法。 */
-const RESTART_SKIP_PATTERN = /(?:之前|以前|可能|不用|无需)/;
-const RESTART_HINT_PATTERNS = [/重启/, /需要/, /复验|验证|检查|测试|核对|继续/];
 const MARKER_PATTERNS = [
   // 重启 / 重启完 / 重启好 / 重启之后 / 重启以后再继续……
   /等?重启(?:完成|完|好)?(?:之后|以后|后|再)?\s*(?:继续|接着)/,
@@ -148,7 +144,7 @@ const DEFAULT_EXCLUDE_KEYWORDS = Object.freeze([
 
 const DEFAULT_KEYWORDS = Object.freeze([
   // 「后」可选：同时覆盖「重启后继续」与「重启验证 / 重启检查」这类短说法。
-  '(?:重启后?.{0,5}(?:继续|验证|复验|检查|测试|核对)|必须.{0,10}后重启)',
+  '(?:重启后?.{0,8}(?:继续|验证|复验|检查|测试|核对)|必须.{0,10}后重启)',
   '(?:resume|continue) after restart',
 ]);
 
@@ -1444,7 +1440,7 @@ function detectCandidate(summary, tail, turn, options) {
     // 只看「这条助手消息在最后一轮真实用户发言之后」即可。
     assistantAt >= assistantSince &&
     Number(tail.lastRealUserAt ?? 0) <= assistantAt &&
-    restartNeededIn(assistantText) &&
+    regexListMatches(assistantText, includes) &&
     !regexListMatches(assistantText, excludes)
   ) {
     return {
@@ -1467,48 +1463,10 @@ function detectCandidate(summary, tail, turn, options) {
 }
 
 /** 判断文本里“重启”和“需要”的间隔，可由 DSH_PLANBOX_RESTART_GAP 覆盖（0–20，默认 10）。 */
-export function restartGapChars() {
-  const raw = Number(process.env.DSH_PLANBOX_RESTART_GAP ?? DEFAULT_RESTART_GAP);
-  if (!Number.isFinite(raw) || raw < 0 || raw > 20) return DEFAULT_RESTART_GAP;
-  return Math.floor(raw);
-}
 
 /** 助手重启结论的自动收集窗口，可由 DSH_PLANBOX_RESTART_HOURS 覆盖（0 = 不限，默认 24 小时）。 */
-export function restartWindowMs() {
-  const raw = process.env.DSH_PLANBOX_RESTART_HOURS;
-  if (raw === undefined || raw.trim() === '') return DEFAULT_RESTART_WINDOW_MS;
-  const hours = Number(raw);
-  if (!Number.isFinite(hours) || hours < 0) return DEFAULT_RESTART_WINDOW_MS;
-  return hours === 0 ? Number.POSITIVE_INFINITY : hours * 60 * 60 * 1000;
-}
 
 /** 助手最后一条消息是否同时提到“重启”和“需要”（间隔内，排除反向说法）。 */
-export function restartNeededIn(text, gap = restartGapChars()) {
-  const value = String(text ?? '').replace(/\s+/g, ' ');
-  if (value === '') return false;
-  let index = value.indexOf('重启');
-  while (index >= 0) {
-    const beforeRestart = value.slice(Math.max(0, index - 4), index);
-    if (/(?:不|不需要|无需|无须|不用|不必)$/.test(beforeRestart)) {
-      index = value.indexOf('重启', index + 2);
-      continue;
-    }
-    const after = value.slice(index + 2, index + 2 + gap + 2);
-    const needAfter = after.indexOf('需要');
-    if (needAfter >= 0 && value[index + 2 + needAfter - 1] !== '不') {
-      const between = after.slice(0, needAfter);
-      if (!RESTART_SKIP_PATTERN.test(between)) return true;
-    }
-    const before = value.slice(Math.max(0, index - gap - 2), index);
-    const needBefore = before.lastIndexOf('需要');
-    if (needBefore >= 0 && before[needBefore - 1] !== '不') {
-      const between = before.slice(needBefore + 2);
-      if (!RESTART_SKIP_PATTERN.test(between)) return true;
-    }
-    index = value.indexOf('重启', index + 2);
-  }
-  return false;
-}
 
 /**
  * 兜底扫描：找“最后一条真实用户消息在说等重启后继续”的会话。
