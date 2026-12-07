@@ -127,12 +127,13 @@ export function restorePendingRestart(store, hooks = {}) {
  */
 export async function wakeDesktopWindow() {
   if (process.env.DSH_PLANBOX_WAKE_WINDOW === '0') return false;
+  const startedAt = Date.now();
   if (process.platform === 'win32') {
     return await new Promise((resolve) => {
       let child;
       try {
         child = spawn(
-          'powershell.exe',
+          powershellExe,
           ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', wakeScript],
           { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] },
         );
@@ -157,8 +158,15 @@ export async function wakeDesktopWindow() {
       child.stdout?.on('data', (chunk) => {
         output += String(chunk);
       });
-      child.on('error', () => finish(false));
-      child.on('exit', () => finish(/WAKE=1/.test(output)));
+      child.on('error', (error) => {
+        console.warn('[planbox-dyb] wake-window 启动失败：', error?.message ?? error);
+        finish(false);
+      });
+      child.on('exit', () => {
+        const woke = /WAKE=1/.test(output);
+        console.log('[planbox-dyb] wake-window', woke ? 'ok' : 'miss', Date.now() - startedAt + 'ms');
+        finish(woke);
+      });
     });
   }
   if (process.platform === 'darwin') {
