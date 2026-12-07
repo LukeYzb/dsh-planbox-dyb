@@ -7,6 +7,8 @@
 
 ### 专家团评审修复（P0/P1）
 
+- 新增 SSE 推送 `/api/planbox/events`：倒计时/桥变化实时推给页面，降低隐藏窗口时 5 秒轮询被节流的延迟；轮询保留为兜底。
+
 - 移除模型登记工具 planbox_defer：自动发现只靠扫描，登记只剩面板手动入口；系统提示改为在回复里给触发句。
 
 - resetRestartBudget 增加不变式：用户发言后 restartAt=0 时清空残留 restartItems，杜绝取消后误续跑。

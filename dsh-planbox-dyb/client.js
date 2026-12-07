@@ -2554,6 +2554,18 @@ window.__ModuleLoader__.load({
 				};
 				void load();
 				startPickup();
+				// SSE：宿主到点写桥时主动推给页面，避免隐藏窗口时 5 秒定时器被节流。
+				let source = null;
+				try {
+					if (typeof window.EventSource === "function") {
+						source = new window.EventSource(API + "/events");
+						for (const name of ["state", "bridge", "countdown", "clear"]) {
+							source.addEventListener(name, () => void load());
+						}
+					}
+				} catch {
+					source = null;
+				}
 				const onChanged = () => void load();
 				const onVisible = () => {
 					if (document.visibilityState === "visible") {
@@ -2568,6 +2580,7 @@ window.__ModuleLoader__.load({
 				return () => {
 					alive = false;
 					if (timer !== null) window.clearTimeout(timer);
+					if (source !== null) source.close();
 					stopPickup();
 					window.removeEventListener("dsh-planbox-dyb:changed", onChanged);
 					document.removeEventListener("visibilitychange", onVisible);

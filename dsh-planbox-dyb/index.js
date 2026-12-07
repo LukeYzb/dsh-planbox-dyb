@@ -113,6 +113,7 @@ export {
 } from './src/store.js';
 
 import { sendPrompt, withTimeout } from './src/prompt.js';
+import { createSseHub } from './src/sse.js';
 export { sendPrompt, withTimeout } from './src/prompt.js';
 export { PROCESS_BOOT_ID, updateState } from './src/store.js';
 
@@ -1910,6 +1911,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
         // 本轮用户发言的重启额度已用掉：再要重启需用户继续说一句话。
         restartBudgetUsed: true,
       });
+      store.sse?.broadcast('countdown', { restartAt: deadline });
       armRestartPrompt(ctx, store, fingerprint, safe, { ...options, items: safe });
       scheduleRestartDeadline(ctx, store, { ...options, items: safe, fingerprint }, deadline);
       return { action: 'countdown', restartAt: deadline, seconds: Math.ceil(noticeMs / 1000) };
@@ -2170,6 +2172,7 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
       autoRestarts: pushAutoRestart(state, fingerprint, 'desktop'),
     });
     // 看门狗：页面若没接住（窗口隐藏/定时器被节流/桥异常），不要永久停在 pending。
+    store.sse?.broadcast('bridge', { at: bridgeAt });
     scheduleBridgeWatchdog(store, bridgeAt);
     return { action: 'desktop-bridge', fingerprint };
   }
@@ -2307,6 +2310,24 @@ function json(status, payload) {
  */
 export function registerRoutes(ctx, store, connection) {
   const disposers = [];
+  // 宿主侧推送中心：倒计时/桥变化实时推给页面，页面不用靠轮询拾取。
+  const sse = createSseHub();
+  store.sse = sse;
+  disposers.push(() => sse.closeAll());
+  disposers.push(
+    connection.fetch.register({
+      path: '/api/planbox/events',
+      methods: ['GET'],
+      fetch: async () =>
+        sse.response(() => {
+          const state = readAutoRun(store);
+          return {
+            restartAt: Number(state.restartAt ?? 0),
+            bridgeReady: Number(state.desktopBridge ?? 0) > 0,
+          };
+        }),
+    }),
+  );
 
   disposers.push(
     connection.fetch.register({
