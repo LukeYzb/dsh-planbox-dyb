@@ -145,7 +145,7 @@
 
 | 维度 | 状态 |
 |---|---|
-| macOS + Web/CLI | 已验证（当前 HEAD 测试 259 项） |
+| macOS + Web/CLI | 已验证（当前 HEAD 测试 264 项） |
 | Windows + Desktop | 代码路径已覆盖；**待 Windows 实机复验当前 HEAD** |
 | macOS Desktop | 未验证 |
 | Linux / iOS | 不在承诺内 |
