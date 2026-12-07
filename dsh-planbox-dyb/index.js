@@ -2996,9 +2996,11 @@ export function apply(ctx) {
           if (running !== true) {
             // 本轮结束：稍等片刻让状态落盘/事件稳定，然后立刻判断是否需要重启。
             quickTick.schedule();
-            // 助手消息可能比 running=false 更晚落盘，4 秒后补一次巡检。
-            const retry = setTimeout(() => quickTick.schedule(), 4_000);
-            retry.unref?.();
+            // 助手消息可能比 running=false 更晚落盘：4 秒、12 秒各补一次巡检。
+            for (const delay of [4_000, 12_000]) {
+              const retry = setTimeout(() => quickTick.schedule(), delay);
+              retry.unref?.();
+            }
             return;
           }
           // 不在 running=true 时撤倒计时：插件自己的「重启中」提示也会开一个回合，
@@ -3036,9 +3038,11 @@ export function apply(ctx) {
           // 只在本回合有真实用户发言时巡检一次；插件续跑回合不触发，避免自我循环。
           if (sessionId === '' || realTurns.delete(sessionId)) {
             quickTick.schedule();
-            // 助手消息可能晚于 turn/end 落盘：4 秒后再看一次。
-            const retry = setTimeout(() => quickTick.schedule(), 4_000);
-            retry.unref?.();
+            // 助手消息可能晚于 turn/end 落盘：4 秒、12 秒各再看一次。
+            for (const delay of [4_000, 12_000]) {
+              const retry = setTimeout(() => quickTick.schedule(), delay);
+              retry.unref?.();
+            }
           }
         }, { global: true }),
         'planbox: tick after turn end',
