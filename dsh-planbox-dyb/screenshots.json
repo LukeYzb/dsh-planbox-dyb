@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "uiCommit": "7416f7e",
+  "uiCommit": "31f2f78",
   "zh": [
     {
       "file": "assets/screenshots/01-overview.zh.png",
@@ -8,7 +8,7 @@
       "lang": "zh",
       "width": 920,
       "height": 1480,
-      "uiCommit": "7416f7e",
+      "uiCommit": "31f2f78",
       "bytes": 169963
     },
     {
@@ -17,7 +17,7 @@
       "lang": "zh",
       "width": 920,
       "height": 1480,
-      "uiCommit": "7416f7e",
+      "uiCommit": "31f2f78",
       "bytes": 169428
     },
     {
@@ -26,7 +26,7 @@
       "lang": "zh",
       "width": 920,
       "height": 1580,
-      "uiCommit": "7416f7e",
+      "uiCommit": "31f2f78",
       "bytes": 182990
     },
     {
@@ -35,7 +35,7 @@
       "lang": "zh",
       "width": 920,
       "height": 1840,
-      "uiCommit": "7416f7e",
+      "uiCommit": "31f2f78",
       "bytes": 191232
     },
     {
@@ -43,9 +43,9 @@
       "state": "settings",
       "lang": "zh",
       "width": 920,
-      "height": 760,
-      "uiCommit": "7416f7e",
-      "bytes": 67291
+      "height": 800,
+      "uiCommit": "31f2f78",
+      "bytes": 111600
     },
     {
       "file": "assets/screenshots/06-failure.zh.png",
@@ -53,7 +53,7 @@
       "lang": "zh",
       "width": 920,
       "height": 2000,
-      "uiCommit": "7416f7e",
+      "uiCommit": "31f2f78",
       "bytes": 219175
     }
   ],
@@ -64,7 +64,7 @@
       "lang": "en",
       "width": 920,
       "height": 1520,
-      "uiCommit": "7416f7e",
+      "uiCommit": "31f2f78",
       "bytes": 153615
     },
     {
@@ -73,7 +73,7 @@
       "lang": "en",
       "width": 920,
       "height": 1880,
-      "uiCommit": "7416f7e",
+      "uiCommit": "31f2f78",
       "bytes": 175961
     },
     {
@@ -81,10 +81,9 @@
       "state": "settings",
       "lang": "en",
       "width": 920,
-      "height": 800,
-      "uiCommit": "7416f7e",
-      "bytes": 71892
+      "height": 840,
+      "uiCommit": "31f2f78",
+      "bytes": 93727
     }
-  ],
-  "note": "uiCommit 指向生成截图时的 UI 代码提交；之后的 docs-only 提交不影响截图内容。"
+  ]
 }

@@ -623,7 +623,7 @@ test('resumeSelected prompts every task, removes queue entries and dismisses sca
 
   const queuePrompt = prompts.find((request) => request.sessionId === 'queue-1');
   assert.ok(queuePrompt);
-  assert.match(queuePrompt.content[0].text, /^\[自动继续\]/);
+  assert.match(queuePrompt.content[0].text, /^\[PlanBox\]/);
   assert.match(queuePrompt.content[0].text, /从第二步继续/);
   assert.equal(queuePrompt.mode, 'queue');
 
@@ -1874,7 +1874,7 @@ test('pending items carry a suggestion text without the auto prefix', async () =
   const pending = await collectPending(ctx, store, { refresh: true, now: 10_000 });
   const item = pending.items.find((candidate) => candidate.source === 'queue');
   assert.ok(item, 'queue item exists');
-  assert.doesNotMatch(item.suggestion, /^\[自动继续\]/);
+  assert.doesNotMatch(item.suggestion, /^\[PlanBox\]/);
   assert.match(item.suggestion, /把样式补完/);
   assert.match(item.suggestion, /上次进度快照/);
   assert.match(item.suggestion, /1\) 补 client 样式；2\) 重跑测试/);

@@ -20,11 +20,11 @@ const SHOTS = [
   { file: '02-fee-confirm.zh.png', state: 'confirm', lang: 'zh', height: 740 },
   { file: '03-restart-status.zh.png', state: 'status', lang: 'zh', height: 790 },
   { file: '04-work-info.zh.png', state: 'work-info', lang: 'zh', height: 920 },
-  { file: '05-settings.zh.png', state: 'settings', lang: 'zh', height: 470 },
+  { file: '05-settings.zh.png', state: 'settings', lang: 'zh', height: 400 },
   { file: '06-failure.zh.png', state: 'failure', lang: 'zh', height: 1000 },
   { file: '01-overview.en.png', state: 'overview', lang: 'en', height: 760 },
   { file: '04-work-info.en.png', state: 'work-info', lang: 'en', height: 940 },
-  { file: '05-settings.en.png', state: 'settings', lang: 'en', height: 490 },
+  { file: '05-settings.en.png', state: 'settings', lang: 'en', height: 420 },
 ];
 
 if (!fs.existsSync(CHROME)) {
@@ -44,20 +44,28 @@ const manifest = [];
 for (const shot of SHOTS) {
   const target = path.join(outDir, shot.file);
   const url = `file://${mock}?state=${shot.state}&lang=${shot.lang}`;
-  execFileSync(
-    CHROME,
-    [
-      '--headless=new',
-      '--disable-gpu',
-      '--hide-scrollbars',
-      '--force-device-scale-factor=2',
-      `--window-size=460,${shot.height}`,
-      `--screenshot=${target}`,
-      '--virtual-time-budget=1200',
-      url,
-    ],
-    { stdio: 'pipe' },
-  );
+  try {
+    execFileSync(
+      CHROME,
+      [
+        '--headless=new',
+        '--disable-gpu',
+        '--hide-scrollbars',
+        '--no-first-run',
+        '--no-default-browser-check',
+        '--force-device-scale-factor=2',
+        `--window-size=460,${shot.height}`,
+        `--screenshot=${target}`,
+        '--virtual-time-budget=1200',
+        url,
+      ],
+      { stdio: 'pipe' },
+    );
+  } catch (error) {
+    // macOS 无头 Chrome 偶尔在 teardown watchdog 上报错，但截图已经写出。
+    if (!fs.existsSync(target) || fs.statSync(target).size === 0) throw error;
+    console.warn('chrome exited non-zero after writing', shot.file);
+  }
   const size = fs.statSync(target).size;
   manifest.push({ file: `assets/screenshots/${shot.file}`, state: shot.state, lang: shot.lang, width: 920, height: shot.height * 2, uiCommit: commit, bytes: size });
   console.log('rendered', shot.file, size, 'bytes');
