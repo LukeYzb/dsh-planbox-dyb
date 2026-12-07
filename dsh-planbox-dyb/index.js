@@ -3001,9 +3001,9 @@ export function apply(ctx) {
             retry.unref?.();
             return;
           }
-          if (cancelCountdownForActivity(store)) {
-            console.log('[planbox-dyb] 新轮次开始，撤掉倒计时');
-          }
+          // 不在 running=true 时撤倒计时：插件自己的「重启中」提示也会开一个回合，
+          // 撤掉会把刚到点写入的桥清空，导致这次重启被取消。
+          // 真实用户发言的撤销统一放到 session/event 的 user/message 分支。
         }),
       'planbox: cancel countdown on new turn',
     );
@@ -3019,6 +3019,9 @@ export function apply(ctx) {
             // 用户继续对话：刷新本轮的一次性重启额度，并记下这一回合有真人发言。
             if (isRealUserMessage(event)) {
               realTurns.add(sessionId);
+              if (cancelCountdownForActivity(store)) {
+                console.log('[planbox-dyb] 用户继续对话，撤掉倒计时');
+              }
               if (resetRestartBudget(store)) {
                 console.log('[planbox-dyb] 用户继续对话，重置重启额度');
               }
