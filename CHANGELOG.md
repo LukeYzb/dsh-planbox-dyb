@@ -8,6 +8,7 @@
 ### 专家团评审修复（P0/P1）
 
 - M4 记账时机修正：投递成功先挂起（scan-pending），回合 completed 才记账；失败/中断放回可扫描。
+- 启动时清理跨进程 scan-pending，避免旧回合永久隐藏任务。
 - Windows ACL 自动化断言：icacls 校验 Everyone / BUILTIN\\Users 无写权限。
 
 - S4：启动续跑每次写盘都基于最新持久状态，不再覆盖期间的用户操作。

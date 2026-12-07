@@ -439,6 +439,16 @@ test('scan consumption only settles after a completed turn', async () => {
   assert.equal(store.scanPending().settle, undefined);
 });
 
+test('startup clears cross-process scan pending records', () => {
+  const store = tempStore();
+  store.markScanPending('pend-1', 7);
+  assert.equal(Object.keys(store.scanPending()).length, 1);
+
+  const nextProcess = createStore({ dataDir: store.dataDir });
+  assert.equal(nextProcess.clearScanPending(), 1, '启动要清掉跨进程挂起');
+  assert.deepEqual(nextProcess.scanPending(), {});
+});
+
 test('Windows data dir ACL excludes Everyone and builtin Users', (t) => {
   if (process.platform !== 'win32') {
     t.skip('仅 Windows');
