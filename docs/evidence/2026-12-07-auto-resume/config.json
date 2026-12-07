@@ -1,0 +1,15 @@
+{
+  "version": 5,
+  "autoResume": true,
+  "idleMinutes": 1,
+  "injectPolicy": true,
+  "keywords": [
+    "重启后?[^。；\n]{0,6}(?:继续|验证|复验|检查|测试|核对)",
+    "重启[：:]\\s*需要(?:\\s*(?:验证|继续|复验|检查|测试|核对)|[。.!！?？\\s]|$)",
+    "重启[\\s*]*[：:]\\s*是(?=[（(。.，,、\\s]|$)",
+    "(?:(?:需要|必须|记得|别忘了)[^。；\n]{0,10}后(?:重启|重新启动))",
+    "(?:resume|continue) after restart",
+    "(?:(?:restart|relaunch)[^\n.]{0,20}(?:needed|required)|needs? (?:a )?restart)"
+  ],
+  "excludeKeywords": []
+}
