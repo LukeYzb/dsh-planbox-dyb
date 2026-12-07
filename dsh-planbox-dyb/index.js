@@ -1779,19 +1779,21 @@ function resumeTextRaw(item) {
     return (
       `${RESUME_PREFIX}DSH 已重启，请继续这个任务：${item.prompt}` +
       (detail === '' ? '' : `\n上次进度快照：\n${detail}`) +
-      '\n（若任务已完成，请简短说明；不要重复已完成的部分。）'
+      '\n（若任务已完成，请简短说明；不要重复已完成的部分。）' +
+      '\n(DSH has restarted. Continue this task from where it stopped; if it is already done, say so briefly and do not redo completed work.)'
     );
   }
   if (item.source === 'abnormal') {
     // 异常中断的会话，直接发一句“继续”最自然；完整上下文本来就在会话里。
-    return '继续';
+    return '继续 / continue';
   }
   if (item.source === 'scan' && item.prompt) {
-    return `${RESUME_PREFIX}DSH 已重启，请继续这个任务：${item.prompt}`;
+    return `${RESUME_PREFIX}DSH 已重启，请继续这个任务：${item.prompt}\n(DSH has restarted. Continue this task from where it stopped.)`;
   }
   return (
     `${RESUME_PREFIX}DSH 已重启。请接着处理本会话里此前标注“等重启后继续”的任务：` +
-    '先确认上次做到哪里，再从未完成处继续，不要重做已完成的部分；如果任务已经完成，请简短说明。'
+    '先确认上次做到哪里，再从未完成处继续，不要重做已完成的部分；如果任务已经完成，请简短说明。' +
+    '\n(DSH has restarted. Check where you left off, continue from the unfinished part, and do not redo completed work; if the task is done, say so briefly.)'
   );
 }
 
@@ -3868,27 +3870,27 @@ export function createToolDefinitions(ctx, store) {
       type: 'object',
       additionalProperties: false,
       properties: {
-        title: { type: 'string', description: '任务名，用于面板显示（不超过 120 字）' },
-        prompt: { type: 'string', maxLength: 4000, description: '重启后给模型的续跑说明：上次进度、下一步（≤4000 字）' },
+        title: { type: 'string', description: '任务名，用于面板显示（不超过 120 字） / Task title shown in the panel (≤120 chars)' },
+        prompt: { type: 'string', maxLength: 4000, description: '重启后给模型的续跑说明：上次进度、下一步（≤4000 字） / Resume instructions for the model: progress so far and next steps (≤4000 chars)' },
         nextSteps: {
           type: 'array',
           items: { type: 'string' },
-          description: '重启后要做的下一步，按顺序，最多 12 条（例如「补 client.js 的样式」「重跑 host.test.mjs」）',
+          description: '重启后要做的下一步，按顺序，最多 12 条（例如「补 client.js 的样式」「重跑 host.test.mjs」） / Next steps after restart, in order (max 12)',
         },
         filesTouched: {
           type: 'array',
           items: { type: 'string' },
-          description: '这次改动涉及的仓库内相对路径，最多 20 个',
+          description: '这次改动涉及的仓库内相对路径，最多 20 个 / Repo-relative paths touched by this change (max 20)',
         },
         verifyCommand: {
           type: 'string',
-          description: '改完后验证用的命令，例如 node test/host.test.mjs',
+          description: '改完后验证用的命令，例如 node test/host.test.mjs / Verification command, e.g. node test/host.test.mjs',
         },
         lastFailedCommand: {
           type: 'string',
-          description: '上次失败的命令；没有就留空',
+          description: '上次失败的命令；没有就留空 / Last failed command, or empty',
         },
-        note: { type: 'string', maxLength: 2000, description: '可选备注，仅内部参考（≤2000 字）' },
+        note: { type: 'string', maxLength: 2000, description: '可选备注，仅内部参考（≤2000 字） / Optional note, internal use only (≤2000 chars)' },
       },
       required: ['title', 'prompt'],
     },
@@ -4002,7 +4004,7 @@ export function createToolDefinitions(ctx, store) {
         if (value.count === 0) return [{ type: 'text', text: '当前没有计划任务。' }];
         const line = (item) => {
           const kind = kindOf(item);
-          const tag = kind === 'manual' ? '手动' : kind === 'interrupted' ? '中断' : '发现';
+          const tag = kind === 'manual' ? '手动/Manual' : kind === 'interrupted' ? '中断/Interrupted' : '发现/Found';
           const detail = item.snippet ? `\n  ${item.snippet}` : '';
           const anchor =
             item.anchor?.turn > 0
@@ -4017,13 +4019,13 @@ export function createToolDefinitions(ctx, store) {
         const interrupted = value.items.filter((item) => kindOf(item) === 'interrupted');
         const sections = [];
         if (manual.length > 0) {
-          sections.push(`【手动】\n${manual.map(line).join('\n')}`);
+          sections.push(`【手动 / Manual】\n${manual.map(line).join('\n')}`);
         }
         if (auto.length > 0) {
-          sections.push(`【发现】\n${auto.map(line).join('\n')}`);
+          sections.push(`【发现 / Found】\n${auto.map(line).join('\n')}`);
         }
         if (interrupted.length > 0) {
-          sections.push(`【中断】\n${interrupted.map(line).join('\n')}`);
+          sections.push(`【中断 / Interrupted】\n${interrupted.map(line).join('\n')}`);
         }
         return [{ type: 'text', text: `计划任务共 ${value.count} 条：\n\n${sections.join('\n\n')}` }];
       },

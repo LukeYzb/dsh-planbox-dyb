@@ -179,7 +179,7 @@
 
 复跑一次（17:00，冷却期已过，用于确认冷却不再挡路）：tick 日志为 `countdown(30) → countdown(10)`，客户端在 deadline 直接调桥，17:00:33 新宿主启动（`launch requested` 仅一条），`relaunch.log` 仍无新增，boot 续跑 `resumed=1`。说明两条触发路径（宿主 tick 写 `desktopBridge` / 页面按 `restartAt` 调桥）可以并存，Desktop 侧的重启锁保证只会重启一次。60 秒冷却的边界值仍只有单测覆盖。
 
-### 2026-12-06 最终 Windows 验证（发布候选）
+### 2026-12-06 最终 Windows 验证（历史记录，非当前 HEAD 证据）
 
 - 构建：generation `b1b810df75cd`（= HEAD `2830a1a` + 本轮竞态用例），profile = desktop；
 - 测试：`npm test` **230 项**（宿主 151 通过 + 2 项 POSIX 跳过 / 客户端 42 / 生命周期 33 + 4），0 失败；`node --check` 通过；
