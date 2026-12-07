@@ -29,7 +29,7 @@
 任何功能代码改动，发布前按顺序执行：
 
 1. **专家验收**：先让对应专家审查实现、边界和测试，不以“本机测试过了”替代；
-2. **Windows 本机验证**：跑 `node test/host.test.mjs`（当前 176 项，Windows 下 2 项 POSIX 权限测试跳过）和 `node test/client.test.mjs`（当前 43 项），以及 `test/auto-lifecycle*.test.mjs`（36 + 2 项）；
+2. **Windows 本机验证**：跑 `node test/host.test.mjs`（当前 181 项，Windows 下 2 项 POSIX 权限测试跳过，即 179 通过）和 `node test/client.test.mjs`（当前 43 项），以及 `test/auto-lifecycle*.test.mjs`（37 + 2 项）；
 3. **提醒用户做 Mac 网页端验证**：Windows 通过后明确提醒，不默认 Mac 浏览器已覆盖；
 4. Mac 网页端验证结果记录到本文件；未完成前不发布正式版本。
 
