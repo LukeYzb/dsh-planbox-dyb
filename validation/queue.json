@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "round": 1,
+  "tasks": [
+    {
+      "id": "mac-r1-tests",
+      "device": "mac",
+      "mode": "host",
+      "kind": "automated",
+      "cwd": "dsh-planbox-dyb",
+      "commands": [
+        ["npm", "test"],
+        ["node", "--check", "index.js"],
+        ["node", "--check", "client.js"]
+      ]
+    },
+    {
+      "id": "mac-r1-ui",
+      "device": "mac",
+      "mode": "web+desktop",
+      "kind": "manual",
+      "checklist": [
+        "Web：面板/设置/倒计时/旧标签页",
+        "Desktop：面板/桥/看门狗/旧窗口",
+        "记录 DSH 版本、commit、PID、截图路径"
+      ]
+    },
+    {
+      "id": "win-r1-tests",
+      "device": "win",
+      "mode": "host",
+      "kind": "automated",
+      "cwd": "dsh-planbox-dyb",
+      "commands": [
+        ["npm", "test"],
+        ["node", "--check", "index.js"],
+        ["node", "--check", "client.js"]
+      ]
+    },
+    {
+      "id": "win-r1-desktop",
+      "device": "win",
+      "mode": "desktop",
+      "kind": "manual",
+      "checklist": [
+        "安装/升级 0.9.0 到 Desktop profile",
+        "面板/开关/倒计时/取消/桥/看门狗",
+        "双实例：旧实例只读、唤醒当前窗口",
+        "记录 ACL、bootId、instance.json"
+      ]
+    },
+    {
+      "id": "win-r1-web",
+      "device": "win",
+      "mode": "web",
+      "kind": "manual",
+      "checklist": [
+        "独立端口/独立 DSH_PLANBOX_DIR 启动 Web",
+        "重启器/旧标签页/设置",
+        "记录端口、数据目录、日志"
+      ]
+    }
+  ]
+}
