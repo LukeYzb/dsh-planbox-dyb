@@ -1468,6 +1468,7 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
     const pending = Object.hasOwn(options, 'pending')
       ? options.pending
       : await collectPending(ctx, store, { refresh: true });
+    if (pending?.scanError) console.warn('[planbox-dyb] 扫描失败：', pending.scanError);
     const allItems = Array.isArray(pending?.items) ? pending.items : [];
     // 自动链路默认只处理系统发现的「重启 / 中断」项；手动登记永远留给用户，
     const items = allItems.filter((item) => autoEligible(item));
@@ -2995,6 +2996,9 @@ export function apply(ctx) {
           if (running !== true) {
             // 本轮结束：稍等片刻让状态落盘/事件稳定，然后立刻判断是否需要重启。
             quickTick.schedule();
+            // 助手消息可能比 running=false 更晚落盘，4 秒后补一次巡检。
+            const retry = setTimeout(() => quickTick.schedule(), 4_000);
+            retry.unref?.();
             return;
           }
           if (cancelCountdownForActivity(store)) {
@@ -3027,7 +3031,12 @@ export function apply(ctx) {
             store.settleScanPending(sessionId, event?.data?.reason?.kind === 'completed');
           }
           // 只在本回合有真实用户发言时巡检一次；插件续跑回合不触发，避免自我循环。
-          if (sessionId === '' || realTurns.delete(sessionId)) quickTick.schedule();
+          if (sessionId === '' || realTurns.delete(sessionId)) {
+            quickTick.schedule();
+            // 助手消息可能晚于 turn/end 落盘：4 秒后再看一次。
+            const retry = setTimeout(() => quickTick.schedule(), 4_000);
+            retry.unref?.();
+          }
         }, { global: true }),
         'planbox: tick after turn end',
       );
