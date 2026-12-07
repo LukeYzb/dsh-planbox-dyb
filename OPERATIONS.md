@@ -54,6 +54,7 @@
 |---|---|---|
 | `DSH_PLANBOX_DIR` | `~/.dsh/planbox` | 数据目录；测试或多实例时覆盖 |
 | `DSH_PLANBOX_ABNORMAL_DAYS` | `7` | 异常中断回溯天数；`0` 不限；非法值退回 7 |
+| `DSH_PLANBOX_PENDING_TTL_MINUTES` | `120` | 续跑挂起项超时分钟数；超时后放回扫描，避免 turn/end 丢失时永久隐藏 |
 
 ## 最后一轮扫描（用户与助手同一套规则）
 

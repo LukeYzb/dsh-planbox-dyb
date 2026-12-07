@@ -604,8 +604,10 @@ export async function scanCandidates(ctx, store, options = {}) {
 
   const dismissedNow = store.dismissed();
   const consumedNow = typeof store.scanConsumed === 'function' ? store.scanConsumed() : {};
-  // 挂起超过 30 分钟视为超时：同进程内回合没结束也不能一直挡住扫描。
-  const SCAN_PENDING_TTL_MS = 30 * 60 * 1000;
+  // 挂起超时：默认 120 分钟，可用 DSH_PLANBOX_PENDING_TTL_MINUTES 覆盖；
+  // 超时后放回扫描，避免 turn/end 丢失时任务永久隐藏。
+  const ttlRaw = Number(process.env.DSH_PLANBOX_PENDING_TTL_MINUTES ?? 120);
+  const SCAN_PENDING_TTL_MS = (Number.isFinite(ttlRaw) && ttlRaw > 0 ? ttlRaw : 120) * 60_000;
   const pendingRaw = typeof store.scanPending === 'function' ? store.scanPending() : {};
   const pendingNow = {};
   for (const [sessionId, entry] of Object.entries(pendingRaw)) {
@@ -619,7 +621,7 @@ export async function scanCandidates(ctx, store, options = {}) {
     const ignoredAt = Number(dismissedNow[item.sessionId] ?? 0);
     if (ignoredAt > 0 && Number(item.updatedAt ?? 0) <= ignoredAt) return false;
     // 已续跑或已投递等待完成的同一句用户消息不再重复产出 scan 项。
-    if (item?.source === 'scan' && Number(item.userSeq ?? 0) > 0) {
+    if ((item?.source === 'scan' || item?.source === 'abnormal') && Number(item.userSeq ?? 0) > 0) {
       const settled = Math.max(
         Number(consumedNow[item.sessionId] ?? 0),
         Number(pendingNow[item.sessionId] ?? 0),

@@ -484,6 +484,23 @@
 						// 宿主没有输入框接口时走这里：必须给可见反馈，否则按钮看起来没反应。
 						setNotice(t("fillCopied"));
 					} catch (cause) {
+						// 无 navigator.clipboard / 权限被拒时退回隐藏 textarea + execCommand。
+						try {
+							const area = document.createElement("textarea");
+							area.value = text;
+							area.style.position = "fixed";
+							area.style.opacity = "0";
+							document.body.appendChild(area);
+							area.select();
+							const copied = document.execCommand("copy");
+							area.remove();
+							if (copied) {
+								setNotice(t("fillCopied"));
+								return;
+							}
+						} catch {
+							/* 继续显示错误 */
+						}
 						setError(t("fillFailed", { message: String(cause?.message ?? cause) }));
 					}
 				},

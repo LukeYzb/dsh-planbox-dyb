@@ -453,8 +453,9 @@ test('scan consumption only settles after a completed turn', async () => {
 
 test('abnormal resume settles the scanned task instead of resurrecting it', async () => {
   const now = 10_000;
+  const sessions = [{ sessionId: 'abn', updatedAt: now, blank: false, running: false, projections: { values: { title: '中断会话' } } }];
   const { ctx } = fakeHost({
-    sessions: [{ sessionId: 'abn', updatedAt: now, blank: false, running: false, projections: { values: { title: '中断会话' } } }],
+    sessions,
     events: {
       abn: [turnStartEvent(), userEvent('先跑这个', { kind: 'user' }, now - 500)],
     },
@@ -467,10 +468,15 @@ test('abnormal resume settles the scanned task instead of resurrecting it', asyn
 
   await resumeSelected(ctx, store, { ids: [first.items[0].id] });
   assert.equal(store.scanPending().abn?.seq, Number(first.items[0].userSeq), '续跑后应挂起等待回合结算');
+  // 续跑会推进会话 updatedAt；挂起项仍然要抑制 abnormal，不能复活。
+  sessions[0].updatedAt = now + 1_000;
+  const pendingScan = await scanCandidates(ctx, store, { refresh: true, now: now + 2_000 });
+  assert.equal(pendingScan.items.some((item) => item.sessionId === 'abn'), false, '挂起期间 abnormal 不能复活');
+
   store.settleScanPending('abn', true);
   assert.equal(store.scanConsumed().abn, Number(first.items[0].userSeq));
-
-  const second = await scanCandidates(ctx, store, { refresh: true, now: now + 1_000 });
+  sessions[0].updatedAt = now + 2_000;
+  const second = await scanCandidates(ctx, store, { refresh: true, now: now + 3_000 });
   assert.equal(second.items.some((item) => item.sessionId === 'abn'), false, '已结算的 abnormal 项不能再出现');
 });
 
@@ -524,7 +530,7 @@ test('expired scan pending entries no longer hide the item', async () => {
   const seq = Number(scanned.items[0].userSeq);
   fs.writeFileSync(
     path.join(store.dataDir, 'scan-pending.json'),
-    JSON.stringify({ ttl: { seq, at: now - 31 * 60 * 1000 } }),
+    JSON.stringify({ ttl: { seq, at: now - 121 * 60 * 1000 } }),
   );
   const again = await scanCandidates(ctx, store, { refresh: true, now });
   assert.equal(again.items.length, 1, '超时挂起应放回可扫描');
