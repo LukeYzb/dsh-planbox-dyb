@@ -481,6 +481,8 @@ export function tailMessages(records) {
     lastRealUserSeq: 0,
     lastRealUserAt: 0,
     lastAssistantText: '',
+    // 最后一条真实用户消息之后的所有助手消息（整回合），供「重启：需要」扫描。
+    turnAssistantText: '',
     lastType: '',
     lastUserAt: 0,
     lastAssistantAt: 0,
@@ -510,17 +512,20 @@ export function tailMessages(records) {
         result.lastRealUserAt = Number(event.time ?? record.time ?? 0) || 0;
       }
     }
-    if (event.type === 'assistant/message' && result.lastAssistantText === '') {
-      result.lastAssistantText = textOf(event.data?.message?.content ?? event.data?.content);
-      result.lastAssistantAt = at;
+    if (event.type === 'assistant/message') {
+      const assistantText = textOf(event.data?.message?.content ?? event.data?.content);
+      if (result.lastAssistantText === '') {
+        result.lastAssistantText = assistantText;
+        result.lastAssistantAt = at;
+      }
+      if (result.lastRealUserText === '' && assistantText !== '') {
+        result.turnAssistantText = result.turnAssistantText === ''
+          ? assistantText
+          : `${assistantText}\n${result.turnAssistantText}`;
+      }
     }
-    if (
-      result.lastUserText !== '' &&
-      result.lastRealUserText !== '' &&
-      result.lastAssistantText !== ''
-    ) {
-      break;
-    }
+    // 拿到最后一条真实用户消息即停：往前是上一回合，不能把历史里的“重启：需要”再扫进来。
+    if (result.lastRealUserText !== '') break;
   }
   return result;
 }
@@ -1369,7 +1374,7 @@ function detectCandidate(summary, tail, turn, options) {
     };
   }
 
-  const assistantText = tail.lastAssistantText ?? '';
+  const assistantText = tail.turnAssistantText || tail.lastAssistantText || '';
   const assistantAt = Number(tail.lastAssistantAt ?? 0);
   const assistantSince = Number(options.assistantSince ?? 0);
   if (
