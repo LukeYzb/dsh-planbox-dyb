@@ -72,9 +72,15 @@ export function clearRestartWindow(store, state) {
 
 export function resetRestartBudget(store) {
   const state = readAutoRun(store);
-  if (state.restartBudgetUsed !== true) return false;
-  updateState(store, { restartBudgetUsed: false });
-  return true;
+  const patch = {};
+  if (state.restartBudgetUsed === true) patch.restartBudgetUsed = false;
+  // 用户继续对话即视为放弃这一批：倒计时已不在时，残留的待续项一并清掉。
+  if (Number(state.restartAt ?? 0) === 0 && Array.isArray(state.restartItems) && state.restartItems.length > 0) {
+    patch.restartItems = [];
+  }
+  if (Object.keys(patch).length === 0) return false;
+  updateState(store, patch);
+  return patch.restartBudgetUsed === false;
 }
 
 export function restorePendingRestart(store, hooks = {}) {
