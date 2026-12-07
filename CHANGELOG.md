@@ -7,6 +7,8 @@
 
 ### 专家团评审修复（P0/P1）
 
+- 修复取消倒计时后误发续跑提示：clearRestartWindow 与取消路由清空 restartItems；tick 的 carried-resume 仅限跨进程（bootId 不同）执行。
+
 - 默认触发词新增「重启：是（…）」状态行（兼容 markdown ** 包裹）；上一版默认整组自动迁移，自定义词不受影响。
 
 - client.js 改为「分段源码 + 拼接产物」：src/client/01-helpers..04-banner-apply，`npm run build:client`（pretest 自动执行）生成单脚本 client.js；产物与原文件逐字节一致。
