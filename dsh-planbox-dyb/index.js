@@ -3091,6 +3091,46 @@ async function announceRestarting(ctx, items) {
   }
 }
 
+/**
+ * 手动重启（SIGUSR2）前给待续会话留一句「重启中」。
+ * 只用于手动 relauncher 流程：SIGUSR2 不影响宿主正常 SIGTERM 退出。
+ * @param {object} ctx - 宿主上下文。
+ * @param {ReturnType<typeof createStore>} store - 持久存储。
+ * @returns {Promise<number>} 已通知的会话数。
+ */
+export async function announceManualRestart(ctx, store) {
+  const controller = ctx?.sessionController;
+  if (typeof controller?.prompt !== 'function') return 0;
+  let items = [];
+  try {
+    const pending = await collectPending(ctx, store, { refresh: false });
+    items = Array.isArray(pending?.items) ? pending.items : [];
+  } catch {
+    /* 读不到就退回 auto-run 快照 */
+  }
+  if (items.length === 0) {
+    const state = readAutoRun(store);
+    items = Array.isArray(state.restartItems) ? state.restartItems : [];
+  }
+  const sessions = [...new Set(items.map((item) => item?.sessionId).filter(Boolean))].slice(0, 5);
+  for (const sessionId of sessions) {
+    try {
+      await controller.prompt(
+        {
+          requestId: `planbox-manual-restarting-${randomUUID()}`,
+          sessionId,
+          mode: 'queue',
+          content: [{ type: 'text', text: markAutoMessage(`${RESUME_PREFIX}重启中 / restarting`) }],
+        },
+        withTimeout(undefined, 1_500),
+      );
+    } catch {
+      /* 单个会话失败不影响重启 */
+    }
+  }
+  return sessions.length;
+}
+
 /** 真正执行重启：supervisor 退出 75，否则拉起内置重启器后退出 0。 */
 async function performAutoRestart(ctx, store, state, options = {}) {
   if (restartInFlight) return { action: 'restart-in-flight' };
@@ -4133,6 +4173,22 @@ export function apply(ctx) {
       return () => clearTimeout(timer);
     }, 'planbox: auto-resume');
   }
+  // 手动 restart：kill -USR2 <pid> 先给待续会话发「重启中」，再退出让 relauncher 拉起新进程。
+  // 只挂在 SIGUSR2 上，避免影响宿主正常的 SIGTERM 关闭流程。
+  if (process.platform !== 'win32') {
+    ctx.effect(() => {
+      const onManualRestart = () => {
+        void (async () => {
+          const count = await announceManualRestart(ctx, store).catch(() => 0);
+          console.log(`[planbox-dyb] manual restart notice sent to ${count} session(s)`);
+          setTimeout(() => process.exit(0), 100).unref?.();
+        })();
+      };
+      process.on('SIGUSR2', onManualRestart);
+      return () => process.off('SIGUSR2', onManualRestart);
+    }, 'planbox: manual restart signal');
+  }
+
   // 不再周期轮询：轮次结束（session/event turn/end）、开关/任务变化、启动补检都会触发一次巡检；
   // 倒计时到点仍由下面的一次性定时器负责，不会被任何周期拖长。
   ctx.effect(() => {

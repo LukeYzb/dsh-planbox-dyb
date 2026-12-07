@@ -11,6 +11,7 @@ import {
   abnormalWindowMs,
   anchorOf,
   autoNoticeVisible,
+  announceManualRestart,
   resetRestartBudget,
   autoResumeOnBoot,
   autoRestartTick,
@@ -3918,4 +3919,28 @@ test('auto marker survives trailing whitespace and JSON round-trips', () => {
   const restored = JSON.parse(JSON.stringify({ text: marked })).text;
   assert.equal(isAutoPrompt(restored), true, 'JSON 往返不应破坏标记');
   assert.equal(isAutoPrompt('[自动继续] 重启中 / restarting'), false, '只有前缀不算插件消息');
+});
+
+test('manual restart announces before exiting', async () => {
+  const store = tempStore();
+  store.add({
+    id: 'queue:manual-notice',
+    source: 'queue',
+    sessionId: 'manual-notice',
+    title: '手动重启提示',
+    prompt: '继续',
+    updatedAt: 1,
+  });
+  const prompts = [];
+  const ctx = {
+    sessionController: {
+      async prompt(request) {
+        prompts.push(request);
+      },
+    },
+  };
+  const count = await announceManualRestart(ctx, store);
+  assert.equal(count, 1);
+  assert.match(prompts[0].content[0].text, /重启中 \/ restarting/);
+  assert.equal(prompts[0].sessionId, 'manual-notice');
 });
