@@ -3909,3 +3909,13 @@ test('unsafe regexes are dropped by normalization and rejected at save', async (
   );
   assert.equal(saved.status, 200);
 });
+
+test('auto marker survives trailing whitespace and JSON round-trips', () => {
+  const marked = markAutoMessage('[自动继续] 重启中 / restarting');
+  assert.equal(isAutoPrompt(marked), true);
+  assert.equal(isAutoPrompt(`${marked}\n`), true, '尾部换行不应破坏标记');
+  assert.equal(isAutoPrompt(`${marked}   `), true, '尾部空格不应破坏标记');
+  const restored = JSON.parse(JSON.stringify({ text: marked })).text;
+  assert.equal(isAutoPrompt(restored), true, 'JSON 往返不应破坏标记');
+  assert.equal(isAutoPrompt('[自动继续] 重启中 / restarting'), false, '只有前缀不算插件消息');
+});
