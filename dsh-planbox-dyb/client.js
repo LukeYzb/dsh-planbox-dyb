@@ -1475,7 +1475,7 @@ window.__ModuleLoader__.load({
 					{ className: "dpb-field" },
 					h("label", { className: "dpb-field-label" }, t("excludeKeywords")),
 					h("textarea", {
-						rows: 3,
+						rows: 4,
 						value: settingsDraft.excludeKeywords,
 						placeholder: t("defaultExclude"),
 						disabled: settingsBusy,
@@ -1670,24 +1670,7 @@ window.__ModuleLoader__.load({
 					notice === null || settingsOpen ? null : h("div", { className: "dpb-notice" }, notice),
 					h("div", { className: "dpb-body" }, settingsOpen ? settingsBody : body),
 					settingsOpen
-						? h(
-								"div",
-								{ className: "dpb-foot" },
-								h(
-									"div",
-									{ className: "dpb-foot-actions" },
-									h(
-										"button",
-										{
-											type: "button",
-											className: "dpb-secondary",
-											disabled: settingsBusy,
-											onClick: () => setSettingsOpen(false),
-										},
-										t("back"),
-									),
-								),
-							)
+						? null
 						: h(
 								"div",
 								{ className: "dpb-foot" },
