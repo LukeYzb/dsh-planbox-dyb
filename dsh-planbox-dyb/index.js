@@ -496,6 +496,7 @@ async function queueItemsWithDetails(ctx, store, options = {}) {
  * @returns {Promise<{ items: object[], scannedAt: number, scanError?: string }>} 扫描结果。
  */
 export async function scanCandidates(ctx, store, options = {}) {
+  const hint = options.hint ?? store.scanHint ?? null;
   const now = typeof options.now === 'number' ? options.now : Date.now();
   const keywordConfig = store.config();
   if (!options.refresh && store.scanCache) {
@@ -574,6 +575,7 @@ export async function scanCandidates(ctx, store, options = {}) {
             tailMessages(records),
             tailTurnState(records),
             {
+              hint,
               dismissed,
               now,
               anchor: anchorOf(records),
@@ -2996,11 +2998,7 @@ export function apply(ctx) {
           if (running !== true) {
             // 本轮结束：稍等片刻让状态落盘/事件稳定，然后立刻判断是否需要重启。
             quickTick.schedule();
-            // 助手消息可能比 running=false 更晚落盘：4 秒、12 秒各补一次巡检。
-            for (const delay of [4_000, 12_000]) {
-              const retry = setTimeout(() => quickTick.schedule(), delay);
-              retry.unref?.();
-            }
+
             return;
           }
           // 不在 running=true 时撤倒计时：插件自己的「重启中」提示也会开一个回合，
@@ -3021,11 +3019,22 @@ export function apply(ctx) {
             // 用户继续对话：刷新本轮的一次性重启额度，并记下这一回合有真人发言。
             if (isRealUserMessage(event)) {
               realTurns.add(sessionId);
+              store.scanHint = null;
               if (cancelCountdownForActivity(store)) {
                 console.log('[planbox-dyb] 用户继续对话，撤掉倒计时');
               }
               if (resetRestartBudget(store)) {
                 console.log('[planbox-dyb] 用户继续对话，重置重启额度');
+              }
+            }
+            return;
+          }
+          if (event?.type === 'assistant/message') {
+            // 事件流比 events() 缓存更早拿到助手消息：先记下来，turn/end 扫描时优先使用。
+            if (sessionId !== '' && realTurns.has(sessionId)) {
+              const text = textOf(event.data?.message?.content ?? event.data?.content);
+              if (text !== '' && !isAutoPrompt(text)) {
+                store.scanHint = { sessionId, text, at: Number(event.time) || Date.now() };
               }
             }
             return;
@@ -3038,11 +3047,7 @@ export function apply(ctx) {
           // 只在本回合有真实用户发言时巡检一次；插件续跑回合不触发，避免自我循环。
           if (sessionId === '' || realTurns.delete(sessionId)) {
             quickTick.schedule();
-            // 助手消息可能晚于 turn/end 落盘：4 秒、12 秒各再看一次。
-            for (const delay of [4_000, 12_000]) {
-              const retry = setTimeout(() => quickTick.schedule(), delay);
-              retry.unref?.();
-            }
+
           }
         }, { global: true }),
         'planbox: tick after turn end',
