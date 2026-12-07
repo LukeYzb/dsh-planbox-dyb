@@ -128,6 +128,7 @@ import {
   restorePendingRestart,
   restartRuntime,
   scheduleBridgeWatchdog,
+  wakeDesktopWindow,
 } from './src/restart.js';
 export {
   AUTO_RESTART_BUDGET_MS,
@@ -2160,6 +2161,8 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
   );
   // 桌面版：不 spawn、不 exit，只留下标记，等客户端（有 dshDesktop 桥）执行受控重启。
   if (desktopHostDetected()) {
+    // 先把窗口唤回可见：最小化时渲染进程冻结，不唤醒就没人接桥。
+    await wakeDesktopWindow();
     const bridgeAt = Date.now();
     writeAutoRun(store, {
       ...state,
