@@ -673,3 +673,10 @@ export function writeAutoRun(store, value) {
     /* 锁文件写失败不阻塞 */
   }
 }
+
+export function updateState(store, patch) {
+  const current = readAutoRun(store);
+  const next = typeof patch === 'function' ? patch(current) : { ...current, ...patch };
+  writeAutoRun(store, next);
+  return next;
+}

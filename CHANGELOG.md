@@ -7,6 +7,8 @@
 
 ### 专家团评审修复（P0/P1）
 
+- 拆出 src/prompt.js（withTimeout/sendPrompt），updateState 迁入 store.js；index re-export 保持兼容。
+
 - 拆出 src/store.js：数据目录、JSON 读写、权限收紧、createStore、processed 迁移与 auto-run 读写；依赖方向 store → config/scan，无回指 index。
 
 - 拆出 src/config.js（DEFAULT_CONFIG/normalizeConfig/迁移常量）；删除死代码 fuzzyKeywordIn/FUZZY_GAP。
