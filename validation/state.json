@@ -5,10 +5,11 @@
   "status": "in_progress",
   "stop": false,
   "blockers": [
-    "B1 多实例租约/唤醒：双实例实测",
+    "B1 双实例旧只读证据/租约",
     "B2 热重载残留监听",
-    "B4 macOS 宿主发布验证",
-    "B5 公开仓库历史 PII",
+    "console-hm 版本对齐与手机重连",
+    "B4 macOS 宿主",
+    "B5 公开 PII",
     "B6 市场元数据"
   ]
 }
