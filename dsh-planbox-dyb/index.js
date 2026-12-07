@@ -2416,15 +2416,15 @@ export function autoNoticeVisible(auto) {
 }
 
 /**
- * 自动链路（自动重启 / 自动续跑）默认只处理系统发现的「重启 / 中断」项：
- * 手动登记（origin=manual）的任务由用户自己决定什么时候继续；
- * 模型登记（origin=model）默认也让用户审核，可通过 autoRestartModelTasks 打开。
+ * 自动链路（自动重启 / 自动续跑）只处理系统发现的「重启 / 中断」项：
+ * 手动登记（origin=manual）与模型登记（origin=model）都留给用户自己审核，
+ * 避免登记动作本身触发重启循环。
  * @param {object} item - 待续项。
- * @param {boolean} [allowModel] - 是否允许模型登记的任务参与自动链路。
  * @returns {boolean} 是否参与自动链路。
  */
 export function autoEligible(item) {
-  if (item?.origin === 'manual') return false;
+  // 自动链路只处理系统扫描出来的任务；手动登记与模型登记都留给面板人工审核。
+  if (item?.origin === 'manual' || item?.origin === 'model') return false;
   return true;
 }
 

@@ -2833,7 +2833,7 @@ test('auto restart respects the attempt cap and silence window', async () => {
   assert.equal(silent.action, 'silence');
 });
 
-test('model queue items join the automatic restart and boot resume', async () => {
+test('model queue items stay out of the automatic path', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
   store.add({ sessionId: 'q1', title: '模型登记', prompt: '继续', origin: 'model' });
@@ -2848,7 +2848,7 @@ test('model queue items join the automatic restart and boot resume', async () =>
     resumable: items,
     exit: (code) => exits.push(code),
   });
-  assert.equal(tick.action, 'countdown', '模型登记任务应参与自动重启');
+  assert.equal(tick.action, 'manual-only', '模型登记任务不参与自动重启');
   assert.deepEqual(exits, []);
 
   let resumed = null;
@@ -2862,11 +2862,10 @@ test('model queue items join the automatic restart and boot resume', async () =>
       return { resumed: items.length, failed: 0, results: [] };
     },
   });
-  assert.deepEqual(boot, { resumed: 1, failed: 0, items: 1 }, '模型登记任务应自动续跑');
-  assert.equal(resumed, true);
-  assert.equal(store.queue().length, 1, '任务仍留在面板等待人工审核');
+  assert.deepEqual(boot, { resumed: 0, failed: 0, items: 0 }, '模型登记任务不自动续跑');
+  assert.equal(resumed, null);
+  assert.equal(store.queue().length, 1, '任务留在面板等待人工审核');
 });
-
 test('boot auto-resume records failures and the ack route clears them', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
