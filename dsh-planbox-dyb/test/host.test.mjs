@@ -225,6 +225,7 @@ test('config routes read, save and return defaults', async () => {
     idleMinutes: 0,
     injectPolicy: true,
     autoRestartModelTasks: false,
+    scanAssistant: true,
     keywords: [...DEFAULT_CONFIG.keywords],
     excludeKeywords: [...DEFAULT_CONFIG.excludeKeywords],
   });
@@ -3943,4 +3944,40 @@ test('manual restart announces before exiting', async () => {
   assert.equal(count, 1);
   assert.match(prompts[0].content[0].text, /重启中 \/ restarting/);
   assert.equal(prompts[0].sessionId, 'manual-notice');
+});
+
+test('assistant tail that says a restart is needed becomes a found task', async () => {
+  const now = Date.now();
+  const { ctx } = fakeHost({
+    sessions: [{ sessionId: 'as1', updatedAt: now, running: false, projections: { values: { title: '助手扫描' } } }],
+    events: {
+      as1: [
+        turnStartEvent(),
+        userEvent('改完这个文件', { kind: 'user' }, now - 2_000),
+        assistantEvent('改完了，重启：需要', now - 1_000),
+        turnEndEvent('completed', {}, now - 500),
+      ],
+    },
+  });
+  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now });
+  assert.equal(scanned.items.length, 1);
+  assert.equal(scanned.items[0].source, 'scan');
+  assert.match(scanned.items[0].snippet, /重启/);
+});
+
+test('negated assistant tail does not become a found task', async () => {
+  const now = Date.now();
+  const { ctx } = fakeHost({
+    sessions: [{ sessionId: 'as2', updatedAt: now, running: false, projections: { values: { title: '否定' } } }],
+    events: {
+      as2: [
+        turnStartEvent(),
+        userEvent('看看', { kind: 'user' }, now - 2_000),
+        assistantEvent('不需要重启，直接看日志即可。', now - 1_000),
+        turnEndEvent('completed', {}, now - 500),
+      ],
+    },
+  });
+  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now });
+  assert.equal(scanned.items.length, 0);
 });

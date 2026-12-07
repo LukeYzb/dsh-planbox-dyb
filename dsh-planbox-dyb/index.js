@@ -156,6 +156,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   idleMinutes: 0,
   injectPolicy: true,
   autoRestartModelTasks: false,
+  scanAssistant: true,
   keywords: DEFAULT_KEYWORDS,
   excludeKeywords: DEFAULT_EXCLUDE_KEYWORDS,
 });
@@ -225,6 +226,7 @@ export function normalizeConfig(input = {}) {
     keywords: keywords.length > 0 ? keywords : [...DEFAULT_KEYWORDS],
     excludeKeywords: excludeKeywords.length > 0 ? excludeKeywords : [...DEFAULT_EXCLUDE_KEYWORDS],
     autoRestartModelTasks: input?.autoRestartModelTasks === true,
+    scanAssistant: input?.scanAssistant !== false,
   };
 }
 
@@ -1362,6 +1364,35 @@ function detectCandidate(summary, tail, turn, options) {
       updatedAt: Number(summary.updatedAt ?? options.now),
       running: false,
       // 命中的真实用户消息 seq：续跑消费后据此跳过同一句话。
+      userSeq: Number(tail.lastRealUserSeq ?? 0) || 0,
+      cwd: typeof summary.cwd === 'string' ? summary.cwd : undefined,
+    };
+  }
+
+  const assistantText = tail.lastAssistantText ?? '';
+  const assistantAt = Number(tail.lastAssistantAt ?? 0);
+  const assistantSince = Number(options.assistantSince ?? 0);
+  if (
+    options.scanAssistant === true &&
+    assistantText !== '' &&
+    !isAutoPrompt(assistantText) &&
+    tail.lastType === 'assistant/message' &&
+    assistantAt >= assistantSince &&
+    Number(tail.lastRealUserAt ?? 0) <= assistantAt &&
+    restartNeededIn(assistantText) &&
+    !regexListMatches(assistantText, excludes)
+  ) {
+    return {
+      id: `scan:${sessionId}`,
+      source: 'scan',
+      kind: 'auto',
+      sessionId,
+      title: summaryTitle(summary),
+      snippet: tailOf(assistantText),
+      prompt: '',
+      anchor: normalizeAnchor(options.anchor),
+      updatedAt: Number(summary.updatedAt ?? options.now),
+      running: false,
       userSeq: Number(tail.lastRealUserSeq ?? 0) || 0,
       cwd: typeof summary.cwd === 'string' ? summary.cwd : undefined,
     };
@@ -3325,7 +3356,7 @@ export function registerRoutes(ctx, store, connection) {
           const previous = store.config();
           // 字段级合并：只改开关不会清空关键词，反之亦然。
           const patch = {};
-          for (const key of ['autoResume', 'idleMinutes', 'injectPolicy', 'autoRestartModelTasks', 'keywords', 'excludeKeywords']) {
+          for (const key of ['autoResume', 'idleMinutes', 'injectPolicy', 'autoRestartModelTasks', 'scanAssistant', 'keywords', 'excludeKeywords']) {
             if (body !== null && typeof body === 'object' && Object.hasOwn(body, key)) patch[key] = body[key];
           }
           if (patch.autoResume === true && previous.autoResume !== true && body?.costAck !== true) {

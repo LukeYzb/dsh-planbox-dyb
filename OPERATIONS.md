@@ -40,7 +40,7 @@
 
 `dismissed.json`：`{ "<sessionId>": <timestamp> }`。会话 `updatedAt` 超过该时间后忽略自动失效。
 
-`config.json`：`{ "version": 5, "autoResume": false, "idleMinutes": 0, "injectPolicy": true, "autoRestartModelTasks": false, "keywords": [...], "excludeKeywords": [...] }`，由面板齿轮与 `/api/planbox/config` 字段级合并写入；`keywords`/`excludeKeywords` 每行一个正则，纳入命中登记「发现」，排除命中不登记；旧的 `autoRestartLimit` 只作为开启信号迁移。
+`config.json`：`{ "version": 5, "autoResume": false, "idleMinutes": 0, "injectPolicy": true, "autoRestartModelTasks": false, "scanAssistant": true, "keywords": [...], "excludeKeywords": [...] }`，由面板齿轮与 `/api/planbox/config` 字段级合并写入；`keywords`/`excludeKeywords` 每行一个正则，纳入命中登记「发现」，排除命中不登记；旧的 `autoRestartLimit` 只作为开启信号迁移。
 
 `undo.json`：最近 100 步忽略记录，每步保存被删除的登记项和忽略前状态；「全部忽略」不再二次确认，和单条忽略一样可撤回。
 
@@ -54,6 +54,13 @@
 |---|---|---|
 | `DSH_PLANBOX_DIR` | `~/.dsh/planbox` | 数据目录；测试或多实例时覆盖 |
 | `DSH_PLANBOX_ABNORMAL_DAYS` | `7` | 异常中断回溯天数；`0` 不限；非法值退回 7 |
+
+## 助手尾句扫描
+
+- 默认开启（`scanAssistant`，可设 `false` 关闭）：回合结束后扫描**本进程启动后**的最后一条助手消息；
+- 命中「重启：需要」/「需要重启」等表述（“重启”与“需要”间隔 ≤10 字）时登记「发现」任务；
+- 否定写法（不需要重启）不登记；插件自己发的消息有零宽标记，不会被误判；
+- 每轮用户发言最多自动重启一次，避免自我循环。
 
 ## 自动继续与重启
 
