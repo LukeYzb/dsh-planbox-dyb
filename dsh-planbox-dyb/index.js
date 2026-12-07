@@ -90,8 +90,10 @@ import {
   renameWithRetry,
   LEGACY_DATA_DIR,
   clearRestartState,
+  bootStartedAt,
   createStore,
   hardenDataDir,
+  PROCESS_BOOT_ID,
   updateState,
   readAutoRun,
   writeAutoRun,
@@ -112,7 +114,34 @@ export {
 
 import { sendPrompt, withTimeout } from './src/prompt.js';
 export { sendPrompt, withTimeout } from './src/prompt.js';
-export { updateState } from './src/store.js';
+export { PROCESS_BOOT_ID, updateState } from './src/store.js';
+
+import {
+  AUTO_RESTART_BUDGET_MS,
+  AUTO_RESTART_NOTICE_MS,
+  BRIDGE_STALE_MS,
+  abortRestartPrompt,
+  clearRestartWindow,
+  disposeAutoRestartState,
+  pushAutoRestart,
+  resetRestartBudget,
+  restorePendingRestart,
+  restartRuntime,
+  scheduleBridgeWatchdog,
+} from './src/restart.js';
+export {
+  AUTO_RESTART_BUDGET_MS,
+  AUTO_RESTART_NOTICE_MS,
+  BRIDGE_STALE_MS,
+  abortRestartPrompt,
+  clearRestartWindow,
+  disposeAutoRestartState,
+  pushAutoRestart,
+  resetRestartBudget,
+  restorePendingRestart,
+  restartRuntime,
+  scheduleBridgeWatchdog,
+} from './src/restart.js';
 
 export const name = 'planbox-dyb';
 export const inject = ['connection', 'tools', 'sessionController'];
@@ -984,27 +1013,13 @@ export async function resumeSelected(ctx, store, options = {}) {
 // ---------------------------------------------------------------------------
 
 /** 本进程的启动标识；缓存在 globalThis 上，热重载重新求值也保持不变。 */
-const BOOT_ID_KEY = Symbol.for('dsh-planbox-dyb:boot-id');
-/** 从 `${pid}:${启动毫秒}` 取启动毫秒；无效返回 0。 */
-export function bootStartedAt(bootId) {
-  const ms = Number(String(bootId ?? '').split(':')[1]);
-  return Number.isFinite(ms) && ms > 0 ? ms : 0;
-}
-
-export const PROCESS_BOOT_ID =
-  globalThis[BOOT_ID_KEY] ??
-  (globalThis[BOOT_ID_KEY] = `${process.pid}:${Math.round(performance.timeOrigin)}`);
-
 /** 自动续跑最多尝试次数（同一指纹）。 */
 const AUTO_MAX_ATTEMPTS = 2;
 /** 续跑后的冷却期：同一批任务靠 fingerprint 拦截，这里只防止刚续跑完又立刻连环重启。 */
 const AUTO_SILENCE_MS = 60 * 1000;
 /** 自动重启前的倒计时提示时长。 */
-const AUTO_RESTART_NOTICE_MS = 60 * 1000;
 /** 桥标记的存活时间：超过视为页面没接住，清掉重新计时。 */
-const BRIDGE_STALE_MS = 5 * 60 * 1000;
 /** 重启历史只保留最近 30 分钟，用于面板与排查；不再作为限次总闸。 */
-const AUTO_RESTART_BUDGET_MS = 30 * 60 * 1000;
 
 /**
  * 当前宿主是不是 DSH Desktop。
@@ -1037,11 +1052,6 @@ export function desktopHostDetected() {
  * @param {number} [now] - 当前时间。
  * @returns {{at: number, fingerprint: string, via: string}[]} 新的重启记录。
  */
-function pushAutoRestart(state, fingerprint, via = 'builtin', now = Date.now()) {
-  const list = Array.isArray(state?.autoRestarts) ? state.autoRestarts : [];
-  const kept = list.filter((entry) => Number.isFinite(Number(entry?.at)) && now - Number(entry.at) <= AUTO_RESTART_BUDGET_MS);
-  return [...kept, { at: now, fingerprint: String(fingerprint ?? ''), via }];
-}
 
 let autoBootInFlight = null;
 let tickInFlight = null;
@@ -1155,14 +1165,6 @@ export function releaseAckOnEnable(store, previous, patch) {
 }
 
 /** 终止分支统一清掉倒计时，避免面板停在「将在 0 秒后重启」。 */
-function clearRestartWindow(store, state) {
-  abortRestartPrompt();
-  const restartAt = Number(state?.restartAt ?? 0);
-  const requested = typeof state?.requestedFingerprint === 'string' ? state.requestedFingerprint : '';
-  const bridge = Number(state?.desktopBridge ?? 0);
-  if (restartAt === 0 && requested === '' && bridge === 0) return;
-  updateState(store, { restartAt: 0, requestedFingerprint: '', desktopBridge: 0 });
-}
 
 /**
  * 只有真实用户输入才算「继续对话」：注入上下文与插件自带前缀都不算。
@@ -1181,12 +1183,6 @@ function isRealUserMessage(event) {
  * @param {object} store - 持久存储。
  * @returns {boolean} 是否真的重置了。
  */
-export function resetRestartBudget(store) {
-  const state = readAutoRun(store);
-  if (state.restartBudgetUsed !== true) return false;
-  updateState(store, { restartBudgetUsed: false });
-  return true;
-}
 
 /**
  * 检测可能和本插件抢着续跑的其他插件。
@@ -1930,11 +1926,8 @@ async function autoRestartTickInner(ctx, store, options = {}) {
 }
 
 /** 当前挂着的那张重启确认卡（同一批只挂一张）。 */
-let restartPrompt = null;
 /** 倒计时到点的宿主定时器；事件驱动模式下没有周期巡检，必须自己唤醒。 */
-let restartDeadlineTimer = null;
 /** 桌面桥看门狗：页面超过 90 秒没接住就清桥并退还额度，避免永久 pending。 */
-let bridgeWatchdogTimer = null;
 
 /**
  * 给刚写的桌面桥挂一个看门狗。
@@ -1942,51 +1935,13 @@ let bridgeWatchdogTimer = null;
  * @param {number} bridgeAt - 本次桥标记。
  * @returns {void}
  */
-function scheduleBridgeWatchdog(store, bridgeAt) {
-  if (bridgeWatchdogTimer !== null) clearTimeout(bridgeWatchdogTimer);
-  bridgeWatchdogTimer = setTimeout(() => {
-    bridgeWatchdogTimer = null;
-    const state = readAutoRun(store);
-    if (Number(state.desktopBridge ?? 0) !== Number(bridgeAt)) return;
-    writeAutoRun(store, {
-      ...state,
-      desktopBridge: 0,
-      // 这次重启没发生：退还额度，用户下一句话还能再试。
-      restartBudgetUsed: false,
-      status: 'error',
-      ranAt: Date.now(),
-      message: '桌面端没有接住重启请求（窗口可能被隐藏或定时器被节流），请手动重启一次。 / Desktop did not handle the restart request; please restart manually.',
-    });
-    console.warn('[planbox-dyb] 桌面桥未被接住，已清掉标记并退还本轮额度');
-  }, 90_000);
-  bridgeWatchdogTimer.unref?.();
-}
 
 /**
  * 插件卸载/热重载时释放模块级定时器与挂起卡片，避免旧实例继续用旧 ctx 触发重启。
  * @returns {void}
  */
-export function disposeAutoRestartState() {
-  if (restartDeadlineTimer !== null) {
-    clearTimeout(restartDeadlineTimer);
-    restartDeadlineTimer = null;
-  }
-  if (bridgeWatchdogTimer !== null) {
-    clearTimeout(bridgeWatchdogTimer);
-    bridgeWatchdogTimer = null;
-  }
-  abortRestartPrompt();
-}
 
 /** 撤掉确认卡：倒计时被取消、新轮次开始、或已经到点执行时调用。 */
-function abortRestartPrompt() {  if (restartPrompt === null) return;
-  try {
-    restartPrompt.controller?.abort();
-  } catch {
-    /* 撤销失败不影响主流程 */
-  }
-  restartPrompt = null;
-}
 
 /** 倒计时到点后唤醒一次巡检；restartAt 已被取消/改写时自动作废。 */
 /**
@@ -1996,48 +1951,12 @@ function abortRestartPrompt() {  if (restartPrompt === null) return;
  * @param {{scheduleDeadline?: (at: number) => void, scheduleTick?: () => void, now?: number}} [hooks] - 调度钩子。
  * @returns {'rescheduled' | 'expired' | 'refunded' | 'idle'} 恢复结果。
  */
-export function restorePendingRestart(store, hooks = {}) {
-  const pending = readAutoRun(store);
-  const at = Number(pending.restartAt ?? 0);
-  const now = Number.isFinite(Number(hooks.now)) ? Number(hooks.now) : Date.now();
-  const bootId =
-    typeof hooks.bootId === 'string' && hooks.bootId !== '' ? hooks.bootId : PROCESS_BOOT_ID;
-  if (at > 0) {
-    const storedBoot =
-      typeof pending.restartBootId === 'string' && pending.restartBootId !== ''
-        ? pending.restartBootId
-        : typeof pending.bootId === 'string'
-          ? pending.bootId
-          : '';
-    if (storedBoot !== bootId) {
-      // 跨进程的旧 deadline 一律作废：不挂 timer，避免双重启；留一条可见提示。
-      writeAutoRun(store, {
-        ...pending,
-        restartAt: 0,
-        requestedFingerprint: '',
-        restartItems: [],
-        canceledNotice: {
-          at: now,
-          message: '上次重启倒计时已随进程重启取消 / countdown canceled after process restart',
-        },
-      });
-      return 'stale';
-    }
-    if (at > now) {
-      hooks.scheduleDeadline?.(at);
-      return 'rescheduled';
-    }
-    hooks.scheduleTick?.();
-    return 'expired';
-  }
-  return 'idle';
-}
 
 function scheduleRestartDeadline(ctx, store, options, deadline) {
-  if (restartDeadlineTimer !== null) clearTimeout(restartDeadlineTimer);
+  if (restartRuntime.deadlineTimer !== null) clearTimeout(restartRuntime.deadlineTimer);
   const delay = Math.max(0, Number(deadline) - Date.now()) + 50;
-  restartDeadlineTimer = setTimeout(() => {
-    restartDeadlineTimer = null;
+  restartRuntime.deadlineTimer = setTimeout(() => {
+    restartRuntime.deadlineTimer = null;
     const state = readAutoRun(store);
     if (Number(state.restartAt ?? 0) !== Number(deadline)) return;
     // 到点直接执行：不再重扫/重算预算，避免到点被 user-limit 或指纹漂移撤掉。
@@ -2052,7 +1971,7 @@ function scheduleRestartDeadline(ctx, store, options, deadline) {
         : [];
     void performAutoRestart(ctx, store, state, { ...options, fingerprint, items }).catch(() => {});
   }, delay);
-  restartDeadlineTimer.unref?.();
+  restartRuntime.deadlineTimer.unref?.();
 }
 
 /**
@@ -2065,7 +1984,7 @@ function scheduleRestartDeadline(ctx, store, options, deadline) {
  */
 function armRestartPrompt(ctx, store, fingerprint, items, options = {}) {
   if (fingerprint === '') return;
-  if (restartPrompt !== null && restartPrompt.fingerprint === fingerprint) return;
+  if (restartRuntime.prompt !== null && restartRuntime.prompt.fingerprint === fingerprint) return;
   const agents = ctx.get?.('agents');
   const questions = ctx.get?.('userQuestions');
   if (typeof agents?.get !== 'function' || typeof questions?.ask !== 'function') return;
@@ -2081,7 +2000,7 @@ function armRestartPrompt(ctx, store, fingerprint, items, options = {}) {
 
   abortRestartPrompt();
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
-  restartPrompt = { fingerprint, controller };
+  restartRuntime.prompt = { fingerprint, controller };
   const minutes = Math.round(AUTO_RESTART_NOTICE_MS / 60_000);
   questions
     .ask({
@@ -2103,7 +2022,7 @@ function armRestartPrompt(ctx, store, fingerprint, items, options = {}) {
       ...(controller === null ? {} : { signal: controller.signal }),
     })
     .then((answer) => {
-      if (restartPrompt === null || restartPrompt.fingerprint !== fingerprint) return;
+      if (restartRuntime.prompt === null || restartRuntime.prompt.fingerprint !== fingerprint) return;
       const picked = answer?.answers?.find((entry) => entry?.id === 'planbox-restart')?.selected ?? [];
       if (picked.includes('确认') || picked.includes('确认 / Confirm')) {
         abortRestartPrompt();
@@ -2131,7 +2050,7 @@ function armRestartPrompt(ctx, store, fingerprint, items, options = {}) {
       /* 无人回答 / 已撤销：交给倒计时自己走完 */
     })
     .finally(() => {
-      if (restartPrompt !== null && restartPrompt.fingerprint === fingerprint) restartPrompt = null;
+      if (restartRuntime.prompt !== null && restartRuntime.prompt.fingerprint === fingerprint) restartRuntime.prompt = null;
     });
 }
 

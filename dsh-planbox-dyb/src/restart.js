@@ -1,0 +1,113 @@
+/**
+ * 自动重启执行层的持久状态与公共件：预算记录、确认卡、桥看门狗、窗口恢复。
+ * 到点调度与 performAutoRestart 仍留 index（依赖巡检与扫描）。
+ */
+
+import { PROCESS_BOOT_ID, readAutoRun, updateState, writeAutoRun } from './store.js';
+
+export const AUTO_RESTART_NOTICE_MS = 60 * 1000;
+export const BRIDGE_STALE_MS = 5 * 60 * 1000;
+export const AUTO_RESTART_BUDGET_MS = 30 * 60 * 1000;
+
+/** 模块级运行态：确认卡与两个定时器（index 的调度/确认逻辑通过它访问）。 */
+export const restartRuntime = { prompt: null, deadlineTimer: null, watchdogTimer: null };
+
+export function pushAutoRestart(state, fingerprint, via = 'builtin', now = Date.now()) {
+  const list = Array.isArray(state?.autoRestarts) ? state.autoRestarts : [];
+  const kept = list.filter((entry) => Number.isFinite(Number(entry?.at)) && now - Number(entry.at) <= AUTO_RESTART_BUDGET_MS);
+  return [...kept, { at: now, fingerprint: String(fingerprint ?? ''), via }];
+}
+
+export function abortRestartPrompt() {  if (restartRuntime.prompt === null) return;
+  try {
+    restartRuntime.prompt.controller?.abort();
+  } catch {
+    /* 撤销失败不影响主流程 */
+  }
+  restartRuntime.prompt = null;
+}
+
+export function disposeAutoRestartState() {
+  if (restartRuntime.deadlineTimer !== null) {
+    clearTimeout(restartRuntime.deadlineTimer);
+    restartRuntime.deadlineTimer = null;
+  }
+  if (restartRuntime.watchdogTimer !== null) {
+    clearTimeout(restartRuntime.watchdogTimer);
+    restartRuntime.watchdogTimer = null;
+  }
+  abortRestartPrompt();
+}
+
+export function scheduleBridgeWatchdog(store, bridgeAt) {
+  if (restartRuntime.watchdogTimer !== null) clearTimeout(restartRuntime.watchdogTimer);
+  restartRuntime.watchdogTimer = setTimeout(() => {
+    restartRuntime.watchdogTimer = null;
+    const state = readAutoRun(store);
+    if (Number(state.desktopBridge ?? 0) !== Number(bridgeAt)) return;
+    writeAutoRun(store, {
+      ...state,
+      desktopBridge: 0,
+      // 这次重启没发生：退还额度，用户下一句话还能再试。
+      restartBudgetUsed: false,
+      status: 'error',
+      ranAt: Date.now(),
+      message: '桌面端没有接住重启请求（窗口可能被隐藏或定时器被节流），请手动重启一次。 / Desktop did not handle the restart request; please restart manually.',
+    });
+    console.warn('[planbox-dyb] 桌面桥未被接住，已清掉标记并退还本轮额度');
+  }, 90_000);
+  restartRuntime.watchdogTimer.unref?.();
+}
+
+export function clearRestartWindow(store, state) {
+  abortRestartPrompt();
+  const restartAt = Number(state?.restartAt ?? 0);
+  const requested = typeof state?.requestedFingerprint === 'string' ? state.requestedFingerprint : '';
+  const bridge = Number(state?.desktopBridge ?? 0);
+  if (restartAt === 0 && requested === '' && bridge === 0) return;
+  updateState(store, { restartAt: 0, requestedFingerprint: '', desktopBridge: 0 });
+}
+
+export function resetRestartBudget(store) {
+  const state = readAutoRun(store);
+  if (state.restartBudgetUsed !== true) return false;
+  updateState(store, { restartBudgetUsed: false });
+  return true;
+}
+
+export function restorePendingRestart(store, hooks = {}) {
+  const pending = readAutoRun(store);
+  const at = Number(pending.restartAt ?? 0);
+  const now = Number.isFinite(Number(hooks.now)) ? Number(hooks.now) : Date.now();
+  const bootId =
+    typeof hooks.bootId === 'string' && hooks.bootId !== '' ? hooks.bootId : PROCESS_BOOT_ID;
+  if (at > 0) {
+    const storedBoot =
+      typeof pending.restartBootId === 'string' && pending.restartBootId !== ''
+        ? pending.restartBootId
+        : typeof pending.bootId === 'string'
+          ? pending.bootId
+          : '';
+    if (storedBoot !== bootId) {
+      // 跨进程的旧 deadline 一律作废：不挂 timer，避免双重启；留一条可见提示。
+      writeAutoRun(store, {
+        ...pending,
+        restartAt: 0,
+        requestedFingerprint: '',
+        restartItems: [],
+        canceledNotice: {
+          at: now,
+          message: '上次重启倒计时已随进程重启取消 / countdown canceled after process restart',
+        },
+      });
+      return 'stale';
+    }
+    if (at > now) {
+      hooks.scheduleDeadline?.(at);
+      return 'rescheduled';
+    }
+    hooks.scheduleTick?.();
+    return 'expired';
+  }
+  return 'idle';
+}
