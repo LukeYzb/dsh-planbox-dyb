@@ -2552,14 +2552,10 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
       let resumedCarried = 0;
       const controller = ctx.get?.('sessionController');
       if (carried.length > 0 && typeof controller?.prompt === 'function') {
-        const running = new Set(
-          (Array.isArray(listed?.items) ? listed.items : [])
-            .filter((entry) => entry?.running === true)
-            .map((entry) => entry.sessionId),
-        );
+        // prompt 用 queue 模式：会话仍标记运行中也能排队，不跳过。
         for (const entry of carried) {
           const sessionId = typeof entry?.sessionId === 'string' ? entry.sessionId : '';
-          if (sessionId === '' || running.has(sessionId)) continue;
+          if (sessionId === '') continue;
           try {
             await controller.prompt({
               requestId: `planbox-resume-${Date.now()}-${sessionId}`,
