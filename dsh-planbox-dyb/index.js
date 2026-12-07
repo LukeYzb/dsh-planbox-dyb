@@ -2887,6 +2887,18 @@ async function autoRestartTickInner(ctx, store, options = {}) {
   // 自动链路只处理扫描/中断项；手动与模型登记都留给面板审核。
   const items = allItems.filter((item) => autoEligible(item));
   if (items.length === 0) {
+    // 启动后即使没有可扫项，也要走一次 boot 续跑：
+    // 重启前捕获的任务（restartItems）靠这里兜底，否则永远发不出续跑提示。
+    if (typeof state.bootId === 'string' && state.bootId !== '' && state.bootId !== PROCESS_BOOT_ID) {
+      const booted = await autoResumeOnBoot(ctx, store, options).catch(() => null);
+      if (booted && !booted.skipped) {
+        return {
+          action: 'boot-resume',
+          resumed: Number(booted.resumed ?? 0),
+          items: Number(booted.items ?? 0),
+        };
+      }
+    }
     clearRestartWindow(store, state);
     return { action: allItems.length === 0 ? 'empty' : 'manual-only' };
   }
