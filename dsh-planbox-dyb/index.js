@@ -92,6 +92,7 @@ import {
   clearRestartState,
   createStore,
   hardenDataDir,
+  updateState,
   readAutoRun,
   writeAutoRun,
   readJson,
@@ -108,6 +109,10 @@ export {
   resolveDataDir,
   writeJsonAtomic,
 } from './src/store.js';
+
+import { sendPrompt, withTimeout } from './src/prompt.js';
+export { sendPrompt, withTimeout } from './src/prompt.js';
+export { updateState } from './src/store.js';
 
 export const name = 'planbox-dyb';
 export const inject = ['connection', 'tools', 'sessionController'];
@@ -267,12 +272,6 @@ export function lastUserText(records) {
   return tailMessages(records).lastUserText;
 }
 
-function withTimeout(signal, milliseconds) {
-  const timeout = AbortSignal.timeout(milliseconds);
-  if (!signal) return timeout;
-  if (typeof AbortSignal.any === 'function') return AbortSignal.any([signal, timeout]);
-  return signal;
-}
 
 /**
  * 统一发送会话消息：强制带 AbortSignal，失败统一记录后再抛出。
@@ -281,21 +280,6 @@ function withTimeout(signal, milliseconds) {
  * @param {{timeoutMs?: number, signal?: AbortSignal, label?: string}} [options] - 超时与标签。
  * @returns {Promise<unknown>} 宿主返回值。
  */
-export async function sendPrompt(controller, request, options = {}) {
-  if (typeof controller?.prompt !== 'function') {
-    throw new Error('sessionController.prompt 不可用');
-  }
-  const timeoutMs = Number(options.timeoutMs ?? 15_000);
-  try {
-    return await controller.prompt(request, withTimeout(options.signal, timeoutMs));
-  } catch (error) {
-    console.warn(
-      `[planbox-dyb] prompt 发送失败（${options.label ?? 'unknown'} / ${request?.sessionId ?? ''}）：`,
-      String(error?.message ?? error),
-    );
-    throw error;
-  }
-}
 
 /**
  * 统一读-改-写 auto-run：基于最新持久状态打补丁，避免旧快照覆盖。
@@ -303,12 +287,6 @@ export async function sendPrompt(controller, request, options = {}) {
  * @param {object|Function} patch - 补丁对象或 (current) => next。
  * @returns {object} 写入后的状态。
  */
-export function updateState(store, patch) {
-  const current = readAutoRun(store);
-  const next = typeof patch === 'function' ? patch(current) : { ...current, ...patch };
-  writeAutoRun(store, next);
-  return next;
-}
 
 
 /**
