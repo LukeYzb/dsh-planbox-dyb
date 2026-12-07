@@ -2891,6 +2891,43 @@ test('model queue items stay out of the automatic path', async () => {
   assert.equal(resumed, null);
   assert.equal(store.queue().length, 1, '任务留在面板等待人工审核');
 });
+test('boot resumes carried restart items when rescan finds nothing', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const sessionId = 'session-carry';
+  fs.writeFileSync(
+    path.join(store.dataDir, 'auto-run.json'),
+    JSON.stringify({
+      status: 'done',
+      resumed: 1,
+      failed: 0,
+      restartItems: [{ sessionId, source: 'scan' }],
+      restartBudgetUsed: true,
+      bootId: 'old-boot',
+    }),
+  );
+  const prompts = [];
+  const controller = {
+    prompt: async (request) => {
+      prompts.push(request);
+      return { ok: true };
+    },
+  };
+  const boot = await autoResumeOnBoot(
+    { get: (name) => (name === 'sessionController' ? controller : undefined) },
+    store,
+    {
+      bootId: 'boot-carry',
+      listed: { items: [{ sessionId, running: false, updatedAt: 1 }] },
+      pending: { items: [] },
+    },
+  );
+  assert.deepEqual(boot, { resumed: 1, failed: 0, items: 1 });
+  assert.equal(prompts.length, 1, '重启后应给触发会话发续跑提示');
+  assert.equal(prompts[0].mode, 'queue');
+  assert.match(prompts[0].content[0].text, /^\[PlanBox\] /);
+});
+
 test('boot auto-resume records failures and the ack route clears them', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
