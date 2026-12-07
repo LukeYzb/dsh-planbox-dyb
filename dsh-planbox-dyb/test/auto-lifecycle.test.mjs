@@ -1211,6 +1211,41 @@ test('boot auto-resume does not settle a batch just because the user replied', a
   assert.equal(state.fingerprint, pendingFingerprint([queueItem, scanItem]));
 });
 
+test('cancel during the in-flight restart wins over execution', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const item = { id: 'scan:cancel-race', source: 'scan', sessionId: 'race-cancel', userSeq: 3, updatedAt: 1 };
+  const exits = [];
+  let releasePrompt;
+  const ctx = {
+    sessionController: {
+      prompt: () =>
+        new Promise((resolve) => {
+          releasePrompt = resolve;
+        }),
+    },
+  };
+  const base = {
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items: [item] },
+    resumable: [item],
+    noticeMs: 60_000,
+    exit: (code) => exits.push(code),
+    spawnRelaunch: () => true,
+  };
+  const armed = await autoRestartTick(ctx, store, { ...base, now: 10_000_000 });
+  assert.equal(armed.action, 'countdown');
+
+  const running = autoRestartTick(ctx, store, { ...base, now: 10_100_000 });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  cancelCountdownForActivity(store);
+  releasePrompt?.();
+  const result = await running;
+  assert.equal(typeof releasePrompt, 'function', 'announce 应已开始，才能覆盖在飞取消');
+  assert.equal(result.action, 'canceled-before-execute', '取消应让执行阶段直接放弃');
+  assert.deepEqual(exits, [], '取消后不能调用 exit');
+});
+
 // ---------------------------------------------------------------------------
 // 5. 关键词设置
 // ---------------------------------------------------------------------------

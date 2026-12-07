@@ -88,7 +88,7 @@ Restart DSH and refresh the page.
 4. Click **Fill** to put a continuation suggestion into the composer without sending it. If the composer already has content, PlanBox asks before appending. When the host does not expose the composer, the suggestion is copied to the clipboard and a copied notice is shown.
 5. Click **Restore interrupted** to send `继续` to **every interrupted task currently listed**; delivered records are removed, and completion is not tracked.
 6. **Dismiss** / **Ignore all** both add a persistent undo step (up to 100); use **Undo** in the footer to restore the last one. Ignore-all no longer asks for confirmation.
-7. Click the gear to edit include and exclude regexes (one regex per line; leave empty for defaults). They are saved to `~/.dsh/planbox/config.json` and apply on the next scan; jump preflight keeps missing sessions in place and falls back to the latest turn when an anchor is gone.
+7. Click the gear to edit include and exclude regexes (one regex per line; empty = disabled). They are saved to `~/.dsh/planbox/config.json` and apply on the next scan; jump preflight keeps missing sessions in place and falls back to the latest turn when an anchor is gone.
 
 ### Interface illustration
 
@@ -103,7 +103,7 @@ Synthetic data, not a real session capture.
 ### Panel
 
 - **Manual**: tasks you added with **Add plan task**.
-- **Found**: model-registered tasks, or tasks found when the latest real user message matches an include regex and no exclude regex.
+- **Found**: tasks found when the latest real user message, or any assistant message in the last turn, matches an include regex and no exclude regex.
 - **Interrupted**: sessions whose previous turn errored or was interrupted.
 
 Tasks from the same session are grouped by turn, oldest to newest. Manual tasks, found tasks, and interrupted tasks are mixed in that order. Recently opened sessions come first.

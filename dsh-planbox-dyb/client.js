@@ -2538,6 +2538,7 @@ window.__ModuleLoader__.load({
 					try {
 						const data = await request(`${API}/state`);
 						if (!alive) return;
+						if (typeof data?.bootId === "string") announceBoot(data.bootId);
 						at = Number(data.restartAt) || 0;
 						hostDesktopHint = data.desktop === true;
 						setAuto({

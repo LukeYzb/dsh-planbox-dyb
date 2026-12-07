@@ -947,7 +947,7 @@ export async function resumeSelected(ctx, store, options = {}) {
       else dismissedSessions.push({ sessionId: item.sessionId, at: item.updatedAt });
       // 投递成功只挂起：回合正常结束（turn/end completed）才正式记账；
       // 失败/中断会放开，任务还能重新被扫出来。
-      if (item.source === 'scan' && Number(item.userSeq ?? 0) > 0) {
+      if ((item.source === 'scan' || item.source === 'abnormal') && Number(item.userSeq ?? 0) > 0) {
         store.markScanPending(item.sessionId, item.userSeq);
       }
       doneIds.add(item.id);
@@ -983,7 +983,7 @@ export async function resumeSelected(ctx, store, options = {}) {
       else dismissedSessions.push({ sessionId: item.sessionId, at: item.updatedAt });
       // 投递成功只挂起：回合正常结束（turn/end completed）才正式记账；
       // 失败/中断会放开，任务还能重新被扫出来。
-      if (item.source === 'scan' && Number(item.userSeq ?? 0) > 0) {
+      if ((item.source === 'scan' || item.source === 'abnormal') && Number(item.userSeq ?? 0) > 0) {
         store.markScanPending(item.sessionId, item.userSeq);
       }
       doneIds.add(item.id);
@@ -1398,6 +1398,11 @@ export async function resumeCarriedSessions(ctx, store, state = null) {
         },
         { timeoutMs: 15_000, label: 'carried-resume' },
       );
+      const carriedSource = String(entry.source ?? '');
+      const carriedSeq = Number(entry.userSeq ?? 0) || 0;
+      if ((carriedSource === 'scan' || carriedSource === 'abnormal') && carriedSeq > 0) {
+        store.markScanPending(sessionId, carriedSeq);
+      }
       resumed += 1;
     } catch (error) {
       failures.push(String(error?.message ?? error));
@@ -1907,6 +1912,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
         restartItems: (Array.isArray(safe) ? safe : []).map((item) => ({
           sessionId: item.sessionId,
           source: item.source,
+          userSeq: Number(item.userSeq ?? 0) || 0,
         })),
         // 本轮用户发言的重启额度已用掉：再要重启需用户继续说一句话。
         restartBudgetUsed: true,
@@ -2159,18 +2165,26 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
     ctx,
     announceItems.filter((item) => item?.source !== 'abnormal'),
   );
+  // 播报可能耗时；期间用户可能取消/新轮次已撤倒计时。执行前重读，取消优先。
+  const latest = readAutoRun(store);
+  const cancelled =
+    fingerprint !== '' &&
+    (String(latest.ackFingerprint ?? '') === fingerprint ||
+      Number(latest.restartAt ?? 0) !== Number(state.restartAt ?? 0) ||
+      String(latest.requestedFingerprint ?? '') !== String(state.requestedFingerprint ?? ''));
+  if (cancelled) return { action: 'canceled-before-execute', fingerprint };
   // 桌面版：不 spawn、不 exit，只留下标记，等客户端（有 dshDesktop 桥）执行受控重启。
   if (desktopHostDetected()) {
     // 先把窗口唤回可见：最小化时渲染进程冻结，不唤醒就没人接桥。
     await wakeDesktopWindow();
     const bridgeAt = Date.now();
     writeAutoRun(store, {
-      ...state,
+      ...latest,
       restartAt: 0,
       requestedFingerprint: '',
       desktopBridge: bridgeAt,
       restartBlocked: false,
-      autoRestarts: pushAutoRestart(state, fingerprint, 'desktop'),
+      autoRestarts: pushAutoRestart(latest, fingerprint, 'desktop'),
     });
     // 看门狗：页面若没接住（窗口隐藏/定时器被节流/桥异常），不要永久停在 pending。
     scheduleBridgeWatchdog(store, bridgeAt);
@@ -2179,7 +2193,7 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
   const supervisor = process.env.DSH_PLANBOX_SUPERVISOR === '1';
   const exit = options.exit ?? ctx.get?.('appExit');
   if (typeof exit !== 'function') {
-    writeAutoRun(store, { ...state, restartBlocked: true });
+    writeAutoRun(store, { ...latest, restartBlocked: true });
     return { action: 'no-exit' };
   }
 
@@ -2211,7 +2225,7 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
     pendingFingerprint: fingerprint,
     attemptFingerprint: fingerprint,
     restartBlocked: false,
-    autoRestarts: pushAutoRestart(state, fingerprint, supervisor ? 'supervisor' : 'builtin'),
+    autoRestarts: pushAutoRestart(latest, fingerprint, supervisor ? 'supervisor' : 'builtin'),
   });
   exit(supervisor ? 75 : 0);
   return { action: supervisor ? 'restart-supervisor' : 'restart-builtin', fingerprint };
@@ -3014,7 +3028,7 @@ export function apply(ctx) {
           }
           // 只在本回合有真实用户发言时巡检一次；插件续跑回合不触发，避免自我循环。
           if (sessionId === '' || realTurns.delete(sessionId)) quickTick.schedule();
-        }),
+        }, { global: true }),
         'planbox: tick after turn end',
       );
     } catch (error) {
