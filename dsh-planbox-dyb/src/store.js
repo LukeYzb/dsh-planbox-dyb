@@ -680,3 +680,14 @@ export function updateState(store, patch) {
   writeAutoRun(store, next);
   return next;
 }
+
+const BOOT_ID_KEY = Symbol.for('dsh-planbox-dyb:boot-id');
+/** 从 `${pid}:${启动毫秒}` 取启动毫秒；无效返回 0。 */
+export function bootStartedAt(bootId) {
+  const ms = Number(String(bootId ?? '').split(':')[1]);
+  return Number.isFinite(ms) && ms > 0 ? ms : 0;
+}
+
+export const PROCESS_BOOT_ID =
+  globalThis[BOOT_ID_KEY] ??
+  (globalThis[BOOT_ID_KEY] = `${process.pid}:${Math.round(performance.timeOrigin)}`);
