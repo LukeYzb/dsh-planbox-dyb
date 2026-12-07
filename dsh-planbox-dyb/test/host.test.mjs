@@ -4000,3 +4000,24 @@ test('assistant scan covers every assistant message in the current turn', async 
   assert.equal(scanned.items.length, 1, '不能只看最后一条助手消息');
   assert.equal(scanned.items[0].source, 'scan');
 });
+
+test('assistant scan ignores the previous turn and only reads the last turn', async () => {
+  const now = Date.now();
+  const { ctx } = fakeHost({
+    sessions: [{ sessionId: 'as4', updatedAt: now, running: false, projections: { values: { title: '上一轮' } } }],
+    events: {
+      as4: [
+        turnStartEvent(),
+        userEvent('先改配置', { kind: 'user' }, now - 8_000),
+        assistantEvent('改好了，重启：需要', now - 7_000),
+        turnEndEvent('completed', {}, now - 6_000),
+        turnStartEvent(),
+        userEvent('先看日志', { kind: 'user' }, now - 4_000),
+        assistantEvent('日志正常，没有其他问题。', now - 3_000),
+        turnEndEvent('completed', {}, now - 2_000),
+      ],
+    },
+  });
+  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now });
+  assert.equal(scanned.items.length, 0, '上一轮助手消息不能触发');
+});
