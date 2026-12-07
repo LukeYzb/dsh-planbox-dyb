@@ -130,13 +130,13 @@ server/refund.ts
         <label data-i18n="kw">纳入词</label>
         <textarea rows="4" readonly data-value-zh="(?:重启后.{0,5}(?:继续|验证|复验|检查|测试|核对)|必须.{0,10}后重启)&#10;(?:resume|continue) after restart" data-value-en="(?:restart then (continue|verify|check|test))|(?:must restart after .{0,10})&#10;(?:resume|continue) after restart">(?:重启后.{0,5}(?:继续|验证|复验|检查|测试|核对)|必须.{0,10}后重启)
 (?:resume|continue) after restart</textarea>
-        <div class="hint" data-i18n="kwHint">每行一个正则；命中任一即登记「发现」；支持 . * ? (?:) 等语法。</div>
+        <div class="hint" data-i18n="kwHint">每行一个正则；命中任一即登记「发现」；留空 = 不启用。</div>
       </div>
       <div class="field">
         <label data-i18n="ex">排除词</label>
         <textarea rows="4" readonly data-value-zh="(?:不需要|不用|不必|无需|先别|(?&lt;![区分个特性能级类识告派])别)(?:重启|继续|验证|复验|检查|测试)&#10;(?:no need to|do not|don&#39;t|without)\s+(?:restart|resume|continue|verify)" data-value-en="(?:(?:no need|do not|don&#39;t|without)\s+(?:restart|resume|continue|verify))&#10;(?:(?:not|never)\s+(?:restart|resume|continue))">(?:不需要|不用|不必|无需|先别|(?&lt;![区分个特性能级类识告派])别)(?:重启|继续|验证|复验|检查|测试)
 (?:no need to|do not|don&#39;t|without)\s+(?:restart|resume|continue|verify)</textarea>
-        <div class="hint" data-i18n="exHint">每行一个正则；命中任一则不登记；无效正则会被忽略并在保存时提示。</div>
+        <div class="hint" data-i18n="exHint">每行一个正则；命中任一则不登记；留空 = 不排除；无效正则会提示。</div>
       </div>
       <div class="foot" style="border-top:0;padding:0">
         <div class="right" style="margin-left:auto">
@@ -204,8 +204,8 @@ server/refund.ts
       kw: "Include words", ex: "Exclude words",
       
       
-      kwHint: "One regular expression per line; any match adds a “Found” task.",
-      exHint: "One regular expression per line; any match suppresses the task. Invalid patterns are ignored and reported on save.",
+      kwHint: "One regular expression per line; any match adds a “Found” task; empty = disabled.",
+      exHint: "One regular expression per line; any match suppresses the task; empty = exclude nothing.",
       back: "Back", reset: "Reset defaults", save: "Save",
       detail: "detail", tagFound2: "found"
     };

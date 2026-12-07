@@ -40,7 +40,7 @@
 
 `dismissed.json`：`{ "<sessionId>": <timestamp> }`。会话 `updatedAt` 超过该时间后忽略自动失效。
 
-`config.json`：`{ "version": 5, "autoResume": false, "idleMinutes": 0, "injectPolicy": true, "autoRestartModelTasks": false, "scanAssistant": true, "keywords": [...], "excludeKeywords": [...] }`，由面板齿轮与 `/api/planbox/config` 字段级合并写入；`keywords`/`excludeKeywords` 每行一个正则，纳入命中登记「发现」，排除命中不登记；旧的 `autoRestartLimit` 只作为开启信号迁移。
+`config.json`：`{ "version": 5, "autoResume": false, "idleMinutes": 0, "injectPolicy": true, "keywords": [...], "excludeKeywords": [...] }`，由面板齿轮与 `/api/planbox/config` 字段级合并写入；`keywords`/`excludeKeywords` 每行一个正则；**清空即一个都不要**（面板「恢复默认」可回到默认正则）；旧的 `autoRestartLimit` 只作为开启信号迁移。
 
 `undo.json`：最近 100 步忽略记录，每步保存被删除的登记项和忽略前状态；「全部忽略」不再二次确认，和单条忽略一样可撤回。
 
@@ -57,7 +57,7 @@
 
 ## 助手尾句扫描
 
-- 默认开启（`scanAssistant`，可设 `false` 关闭）：回合结束后扫描**本回合**（最后一条真实用户消息之后）的**所有助手消息**；
+- 始终开启：回合结束后扫描**本回合**（最后一条真实用户消息之后）的**所有助手消息**；
 - 命中「重启：需要」/「需要重启」等表述（“重启”与“需要”间隔 ≤10 字）时登记「发现」任务；
 - 否定写法（不需要重启）不登记；插件自己发的消息有零宽标记，不会被误判；
 - 每轮用户发言最多自动重启一次，避免自我循环。

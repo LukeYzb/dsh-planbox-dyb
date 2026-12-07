@@ -121,4 +121,4 @@ Tasks from the same session are grouped by turn, oldest to newest. Manual tasks,
 - 不需要时可在 `~/.dsh/planbox/config.json` 写入 `"injectPolicy": false`，**重启 DSH 后生效**；
 - 数据仅落本地 `~/.dsh/planbox`（可用 `DSH_PLANBOX_DIR` 覆盖），目录 0700、文件 0600，不访问外部网络；
 - 自动继续默认关闭；开启前会确认可能产生模型调用费用；开启后只要有「发现 / 中断」任务且空闲，就会起 60 秒倒计时并自动重启续跑；每轮用户发言最多一次，你继续对话会刷新额度；插件代发的消息带不可见标记，不会被当作用户发言；
-- 模型登记的 `planbox_defer` 任务默认只进面板等待人工审核，不会自动重启或自动续跑；把 `config.json` 的 `autoRestartModelTasks` 设为 `true` 后，它们会与系统任务一样参与自动链路。
+- 模型登记的 `planbox_defer` 任务与系统任务一样参与自动重启与自动续跑；手动登记的任务仍只进面板等待人工审核。

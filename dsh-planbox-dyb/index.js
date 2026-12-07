@@ -155,8 +155,6 @@ export const DEFAULT_CONFIG = Object.freeze({
   autoResume: false,
   idleMinutes: 0,
   injectPolicy: true,
-  autoRestartModelTasks: false,
-  scanAssistant: true,
   keywords: DEFAULT_KEYWORDS,
   excludeKeywords: DEFAULT_EXCLUDE_KEYWORDS,
 });
@@ -217,16 +215,21 @@ export function normalizeConfig(input = {}) {
   const legacySet = new Set(LEGACY_DEFAULT_KEYWORDS.map((word) => word.toLowerCase()));
   const looksLegacyDefault =
     rawKeywords.length > 0 && rawKeywords.every((word) => legacySet.has(word.toLowerCase()));
-  const keywords = looksLegacyDefault ? [...DEFAULT_KEYWORDS] : rawKeywords;
-  const excludeKeywords = splitWords(input?.excludeKeywords);
+  // 显式清空（[] 或空串）= 一个都不要；只有字段缺失时才用默认值。
+  const keywords = looksLegacyDefault
+    ? [...DEFAULT_KEYWORDS]
+    : Object.hasOwn(input ?? {}, 'keywords')
+      ? rawKeywords
+      : [...DEFAULT_KEYWORDS];
+  const excludeKeywords = Object.hasOwn(input ?? {}, 'excludeKeywords')
+    ? splitWords(input?.excludeKeywords)
+    : [...DEFAULT_EXCLUDE_KEYWORDS];
   return {
     autoResume,
     idleMinutes,
     injectPolicy: input?.injectPolicy !== false,
-    keywords: keywords.length > 0 ? keywords : [...DEFAULT_KEYWORDS],
-    excludeKeywords: excludeKeywords.length > 0 ? excludeKeywords : [...DEFAULT_EXCLUDE_KEYWORDS],
-    autoRestartModelTasks: input?.autoRestartModelTasks === true,
-    scanAssistant: input?.scanAssistant !== false,
+    keywords,
+    excludeKeywords,
   };
 }
 
@@ -1378,7 +1381,6 @@ function detectCandidate(summary, tail, turn, options) {
   const assistantAt = Number(tail.lastAssistantAt ?? 0);
   const assistantSince = Number(options.assistantSince ?? 0);
   if (
-    options.scanAssistant === true &&
     assistantText !== '' &&
     !isAutoPrompt(assistantText) &&
     tail.lastType === 'assistant/message' &&
@@ -1543,7 +1545,6 @@ export async function scanCandidates(ctx, store, options = {}) {
               abnormalWindowMs: options.abnormalWindowMs ?? abnormalWindowMs(),
               keywords: keywordConfig.keywords,
               excludeKeywords: keywordConfig.excludeKeywords,
-              scanAssistant: keywordConfig.scanAssistant === true,
               assistantSince: Number(options.assistantSince ?? bootStartedAt(PROCESS_BOOT_ID)),
             },
           );
@@ -1726,7 +1727,6 @@ async function itemsForIds(ctx, store, ids, options = {}) {
         anchor: anchorOf(records),
         keywords: keywordConfig.keywords,
         excludeKeywords: keywordConfig.excludeKeywords,
-        scanAssistant: keywordConfig.scanAssistant === true,
         assistantSince: bootStartedAt(PROCESS_BOOT_ID),
       });
       // 只接受与请求 id 完全一致的条目：避免请求 abnormal:x 却恢复了 scan:x。
@@ -2362,9 +2362,8 @@ export function autoNoticeVisible(auto) {
  * @param {boolean} [allowModel] - 是否允许模型登记的任务参与自动链路。
  * @returns {boolean} 是否参与自动链路。
  */
-export function autoEligible(item, allowModel = false) {
+export function autoEligible(item) {
   if (item?.origin === 'manual') return false;
-  if (item?.origin === 'model') return allowModel === true;
   return true;
 }
 
@@ -2458,9 +2457,7 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
       : await collectPending(ctx, store, { refresh: true });
     const allItems = Array.isArray(pending?.items) ? pending.items : [];
     // 自动链路默认只处理系统发现的「重启 / 中断」项；手动登记永远留给用户，
-    // 模型登记可用 autoRestartModelTasks 打开（默认关）。
-    const allowModel = config.autoRestartModelTasks === true;
-    const items = allItems.filter((item) => autoEligible(item, allowModel));
+    const items = allItems.filter((item) => autoEligible(item));
     if (state.ackFingerprint && pendingFingerprint(items) === state.ackFingerprint) {
       // 已确认的批次：只更新启动标识，不动 ranAt/failed，避免重启后又弹出失败横幅。
       // 已确认批次：保留原 ranAt/failed，避免重启后又弹失败横幅。
@@ -2762,9 +2759,8 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     ? options.pending
     : await collectPending(ctx, store, { refresh: false }).catch(() => null);
   const allItems = Array.isArray(pending?.items) ? pending.items : [];
-  // 手动登记的任务不参与自动重启；模型登记需显式打开 autoRestartModelTasks。
-  const allowModel = config.autoRestartModelTasks === true;
-  const items = allItems.filter((item) => autoEligible(item, allowModel));
+  // 手动登记的任务不参与自动重启；模型/扫描/中断项参与。
+  const items = allItems.filter((item) => autoEligible(item));
   if (items.length === 0) {
     clearRestartWindow(store, state);
     return { action: allItems.length === 0 ? 'empty' : 'manual-only' };
@@ -3363,7 +3359,7 @@ export function registerRoutes(ctx, store, connection) {
           const previous = store.config();
           // 字段级合并：只改开关不会清空关键词，反之亦然。
           const patch = {};
-          for (const key of ['autoResume', 'idleMinutes', 'injectPolicy', 'autoRestartModelTasks', 'scanAssistant', 'keywords', 'excludeKeywords']) {
+          for (const key of ['autoResume', 'idleMinutes', 'injectPolicy', 'keywords', 'excludeKeywords']) {
             if (body !== null && typeof body === 'object' && Object.hasOwn(body, key)) patch[key] = body[key];
           }
           if (patch.autoResume === true && previous.autoResume !== true && body?.costAck !== true) {
