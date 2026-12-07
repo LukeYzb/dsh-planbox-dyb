@@ -46,7 +46,6 @@ import {
   PROCESS_BOOT_ID,
   markerIn,
   restartFollowupIn,
-  restartNeededIn,
   registerRoutes,
   restorePendingRestart,
   renameWithRetry,
@@ -517,7 +516,7 @@ test('assistant tail hint survives a trailing turn/end', async () => {
     events: {
       at: [
         userEvent('先做别的任务', { kind: 'user' }, 1_000),
-        assistantEvent('重启：需要验证', 2_000),
+        assistantEvent('重启：需要验证验证', 2_000),
         turnEndEvent('completed', {}, 3_000),
       ],
     },
@@ -1739,7 +1738,7 @@ test('planbox_list lists model-registered tasks under 发现', async () => {
         projections: { values: { title: '模型登记会话' } },
       },
     ],
-    events: { m1: [userEvent('做一半'), assistantEvent('重启后继续做第二步')] },
+    events: { m1: [userEvent('做一半'), assistantEvent('第一步已经完成。')] },
   });
   const store = tempStore();
   deferTask(store, { sessionId: 'm1', title: '模型登记的任务', prompt: '从第二步继续', origin: 'model' });
@@ -2175,11 +2174,6 @@ test('the dismiss route validates the session before ignoring', async () => {
 
 
 test('negation covers common phrasings and keeps positive clauses', () => {
-  assert.equal(restartNeededIn('重启后先别验证'), false);
-  assert.equal(restartNeededIn('重启后没必要复验'), false);
-  assert.equal(restartNeededIn('重启后不需要再花时间做额外验证'), false);
-  assert.equal(restartNeededIn('不需要重启，但需要刷新页面'), false);
-  assert.equal(restartNeededIn('无需重启，但需要刷新页面'), false);
   assert.equal(restartFollowupIn('重启后先别验证'), false);
   assert.equal(restartFollowupIn('重启后不需要复验，但请重启后继续做第三步'), true);
 });
@@ -3913,7 +3907,7 @@ test('historical assistant messages older than the process start are ignored', a
     events: {
       old: [
         userEvent('改完给我结论', { kind: 'user' }, 1_000),
-        assistantEvent('**DSH 重启：需要**', 4_000),
+        assistantEvent('**DSH 重启：需要验证**', 4_000),
         turnEndEvent('completed', {}, 4_500),
       ],
     },
@@ -4168,7 +4162,7 @@ test('assistant tail that says a restart is needed becomes a found task', async 
       as1: [
         turnStartEvent(),
         userEvent('改完这个文件', { kind: 'user' }, now - 2_000),
-        assistantEvent('改完了，重启：需要', now - 1_000),
+        assistantEvent('改完了，重启：需要验证', now - 1_000),
         turnEndEvent('completed', {}, now - 500),
       ],
     },
@@ -4204,7 +4198,7 @@ test('assistant scan covers every assistant message in the current turn', async 
       as3: [
         turnStartEvent(),
         userEvent('改完它', { kind: 'user' }, now - 3_000),
-        assistantEvent('改动已完成，重启：需要', now - 2_000),
+        assistantEvent('改动已完成，重启：需要验证', now - 2_000),
         assistantEvent('补充：日志已贴出', now - 1_000),
         turnEndEvent('completed', {}, now - 500),
       ],
@@ -4223,7 +4217,7 @@ test('assistant scan ignores the previous turn and only reads the last turn', as
       as4: [
         turnStartEvent(),
         userEvent('先改配置', { kind: 'user' }, now - 8_000),
-        assistantEvent('改好了，重启：需要', now - 7_000),
+        assistantEvent('改好了，重启：需要验证', now - 7_000),
         turnEndEvent('completed', {}, now - 6_000),
         turnStartEvent(),
         userEvent('先看日志', { kind: 'user' }, now - 4_000),
