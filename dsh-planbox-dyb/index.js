@@ -2398,7 +2398,7 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
   const listed = Object.hasOwn(options, 'listed') ? options.listed : await waitForSessions(ctx, options);
   if (listed === null || listed === undefined) {
     // 不写 bootId：留给下一次空闲巡检重试，避免启动慢时永久错过自动续跑。
-    // 必须保留 autoRestarts：30 分钟重启预算跨重启生效，不能被一次空扫描清掉。
+    // 必须保留 autoRestarts：重启历史跨重启保留，不能被一次空扫描清掉。
     writeAutoRun(store, {
       ...freshState(),
       bootId: '',
@@ -2490,7 +2490,7 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
       return { resumed: 0, failed: 0, items: items.length, skipped: 'advanced' };
     }
     const resume = options.resume ?? resumeSelected;
-    // 这一批马上在本进程投递：撤掉 20 秒巡检可能已经挂上的倒计时和确认卡。
+    // 这一批马上在本进程投递：撤掉可能已经挂上的倒计时和确认卡。
     // 否则续跑成功写回会把 restartAt 抹成 0，卡片却还挂着同一指纹，点「确认」就多重启一次。
     abortRestartPrompt();
     const result = await resume(ctx, store, { ids: resumable.map((item) => item.id), all: false });
@@ -2675,7 +2675,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     // 避免横幅永远停在「正在重启…」而用户点取消也无效。
     if (now - bridgeAt < BRIDGE_STALE_MS) return { action: 'bridge-pending' };
     // 写桥不等于真重启：进程还活着走到这里，说明这次「重启」没发生，
-    // 要把那次桌面预算扣回来，否则反复写桥会把 30 分钟预算误用光。
+    // 要把那次重启记录扣回来，否则反复写桥会把历史记录写乱。
     const list = Array.isArray(state.autoRestarts) ? state.autoRestarts : [];
     const kept = list.filter(
       (entry) => !(entry?.via === 'desktop' && Math.abs(Number(entry?.at) - bridgeAt) <= 5_000),
@@ -3469,7 +3469,7 @@ export function registerRoutes(ctx, store, connection) {
           if (action === '') return json(400, { ok: false, message: 'action 必须是 now 或 cancel' });
           const state = readAutoRun(store);
           if (action === 'cancel') {
-            // 取消只压住「这一批」：清倒计时并把指纹记进 ack，避免 20 秒后又弹；
+            // 取消只压住「这一批」：清倒计时并把指纹记进 ack，避免下一次巡检又弹；
             // 总开关保持开启，用户不必再去手动打开。
             const armed = String(state.requestedFingerprint ?? '');
             writeAutoRun(store, {
@@ -3954,7 +3954,7 @@ export function apply(ctx) {
       const store = createStore({ dataDir: process.env.DSH_PLANBOX_DIR?.trim() || undefined });
   // 上一轮由桥发起的重启标记必须在新进程启动时清掉，否则新页面一读到就会再重启一次。
   clearStaleBridge(store);
-  // 轮次开始立即撤倒计时；轮次结束立即补一次巡检，两者都不必等 20 秒周期。
+  // 轮次开始立即撤倒计时；真实用户回合结束立即补一次巡检，不依赖周期。
   let runTickNow = null;
   const quickTick = createQuickTickScheduler(() => runTickNow?.());
   // 路由（登记任务、改开关）通过它请求一次巡检，不再依赖周期轮询。
@@ -3969,7 +3969,12 @@ export function apply(ctx) {
   });
   if (restored === 'rescheduled') console.log('[planbox-dyb] 恢复未到点的重启倒计时');
   if (restored === 'expired') console.log('[planbox-dyb] 倒计时已到点，补一次巡检');
-  if (restored === 'refunded') console.log('[planbox-dyb] 退还上次未使用的重启授权');
+  // 重载时若桥还在等页面接住，旧模块的看门狗已随实例消失，这里重新挂上。
+  const pendingBridge = Number(readAutoRun(store).desktopBridge ?? 0);
+  if (pendingBridge > 0) {
+    scheduleBridgeWatchdog(store, pendingBridge);
+    console.log('[planbox-dyb] 恢复桌面桥看门狗');
+  }
   if (typeof ctx.on === 'function') {
     ctx.effect(
       () =>
