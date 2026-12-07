@@ -408,6 +408,48 @@ test('a resumed scan item does not reappear for the same user message', async ()
   );
 });
 
+test('scan consumption only settles after a completed turn', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      {
+        sessionId: 'settle',
+        updatedAt: 5_000,
+        blank: false,
+        running: false,
+        projections: { values: { title: '结算会话' } },
+      },
+    ],
+    events: { settle: [userEvent('等重启后继续')] },
+  });
+  const store = tempStore();
+  const scanned = await scanCandidates(ctx, store, { refresh: true, now: 10_000 });
+  const item = scanned.items[0];
+  await resumeSelected(ctx, store, { ids: [item.id] });
+
+  assert.equal(store.scanConsumed().settle, undefined, '投递成功不能直接记账');
+  assert.equal(store.scanPending().settle, Number(item.userSeq), '应挂起等待回合结束');
+
+  store.settleScanPending('settle', false);
+  assert.equal(store.scanPending().settle, undefined, '失败/中断要放回');
+  assert.equal(store.scanConsumed().settle, undefined);
+
+  await store.markScanPending('settle', Number(item.userSeq));
+  store.settleScanPending('settle', true);
+  assert.equal(store.scanConsumed().settle, Number(item.userSeq), '正常结束才记账');
+  assert.equal(store.scanPending().settle, undefined);
+});
+
+test('Windows data dir ACL excludes Everyone and builtin Users', (t) => {
+  if (process.platform !== 'win32') {
+    t.skip('仅 Windows');
+    return;
+  }
+  const store = tempStore();
+  const out = execFileSync('icacls', [store.dataDir], { encoding: 'utf8', windowsHide: true });
+  assert.doesNotMatch(out, /Everyone:[^\n]*\([FM]\)/i, 'Everyone 不应有写权限');
+  assert.doesNotMatch(out, /BUILTIN\\Users:[^\n]*\([FM]\)/i, '内置 Users 不应有写权限');
+});
+
 test('lastUserText returns the newest user message', () => {
   const records = [userEvent('第一句'), userEvent('第二句'), { type: 'event', event: { type: 'assistant/message' } }];
   assert.equal(lastUserText(records), '第二句');
