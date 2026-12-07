@@ -4,8 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { execFileSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 import { createLineScrubber, scrubSecrets } from '../scripts/redact.mjs';
+
+const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 import {
   abnormalWindowMs,
@@ -2188,7 +2190,7 @@ test('createStore hardens the legacy data dir permissions', (t) => {
   fs.chmodSync(legacy, 0o755);
   fs.chmodSync(file, 0o644);
 
-  const plugin = path.resolve(import.meta.dirname, '..', 'index.js');
+  const plugin = path.resolve(TEST_DIR, '..', 'index.js');
   const target = path.join(home, '.dsh', 'planbox');
   execFileSync(
     process.execPath,
@@ -3413,7 +3415,7 @@ test('relauncher writes a redacted log under the configured data dir', () => {
   const home = makeTempDir('planbox-relaunch-');
   const dir = path.join(home, 'custom-data');
   fs.mkdirSync(dir, { recursive: true });
-  const script = path.resolve(import.meta.dirname, '..', 'scripts', 'planbox-relaunch.mjs');
+  const script = path.resolve(TEST_DIR, '..', 'scripts', 'planbox-relaunch.mjs');
   const childScript = 'console.log("dsh web: http://127.0.0.1:3080/?token=SECRET123")';
   execFileSync(
     process.execPath,
@@ -3800,7 +3802,7 @@ test('legacy migration keeps a backup instead of silently deleting old data', ()
   fs.writeFileSync(path.join(legacy, 'pending.json'), JSON.stringify({ version: 1, items: [{ title: 'old' }] }));
   fs.writeFileSync(path.join(target, 'pending.json'), JSON.stringify({ version: 1, items: [{ title: 'new' }] }));
 
-  const plugin = path.resolve(import.meta.dirname, '..', 'index.js');
+  const plugin = path.resolve(TEST_DIR, '..', 'index.js');
   const pluginUrl = pathToFileURL(plugin).href;
   execFileSync(
     process.execPath,

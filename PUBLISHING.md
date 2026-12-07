@@ -77,7 +77,7 @@ console.log('ok');
 
 插件没有按操作系统分支的代码：宿主半只用 `os.homedir()`、`path` 等可移植 API，客户端半是普通 Web 组件。
 
-- **Windows / macOS 宿主**：同一份 npm 包，两平台均已实机验证；客户端为 DSH Web（Windows 桌面端 / Mac 浏览器）。Linux 未实机验证，不作兼容承诺；源码安装时 Windows 用 `install-target.ps1`，其余用 `apply-profile.mjs`；
+- **Windows 桌面端宿主**：同一份 npm 包；客户端为 DSH Web（Mac 浏览器已由用户验证）。macOS 宿主与 Linux 未实机验证，不作兼容承诺；源码安装时 Windows 用 `install-target.ps1`，其余用 `apply-profile.mjs`；
 - **客户端**：DSH Web；iOS/iPadOS 未实机验证，不作兼容承诺；
 - **DSH 版本**：`engines.dsh` 已声明；低版本缺失的接口有降级（composer 接口不可用时「建议」退化为复制到剪贴板）。
 
