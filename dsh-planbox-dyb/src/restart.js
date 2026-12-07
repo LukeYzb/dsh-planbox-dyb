@@ -119,3 +119,77 @@ export function restorePendingRestart(store, hooks = {}) {
   }
   return 'idle';
 }
+
+/**
+ * 到点写桥前先尝试把 DSH 窗口唤回前台：最小化时渲染进程被冻结，
+ * 恢复可见后页面才能执行 restartHarness。
+ * @returns {Promise<boolean>} 是否执行了唤醒（不保证成功）。
+ */
+export async function wakeDesktopWindow() {
+  if (process.env.DSH_PLANBOX_WAKE_WINDOW === '0') return false;
+  if (process.platform === 'win32') {
+    return await new Promise((resolve) => {
+      let child;
+      try {
+        child = spawn(
+          'powershell.exe',
+          ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', wakeScript],
+          { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] },
+        );
+      } catch {
+        resolve(false);
+        return;
+      }
+      let output = '';
+      const finish = (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      };
+      const timer = setTimeout(() => {
+        try {
+          child.kill();
+        } catch {
+          /* ignore */
+        }
+        resolve(false);
+      }, 4_000);
+      timer.unref?.();
+      child.stdout?.on('data', (chunk) => {
+        output += String(chunk);
+      });
+      child.on('error', () => finish(false));
+      child.on('exit', () => finish(/WAKE=1/.test(output)));
+    });
+  }
+  if (process.platform === 'darwin') {
+    return await new Promise((resolve) => {
+      let child;
+      try {
+        child = spawn('osascript', ['-e', 'tell application "DSH Desktop" to activate'], {
+          stdio: 'ignore',
+        });
+      } catch {
+        resolve(false);
+        return;
+      }
+      const timer = setTimeout(() => {
+        try {
+          child.kill();
+        } catch {
+          /* ignore */
+        }
+        resolve(false);
+      }, 3_000);
+      timer.unref?.();
+      child.on('error', () => {
+        clearTimeout(timer);
+        resolve(false);
+      });
+      child.on('exit', (code) => {
+        clearTimeout(timer);
+        resolve(code === 0);
+      });
+    });
+  }
+  return false;
+}
