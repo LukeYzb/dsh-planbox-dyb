@@ -15,6 +15,9 @@ import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
+import { escapeRegExp, keywordPatterns, summaryTitle, snippetAround, tailOf, turnOfItem, kindOf } from './src/summarize.js';
+export { escapeRegExp, keywordPatterns, summaryTitle, snippetAround, tailOf, turnOfItem, kindOf } from './src/summarize.js';
+
 export const name = 'planbox-dyb';
 export const inject = ['connection', 'tools', 'sessionController'];
 
@@ -227,9 +230,6 @@ export function normalizeConfig(input = {}) {
   };
 }
 
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
 
 /**
  * 关键词模糊匹配：字符按顺序出现，相邻字符之间最多间隔 FUZZY_GAP 个字符。
@@ -259,11 +259,6 @@ export function fuzzyKeywordIn(text, keyword, gap = FUZZY_GAP) {
 /**
  * 由用户触发词生成用于摘要定位的正则。
  */
-function keywordPatterns(keywords) {
-  return (Array.isArray(keywords) ? keywords : [])
-    .filter((entry) => typeof entry === 'string' && entry !== '')
-    .map((entry) => new RegExp(escapeRegExp(entry), 'i'));
-}
 
 /**
  * 这条文本是否表达了“等重启后继续”。
@@ -1182,12 +1177,6 @@ export function createStore(options = {}) {
   return store;
 }
 
-function summaryTitle(summary) {
-  const title = summary?.projections?.values?.title;
-  if (typeof title === 'string' && title.trim() !== '') return title.trim();
-  const id = typeof summary?.sessionId === 'string' ? summary.sessionId : '';
-  return id === '' ? '未命名会话' : `会话 ${id.slice(0, 8)}`;
-}
 
 /**
  * 截取“含关键词的那一段”作为详情，而不是永远取开头。
@@ -1196,34 +1185,6 @@ function summaryTitle(summary) {
  * @param {number} [limit] - 片段长度上限。
  * @returns {string} 居中的片段；没有命中时退回开头。
  */
-export function snippetAround(text, patterns, limit = 180) {
-  const flat = String(text ?? '')
-    .replace(/\s+/g, ' ')
-    .replace(/\*\*/g, '')
-    .replace(/`/g, '')
-    .trim();
-  if (flat === '') return '';
-
-  let index = -1;
-  let length = 0;
-  for (const pattern of patterns) {
-    const match = pattern.exec(flat);
-    if (!match || match.index < 0) continue;
-    if (index < 0 || match.index < index) {
-      index = match.index;
-      length = match[0].length;
-    }
-  }
-  if (index < 0) {
-    return flat.length > limit ? `${flat.slice(0, limit)}…` : flat;
-  }
-
-  const before = Math.min(60, Math.max(0, limit - length - 20));
-  const after = Math.max(40, limit - before - length);
-  const start = Math.max(0, index - before);
-  const end = Math.min(flat.length, index + length + after);
-  return `${start > 0 ? '…' : ''}${flat.slice(start, end)}${end < flat.length ? '…' : ''}`;
-}
 
 /**
  * 取文本结尾的一段，用于手动登记任务的详情：重要内容通常在最后（下一步/重启后要做什么）。
@@ -1231,11 +1192,6 @@ export function snippetAround(text, patterns, limit = 180) {
  * @param {number} [limit] - 保留的字数上限。
  * @returns {string} 结尾片段；超长时以省略号开头。
  */
-export function tailOf(text, limit = 180) {
-  const flat = String(text ?? '').replace(/\s+/g, ' ').trim();
-  if (flat.length <= limit) return flat;
-  return `…${flat.slice(-limit)}`;
-}
 
 function queueItems(store) {
   return store
@@ -1706,19 +1662,8 @@ export async function scanCandidates(ctx, store, options = {}) {
  * @param {{ refresh?: boolean, signal?: AbortSignal, now?: number }} [options] - 选项。
  * @returns {Promise<{ items: object[], queueCount: number, scanCount: number, scannedAt: number, scanError?: string }>} 汇总。
  */
-function turnOfItem(item) {
-  return Number(item?.anchor?.turn ?? 0) || 0;
-}
 
 /** 统一任务类别：manual / auto / interrupted。 */
-export function kindOf(item) {
-  if (item?.kind === 'manual' || item?.kind === 'auto' || item?.kind === 'interrupted') {
-    return item.kind;
-  }
-  if (item?.source === 'abnormal') return 'interrupted';
-  if (item?.source === 'queue' && item?.origin !== 'model') return 'manual';
-  return 'auto';
-}
 
 export async function collectPending(ctx, store, options = {}) {
   const [queue, scanned] = await Promise.all([
