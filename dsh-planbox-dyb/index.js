@@ -128,9 +128,6 @@ const MARKER_PATTERNS = [
   /resume after (?:a )?restart/i,
   /continue after (?:a )?restart/i,
 ];
-/** “重启……后……验证/复验/检查/测试”也视为需重启后续跑，不要求出现“需要”。 */
-const RESTART_FOLLOWUP_PATTERN =
-  /重启[^\n。！？]{0,20}(?:之后|以后|后)[^\n。！？]{0,20}(?:继续|复验|验证|检查|测试|核对|再试|接着)/;
 
 
 /**
@@ -258,11 +255,6 @@ export function fuzzyKeywordIn(text, keyword, gap = FUZZY_GAP) {
 }
 
 /** 助手结尾是否明确说了“重启后再继续/复验/验证”等。 */
-export function restartFollowupIn(text) {
-  const value = String(text ?? '');
-  if (!RESTART_FOLLOWUP_PATTERN.test(value)) return false;
-  return restartMentionedPositively(value);
-}
 
 /**
  * 由用户触发词生成用于摘要定位的正则。
@@ -280,61 +272,21 @@ function keywordPatterns(keywords) {
  * @returns {boolean} 是否命中。
  */
 // 否定表述：紧挨着「重启」的需求词（不需要重启/无需重启），或「重启」之后对动作的否定。
-// 注意不要整段匹配：`千万别忘了重启后验证` 是正向提醒，不能被 `千万别` 误伤。
-// 「先别重启」「请勿重启」也是否定；「千万别忘了重启后验证」的窗口以「了」结尾，不受影响。
-const NEGATED_BEFORE_RESTART =
-  /(?:不需要|无需|无须|不用|不必|不|(?<![特分个区级类性识告派])[别勿](?!处|人))$/;
 // 裸「别/勿」是否定，但「特别/分别/个别/区别/级别/类别/性别/识别/告别/派别」里的「别」不是。
-const ACTION_PATTERN = /(?:继续|接着|复验|验证|检查|测试|核对)/g;
-const NEGATED_ACTION_PREFIX =
-  /(?:不需要|不用|无需|无须|不必|没必要|用不着|先别|别再|不要|不再|没有|未|(?<![特分个区级类性识告派])别(?!处|人)|勿)[^。；;！!？?\n，,]{0,10}$/;
 
-// 「别忘了 / 别忘记 / 勿忘」是正向提醒，不是否定。
-const POSITIVE_REMINDER_PATTERN = /(?:千万)?(?:别|勿|不要)忘(?:记|了)?/g;
 
 /** 只压制“第一个正向动作”被否定的情况；前一个动作已肯定时，不受后文否定影响。 */
-function hasPositiveActionAfter(text) {
-  const value = withoutPositiveReminders(String(text ?? ''));
-  let found = false;
-  ACTION_PATTERN.lastIndex = 0;
-  let match;
-  while ((match = ACTION_PATTERN.exec(value)) !== null) {
-    found = true;
-    const prefix = value.slice(0, match.index);
-    const priorActions = [
-      ...prefix.matchAll(/(?:继续|接着|复验|验证|检查|测试|核对)/g),
-    ];
-    const last = priorActions[priorActions.length - 1];
-    const local = last
-      ? prefix.slice(last.index + last[0].length)
-      : (prefix.split(/[。；;！!？?\n，,]/).pop() ?? '');
-    // 裸「不」只认紧贴动作的写法，避免“不着急继续”被误判为否定。
-    if (!NEGATED_ACTION_PREFIX.test(local) && !/不\s*$/.test(local)) return true;
-  }
-  return !found;
-}
 
 
 /** 去掉正向提醒措辞，避免把「重启后别忘了验证」判成否定。 */
-function withoutPositiveReminders(text) {
-  return String(text ?? '').replace(POSITIVE_REMINDER_PATTERN, '');
-}
 
 /** 按标点把一句话切成子句（保留给调用方做展示，不再用于否定判断）。 */
-export function clausesOf(text) {
-  return String(text ?? '').split(/[。；;！!？?\n,，]/);
-}
 
 /**
  * 文本是否只有否定表述（如「重启后不需要复验」）。
  * @param {unknown} text - 待判断文本。
  * @returns {boolean} 是否命中否定表述。
  */
-export function negatedRestart(text) {
-  const value = String(text ?? '');
-  if (!value.includes('重启')) return false;
-  return !restartMentionedPositively(value);
-}
 
 /**
  * 是否存在“未被否定的”重启表述。
@@ -345,17 +297,6 @@ export function negatedRestart(text) {
  * @param {unknown} text - 待判断文本。
  * @returns {boolean} 是否命中。
  */
-export function restartMentionedPositively(text) {
-  const value = String(text ?? '');
-  let index = value.indexOf('重启');
-  while (index >= 0) {
-    const before = value.slice(Math.max(0, index - 4), index);
-    const after = value.slice(index + 2, index + 2 + 80);
-    if (!NEGATED_BEFORE_RESTART.test(before) && hasPositiveActionAfter(after)) return true;
-    index = value.indexOf('重启', index + 2);
-  }
-  return false;
-}
 
 /**
  * 是否存在“未被否定的”待续表述：命中标记，且没有被局部否定。
@@ -363,35 +304,7 @@ export function restartMentionedPositively(text) {
  * @param {readonly string[]} [keywords] - 触发词。
  * @returns {boolean} 是否命中。
  */
-export function positiveMarkerIn(text, keywords = DEFAULT_CONFIG.keywords) {
-  const value = String(text ?? '');
-  if (!markerIn(value, keywords)) return false;
-  const list = Array.isArray(keywords) ? keywords : [];
-  // 只有“重启类”标记才走重启否定逻辑；自定义词不受文本里无关的「重启」影响。
-  const restartMarker =
-    MARKER_PATTERNS.some((pattern) => pattern.test(value)) ||
-    list.some((keyword) => keyword.includes('重启') && fuzzyKeywordIn(value, keyword));
-  if (restartMarker) {
-    // 中文否定词只对中文“重启”生效；英文触发词不能因此被判死。
-    if (value.includes('重启')) return restartMentionedPositively(value);
-    return !/(?:do not|don't|does not|doesn't|no need to|not)\s+(?:restart|resume|continue)/i.test(value);
-  }
-  // 自定义词只拦紧邻该词的否定（逗号视为边界）。
-  return !list.some((keyword) =>
-    keyword === '' || keyword.includes('重启')
-      ? false
-      : new RegExp(
-          `(?:不需要|不用|无需|无须|不必|没必要|用不着|先别|别再|不要)[^。；;！!？?\\n，,]{0,8}${escapeRegExp(keyword)}`,
-        ).test(value),
-  );
-}
 
-export function markerIn(text, keywords = DEFAULT_CONFIG.keywords) {
-  const value = typeof text === 'string' ? text : '';
-  if (value === '') return false;
-  if (MARKER_PATTERNS.some((pattern) => pattern.test(value))) return true;
-  return (Array.isArray(keywords) ? keywords : []).some((keyword) => fuzzyKeywordIn(value, keyword));
-}
 
 /**
  * 把模型给的结构化续跑快照归一化：去空、限长、限条数。

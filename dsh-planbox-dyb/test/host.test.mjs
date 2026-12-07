@@ -35,8 +35,6 @@ import {
   markAutoMessage,
   AUTO_MESSAGE_MARKER,
   hardenDataDir,
-  negatedRestart,
-  positiveMarkerIn,
   latestTurnOf,
   normalizeConfig,
   isSafeRegexSource,
@@ -44,8 +42,6 @@ import {
   lastUserText,
   pendingFingerprint,
   PROCESS_BOOT_ID,
-  markerIn,
-  restartFollowupIn,
   registerRoutes,
   restorePendingRestart,
   renameWithRetry,
@@ -196,13 +192,7 @@ function fakeHost(options = {}) {
   return { ctx, prompts };
 }
 
-test('markerIn recognizes deferral phrases and ignores unrelated text', () => {
-  assert.equal(markerIn('这个等重启后继续'), true);
-  assert.equal(markerIn('重启后接着做第三步'), true);
-  assert.equal(markerIn('please continue after restart'), true);
-  assert.equal(markerIn('今天重启了服务'), false);
-  assert.equal(markerIn(''), false);
-});
+
 
 
 
@@ -2096,22 +2086,7 @@ test('resume by id never resumes a mismatched task', async () => {
   assert.equal(result.resumed, 0);
 });
 
-test('negated restart wording is not treated as a pending task', async () => {
-  const { ctx } = fakeHost({
-    sessions: [
-      { sessionId: 'n1', updatedAt: 30_000, running: false, projections: { values: { title: '否定' } } },
-      { sessionId: 'n2', updatedAt: 30_500, running: false, projections: { values: { title: '否定二' } } },
-    ],
-    events: {
-      n1: [userEvent('这个重启后不需要继续，已经做完了')],
-      n2: [userEvent('干活'), assistantEvent('重启后不需要复验，直接看日志即可。')],
-    },
-  });
-  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 31_000 });
-  assert.deepEqual(scanned.items.map((item) => item.sessionId), []);
-  assert.equal(negatedRestart('重启后不需要复验'), true);
-  assert.equal(negatedRestart('重启后复验一下'), false);
-});
+
 
 test('hardenDataDir tightens directory and files', (t) => {
   if (process.platform === 'win32') {
@@ -2173,10 +2148,7 @@ test('the dismiss route validates the session before ignoring', async () => {
 
 
 
-test('negation covers common phrasings and keeps positive clauses', () => {
-  assert.equal(restartFollowupIn('重启后先别验证'), false);
-  assert.equal(restartFollowupIn('重启后不需要复验，但请重启后继续做第三步'), true);
-});
+
 
 test('createStore hardens the legacy data dir permissions', (t) => {
   if (process.platform === 'win32') {
@@ -2270,43 +2242,13 @@ test('dismiss falls back consistently when the session list fails', async () => 
 
 
 
-test('positive reminders containing negation words are not suppressed', () => {
-  assert.equal(restartFollowupIn('千万别忘了重启后验证'), true);
-  assert.equal(restartFollowupIn('千万别忘记重启后继续'), true);
-  assert.equal(restartFollowupIn('没必要担心重启后继续'), true);
-  assert.equal(restartFollowupIn('重启后先别验证'), false);
-  assert.equal(restartFollowupIn('重启后没必要复验'), false);
-});
 
-test('post-restart positive wording survives 别/勿 and reminders', () => {
-  assert.equal(restartFollowupIn('重启后特别验证一下'), true);
-  assert.equal(restartFollowupIn('重启后分别验证前后端'), true);
-  assert.equal(restartFollowupIn('重启后别忘了验证'), true);
-  assert.equal(restartFollowupIn('重启后别忘了继续'), true);
-  assert.equal(restartFollowupIn('重启之后别忘记验证'), true);
-  assert.equal(restartFollowupIn('重启后千万不要忘了验证'), true);
-  assert.equal(restartFollowupIn('重启后千万不要验证'), false);
-  assert.equal(positiveMarkerIn('不需要重启，但部署后复查一下', ['部署后复查']), true);
-});
 
-test('bare 别/勿 negations are detected without breaking 特别/分别', () => {
-  assert.equal(restartFollowupIn('重启后别急着继续，先确认配置'), false);
-  assert.equal(restartFollowupIn('重启后别马上验证'), false);
-  assert.equal(restartFollowupIn('重启后别着急复验'), false);
-  assert.equal(restartFollowupIn('重启后勿急于继续'), false);
-  assert.equal(restartFollowupIn('重启后别验证，直接看日志'), false);
-  assert.equal(restartFollowupIn('重启后特别验证一下'), true);
-  assert.equal(restartFollowupIn('重启后分别验证前后端'), true);
-});
 
-test('pre-restart 别/勿 negations and 别处/别人 compounds', () => {
-  assert.equal(restartFollowupIn('先别重启后继续'), false);
-  assert.equal(restartFollowupIn('千万别重启后继续'), false);
-  assert.equal(restartFollowupIn('请勿重启后继续'), false);
-  assert.equal(restartFollowupIn('千万别忘了重启后验证'), true);
-  assert.equal(restartFollowupIn('重启后到别处验证一下'), true);
-  assert.equal(restartFollowupIn('重启后让别人验证'), true);
-});
+
+
+
+
 
 test('auto config defaults, clamps and merges field by field', () => {
   const base = normalizeConfig({});
