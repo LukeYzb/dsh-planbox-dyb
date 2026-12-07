@@ -2868,9 +2868,10 @@ async function autoRestartTickInner(ctx, store, options = {}) {
 
   const pending = Object.hasOwn(options, 'pending')
     ? options.pending
-    : await collectPending(ctx, store, { refresh: false }).catch(() => null);
+    // 巡检必须拿最新扫描：refresh:false 在缓存过期时会返回旧值，导致「刚说的话」晚一轮才被收。
+    : await collectPending(ctx, store, { refresh: true }).catch(() => null);
   const allItems = Array.isArray(pending?.items) ? pending.items : [];
-  // 手动登记的任务不参与自动重启；模型/扫描/中断项参与。
+  // 自动链路只处理扫描/中断项；手动与模型登记都留给面板审核。
   const items = allItems.filter((item) => autoEligible(item));
   if (items.length === 0) {
     clearRestartWindow(store, state);
