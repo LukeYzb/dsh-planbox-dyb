@@ -3981,3 +3981,22 @@ test('negated assistant tail does not become a found task', async () => {
   const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now });
   assert.equal(scanned.items.length, 0);
 });
+
+test('assistant scan covers every assistant message in the current turn', async () => {
+  const now = Date.now();
+  const { ctx } = fakeHost({
+    sessions: [{ sessionId: 'as3', updatedAt: now, running: false, projections: { values: { title: '整回合' } } }],
+    events: {
+      as3: [
+        turnStartEvent(),
+        userEvent('改完它', { kind: 'user' }, now - 3_000),
+        assistantEvent('改动已完成，重启：需要', now - 2_000),
+        assistantEvent('补充：日志已贴出', now - 1_000),
+        turnEndEvent('completed', {}, now - 500),
+      ],
+    },
+  });
+  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now });
+  assert.equal(scanned.items.length, 1, '不能只看最后一条助手消息');
+  assert.equal(scanned.items[0].source, 'scan');
+});
