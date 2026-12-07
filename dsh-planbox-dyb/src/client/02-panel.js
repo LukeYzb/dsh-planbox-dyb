@@ -359,8 +359,6 @@
 										"div",
 										{ className: "dpb-banner bad" },
 										h("span", { className: "dpb-banner-text" }, t("autoRestartCountdown", { time: formatCountdown(Math.max(0, Math.ceil((Number(auto.restartAt) - clock) / 1000))) })),
-										h("button", { type: "button", className: "dpb-mini", onClick: () => onRestartNow?.() }, t("autoRestartNow")),
-										h("button", { type: "button", className: "dpb-mini", onClick: () => onRestartCancel?.() }, t("autoRestartCancel")),
 									)
 							: auto?.pendingRestart === true
 							? h("div", { className: "dpb-banner" }, t("autoRestarting"))

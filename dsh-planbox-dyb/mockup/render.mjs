@@ -20,11 +20,11 @@ const SHOTS = [
   { file: '02-fee-confirm.zh.png', state: 'confirm', lang: 'zh', height: 740 },
   { file: '03-restart-status.zh.png', state: 'status', lang: 'zh', height: 790 },
   { file: '04-work-info.zh.png', state: 'work-info', lang: 'zh', height: 920 },
-  { file: '05-settings.zh.png', state: 'settings', lang: 'zh', height: 400 },
+  { file: '05-settings.zh.png', state: 'settings', lang: 'zh', height: 660 },
   { file: '06-failure.zh.png', state: 'failure', lang: 'zh', height: 1000 },
   { file: '01-overview.en.png', state: 'overview', lang: 'en', height: 760 },
   { file: '04-work-info.en.png', state: 'work-info', lang: 'en', height: 940 },
-  { file: '05-settings.en.png', state: 'settings', lang: 'en', height: 420 },
+  { file: '05-settings.en.png', state: 'settings', lang: 'en', height: 680 },
 ];
 
 if (!fs.existsSync(CHROME)) {

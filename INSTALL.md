@@ -14,7 +14,7 @@
 | Node | ≥ 20（当前验证环境 26.13.1） |
 | Profile | 已初始化，通常是 `~/.dsh/profiles/web` |
 | 运行时 | **仅 Web**；插件注册了侧栏和面板，headless 下没有这些 UI |
-| 宿主平台 | Windows / macOS（已实测）；Linux 未验证，不作为支持承诺 |
+| 宿主平台 | Windows 桌面端（已实测）；macOS 宿主当前 HEAD 未复验；Linux 未验证，不作为支持承诺 |
 | 客户端平台 | DSH Web（Windows / macOS 浏览器）；iOS/iPadOS 未实机验证 |
 | 网络 | 首次 clone 需要访问 CodeHub；安装本身不需要 registry |
 

@@ -49,7 +49,8 @@
     "test": "node test/host.test.mjs && node test/client.test.mjs && node test/auto-lifecycle.test.mjs && node test/auto-lifecycle-client.test.mjs",
     "build:client": "node scripts/build-client.mjs",
     "pretest": "node scripts/build-client.mjs",
-    "ci": "node scripts/ci.mjs"
+    "ci": "node scripts/ci.mjs",
+    "prepack": "node scripts/build-client.mjs"
   },
   "dsh": {
     "bundle": {

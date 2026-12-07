@@ -56,7 +56,7 @@
   .settings { padding: 12px; display: grid; gap: 12px; }
   .field { display: grid; gap: 5px; }
   .field label { font-size: 12px; font-weight: 600; }
-  .field input, .field textarea { width: 100%; box-sizing: border-box; padding: 8px 9px; border-radius: 8px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.04); color: #e8eaed; font: inherit; font-size: 12px; line-height: 18px; resize: vertical; }
+  .field input, .field textarea { width: 100%; box-sizing: border-box; padding: 8px 9px; border-radius: 8px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.04); color: #e8eaed; font: inherit; font-size: 11px; line-height: 17px; resize: vertical; }
   .field textarea { min-height: 64px; }
   .field .hint { font-size: 11px; color: #8b8f95; }
   .overlay { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.45); }
@@ -89,9 +89,8 @@
         <div class="meta"><span data-i18n="r1meta">3 分钟前 · 第 12 轮 · #348</span></div>
         <div class="actions"><button data-i18n="suggest">建议</button><button data-i18n="view">详情</button><button data-i18n="dismiss">忽略</button></div>
         <div class="detail hidden" id="detail">
-          <span data-i18n="detailText">说明：补齐退款回调幂等
+          <span data-i18n="detailText">先把退款回调的幂等键补上，再跑一遍对账；上次失败在重试环节。
 
-下一步：
 1. 补幂等键
 2. 重跑对账
 
@@ -128,14 +127,42 @@ server/refund.ts
     <div class="settings hidden" id="settings">
       <div class="field">
         <label data-i18n="kw">纳入词</label>
-        <textarea rows="4" readonly data-value-zh="(?:重启后.{0,5}(?:继续|验证|复验|检查|测试|核对)|必须.{0,10}后重启)&#10;(?:resume|continue) after restart" data-value-en="(?:restart then (continue|verify|check|test))|(?:must restart after .{0,10})&#10;(?:resume|continue) after restart">(?:重启后.{0,5}(?:继续|验证|复验|检查|测试|核对)|必须.{0,10}后重启)
-(?:resume|continue) after restart</textarea>
+        <textarea rows="8" readonly data-value-zh="重启后?[^。；\n]{0,6}(?:继续|验证|复验|检查|测试|核对)
+重启[：:]\s*需要(?:\s*(?:验证|继续|复验|检查|测试|核对)|[。.!！?？\s]|$)
+重启[\s*]*[：:]\s*是(?=[（(。.，,、\s]|$)
+(?:需要|必须|记得|别忘了)[^。；\n]{0,10}后(?:重启|重新启动)
+(?:resume|continue) after restart
+(?:(?:restart|relaunch)[^\n.]{0,20}(?:needed|required)|needs? (?:a )?restart)" data-value-en="重启后?[^。；\n]{0,6}(?:继续|验证|复验|检查|测试|核对)
+重启[：:]\s*需要(?:\s*(?:验证|继续|复验|检查|测试|核对)|[。.!！?？\s]|$)
+重启[\s*]*[：:]\s*是(?=[（(。.，,、\s]|$)
+(?:需要|必须|记得|别忘了)[^。；\n]{0,10}后(?:重启|重新启动)
+(?:resume|continue) after restart
+(?:(?:restart|relaunch)[^\n.]{0,20}(?:needed|required)|needs? (?:a )?restart)">重启后?[^。；\n]{0,6}(?:继续|验证|复验|检查|测试|核对)
+重启[：:]\s*需要(?:\s*(?:验证|继续|复验|检查|测试|核对)|[。.!！?？\s]|$)
+重启[\s*]*[：:]\s*是(?=[（(。.，,、\s]|$)
+(?:需要|必须|记得|别忘了)[^。；\n]{0,10}后(?:重启|重新启动)
+(?:resume|continue) after restart
+(?:(?:restart|relaunch)[^\n.]{0,20}(?:needed|required)|needs? (?:a )?restart)</textarea>
         <div class="hint" data-i18n="kwHint">每行一个正则；命中任一即登记「发现」；留空 = 不启用。</div>
       </div>
       <div class="field">
         <label data-i18n="ex">排除词</label>
-        <textarea rows="4" readonly data-value-zh="(?:不需要|不用|不必|无需|先别|(?&lt;![区分个特性能级类识告派])别)(?:重启|继续|验证|复验|检查|测试)&#10;(?:no need to|do not|don&#39;t|without)\s+(?:restart|resume|continue|verify)" data-value-en="(?:(?:no need|do not|don&#39;t|without)\s+(?:restart|resume|continue|verify))&#10;(?:(?:not|never)\s+(?:restart|resume|continue))">(?:不需要|不用|不必|无需|先别|(?&lt;![区分个特性能级类识告派])别)(?:重启|继续|验证|复验|检查|测试)
-(?:no need to|do not|don&#39;t|without)\s+(?:restart|resume|continue|verify)</textarea>
+        <textarea rows="12" readonly data-value-zh="(?:不需要|不用|不必|无需|先别|(?&lt;![区分个特性能级类识告派])别)(?:重启|继续|验证|复验|检查|测试)
+(?:不需要|不用|不必|无需|先别|暂不|暂时不|先不)[^。；\n]{0,8}(?:重启|继续|验证|复验|检查|测试)
+(?:重启|继续|验证)[^。；\n]{0,6}(?:不必要|不是必须|可以不做|不用做|不需要|无需)
+(?:no need to|do not|don&#x27;t|without)\s+(?:restart|resume|continue|verify)
+(?:no|not|never)[^\n.]{0,20}(?:need|necessary)[^\n.]{0,20}(?:restart|relaunch)
+(?:restart|relaunch)[^\n.]{0,20}(?:not needed|unnecessary)" data-value-en="(?:不需要|不用|不必|无需|先别|(?&lt;![区分个特性能级类识告派])别)(?:重启|继续|验证|复验|检查|测试)
+(?:不需要|不用|不必|无需|先别|暂不|暂时不|先不)[^。；\n]{0,8}(?:重启|继续|验证|复验|检查|测试)
+(?:重启|继续|验证)[^。；\n]{0,6}(?:不必要|不是必须|可以不做|不用做|不需要|无需)
+(?:no need to|do not|don&#x27;t|without)\s+(?:restart|resume|continue|verify)
+(?:no|not|never)[^\n.]{0,20}(?:need|necessary)[^\n.]{0,20}(?:restart|relaunch)
+(?:restart|relaunch)[^\n.]{0,20}(?:not needed|unnecessary)">(?:不需要|不用|不必|无需|先别|(?&lt;![区分个特性能级类识告派])别)(?:重启|继续|验证|复验|检查|测试)
+(?:不需要|不用|不必|无需|先别|暂不|暂时不|先不)[^。；\n]{0,8}(?:重启|继续|验证|复验|检查|测试)
+(?:重启|继续|验证)[^。；\n]{0,6}(?:不必要|不是必须|可以不做|不用做|不需要|无需)
+(?:no need to|do not|don't|without)\s+(?:restart|resume|continue|verify)
+(?:no|not|never)[^\n.]{0,20}(?:need|necessary)[^\n.]{0,20}(?:restart|relaunch)
+(?:restart|relaunch)[^\n.]{0,20}(?:not needed|unnecessary)</textarea>
         <div class="hint" data-i18n="exHint">每行一个正则；命中任一则不登记；留空 = 不排除；无效正则会提示。</div>
       </div>
       <div class="foot" style="border-top:0;padding:0">

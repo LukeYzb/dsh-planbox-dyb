@@ -129,6 +129,7 @@
 						body: JSON.stringify({ action: "cancel" }),
 					});
 					setAuto((state) => (state === null ? state : { ...state, restartAt: 0 }));
+					window.dispatchEvent(new CustomEvent("dsh-planbox-dyb:changed"));
 				} catch {
 					/* 忽略，等下一轮刷新 */
 				} finally {
