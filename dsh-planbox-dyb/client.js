@@ -1591,8 +1591,6 @@ window.__ModuleLoader__.load({
 										"div",
 										{ className: "dpb-banner bad" },
 										h("span", { className: "dpb-banner-text" }, t("autoRestartCountdown", { time: formatCountdown(Math.max(0, Math.ceil((Number(auto.restartAt) - clock) / 1000))) })),
-										h("button", { type: "button", className: "dpb-mini", onClick: () => onRestartNow?.() }, t("autoRestartNow")),
-										h("button", { type: "button", className: "dpb-mini", onClick: () => onRestartCancel?.() }, t("autoRestartCancel")),
 									)
 							: auto?.pendingRestart === true
 							? h("div", { className: "dpb-banner" }, t("autoRestarting"))
@@ -2469,6 +2467,8 @@ window.__ModuleLoader__.load({
 						type: "button",
 						className: "dpb-tail-btn",
 						"data-state": state,
+						"aria-label": t("addPending"),
+						title: t("addPending"),
 						disabled: state === "busy",
 						onClick: add,
 					},
@@ -2633,6 +2633,7 @@ window.__ModuleLoader__.load({
 						body: JSON.stringify({ action: "cancel" }),
 					});
 					setAuto((state) => (state === null ? state : { ...state, restartAt: 0 }));
+					window.dispatchEvent(new CustomEvent("dsh-planbox-dyb:changed"));
 				} catch {
 					/* 忽略，等下一轮刷新 */
 				} finally {

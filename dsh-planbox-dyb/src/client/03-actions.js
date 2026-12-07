@@ -736,6 +736,8 @@
 						type: "button",
 						className: "dpb-tail-btn",
 						"data-state": state,
+						"aria-label": t("addPending"),
+						title: t("addPending"),
 						disabled: state === "busy",
 						onClick: add,
 					},

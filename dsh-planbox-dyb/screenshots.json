@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "uiCommit": "2ab7942",
+  "uiCommit": "06b6acf",
   "zh": [
     {
       "file": "assets/screenshots/01-overview.zh.png",
@@ -8,7 +8,7 @@
       "lang": "zh",
       "width": 920,
       "height": 1480,
-      "uiCommit": "2ab7942",
+      "uiCommit": "06b6acf",
       "bytes": 169963
     },
     {
@@ -17,7 +17,7 @@
       "lang": "zh",
       "width": 920,
       "height": 1480,
-      "uiCommit": "2ab7942",
+      "uiCommit": "06b6acf",
       "bytes": 169428
     },
     {
@@ -26,7 +26,7 @@
       "lang": "zh",
       "width": 920,
       "height": 1580,
-      "uiCommit": "2ab7942",
+      "uiCommit": "06b6acf",
       "bytes": 182990
     },
     {
@@ -35,17 +35,17 @@
       "lang": "zh",
       "width": 920,
       "height": 1840,
-      "uiCommit": "2ab7942",
-      "bytes": 191232
+      "uiCommit": "06b6acf",
+      "bytes": 198445
     },
     {
       "file": "assets/screenshots/05-settings.zh.png",
       "state": "settings",
       "lang": "zh",
       "width": 920,
-      "height": 800,
-      "uiCommit": "2ab7942",
-      "bytes": 108020
+      "height": 1320,
+      "uiCommit": "06b6acf",
+      "bytes": 211019
     },
     {
       "file": "assets/screenshots/06-failure.zh.png",
@@ -53,8 +53,8 @@
       "lang": "zh",
       "width": 920,
       "height": 2000,
-      "uiCommit": "2ab7942",
-      "bytes": 219175
+      "uiCommit": "06b6acf",
+      "bytes": 226620
     }
   ],
   "en": [
@@ -64,7 +64,7 @@
       "lang": "en",
       "width": 920,
       "height": 1520,
-      "uiCommit": "2ab7942",
+      "uiCommit": "06b6acf",
       "bytes": 153615
     },
     {
@@ -73,7 +73,7 @@
       "lang": "en",
       "width": 920,
       "height": 1880,
-      "uiCommit": "2ab7942",
+      "uiCommit": "06b6acf",
       "bytes": 175961
     },
     {
@@ -81,9 +81,9 @@
       "state": "settings",
       "lang": "en",
       "width": 920,
-      "height": 840,
-      "uiCommit": "2ab7942",
-      "bytes": 91394
+      "height": 1360,
+      "uiCommit": "06b6acf",
+      "bytes": 217524
     }
   ]
 }

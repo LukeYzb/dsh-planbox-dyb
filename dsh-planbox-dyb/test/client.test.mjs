@@ -1259,7 +1259,7 @@ test('batch restore button only appears for interrupted items and passes ids', (
   assert.deepEqual(restored, [['abnormal:b']]);
 });
 
-test('restart countdown banner offers restart now and cancel', () => {
+test('panel countdown only shows the remaining time', () => {
   const module = loadForRender(source);
   const Panel = module.__test.Panel;
   const tree = Panel({
@@ -1313,8 +1313,7 @@ test('restart countdown banner offers restart now and cancel', () => {
   const banner = find(tree)[0];
   assert.ok(banner);
   assert.equal(banner.children[0].children[0], 'autoRestartCountdown');
-  const labels = banner.children.slice(1).map((button) => button.children[0]);
-  assert.deepEqual(labels, ['autoRestartNow', 'autoRestartCancel']);
+  assert.equal(banner.children.length, 1, '面板内只显示剩余时间，操作统一由顶部横幅提供');
 });
 
 test('stale-boot comparison retires only older tabs', () => {
