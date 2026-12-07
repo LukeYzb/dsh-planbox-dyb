@@ -57,9 +57,9 @@
 
 ## 自动继续与重启
 
-`config.json` 的 `autoResume`（开关本身；`autoRestartLimit` 仅为兼容保留，开启时置 1） / `idleMinutes` 控制自动继续：
+`config.json` 的 `autoResume`（开关）与 `idleMinutes` 控制自动继续：
 
-- `autoResume`（`autoRestartLimit > 0` 时为真）（默认 `false`）：开启后启动时自动续跑一次，并在空闲时请求重启；
+- `autoResume`（默认 `false`）：开启后启动时自动续跑一次，并在空闲时请求重启；每轮用户发言最多自动重启一次；
 - `idleMinutes`（默认 `0`，0–120）：多久没有会话活动算空闲；`0` 表示不额外等待。
 
 重启路径：

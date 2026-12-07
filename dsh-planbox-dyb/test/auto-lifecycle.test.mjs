@@ -482,7 +482,7 @@ test('a restart announces 重启中 in the target session before exiting', async
 
   assert.equal(result.action, 'restart-builtin');
   assert.equal(sent.length, 1);
-  assert.ok(sent[0].startsWith('[自动继续] 重启中 / restarting'), '重启前应先在会话里留一句');
+  assert.ok(sent[0].startsWith('[PlanBox] 重启中 / restarting'), '重启前应先在会话里留一句');
   assert.ok(sent[0].endsWith(AUTO_MESSAGE_MARKER), '插件代发消息要带不可见标记');
   assert.deepEqual(exits, [0]);
 });

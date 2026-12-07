@@ -19,7 +19,7 @@ export const name = 'planbox-dyb';
 export const inject = ['connection', 'tools', 'sessionController'];
 
 /** 续跑提示的固定前缀；扫描时跳过带此前缀的用户消息，避免自己续跑后又被自己发现。 */
-export const RESUME_PREFIX = '[自动继续] ';
+export const RESUME_PREFIX = '[PlanBox] ';
 
 /**
  * 插件代发消息的不可见标记（零宽字符）。DSH 的 prompt API 没有来源字段，
@@ -1883,7 +1883,7 @@ export async function resumeSelected(ctx, store, options = {}) {
         id: item.id,
         source: item.source,
         ok: false,
-        error: '该会话正在继续中，请稍后刷新再试。',
+        error: '该会话正在继续中，请稍后刷新再试。 / Session is still resuming; refresh and retry.',
       });
       continue;
     }
@@ -2888,7 +2888,7 @@ function scheduleBridgeWatchdog(store, bridgeAt) {
       restartBudgetUsed: false,
       status: 'error',
       ranAt: Date.now(),
-      message: '桌面端没有接住重启请求（窗口可能被隐藏或定时器被节流），请手动重启一次。',
+      message: '桌面端没有接住重启请求（窗口可能被隐藏或定时器被节流），请手动重启一次。 / Desktop did not handle the restart request; please restart manually.',
     });
     console.warn('[planbox-dyb] 桌面桥未被接住，已清掉标记并退还本轮额度');
   }, 90_000);
@@ -3292,7 +3292,7 @@ export function registerRoutes(ctx, store, connection) {
             return json(428, {
               ok: false,
               code: 'cost-ack-required',
-              message: '开启自动继续需要确认可能产生的模型调用费用（costAck:true）',
+              message: '开启自动继续需要确认可能产生的模型调用费用（costAck:true） / Confirm possible model-call cost before enabling (costAck:true)',
             });
           }
           for (const key of ['keywords', 'excludeKeywords']) {
@@ -3313,7 +3313,7 @@ export function registerRoutes(ctx, store, connection) {
               return json(400, {
                 ok: false,
                 code: 'invalid-regex',
-                message: `正则无效，已拒绝保存：${invalid.slice(0, 40)}`,
+                message: `正则无效，已拒绝保存：${invalid.slice(0, 40)} / Invalid regular expression: ${invalid.slice(0, 40)}`,
               });
             }
             const unsafe = words.filter((word) => !isSafeRegexSource(word));
@@ -3321,7 +3321,7 @@ export function registerRoutes(ctx, store, connection) {
               return json(400, {
                 ok: false,
                 code: 'unsafe-regex',
-                message: `正则包含可能导致卡顿的写法，已拒绝保存：${unsafe[0].slice(0, 40)}`,
+                message: `正则包含可能导致卡顿的写法，已拒绝保存：${unsafe[0].slice(0, 40)} / Unsafe regular expression rejected: ${unsafe[0].slice(0, 40)}`,
               });
             }
           }
@@ -3350,7 +3350,7 @@ export function registerRoutes(ctx, store, connection) {
           const params = new URL(request.url).searchParams;
           const sessionId = params.get('sessionId') ?? '';
           const requested = Number(params.get('turn') ?? 0) || 0;
-          if (sessionId === '') return json(400, { ok: false, message: '缺少 sessionId' });
+          if (sessionId === '') return json(400, { ok: false, message: '缺少 sessionId / Missing sessionId' });
           const controller = withTimeout(undefined, 8_000);
           const listed = await ctx.sessionController.list({}, controller);
           const exists = (listed?.items ?? []).some((summary) => summary?.sessionId === sessionId);
@@ -3500,7 +3500,7 @@ export function registerRoutes(ctx, store, connection) {
         try {
           const body = await request.json().catch(() => ({}));
           const action = body?.action === 'cancel' ? 'cancel' : body?.action === 'now' ? 'now' : '';
-          if (action === '') return json(400, { ok: false, message: 'action 必须是 now 或 cancel' });
+          if (action === '') return json(400, { ok: false, message: 'action 必须是 now 或 cancel / action must be now or cancel' });
           const state = readAutoRun(store);
           if (action === 'cancel') {
             // 取消只压住「这一批」：清倒计时并把指纹记进 ack，避免下一次巡检又弹；
@@ -3516,13 +3516,13 @@ export function registerRoutes(ctx, store, connection) {
             return json(200, { ok: true, action: 'cancel', autoResume: store.config().autoResume === true });
           }
           if (store.config().autoResume !== true) {
-            return json(409, { ok: false, message: '自动继续已关闭，不能重启' });
+            return json(409, { ok: false, message: '自动继续已关闭，不能重启 / Auto-continue is off; restart refused' });
           }
           if (restartInFlight) {
-            return json(409, { ok: false, message: '已有重启正在执行' });
+            return json(409, { ok: false, message: '已有重启正在执行 / A restart is already in progress' });
           }
           if (Number(state.restartAt ?? 0) === 0) {
-            return json(409, { ok: false, message: '当前没有待执行的重启' });
+            return json(409, { ok: false, message: '当前没有待执行的重启 / No pending restart' });
           }
           const fingerprint = String(state.requestedFingerprint ?? '');
           restartInFlight = true;
@@ -3735,7 +3735,7 @@ export function registerRoutes(ctx, store, connection) {
         try {
           const record = store.popUndo();
           if (record === null) {
-            return json(409, { ok: false, message: '没有可撤回的忽略操作' });
+            return json(409, { ok: false, message: '没有可撤回的忽略操作 / Nothing to undo' });
           }
           const queueRestored = store.restoreQueue(record.queue);
           const dismissedRestored = store.restoreDismissed(record.dismissed);
@@ -3868,7 +3868,7 @@ export function createToolDefinitions(ctx, store) {
 
   const listTool = {
     name: 'planbox_list',
-    description: '列出计划任务：手动、发现、中断三类。',
+    description: 'List plan tasks: manual, found, interrupted. / 列出计划任务：手动、发现、中断三类。',
     parameters: { type: 'object', additionalProperties: false, properties: {} },
     output: {
       schema: {
