@@ -46,6 +46,8 @@ import {
   restorePendingRestart,
   renameWithRetry,
   resumeSelected,
+  sendPrompt,
+  updateState,
   rewindRanges,
   scanCandidates,
   snippetAround,
@@ -518,6 +520,31 @@ test('assistant tail hint survives a trailing turn/end', async () => {
     true,
     'turn/end 之前的助手尾句也应被扫到',
   );
+});
+
+test('sendPrompt always passes an abort signal and rethrows failures', async () => {
+  const signals = [];
+  const ok = {
+    prompt: async (_request, signal) => {
+      signals.push(signal);
+      return 'ok';
+    },
+  };
+  assert.equal(await sendPrompt(ok, { sessionId: 's1' }, { timeoutMs: 100 }), 'ok');
+  assert.ok(signals[0] && typeof signals[0].throwIfAborted === 'function', '必须带 AbortSignal');
+
+  const bad = { prompt: async () => { throw new Error('boom'); } };
+  await assert.rejects(() => sendPrompt(bad, { sessionId: 's2' }, { timeoutMs: 100 }), /boom/);
+});
+
+test('updateState merges against the latest persisted state', () => {
+  const store = tempStore();
+  updateState(store, { restartAt: 123, requestedFingerprint: 'f' });
+  updateState(store, { restartBudgetUsed: true });
+  const state = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
+  assert.equal(state.restartAt, 123);
+  assert.equal(state.requestedFingerprint, 'f');
+  assert.equal(state.restartBudgetUsed, true);
 });
 
 test('lastUserText returns the newest user message', () => {
