@@ -7,6 +7,8 @@
 
 ### 专家团评审修复（P0/P1）
 
+- resetRestartBudget 增加不变式：用户发言后 restartAt=0 时清空残留 restartItems，杜绝取消后误续跑。
+
 - clearRestartWindow 提前返回条件加入 restartItems：倒计时已被取消时也能清空残留待续项。
 
 - 修复取消倒计时后误发续跑提示：clearRestartWindow 与取消路由清空 restartItems；tick 的 carried-resume 仅限跨进程（bootId 不同）执行。
