@@ -64,7 +64,8 @@ export function clearRestartWindow(store, state) {
   const restartAt = Number(state?.restartAt ?? 0);
   const requested = typeof state?.requestedFingerprint === 'string' ? state.requestedFingerprint : '';
   const bridge = Number(state?.desktopBridge ?? 0);
-  if (restartAt === 0 && requested === '' && bridge === 0) return;
+  const items = Array.isArray(state?.restartItems) ? state.restartItems.length : 0;
+  if (restartAt === 0 && requested === '' && bridge === 0 && items === 0) return;
   // 取消/失败时一并清掉本轮捕获的待续项，避免下次重启误续跑。
   updateState(store, { restartAt: 0, requestedFingerprint: '', desktopBridge: 0, restartItems: [] });
 }
