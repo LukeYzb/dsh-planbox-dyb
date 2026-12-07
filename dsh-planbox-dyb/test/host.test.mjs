@@ -29,7 +29,6 @@ import {
   desktopHostDetected,
   detectResumePlugins,
   filterUnchangedAnchors,
-  fuzzyKeywordIn,
   idleState,
   isAutoPrompt,
   markAutoMessage,
