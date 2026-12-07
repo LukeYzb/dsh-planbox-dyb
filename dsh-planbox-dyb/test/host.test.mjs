@@ -2957,7 +2957,7 @@ test('boot resumes carried restart items even when only model tasks are queued',
       exit: () => {},
     },
   );
-  assert.equal(tick.action, 'boot-resume', '没有可扫项时也要走 boot 续跑');
+  assert.equal(tick.action, 'carried-resume', '没有可扫项时也要用 restartItems 续跑');
   assert.equal(tick.resumed, 1);
   assert.equal(prompts.length, 1, '应给触发会话发续跑提示');
 });
@@ -3026,7 +3026,7 @@ test('boot resumes carried restart items when rescan finds nothing', async () =>
       pending: { items: [] },
     },
   );
-  assert.deepEqual(boot, { resumed: 1, failed: 0, items: 1 });
+  assert.deepEqual(boot, { resumed: 1, failed: 0, items: 0 });
   assert.equal(prompts.length, 1, '重启后应给触发会话发续跑提示');
   assert.equal(prompts[0].mode, 'queue');
   assert.match(prompts[0].content[0].text, /^\[PlanBox\] /);
