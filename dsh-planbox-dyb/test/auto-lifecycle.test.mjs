@@ -1032,7 +1032,7 @@ test('model-registered tasks join the auto chain', async () => {
   };
 
   const tick = await autoRestartTick({}, store, base);
-  assert.equal(tick.action, 'countdown', '模型登记任务应按系统任务一样倒计时');
+  assert.equal(tick.action, 'manual-only', '模型登记任务不参与自动重启');
 });
 
 test('manual-only queue does not trigger an automatic restart', async () => {
@@ -1100,12 +1100,11 @@ test('boot auto-resume still resumes entries after the user kept chatting', asyn
   const store = tempStore();
   store.saveConfig({ autoResume: true });
   const queueItem = {
-    id: 'queue:q1',
+    id: 'scan:q1',
     sessionId: 'q1',
-    source: 'queue',
-    origin: 'model',
+    source: 'scan',
     updatedAt: 2,
-    title: '模型登记任务',
+    title: '扫描任务',
     anchor: { seq: 5 },
   };
   const advanced = {
@@ -1143,7 +1142,7 @@ test('boot auto-resume still resumes entries after the user kept chatting', asyn
 
   // 模型登记与扫描项都参与自动链路；用户后续发言不会在 boot 阶段取消它们。
   assert.deepEqual(result, { resumed: 2, failed: 0, items: 2 });
-  assert.deepEqual([...resumedIds].sort(), ['queue:q1', 'scan:advanced'], '两类任务都应续跑');
+  assert.deepEqual([...resumedIds].sort(), ['scan:advanced', 'scan:q1'], '扫描任务都应续跑');
   const state = readAuto(store);
   assert.equal(state.status, 'done');
   assert.equal(state.resumed, 2);
@@ -1154,12 +1153,11 @@ test('boot auto-resume does not settle a batch just because the user replied', a
   const store = tempStore();
   store.saveConfig({ autoResume: true });
   const queueItem = {
-    id: 'queue:q1',
+    id: 'scan:q1',
     sessionId: 'q1',
-    source: 'queue',
-    origin: 'model',
+    source: 'scan',
     updatedAt: 2,
-    title: '已推进的模型登记任务',
+    title: '已推进的扫描任务',
     anchor: { seq: 5 },
   };
   const scanItem = {
