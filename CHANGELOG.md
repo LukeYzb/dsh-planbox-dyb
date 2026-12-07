@@ -7,6 +7,8 @@
 
 ### 专家团评审修复（P0/P1）
 
+- 拆出 src/scan.js：尾部消息、锚点、异常判定、正则匹配、候选检测与默认关键词；index.js re-export 保持兼容。
+
 - 拆出 src/messages.js：零宽标记、前缀、文本提取与注入判定；index.js re-export 保持兼容。
 
 - 拆出 src/summarize.js：标题/摘要片段/关键词等纯文本函数，index.js re-export 保持导出兼容。
