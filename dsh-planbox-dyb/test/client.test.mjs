@@ -105,7 +105,11 @@ function loadForRender(source, patches = []) {
     'const [open, setOpen] = React.useState(panelState.open);',
     'const [open, setOpen] = React.useState(true);',
   );
-  for (const [from, to] of patches) patched = patched.replace(from, to);
+  for (const [from, to] of patches) {
+    // 补丁必须命中：源码改名后测试不能静默降级成「原样渲染」。
+    if (!patched.includes(from)) throw new Error(`patch target not found: ${from.slice(0, 60)}`);
+    patched = patched.replace(from, to);
+  }
   const window = {
     __ModuleLoader__: {
       load(definition) {
