@@ -7,6 +7,8 @@
 
 ### 专家团评审修复（P0/P1）
 
+- 三套去重合并为 processed.json：dismissed / scan-consumed / scan-pending 首次读取自动迁移并改名保留；对外 store 方法保持不变。
+
 - 抽出 sendPrompt：所有 prompt 调用统一带 AbortSignal 与失败日志；抽出 updateState：读-改-写一处收口。
 
 - 删除死代码：restartFollowupIn 否定簇、markerIn、clausesOf/negatedRestart/positiveMarkerIn 及对应常量与过时注释。

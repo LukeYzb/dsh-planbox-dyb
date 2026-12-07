@@ -446,6 +446,21 @@ test('scan consumption only settles after a completed turn', async () => {
   assert.equal(store.scanPending().settle, undefined);
 });
 
+test('legacy dedupe files migrate into processed.json', () => {
+  const base = tempStore();
+  const dir = base.dataDir;
+  fs.writeFileSync(path.join(dir, 'dismissed.json'), JSON.stringify({ s1: 111 }));
+  fs.writeFileSync(path.join(dir, 'scan-consumed.json'), JSON.stringify({ s2: 5 }));
+  fs.writeFileSync(path.join(dir, 'scan-pending.json'), JSON.stringify({ s3: { seq: 9, at: 222 } }));
+
+  const store = createStore({ dataDir: dir });
+  assert.deepEqual(store.dismissed(), { s1: 111 });
+  assert.equal(store.scanConsumed().s2, 5);
+  assert.equal(store.scanPending().s3.seq, 9);
+  assert.ok(fs.existsSync(path.join(dir, 'processed.json')), '应生成 processed.json');
+  assert.ok(fs.existsSync(path.join(dir, 'dismissed.json.migrated')), '旧文件应改名保留');
+});
+
 test('startup clears cross-process scan pending records', () => {
   const store = tempStore();
   store.markScanPending('pend-1', 7);

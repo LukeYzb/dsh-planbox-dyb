@@ -741,7 +741,7 @@ export function createStore(options = {}) {
   if (options.dataDir === undefined && dataDir === DEFAULT_DATA_DIR) {
     migrateLegacyData(dataDir);
   }
-  hardenDataDir(dataDir, ['pending.json', 'dismissed.json', 'config.json', 'undo.json', 'scan-cache.json', 'auto-run.json', 'relaunch.log']);
+  hardenDataDir(dataDir, ['pending.json', 'dismissed.json', 'config.json', 'undo.json', 'scan-cache.json', 'auto-run.json', 'processed.json', 'relaunch.log']);
   // 旧目录（~/.dsh/auto-resume）不再写入，但一并收紧权限，避免留下全局可读的历史数据。
   hardenDataDir(LEGACY_DATA_DIR, ['pending.json', 'dismissed.json']);
   const queueFile = path.join(dataDir, 'pending.json');
@@ -751,11 +751,88 @@ export function createStore(options = {}) {
   const scanFile = path.join(dataDir, 'scan-cache.json');
   const scanConsumedFile = path.join(dataDir, 'scan-consumed.json');
   const scanPendingFile = path.join(dataDir, 'scan-pending.json');
+  const processedFile = path.join(dataDir, 'processed.json');
+  const PROCESSED_VERSION = 1;
+
+  /** 统一去重表：{ version, sessions: { sessionId: { seq, seqAt, consumedAt, pendingAt, dismissedAt } } } */
+  const normalizeProcessed = (value) => {
+    const sessions =
+      value && typeof value.sessions === 'object' && !Array.isArray(value.sessions)
+        ? value.sessions
+        : {};
+    const result = {};
+    for (const [sessionId, entry] of Object.entries(sessions)) {
+      if (typeof sessionId !== 'string' || !entry || typeof entry !== 'object') continue;
+      const normalized = {};
+      const seq = Number(entry.seq) || 0;
+      if (seq > 0) normalized.seq = seq;
+      const seqAt = Number(entry.seqAt ?? entry.at) || 0;
+      if (seqAt > 0) normalized.seqAt = seqAt;
+      const consumedAt = Number(entry.consumedAt) || 0;
+      if (consumedAt > 0) normalized.consumedAt = consumedAt;
+      const pendingAt = Number(entry.pendingAt) || 0;
+      if (pendingAt > 0) normalized.pendingAt = pendingAt;
+      const dismissedAt = Number(entry.dismissedAt) || 0;
+      if (dismissedAt > 0) normalized.dismissedAt = dismissedAt;
+      result[sessionId] = normalized;
+    }
+    return { version: PROCESSED_VERSION, sessions: result };
+  };
+
+  /** 首次读取时把 dismissed / scan-consumed / scan-pending 三个旧文件合并进 processed.json。 */
+  const migrateProcessed = () => {
+    if (fs.existsSync(processedFile)) return;
+    const sessions = {};
+    const merge = (sessionId, patch) => {
+      if (typeof sessionId !== 'string' || sessionId === '') return;
+      sessions[sessionId] = { ...(sessions[sessionId] ?? {}), ...patch };
+    };
+    const dismissed = readJson(dismissedFile, {});
+    for (const [sessionId, at] of Object.entries(dismissed ?? {})) {
+      merge(sessionId, { dismissedAt: Number(at) || 0 });
+    }
+    const consumed = readJson(scanConsumedFile, {});
+    for (const [sessionId, seq] of Object.entries(consumed ?? {})) {
+      merge(sessionId, { seq: Number(seq) || 0, consumedAt: Date.now() });
+    }
+    const pending = readJson(scanPendingFile, {});
+    for (const [sessionId, entry] of Object.entries(pending ?? {})) {
+      const seq = Number(entry?.seq ?? entry ?? 0) || 0;
+      const at = Number(entry?.at ?? 0) || Date.now();
+      merge(sessionId, { seq, seqAt: at, pendingAt: at });
+    }
+    const hasLegacy =
+      fs.existsSync(dismissedFile) ||
+      fs.existsSync(scanConsumedFile) ||
+      fs.existsSync(scanPendingFile);
+    if (!hasLegacy) return;
+    writeJsonAtomic(processedFile, { version: PROCESSED_VERSION, sessions });
+    for (const legacy of [dismissedFile, scanConsumedFile, scanPendingFile]) {
+      try {
+        if (fs.existsSync(legacy)) fs.renameSync(legacy, `${legacy}.migrated`);
+      } catch {
+        /* 迁移失败时保留旧文件，下次再试 */
+      }
+    }
+  };
+
+  const readProcessed = () => {
+    migrateProcessed();
+    return normalizeProcessed(readJson(processedFile, { version: PROCESSED_VERSION, sessions: {} }));
+  };
+
+  const updateProcessed = (mutator) => {
+    const current = readProcessed();
+    const next = mutator(current) ?? current;
+    writeJsonAtomic(processedFile, normalizeProcessed(next));
+    return next;
+  };
 
   const store = {
     dataDir,
     queueFile,
     dismissedFile,
+    processedFile,
     configFile,
     undoFile,
     scanFile,
@@ -930,39 +1007,49 @@ export function createStore(options = {}) {
     restoreDismissed(entries) {
       const list = Array.isArray(entries) ? entries : [];
       if (list.length === 0) return 0;
-      const dismissed = { ...readJsonForWrite(dismissedFile, {}) };
       let changed = 0;
-      for (const entry of list) {
-        if (!entry || typeof entry.sessionId !== 'string') continue;
-        if (entry.previous === null || entry.previous === undefined) {
-          if (entry.sessionId in dismissed) {
-            delete dismissed[entry.sessionId];
+      updateProcessed((current) => {
+        for (const entry of list) {
+          if (!entry || typeof entry.sessionId !== 'string') continue;
+          const sessionId = entry.sessionId;
+          if (!current.sessions[sessionId]) current.sessions[sessionId] = {};
+          if (entry.previous === null || entry.previous === undefined) {
+            if (current.sessions[sessionId].dismissedAt) {
+              delete current.sessions[sessionId].dismissedAt;
+              changed += 1;
+            }
+          } else {
+            current.sessions[sessionId].dismissedAt = Number(entry.previous) || 0;
             changed += 1;
           }
-        } else {
-          dismissed[entry.sessionId] = Number(entry.previous) || 0;
-          changed += 1;
         }
-      }
-      if (changed > 0) writeJsonAtomic(dismissedFile, dismissed);
+        return current;
+      });
       return changed;
     },
-
-    /** 会话 id -> 忽略时间。 */
+    /** 会话 id -> 忽略时间（由 processed 表推导）。 */
     dismissed() {
-      const value = readJson(dismissedFile, {});
-      return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+      const processed = readProcessed();
+      const result = {};
+      for (const [sessionId, entry] of Object.entries(processed.sessions)) {
+        if (Number(entry.dismissedAt) > 0) result[sessionId] = Number(entry.dismissedAt);
+      }
+      return result;
     },
 
-    /** 会话 id -> 已续跑消费到的真实用户消息 seq。 */
+    /** 会话 id -> 已续跑消费到的真实用户消息 seq（pending 不算）。 */
     scanConsumed() {
-      const value = readJson(scanConsumedFile, {});
-      return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+      const processed = readProcessed();
+      const result = {};
+      for (const [sessionId, entry] of Object.entries(processed.sessions)) {
+        // 只有正式记账（consumedAt）才算已消费；失败放回的挂起项不抑制扫描。
+        if (Number(entry.consumedAt) > 0 && !Number(entry.pendingAt)) result[sessionId] = Number(entry.seq);
+      }
+      return result;
     },
 
     /**
-     * 记录某个会话已续跑到的用户消息 seq：扫描时跳过同一句话，
-     * 避免续跑后 lastRealUserText 回退导致同一任务反复出现。
+     * 记录某个会话已续跑到的用户消息 seq。
      * @param {string} sessionId - 会话 id。
      * @param {number} seq - 已消费的消息 seq。
      * @returns {number} 写入的 seq（0 表示未变）。
@@ -973,19 +1060,32 @@ export function createStore(options = {}) {
       if (next <= 0) return 0;
       const current = store.scanConsumed();
       if (Number(current[sessionId] ?? 0) >= next) return 0;
-      writeJsonAtomic(scanConsumedFile, { ...current, [sessionId]: next });
+      updateProcessed((processed) => {
+        const entry = processed.sessions[sessionId] ?? {};
+        entry.seq = next;
+        entry.seqAt = Date.now();
+        entry.consumedAt = Date.now();
+        delete entry.pendingAt;
+        processed.sessions[sessionId] = entry;
+        return processed;
+      });
       return next;
     },
 
     /** 会话 id -> 已投递但尚未确认完成的用户消息 seq。 */
     scanPending() {
-      const value = readJson(scanPendingFile, {});
-      return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+      const processed = readProcessed();
+      const result = {};
+      for (const [sessionId, entry] of Object.entries(processed.sessions)) {
+        if (Number(entry.pendingAt) > 0) {
+          result[sessionId] = { seq: Number(entry.seq) || 0, at: Number(entry.pendingAt) };
+        }
+      }
+      return result;
     },
 
     /**
-     * 续跑投递成功后先挂起：扫描时同样跳过，但不算已消费。
-     * 回合正常结束后由 settleScanPending 正式记账；失败/中断则放回可扫描。
+     * 续跑投递成功后先挂起：扫描时跳过，但不算已消费。
      * @param {string} sessionId - 会话 id。
      * @param {number} seq - 命中的用户消息 seq。
      * @returns {number} 挂起的 seq（0 表示未变）。
@@ -995,10 +1095,17 @@ export function createStore(options = {}) {
       const next = Number(seq) || 0;
       if (next <= 0) return 0;
       const current = store.scanPending();
-      const prev = Number(current[sessionId]?.seq ?? current[sessionId] ?? 0) || 0;
+      const prev = Number(current[sessionId]?.seq ?? 0) || 0;
       if (prev >= next) return 0;
-      // 带时间戳：同进程内回合迟迟不结束时可超时放回。
-      writeJsonAtomic(scanPendingFile, { ...current, [sessionId]: { seq: next, at: Date.now() } });
+      updateProcessed((processed) => {
+        const now = Date.now();
+        const entry = processed.sessions[sessionId] ?? {};
+        entry.seq = next;
+        entry.seqAt = now;
+        entry.pendingAt = now;
+        processed.sessions[sessionId] = entry;
+        return processed;
+      });
       return next;
     },
 
@@ -1011,24 +1118,30 @@ export function createStore(options = {}) {
     settleScanPending(sessionId, completed) {
       if (typeof sessionId !== 'string' || sessionId === '') return 0;
       const pending = store.scanPending();
-      const seq = Number(pending[sessionId]?.seq ?? pending[sessionId] ?? 0) || 0;
+      const seq = Number(pending[sessionId]?.seq ?? 0) || 0;
       if (seq <= 0) return 0;
-      const next = { ...pending };
-      delete next[sessionId];
-      writeJsonAtomic(scanPendingFile, next);
-      if (completed) store.markScanConsumed(sessionId, seq);
+      updateProcessed((processed) => {
+        const entry = processed.sessions[sessionId] ?? {};
+        delete entry.pendingAt;
+        if (completed) entry.consumedAt = Date.now();
+        processed.sessions[sessionId] = entry;
+        return processed;
+      });
       return seq;
     },
 
     /**
-     * 启动时清空挂起记录：跨进程后旧回合不会再有 turn/end，
-     * 挂起记录会永久挡住该会话的 scan 项。
+     * 启动时清空挂起记录：跨进程后旧回合不会再有 turn/end。
      * @returns {number} 清掉的条数。
      */
     clearScanPending() {
       const pending = store.scanPending();
       const count = Object.keys(pending).length;
-      if (count > 0) writeJsonAtomic(scanPendingFile, {});
+      if (count === 0) return 0;
+      updateProcessed((processed) => {
+        for (const entry of Object.values(processed.sessions)) delete entry.pendingAt;
+        return processed;
+      });
       return count;
     },
 
@@ -1038,25 +1151,30 @@ export function createStore(options = {}) {
     },
 
     /**
-     * 批量写忽略记录：一次读、一次写，避免逐条落盘。
+     * 批量写忽略记录：一次读、一次写。
      * @param {{ sessionId: string, at?: number }[]} entries - 要忽略的会话及忽略时间。
      */
     dismissMany(entries) {
       if (!Array.isArray(entries) || entries.length === 0) return;
-      const dismissed = store.dismissed();
-      for (const entry of entries) {
-        if (!entry || typeof entry.sessionId !== 'string') continue;
-        dismissed[entry.sessionId] = Number(entry.at) || Date.now();
-      }
-      writeJsonAtomic(dismissedFile, dismissed);
+      updateProcessed((processed) => {
+        for (const entry of entries) {
+          if (!entry || typeof entry.sessionId !== 'string') continue;
+          const session = processed.sessions[entry.sessionId] ?? {};
+          session.dismissedAt = Number(entry.at) || Date.now();
+          processed.sessions[entry.sessionId] = session;
+        }
+        return processed;
+      });
     },
 
     /** 清掉某个会话的忽略记录（会话更新后自动失效，无需手动清理）。 */
     undismiss(sessionId) {
-      const dismissed = store.dismissed();
-      if (!(sessionId in dismissed)) return;
-      delete dismissed[sessionId];
-      writeJsonAtomic(dismissedFile, dismissed);
+      const processed = readProcessed();
+      if (!processed.sessions[sessionId]?.dismissedAt) return;
+      updateProcessed((current) => {
+        if (current.sessions[sessionId]) delete current.sessions[sessionId].dismissedAt;
+        return current;
+      });
     },
 
   };
