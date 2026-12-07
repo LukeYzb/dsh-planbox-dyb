@@ -71,3 +71,9 @@
 
 - CodeArts `origin/main` 已同步；公开 GitHub 落后。
 - `~/.dsh/planbox` 队列为本地状态，不随仓库同步。
+
+## client.js 拆分方式
+
+- DSH 客户端以单脚本执行 client.js（测试与运行时都是 new Function），不能用 ESM import；
+- 源码拆为 src/client/*.js 四段，scripts/build-client.mjs 拼接为 client.js（pretest 自动执行）；
+- 修改 UI 请改 src/client/ 下的片段，不要直接改产物。
