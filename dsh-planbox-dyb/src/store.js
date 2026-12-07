@@ -689,7 +689,49 @@ export function readAutoRun(store) {
   return value;
 }
 
+const INSTANCE_FILE = 'instance.json';
+
+/** 读取实例租约；没有文件时返回 null。 */
+export function readInstanceLease(store) {
+  try {
+    const value = readJson(path.join(store.dataDir, INSTANCE_FILE), null);
+    return value && typeof value.bootId === 'string' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 是否由当前进程持有租约；没有租约文件时视为单实例（测试/首次启动）。 */
+export function instanceLeaseOwner(store, bootId = PROCESS_BOOT_ID) {
+  const lease = readInstanceLease(store);
+  if (lease === null) return true;
+  return lease.bootId === bootId;
+}
+
+/** 抢占实例租约：只有启动时间更新的进程可以接管；返回是否持有。 */
+export function claimInstanceLease(store, bootId = PROCESS_BOOT_ID) {
+  const lease = readInstanceLease(store);
+  if (lease !== null) {
+    if (lease.bootId === bootId) return true;
+    if (bootStartedAt(lease.bootId) >= bootStartedAt(bootId)) return false;
+  }
+  try {
+    writeJsonAtomic(path.join(store.dataDir, INSTANCE_FILE), {
+      version: 1,
+      bootId,
+      pid: process.pid,
+      startedAt: bootStartedAt(bootId),
+      at: Date.now(),
+    });
+  } catch {
+    return false;
+  }
+  return true;
+}
+
 export function writeAutoRun(store, value) {
+  // 多实例共享数据目录：旧实例在租约被新实例接管后只能读，不能继续写自动状态。
+  if (!instanceLeaseOwner(store)) return;
   try {
     writeJsonAtomic(autoRunPath(store), value);
   } catch {

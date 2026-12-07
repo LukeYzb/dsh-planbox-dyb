@@ -97,6 +97,9 @@ import {
   updateState,
   readAutoRun,
   writeAutoRun,
+  claimInstanceLease,
+  instanceLeaseOwner,
+  readInstanceLease,
   readJson,
   readJsonForWrite,
   resolveDataDir,
@@ -1423,6 +1426,7 @@ export async function resumeCarriedSessions(ctx, store, state = null) {
 }
 
 export async function autoResumeOnBoot(ctx, store, options = {}) {
+  if (!instanceLeaseOwner(store)) return { skipped: 'not-owner' };
   if (autoBootInFlight !== null) return autoBootInFlight;
   const run = autoResumeOnBootInner(ctx, store, options);
   autoBootInFlight = run;
@@ -1689,6 +1693,7 @@ async function spawnRelaunchScript() {
  * @returns {Promise<{ action: string }>} 本轮动作。
  */
 export async function autoRestartTick(ctx, store, options = {}) {
+  if (!instanceLeaseOwner(store)) return { action: 'not-owner' };
   if (tickInFlight !== null) return { action: 'busy' };
   const run = autoRestartTickInner(ctx, store, options);
   tickInFlight = run;
@@ -2962,6 +2967,13 @@ export function createToolDefinitions(ctx, store) {
  */
 export function apply(ctx) {
       const store = createStore({ dataDir: process.env.DSH_PLANBOX_DIR?.trim() || undefined });
+  // 同进程热重载：先释放旧实例的定时器/确认卡，避免新旧逻辑并行。
+  disposeAutoRestartState();
+  const leaseOwner = claimInstanceLease(store);
+  store.instanceOwner = leaseOwner;
+  if (!leaseOwner) {
+    console.warn('[planbox-dyb] 另一实例持有租约，本实例只读，不参与自动链路');
+  }
   // 上一轮由桥发起的重启标记必须在新进程启动时清掉，否则新页面一读到就会再重启一次。
   clearStaleBridge(store);
   // 轮次开始立即撤倒计时；真实用户回合结束立即补一次巡检，不依赖周期。

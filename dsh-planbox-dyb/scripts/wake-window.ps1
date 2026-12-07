@@ -125,9 +125,11 @@ try {
 }
 
 $processIds = @{}
+$processStarts = @{}
 foreach ($p in @(Get-Process -ErrorAction SilentlyContinue)) {
     if ($p.ProcessName -match 'DSH Desktop|DeepSeek') {
         $processIds[[int]$p.Id] = $true
+        $processStarts[[int]$p.Id] = [long]$p.StartTime.Ticks
     }
 }
 
@@ -139,12 +141,15 @@ foreach ($w in [WakeNative]::ListTopWindows()) {
     $titleMatch = ($w.Title -match 'DSH|DeepSeek|Harness')
     if (-not $procMatch -and -not $titleMatch) { continue }
     if ($w.ClassName -ne [WakeNative]::TARGET_CLASS) { continue }
+    $started = 0L
+    if ($processStarts.ContainsKey([int]$w.Pid)) { $started = [long]$processStarts[[int]$w.Pid] }
     $candidates += [pscustomobject]@{
         Hwnd      = $w.Hwnd
         Visible   = [bool]$w.Visible
         Iconic    = [bool]$w.Iconic
         Area      = [long]$w.Area
         ProcMatch = [bool]$procMatch
+        StartedAt = [long]$started
     }
 }
 
@@ -155,6 +160,7 @@ if ($candidates.Count -eq 0) {
 
 $chosen = $candidates | Sort-Object -Property @(
     @{ Expression = { [int]$_.ProcMatch }; Descending = $true }
+    @{ Expression = { [long]$_.StartedAt }; Descending = $true }
     @{ Expression = { [int]$_.Visible }; Descending = $true }
     @{ Expression = { [long]$_.Area }; Descending = $true }
 ) | Select-Object -First 1

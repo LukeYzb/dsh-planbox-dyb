@@ -57,6 +57,7 @@ import {
   tailMessages,
   tailOf,
 } from '../index.js';
+import { claimInstanceLease, instanceLeaseOwner } from '../src/store.js';
 import { PREVIOUS_DEFAULT_KEYWORDS, PREVIOUS_DEFAULT_KEYWORD_SETS, PREVIOUS_DEFAULT_EXCLUDES } from '../src/config.js';
 import { regexListMatches } from '../src/scan.js';
 
@@ -4498,4 +4499,15 @@ test('regex defaults cover common restart wording and skip questions/negations',
   for (const text of ['重启：需要多久', '不需要重启', '重启不是必须的', '暂时不用重启', 'restart not needed', 'without restart']) {
     assert.equal(hit(text), false, text);
   }
+});
+
+test('instance lease hands the automatic chain to the newest boot only', () => {
+  const store = tempStore();
+  assert.equal(instanceLeaseOwner(store), true, '无租约时视为单实例');
+  assert.equal(claimInstanceLease(store, '100:1000'), true);
+  assert.equal(claimInstanceLease(store, '200:2000'), true, '更新启动的实例应接管');
+  assert.equal(instanceLeaseOwner(store, '100:1000'), false, '旧实例失去租约');
+  assert.equal(instanceLeaseOwner(store, '200:2000'), true);
+  assert.equal(claimInstanceLease(store, '100:1000'), false, '旧实例不能抢回');
+  assert.equal(claimInstanceLease(store, '300:3000'), true, '更新实例可再次接管');
 });
