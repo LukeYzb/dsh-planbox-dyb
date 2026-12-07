@@ -68,7 +68,6 @@ export function clearRestartWindow(store, state) {
   if (restartAt === 0 && requested === '' && bridge === 0 && items === 0) return;
   // 取消/失败时一并清掉本轮捕获的待续项，避免下次重启误续跑。
   updateState(store, { restartAt: 0, requestedFingerprint: '', desktopBridge: 0, restartItems: [] });
-  store.sse?.broadcast('clear', {});
 }
 
 export function resetRestartBudget(store) {

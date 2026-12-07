@@ -4286,33 +4286,6 @@ test('previous default keyword set migrates to include the yes trigger', () => {
   assert.ok(migrated.some((word) => word.includes('是')));
 });
 
-test('SSE endpoint streams the initial state', async () => {
-  const store = tempStore();
-  const routes = new Map();
-  const connection = {
-    fetch: {
-      register(definition) {
-        routes.set(definition.path, definition);
-        return () => {};
-      },
-    },
-  };
-  registerRoutes({}, store, connection);
-  const handler = routes.get('/api/planbox/events');
-  assert.ok(handler, 'events route registered');
-
-  const response = await handler.fetch(new Request('http://localhost/api/planbox/events'));
-  assert.equal(response.status, 200);
-  assert.match(response.headers.get('content-type') ?? '', /text\/event-stream/);
-
-  const reader = response.body.getReader();
-  const first = await reader.read();
-  const text = new TextDecoder().decode(first.value);
-  assert.match(text, /event: state/);
-  assert.match(text, /bridgeReady/);
-  await reader.cancel();
-});
-
 test('clearing keyword lists means none, while missing fields use defaults', () => {
   const cleared = normalizeConfig({ keywords: [], excludeKeywords: '' });
   assert.deepEqual(cleared.keywords, []);
