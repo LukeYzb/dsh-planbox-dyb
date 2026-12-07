@@ -77,3 +77,9 @@
 - DSH 客户端以单脚本执行 client.js（测试与运行时都是 new Function），不能用 ESM import；
 - 源码拆为 src/client/*.js 四段，scripts/build-client.mjs 拼接为 client.js（pretest 自动执行）；
 - 修改 UI 请改 src/client/ 下的片段，不要直接改产物。
+
+## 重启操作约定（2026-12-07）
+
+- 禁止用直接写 desktopBridge 的方式强制重启：该路径曾导致旧实例/旧窗口残留；
+- 需要重启时只走两条路径：倒计时到点直执，或用户在确认卡片上点「确认」；
+- 重启后应只有一个实例：进程启动时间应集中在一组（可用 Get-Process 核对）。
