@@ -818,7 +818,8 @@ window.__ModuleLoader__.load({
 				return item.kind;
 			}
 			if (item?.source === "abnormal") return "interrupted";
-			if (item?.source === "queue" && item?.origin !== "model") return "manual";
+			// 模型登记入口已移除；历史 model 项也按「登记」展示，避免与扫描结果混淆。
+			if (item?.source === "queue") return "manual";
 			return "auto";
 		}
 

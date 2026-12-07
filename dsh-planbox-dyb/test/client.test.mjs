@@ -178,8 +178,8 @@ test('tagFor shows only manual registration as 手动', () => {
     className: 'queue',
   });
   assert.deepEqual(tagFor({ source: 'queue', origin: 'model' }), {
-    key: 'scanTag',
-    className: 'scan',
+    key: 'queueTag',
+    className: 'queue',
   });
   assert.deepEqual(tagFor({ source: 'scan' }), { key: 'scanTag', className: 'scan' });
   assert.deepEqual(tagFor({ source: 'abnormal' }), {
