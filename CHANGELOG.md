@@ -7,6 +7,8 @@
 
 ### 专家团评审修复（P0/P1）
 
+- 拆出 src/store.js：数据目录、JSON 读写、权限收紧、createStore、processed 迁移与 auto-run 读写；依赖方向 store → config/scan，无回指 index。
+
 - 拆出 src/config.js（DEFAULT_CONFIG/normalizeConfig/迁移常量）；删除死代码 fuzzyKeywordIn/FUZZY_GAP。
 
 - 拆出 src/scan.js：尾部消息、锚点、异常判定、正则匹配、候选检测与默认关键词；index.js re-export 保持兼容。
