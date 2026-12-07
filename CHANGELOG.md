@@ -7,6 +7,8 @@
 
 ### 专家团评审修复（P0/P1）
 
+- 删除死代码：restartFollowupIn 否定簇、markerIn、clausesOf/negatedRestart/positiveMarkerIn 及对应常量与过时注释。
+
 - 简化触发面：模型登记（planbox_defer）不再参与自动重启/自动续跑，自动链路只认系统扫描的「发现 / 中断」；验证类重启改由助手尾句「重启：需要」被扫描到即可。
 
 - M4 记账时机修正：投递成功先挂起（scan-pending），回合 completed 才记账；失败/中断放回可扫描。
