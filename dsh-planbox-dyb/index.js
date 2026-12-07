@@ -1050,8 +1050,10 @@ export function createStore(options = {}) {
       const next = Number(seq) || 0;
       if (next <= 0) return 0;
       const current = store.scanPending();
-      if (Number(current[sessionId] ?? 0) >= next) return 0;
-      writeJsonAtomic(scanPendingFile, { ...current, [sessionId]: next });
+      const prev = Number(current[sessionId]?.seq ?? current[sessionId] ?? 0) || 0;
+      if (prev >= next) return 0;
+      // 带时间戳：同进程内回合迟迟不结束时可超时放回。
+      writeJsonAtomic(scanPendingFile, { ...current, [sessionId]: { seq: next, at: Date.now() } });
       return next;
     },
 
@@ -1064,7 +1066,7 @@ export function createStore(options = {}) {
     settleScanPending(sessionId, completed) {
       if (typeof sessionId !== 'string' || sessionId === '') return 0;
       const pending = store.scanPending();
-      const seq = Number(pending[sessionId] ?? 0) || 0;
+      const seq = Number(pending[sessionId]?.seq ?? pending[sessionId] ?? 0) || 0;
       if (seq <= 0) return 0;
       const next = { ...pending };
       delete next[sessionId];
@@ -1438,7 +1440,8 @@ function detectCandidate(summary, tail, turn, options) {
   if (
     assistantText !== '' &&
     !isAutoPrompt(assistantText) &&
-    tail.lastType === 'assistant/message' &&
+    // 不要求最后事件必须是 assistant/message：回合通常以 turn/end 收尾，
+    // 只看「这条助手消息在最后一轮真实用户发言之后」即可。
     assistantAt >= assistantSince &&
     Number(tail.lastRealUserAt ?? 0) <= assistantAt &&
     restartNeededIn(assistantText) &&
@@ -1623,7 +1626,17 @@ export async function scanCandidates(ctx, store, options = {}) {
 
   const dismissedNow = store.dismissed();
   const consumedNow = typeof store.scanConsumed === 'function' ? store.scanConsumed() : {};
-  const pendingNow = typeof store.scanPending === 'function' ? store.scanPending() : {};
+  // 挂起超过 30 分钟视为超时：同进程内回合没结束也不能一直挡住扫描。
+  const SCAN_PENDING_TTL_MS = 30 * 60 * 1000;
+  const pendingRaw = typeof store.scanPending === 'function' ? store.scanPending() : {};
+  const pendingNow = {};
+  for (const [sessionId, entry] of Object.entries(pendingRaw)) {
+    const seq = Number(entry?.seq ?? entry ?? 0) || 0;
+    const at = Number(entry?.at ?? 0) || 0;
+    if (seq <= 0) continue;
+    if (at > 0 && now - at > SCAN_PENDING_TTL_MS) continue;
+    pendingNow[sessionId] = seq;
+  }
   const liveItems = items.filter((item) => {
     const ignoredAt = Number(dismissedNow[item.sessionId] ?? 0);
     if (ignoredAt > 0 && Number(item.updatedAt ?? 0) <= ignoredAt) return false;

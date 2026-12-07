@@ -28,8 +28,24 @@ import {
 const AUTO_RUN_FILE = 'auto-run.json';
 const AUTO_SILENCE_MS = 60 * 1000;
 
+const TEST_TEMP_DIRS = [];
+process.on('exit', () => {
+  for (const dir of TEST_TEMP_DIRS) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+    } catch {
+      /* 清理失败不影响测试结果 */
+    }
+  }
+});
+function makeTempDir(prefix) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  TEST_TEMP_DIRS.push(dir);
+  return dir;
+}
+
 function tempStore() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-planbox-auto-'));
+  const dir = makeTempDir('dsh-planbox-auto-');
   return createStore({ dataDir: dir });
 }
 

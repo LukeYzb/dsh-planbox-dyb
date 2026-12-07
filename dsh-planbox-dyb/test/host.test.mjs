@@ -80,8 +80,24 @@ async function waitFor(predicate, timeoutMs = 2_000) {
   }
 }
 
+const TEST_TEMP_DIRS = [];
+process.on('exit', () => {
+  for (const dir of TEST_TEMP_DIRS) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+    } catch {
+      /* 清理失败不影响测试结果 */
+    }
+  }
+});
+function makeTempDir(prefix) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  TEST_TEMP_DIRS.push(dir);
+  return dir;
+}
+
 function tempStore() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-planbox-dyb-'));
+  const dir = makeTempDir('dsh-planbox-dyb-');
   return createStore({ dataDir: dir });
 }
 
@@ -427,7 +443,7 @@ test('scan consumption only settles after a completed turn', async () => {
   await resumeSelected(ctx, store, { ids: [item.id] });
 
   assert.equal(store.scanConsumed().settle, undefined, '投递成功不能直接记账');
-  assert.equal(store.scanPending().settle, Number(item.userSeq), '应挂起等待回合结束');
+  assert.equal(store.scanPending().settle?.seq, Number(item.userSeq), '应挂起等待回合结束');
 
   store.settleScanPending('settle', false);
   assert.equal(store.scanPending().settle, undefined, '失败/中断要放回');
@@ -460,6 +476,26 @@ test('Windows data dir ACL excludes Everyone and builtin Users', (t) => {
   assert.doesNotMatch(out, /BUILTIN\\Users:[^\n]*\([FM]\)/i, '内置 Users 不应有写权限');
 });
 
+test('expired scan pending entries no longer hide the item', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'ttl', updatedAt: 5_000, blank: false, running: false, projections: { values: { title: '超时' } } },
+    ],
+    events: { ttl: [userEvent('等重启后继续')] },
+  });
+  const store = tempStore();
+  const now = Date.now();
+  const scanned = await scanCandidates(ctx, store, { refresh: true, now });
+  assert.equal(scanned.items.length, 1);
+  const seq = Number(scanned.items[0].userSeq);
+  fs.writeFileSync(
+    path.join(store.dataDir, 'scan-pending.json'),
+    JSON.stringify({ ttl: { seq, at: now - 31 * 60 * 1000 } }),
+  );
+  const again = await scanCandidates(ctx, store, { refresh: true, now });
+  assert.equal(again.items.length, 1, '超时挂起应放回可扫描');
+});
+
 test('short phrase 重启验证 triggers discovery', async () => {
   const { ctx } = fakeHost({
     sessions: [
@@ -471,6 +507,28 @@ test('short phrase 重启验证 triggers discovery', async () => {
   const scanned = await scanCandidates(ctx, store, { refresh: true, now: 10_000 });
   assert.equal(scanned.items.length, 1, '「重启验证」应命中默认触发词');
   assert.equal(scanned.items[0].source, 'scan');
+});
+
+test('assistant tail hint survives a trailing turn/end', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'at', updatedAt: 5_000, blank: false, running: false, projections: { values: { title: '助手尾句' } } },
+    ],
+    events: {
+      at: [
+        userEvent('先做别的任务', { kind: 'user' }, 1_000),
+        assistantEvent('重启：需要验证', 2_000),
+        turnEndEvent('completed', {}, 3_000),
+      ],
+    },
+  });
+  const store = tempStore();
+  const scanned = await scanCandidates(ctx, store, { refresh: true, now: 10_000, assistantSince: 0 });
+  assert.equal(
+    scanned.items.some((item) => item.source === 'scan'),
+    true,
+    'turn/end 之前的助手尾句也应被扫到',
+  );
 });
 
 test('lastUserText returns the newest user message', () => {
@@ -1395,7 +1453,7 @@ test('undo history is capped at 100 steps', () => {
 });
 
 test('persistent scan cache is reused across store instances and capped', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-planbox-cache-'));
+  const dir = makeTempDir('dsh-planbox-cache-');
   const store = createStore({ dataDir: dir });
   const { ctx } = fakeHost();
   const first = await scanCandidates(ctx, store, { refresh: true, now: 4_000 });
@@ -2061,7 +2119,7 @@ test('hardenDataDir tightens directory and files', (t) => {
     t.skip('Windows 由 ACL 管理');
     return;
   }
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'planbox-perm-'));
+  const dir = makeTempDir('planbox-perm-');
   fs.writeFileSync(path.join(dir, 'pending.json'), '{}');
   fs.chmodSync(dir, 0o755);
   fs.chmodSync(path.join(dir, 'pending.json'), 0o644);
@@ -2131,7 +2189,7 @@ test('createStore hardens the legacy data dir permissions', (t) => {
     t.skip('Windows 由 ACL 管理');
     return;
   }
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'planbox-home-'));
+  const home = makeTempDir('planbox-home-');
   const legacy = path.join(home, '.dsh', 'auto-resume');
   fs.mkdirSync(legacy, { recursive: true });
   const file = path.join(legacy, 'pending.json');
@@ -3292,7 +3350,7 @@ test('relaunch log redaction hides URL tokens and key shapes', () => {
 });
 
 test('relauncher writes a redacted log under the configured data dir', () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'planbox-relaunch-'));
+  const home = makeTempDir('planbox-relaunch-');
   const dir = path.join(home, 'custom-data');
   fs.mkdirSync(dir, { recursive: true });
   const script = path.resolve(import.meta.dirname, '..', 'scripts', 'planbox-relaunch.mjs');
@@ -3674,7 +3732,7 @@ test('an empty DSH_PLANBOX_DIR falls back to the default data dir', () => {
 });
 
 test('legacy migration keeps a backup instead of silently deleting old data', () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'planbox-migrate-'));
+  const home = makeTempDir('planbox-migrate-');
   const legacy = path.join(home, '.dsh', 'auto-resume');
   const target = path.join(home, '.dsh', 'planbox');
   fs.mkdirSync(legacy, { recursive: true });
