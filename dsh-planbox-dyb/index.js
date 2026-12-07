@@ -597,6 +597,42 @@ function withTimeout(signal, milliseconds) {
   return signal;
 }
 
+/**
+ * 统一发送会话消息：强制带 AbortSignal，失败统一记录后再抛出。
+ * @param {object} controller - sessionController。
+ * @param {object} request - prompt 请求体。
+ * @param {{timeoutMs?: number, signal?: AbortSignal, label?: string}} [options] - 超时与标签。
+ * @returns {Promise<unknown>} 宿主返回值。
+ */
+export async function sendPrompt(controller, request, options = {}) {
+  if (typeof controller?.prompt !== 'function') {
+    throw new Error('sessionController.prompt 不可用');
+  }
+  const timeoutMs = Number(options.timeoutMs ?? 15_000);
+  try {
+    return await controller.prompt(request, withTimeout(options.signal, timeoutMs));
+  } catch (error) {
+    console.warn(
+      `[planbox-dyb] prompt 发送失败（${options.label ?? 'unknown'} / ${request?.sessionId ?? ''}）：`,
+      String(error?.message ?? error),
+    );
+    throw error;
+  }
+}
+
+/**
+ * 统一读-改-写 auto-run：基于最新持久状态打补丁，避免旧快照覆盖。
+ * @param {object} store - 持久存储。
+ * @param {object|Function} patch - 补丁对象或 (current) => next。
+ * @returns {object} 写入后的状态。
+ */
+export function updateState(store, patch) {
+  const current = readAutoRun(store);
+  const next = typeof patch === 'function' ? patch(current) : { ...current, ...patch };
+  writeAutoRun(store, next);
+  return next;
+}
+
 function readJson(file, fallback) {
   let raw;
   try {
@@ -1871,17 +1907,17 @@ export async function resumeSelected(ctx, store, options = {}) {
       continue;
     }
 
-    const controller = withTimeout(options.signal, 45_000);
     resumingSessions.add(item.sessionId);
     try {
-      await ctx.sessionController.prompt(
+      await sendPrompt(
+        ctx.sessionController,
         {
           requestId: `planbox-${randomUUID()}`,
           sessionId: item.sessionId,
           mode: 'queue',
           content: [{ type: 'text', text: resumeText(item) }],
         },
-        controller,
+        { timeoutMs: 45_000, signal: options.signal, label: 'resume' },
       );
       // 投递成功即消费记录：登记项删掉，扫描/异常项写忽略记录。不跟踪后续状态。
       if (item.source === 'queue') queueIds.push(item.id);
@@ -2149,7 +2185,7 @@ function clearRestartWindow(store, state) {
   const requested = typeof state?.requestedFingerprint === 'string' ? state.requestedFingerprint : '';
   const bridge = Number(state?.desktopBridge ?? 0);
   if (restartAt === 0 && requested === '' && bridge === 0) return;
-  writeAutoRun(store, { ...state, restartAt: 0, requestedFingerprint: '', desktopBridge: 0 });
+  updateState(store, { restartAt: 0, requestedFingerprint: '', desktopBridge: 0 });
 }
 
 /**
@@ -2172,7 +2208,7 @@ function isRealUserMessage(event) {
 export function resetRestartBudget(store) {
   const state = readAutoRun(store);
   if (state.restartBudgetUsed !== true) return false;
-  writeAutoRun(store, { ...state, restartBudgetUsed: false });
+  updateState(store, { restartBudgetUsed: false });
   return true;
 }
 
@@ -2372,21 +2408,22 @@ export async function resumeCarriedSessions(ctx, store, state = null) {
     const sessionId = typeof entry?.sessionId === 'string' ? entry.sessionId : '';
     if (sessionId === '') continue;
     try {
-      await controller.prompt(
+      await sendPrompt(
+        controller,
         {
           requestId: `planbox-resume-${Date.now()}-${sessionId}`,
           sessionId,
           mode: 'queue',
-        content: [
-          {
-            type: 'text',
-            text: markAutoMessage(
-              `${RESUME_PREFIX}DSH 已重启，请继续这个会话里未完成的任务。 / DSH has restarted; continue the unfinished task in this session.`,
-            ),
-          },
-        ],
+          content: [
+            {
+              type: 'text',
+              text: markAutoMessage(
+                `${RESUME_PREFIX}DSH 已重启，请继续这个会话里未完成的任务。 / DSH has restarted; continue the unfinished task in this session.`,
+              ),
+            },
+          ],
         },
-        withTimeout(undefined, 15_000),
+        { timeoutMs: 15_000, label: 'carried-resume' },
       );
       resumed += 1;
     } catch (error) {
@@ -3139,7 +3176,8 @@ async function announceRestarting(ctx, items) {
   );
   for (const sessionId of sessions) {
     try {
-      await controller.prompt(
+      await sendPrompt(
+        controller,
         {
           requestId: `planbox-restarting-${randomUUID()}`,
           sessionId,
@@ -3147,7 +3185,7 @@ async function announceRestarting(ctx, items) {
           // 会话消息只能是用户角色；加自动继续前缀，避免被误认为用户手打。
           content: [{ type: 'text', text: markAutoMessage(`${RESUME_PREFIX}重启中 / restarting`) }],
         },
-        withTimeout(undefined, 5_000),
+        { timeoutMs: 5_000, label: 'restarting-notice' },
       );
     } catch {
       /* 会话可能正忙或已关闭：忽略，继续重启 */
@@ -3179,14 +3217,15 @@ export async function announceManualRestart(ctx, store) {
   const sessions = [...new Set(items.map((item) => item?.sessionId).filter(Boolean))].slice(0, 5);
   for (const sessionId of sessions) {
     try {
-      await controller.prompt(
+      await sendPrompt(
+        controller,
         {
           requestId: `planbox-manual-restarting-${randomUUID()}`,
           sessionId,
           mode: 'queue',
           content: [{ type: 'text', text: markAutoMessage(`${RESUME_PREFIX}重启中 / restarting`) }],
         },
-        withTimeout(undefined, 1_500),
+        { timeoutMs: 1_500, label: 'manual-restarting' },
       );
     } catch {
       /* 单个会话失败不影响重启 */

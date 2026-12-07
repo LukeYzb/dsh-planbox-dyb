@@ -7,6 +7,8 @@
 
 ### 专家团评审修复（P0/P1）
 
+- 抽出 sendPrompt：所有 prompt 调用统一带 AbortSignal 与失败日志；抽出 updateState：读-改-写一处收口。
+
 - 删除死代码：restartFollowupIn 否定簇、markerIn、clausesOf/negatedRestart/positiveMarkerIn 及对应常量与过时注释。
 
 - 简化触发面：模型登记（planbox_defer）不再参与自动重启/自动续跑，自动链路只认系统扫描的「发现 / 中断」；验证类重启改由助手尾句「重启：需要」被扫描到即可。
