@@ -638,11 +638,12 @@ window.__ModuleLoader__.load({
 			const hasBridge = desktopRestartBridge() !== null;
 			const browserOnDesktop = desktopHost && !hasBridge;
 			const desktop = desktopHost || !hasBridge;
-			if (!desktop) {
+			// 桌面旧窗口也要尝试关闭：重启后新实例已起来，旧窗口留着会被误认为「没重启」。
+			if (!browserOnDesktop) {
 				try {
 					window.close();
 				} catch {
-					/* 浏览器可能拒绝关闭 */
+					/* Electron/浏览器可能拒绝关闭，下面还有失效提示兜底 */
 				}
 			}
 			try {
