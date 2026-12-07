@@ -86,3 +86,15 @@ restartDesktop = async () => {
 ## 附：日志位置
 
 `%APPDATA%\dsh-desktop\logs\harness.log`
+
+## 附加问题：窗口最小化时渲染进程冻结，插件无法触发重启
+
+实测（DSH Desktop 0.15.0，Windows）：
+
+1. 插件宿主到点写入 desktopBridge；
+2. 窗口最小化后，页面无法在 90 秒内执行桥调用（轮询定时器与 SSE 推送都未及时派发）；
+3. 看门狗清桥并提示手动重启，用户感知为“没重启”。
+
+插件侧已尝试：5 秒轮询、SSE 推送、静音音频保活，最小化状态下均无效。
+
+建议：主窗口设置 `webPreferences.backgroundThrottling = false`，或由主进程在倒计时到点时直接执行 `restartDesktop()`，不再依赖渲染进程。
