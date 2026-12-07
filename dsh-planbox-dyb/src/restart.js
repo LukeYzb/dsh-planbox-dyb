@@ -10,7 +10,7 @@ export const BRIDGE_STALE_MS = 5 * 60 * 1000;
 export const AUTO_RESTART_BUDGET_MS = 30 * 60 * 1000;
 
 /** 模块级运行态：确认卡与两个定时器（index 的调度/确认逻辑通过它访问）。 */
-export const restartRuntime = { prompt: null, deadlineTimer: null, watchdogTimer: null, prewakeTimer: null };
+export const restartRuntime = { prompt: null, deadlineTimer: null, watchdogTimer: null };
 
 export function pushAutoRestart(state, fingerprint, via = 'builtin', now = Date.now()) {
   const list = Array.isArray(state?.autoRestarts) ? state.autoRestarts : [];
@@ -31,10 +31,6 @@ export function disposeAutoRestartState() {
   if (restartRuntime.deadlineTimer !== null) {
     clearTimeout(restartRuntime.deadlineTimer);
     restartRuntime.deadlineTimer = null;
-  }
-  if (restartRuntime.prewakeTimer !== null) {
-    clearTimeout(restartRuntime.prewakeTimer);
-    restartRuntime.prewakeTimer = null;
   }
   if (restartRuntime.watchdogTimer !== null) {
     clearTimeout(restartRuntime.watchdogTimer);

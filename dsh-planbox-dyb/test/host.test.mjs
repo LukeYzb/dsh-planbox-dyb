@@ -1136,6 +1136,52 @@ test('model tools expose listing only after registration was removed', () => {
   assert.equal(tools.some((tool) => tool.name === 'planbox_resume'), false);
 });
 
+test('assistant trigger only counts near the end of the reply', async () => {
+  const run = async (assistant) => {
+    const { ctx } = fakeHost({
+      sessions: [
+        { sessionId: 't1', updatedAt: 9_000, projections: { values: { title: '结尾扫描' } } },
+      ],
+      events: {
+        t1: [userEvent('干活', { kind: 'user' }, 1_000), assistantEvent(assistant, 2_000)],
+      },
+    });
+    const scanned = await scanCandidates(ctx, tempStore(), {
+      refresh: true,
+      now: 10_000,
+      assistantSince: 0,
+    });
+    return scanned.items.filter((item) => item.source === 'scan').length;
+  };
+
+  // 触发句在开头、后面还有 600 字：不在结尾窗口内，不应认领。
+  assert.equal(await run('重启：需要验证' + '。'.repeat(600)), 0);
+  // 触发句在结尾：正常认领。
+  assert.equal(await run('。'.repeat(600) + '重启：需要验证'), 1);
+});
+
+test('processed.json keeps pending entries and caps growing sessions', () => {
+  const store = tempStore();
+  const sessions = {};
+  for (let index = 0; index < 600; index += 1) {
+    sessions['session-' + index] = { seq: index + 1, consumedAt: 1_000 + index };
+  }
+  sessions['session-pending'] = { seq: 1, pendingAt: 1 };
+  fs.writeFileSync(
+    path.join(store.dataDir, 'processed.json'),
+    JSON.stringify({ version: 1, sessions }),
+  );
+
+  store.markScanConsumed('session-new', 7);
+
+  const saved = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'processed.json'), 'utf8'));
+  const ids = Object.keys(saved.sessions);
+  assert.ok(ids.length <= 500, 'session count ' + ids.length);
+  assert.ok(ids.includes('session-new'));
+  assert.ok(ids.includes('session-pending'), 'pending entry must be kept');
+  assert.equal(saved.sessions['session-new'].seq, 7);
+});
+
 test('tailMessages returns the newest user and assistant messages', () => {
   const records = [
     userEvent('第一句'),

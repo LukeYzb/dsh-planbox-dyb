@@ -6,6 +6,8 @@
 import { MARKER_PATTERNS, isAutoPrompt, isInjectedSource, textOf } from './messages.js';
 import { keywordPatterns, snippetAround, summaryTitle, tailOf } from './summarize.js';
 
+export const ASSISTANT_MATCH_TAIL = 400;
+
 export const CONFIG_WORD_LIMIT = 120;
 const REGEX_TEST_TEXT_LIMIT = 400;
 
@@ -359,6 +361,10 @@ export function detectCandidate(summary, tail, turn, options) {
   }
 
   const assistantText = tail.turnAssistantText || tail.lastAssistantText || '';
+  // 只看回复结尾：触发句通常写在末尾；正文里引用规则不再被认领。
+  const assistantMatch = assistantText.length > ASSISTANT_MATCH_TAIL
+    ? assistantText.slice(-ASSISTANT_MATCH_TAIL)
+    : assistantText;
   const assistantAt = Number(tail.lastAssistantAt ?? 0);
   const assistantSince = Number(options.assistantSince ?? 0);
   if (
@@ -368,8 +374,8 @@ export function detectCandidate(summary, tail, turn, options) {
     // 只看「这条助手消息在最后一轮真实用户发言之后」即可。
     assistantAt >= assistantSince &&
     Number(tail.lastRealUserAt ?? 0) <= assistantAt &&
-    regexListMatches(assistantText, includes) &&
-    !regexListMatches(assistantText, excludes)
+    regexListMatches(assistantMatch, includes) &&
+    !regexListMatches(assistantMatch, excludes)
   ) {
     return {
       id: `scan:${sessionId}`,
