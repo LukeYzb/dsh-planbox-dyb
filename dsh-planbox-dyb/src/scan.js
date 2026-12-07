@@ -360,12 +360,24 @@ export function detectCandidate(summary, tail, turn, options) {
     };
   }
 
-  const assistantText = tail.turnAssistantText || tail.lastAssistantText || '';
+  const assistantHint =
+    options.hint &&
+    options.hint.sessionId === sessionId &&
+    typeof options.hint.text === 'string' &&
+    options.hint.text !== '' &&
+    Number(options.hint.at ?? 0) >= Number(tail.lastRealUserAt ?? 0)
+      ? options.hint
+      : null;
+  const assistantText =
+    assistantHint !== null
+      ? assistantHint.text
+      : tail.turnAssistantText || tail.lastAssistantText || '';
   // 只看回复结尾：触发句通常写在末尾；正文里引用规则不再被认领。
   const assistantMatch = assistantText.length > ASSISTANT_MATCH_TAIL
     ? assistantText.slice(-ASSISTANT_MATCH_TAIL)
     : assistantText;
-  const assistantAt = Number(tail.lastAssistantAt ?? 0);
+  const assistantAt =
+    assistantHint !== null ? Number(assistantHint.at ?? 0) : Number(tail.lastAssistantAt ?? 0);
   const assistantSince = Number(options.assistantSince ?? 0);
   if (
     assistantText !== '' &&

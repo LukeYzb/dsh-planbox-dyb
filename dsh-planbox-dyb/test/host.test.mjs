@@ -1160,6 +1160,29 @@ test('assistant trigger only counts near the end of the reply', async () => {
   assert.equal(await run('。'.repeat(600) + '重启：需要验证'), 1);
 });
 
+test('event-stream assistant hint covers lagging scan views', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'h1', updatedAt: 9_000, projections: { values: { title: '事件流兜底' } } },
+    ],
+    events: {
+      // events() 视图里还没有助手消息（落盘滞后）
+      h1: [userEvent('干活', { kind: 'user' }, 1_000)],
+    },
+  });
+  const store = tempStore();
+  // session/event 已经收到了助手消息：作为 hint 兜底
+  store.scanHint = { sessionId: 'h1', text: '重启：需要验证', at: 2_000 };
+  const scanned = await scanCandidates(ctx, store, {
+    refresh: true,
+    now: 10_000,
+    assistantSince: 0,
+  });
+  const items = scanned.items.filter((item) => item.source === 'scan');
+  assert.equal(items.length, 1);
+  assert.equal(items[0].sessionId, 'h1');
+});
+
 test('processed.json keeps pending entries and caps growing sessions', () => {
   const store = tempStore();
   const sessions = {};

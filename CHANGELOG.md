@@ -7,6 +7,9 @@
 
 ### 专家团评审修复（P0/P1）
 
+- 触发句判定改用事件流兜底：session/event 的 assistant/message 先记入 store.scanHint，扫描时优先使用，替代定时补检；
+- 移除回合结束后的 4s/12s 补检定时器。
+
 - 讨论误触发收窄：助手消息只匹配结尾 400 字，正文引用触发句不再被认领；
 - processed.json 上限 500 个会话（pending 项始终保留）；
 - 去掉 deadline-15s 预唤醒，避免抢焦点，只保留到点唤醒。

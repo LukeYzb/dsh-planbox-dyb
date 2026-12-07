@@ -214,4 +214,5 @@ icacls %USERPROFILE%\.dsh\planbox
 
 - 真实用户消息恰好在写桥后到达：会清桥并中止本次重启（用户优先），下一轮再触发；
 - 助手扫描只匹配**结尾 400 字**，回复正文里讨论触发句不会触发；
+- events() 落盘滞后时，用 session/event 收到的 assistant/message 文本兜底（store.scanHint），不依赖定时补检；
 - 预唤醒已移除（避免抢焦点）；到点仍会先唤醒再写桥。
