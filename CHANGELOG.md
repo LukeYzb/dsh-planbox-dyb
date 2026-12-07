@@ -10,6 +10,7 @@
 - 简化触发面：模型登记（planbox_defer）不再参与自动重启/自动续跑，自动链路只认系统扫描的「发现 / 中断」；验证类重启改由助手尾句「重启：需要」被扫描到即可。
 
 - M4 记账时机修正：投递成功先挂起（scan-pending），回合 completed 才记账；失败/中断放回可扫描。
+- 倒计时到点改为直接执行重启，不再重扫/重算预算，避免到点被 user-limit 或指纹漂移撤掉。
 - 启动时清理跨进程 scan-pending，避免旧回合永久隐藏任务。
 - Windows ACL 自动化断言：icacls 校验 Everyone / BUILTIN\\Users 无写权限。
 

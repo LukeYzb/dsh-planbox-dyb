@@ -2940,7 +2940,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
         restartBudgetUsed: true,
       });
       armRestartPrompt(ctx, store, fingerprint, safe, { ...options, items: safe });
-      scheduleRestartDeadline(ctx, store, { ...options, items: safe }, deadline);
+      scheduleRestartDeadline(ctx, store, { ...options, items: safe, fingerprint }, deadline);
       return { action: 'countdown', restartAt: deadline, seconds: Math.ceil(noticeMs / 1000) };
     }
     if (now < restartAt) {
@@ -3068,7 +3068,17 @@ function scheduleRestartDeadline(ctx, store, options, deadline) {
     restartDeadlineTimer = null;
     const state = readAutoRun(store);
     if (Number(state.restartAt ?? 0) !== Number(deadline)) return;
-    void autoRestartTick(ctx, store, { ...options, now: Date.now() }).catch(() => {});
+    // 到点直接执行：不再重扫/重算预算，避免到点被 user-limit 或指纹漂移撤掉。
+    const fingerprint =
+      typeof options.fingerprint === 'string' && options.fingerprint !== ''
+        ? options.fingerprint
+        : String(state.requestedFingerprint ?? '');
+    const items = Array.isArray(options.items)
+      ? options.items
+      : Array.isArray(state.restartItems)
+        ? state.restartItems
+        : [];
+    void performAutoRestart(ctx, store, state, { ...options, fingerprint, items }).catch(() => {});
   }, delay);
   restartDeadlineTimer.unref?.();
 }

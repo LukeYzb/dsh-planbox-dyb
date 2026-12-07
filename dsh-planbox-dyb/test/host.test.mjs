@@ -2833,6 +2833,31 @@ test('auto restart respects the attempt cap and silence window', async () => {
   assert.equal(silent.action, 'silence');
 });
 
+test('deadline timer performs the restart without re-running the budget gate', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [
+    { id: 'scan:dead', source: 'scan', sessionId: 'dead', updatedAt: 2, anchor: { seq: 1 } },
+  ];
+  const exits = [];
+  const armed = await autoRestartTick({}, store, {
+    now: 1_000_000,
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    noticeMs: 60,
+    exit: (code) => exits.push(code),
+    spawnRelaunch: () => true,
+  });
+  assert.equal(armed.action, 'countdown');
+  const armedState = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
+  assert.ok(Number(armedState.restartAt) > 0);
+
+  // 等过 deadline：不再依赖巡检重算，直接退出重启。
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  assert.deepEqual(exits, [0], '到点应直接执行内置 relaunch');
+});
+
 test('model queue items stay out of the automatic path', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
