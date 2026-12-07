@@ -1677,25 +1677,36 @@ test('turning auto-restart off keeps the scan cache', () => {
   assert.equal(store.config().autoResume, false);
 });
 
-test('restorePendingRestart reschedules, ticks or refunds', () => {
+test('restorePendingRestart only resumes the same boot and cancels stale ones', () => {
   const store = tempStore();
   const autoRun = path.join(store.dataDir, 'auto-run.json');
 
-  fs.writeFileSync(autoRun, JSON.stringify({ restartAt: 50_000 }), 'utf8');
+  fs.writeFileSync(autoRun, JSON.stringify({ restartAt: 50_000, restartBootId: PROCESS_BOOT_ID }), 'utf8');
   let scheduled = 0;
   assert.equal(
-    restorePendingRestart(store, { now: 10_000, scheduleDeadline: (at) => { scheduled = at; } }),
+    restorePendingRestart(store, { now: 10_000, bootId: PROCESS_BOOT_ID, scheduleDeadline: (at) => { scheduled = at; } }),
     'rescheduled',
   );
   assert.equal(scheduled, 50_000);
 
-  fs.writeFileSync(autoRun, JSON.stringify({ restartAt: 5_000 }), 'utf8');
+  fs.writeFileSync(autoRun, JSON.stringify({ restartAt: 5_000, restartBootId: PROCESS_BOOT_ID }), 'utf8');
   let ticks = 0;
   assert.equal(
-    restorePendingRestart(store, { now: 10_000, scheduleTick: () => { ticks += 1; } }),
+    restorePendingRestart(store, { now: 10_000, bootId: PROCESS_BOOT_ID, scheduleTick: () => { ticks += 1; } }),
     'expired',
   );
   assert.equal(ticks, 1);
+
+  fs.writeFileSync(autoRun, JSON.stringify({ restartAt: 50_000, restartBootId: 'old:1' }), 'utf8');
+  let staleScheduled = 0;
+  assert.equal(
+    restorePendingRestart(store, { now: 10_000, bootId: PROCESS_BOOT_ID, scheduleDeadline: (at) => { staleScheduled = at; } }),
+    'stale',
+  );
+  assert.equal(staleScheduled, 0, '跨进程不得重挂 timer');
+  const stale = JSON.parse(fs.readFileSync(autoRun, 'utf8'));
+  assert.equal(stale.restartAt, 0);
+  assert.ok(stale.canceledNotice?.message, '应留一条取消提示');
 
   fs.writeFileSync(autoRun, JSON.stringify({}), 'utf8');
   assert.equal(restorePendingRestart(store), 'idle');
