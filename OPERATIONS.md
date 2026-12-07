@@ -64,6 +64,9 @@
 
 重启路径：
 
+- 手动重启（macOS/Linux）：先起 `planbox-relaunch.mjs` 等旧进程，再 `kill -USR2 <pid>`；插件会先给待续会话发「重启中 / restarting」，再退出。Windows 无 POSIX 信号，手动重启不会发该提示。
+
+
 1. **守护模式（推荐）**：`scripts/planbox-supervise.sh web` 设置 `DSH_PLANBOX_SUPERVISOR=1`，插件退出码 75 → 脚本拉起；
 2. **内置重启器**：普通 `dsh web` 启动时，插件拉起 `scripts/planbox-relaunch.mjs`，等旧进程退出后按原 argv/cwd/env 重启，日志写入 `~/.dsh/planbox/relaunch.log`。
 
