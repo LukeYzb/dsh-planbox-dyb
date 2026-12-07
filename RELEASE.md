@@ -45,7 +45,7 @@
 - [x] 加 `keywords`：`dsh`, `dsh-plugin`, `deepseek-harness`, `plan`, `resume`
 - [x] 加 `engines`（Node ≥ 20）
 - [x] `files` 包含 `LICENSE` / `README.md`，不包含测试、临时文件
-- [x] `npm pack --dry-run` 检查 tarball 内容（0.9.0：23 个文件 / 约 1.41 MB；0.8.7：313.2 kB）
+- [x] `npm pack --dry-run` 检查 tarball 内容（0.9.0：35 个文件 / 约 1.52 MB；0.8.7：313.2 kB）
 
 ### 安装与运行
 
@@ -65,7 +65,7 @@
 
 ### 质量
 
-- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0：宿主 174 通过 + 2 跳过、客户端 43、生命周期 36 + 2，共 257；0.8.7：55 + 18；0.8.5 同为 55 + 18）
+- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0：宿主 176 通过 + 1 跳过、客户端 43、生命周期 37 + 2，共 259；0.8.7：55 + 18；0.8.5 同为 55 + 18）
 - [x] macOS 上 0.7.0 同样 41 + 11 全过（DSH 0.2.2-rc.5 / Node 24.19.0，`node --check` 通过）
 - [ ] CI（GitHub Actions 或等价）跑两套测试
 - [x] 至少一张面板截图或 GIF（用于 README 和社区目录验证；当前中文 6 张 + 英文 3 张，含「加入计划任务」、设置齿轮与撤回忽略）
@@ -79,7 +79,7 @@
 - [x] 0.9.0 自动继续：Windows 桌面端启动续跑已实测（证据见 `docs/evidence/2026-12-05-auto-resume/`）；关闭开关 UI 已在 Desktop 走查；空 profile 安装已在隔离 `DSH_HOME` 复验（`--dump-config` 含 `planbox-dyb`）
 - [ ] 系统提示注入可通过配置关闭（`injectPolicy` 已实现，暂无 UI 开关）
 - [x] 数据文件权限与隐私说明（OPERATIONS「安全与隐私」+「数据」；POSIX 目录 0700/文件 0600，Windows 依赖用户目录继承 ACL）
-- [x] 模型工具不暴露恢复入口：只注册 `planbox_defer` / `planbox_list`，`planbox_resume` 仅由侧栏 UI 调用
+- [x] 模型工具不暴露恢复入口：只注册只读的 `planbox_list`；`resume` / `defer` 仅由浏览器侧栏调用
 
 ## 0.8.3 Windows 验证记录（已发布）
 
@@ -129,15 +129,24 @@
 - 干净安装 `dsh-planbox-dyb@0.8.7` 成功，`screenshots.json` 与详情截图随包安装。
 
 ## 0.9.0 发布候选验证记录（未发布）
+## 0.9.0 已知问题（发布前记录）
+
+- 倒计时同时渲染在顶部 overlay 与面板内，出现两组「重启/取消」按钮（功能共用同一路由）；
+- 浅色主题未实机验证（DSH 当前显式深色）；
+- macOS 宿主未在当前 HEAD 复验；Linux / iOS 不作承诺；
+- 旧标签页关闭受浏览器 `window.close()` 限制，关不掉时显示「此标签页已失效」遮罩；
+- `relaunch.tail.log` 证据文件缺失（无法恢复）；
+- `package.json` 无 `prepack`，发布前必须手动跑 `npm test` 或 `build:client` 重建 `client.js`。
+
 
 - 功能：关键词模糊匹配与配置迁移、100 步持久化撤回栈、按会话持久化扫描缓存、`/locate` 跳转预检、缺失徽标、行内与详情元信息去重、重启后续识别；
 - 整合历史：0.9.0 曾由 `release/0.9.0` 合并 Windows 线与 `0.9.0-mac.1`–`.7`，现在统一收敛到 `main`；
-- Windows：宿主 174 通过 + 2 项 POSIX 测试跳过（共 176）、客户端 43 通过、生命周期 36 + 2 通过；`node --check` 通过；
+- Windows：宿主 175 通过 + 2 项 POSIX 测试跳过（共 177）、客户端 43 通过、生命周期 37 + 2 通过；`node --check` 通过；
 - Mac 网页端：用户确认 UI/功能通过；macOS 宿主未验证；
 - 专家评审：首轮 5 位专家 NO-GO；已修复 `/locate` 未知状态、撤回空步、恢复 missing id、缓存刷新、权限与截图缺口；最终候选仍待 Mac UI 和发布前 delta 复核；
 - Windows UI 走查通过（2026-12-04）：设置保存、单条/全部忽略撤回、撤回中提示、缺失徽标、无成功提示；
 - 安全收口：模型不暴露 `planbox_resume`；启动/迁移时 best-effort 收紧目录与文件权限；旧配置迁移到 `version: 2`；
-- tarball 0.9.0：23 个文件、约 1.41 MB；工作区临时目录干净 `npm install` 成功，版本 0.9.0 且 9 张截图资源存在；空 profile 安装已在隔离 `DSH_HOME` 复验（`--dump-config` 含 `planbox-dyb`）；
+- tarball 0.9.0：35 个文件、约 1.52 MB；工作区临时目录干净 `npm install` 成功，版本 0.9.0 且 9 张截图资源存在；空 profile 安装已在隔离 `DSH_HOME` 复验（`--dump-config` 含 `planbox-dyb`）；
 - 当前截图为 0.9.0 中文 6 张 + 英文 3 张示意图（含「加入计划任务」），仍不是真实 UI；市场发布时保留“示意图”标注。
 
 ### 2026-12-06 Windows Desktop 复验（受控重启）

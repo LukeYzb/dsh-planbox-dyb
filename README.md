@@ -111,7 +111,7 @@ https://github.com/LukeYzb/dsh-planbox-dyb.git
 
 ## English
 
-**PlanBox** is a DSH plugin that turns unfinished work from before a restart into reviewable plan tasks. It combines model registration, fallback scanning, and interrupted-turn detection; you review the details, fill a continuation suggestion, resume, or dismiss from the sidebar.
+**PlanBox** is a DSH plugin that turns unfinished work from before a restart into reviewable plan tasks. It combines keyword/assistant-tail scanning and interrupted-turn detection; you review the details, fill a continuation suggestion, resume, or dismiss from the sidebar.
 
 **Status:** `0.8.7` is published; `0.9.0` is the release candidate on `main` (not published).
 

@@ -327,6 +327,8 @@ export function detectCandidate(summary, tail, turn, options) {
       anchor: normalizeAnchor(options.anchor),
       updatedAt: Number(summary.updatedAt ?? options.now),
       running: false,
+      // 续跑 abnormal 项后也要按同一条用户消息结算，避免重新扫成 scan 项。
+      userSeq: Number(tail.lastRealUserSeq ?? 0) || 0,
       cwd: typeof summary.cwd === 'string' ? summary.cwd : undefined,
     };
   }

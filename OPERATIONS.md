@@ -104,7 +104,7 @@
 
 - 浏览器控制台：`[planbox-dyb] client v0.9.0`（应与 `package.json` 版本一致）；
 - 宿主日志：DSH 启动终端或启动器保存的 host 日志；
-- 工具：模型只能调用 `planbox_list` / `planbox_defer`；`planbox_resume` 不注册给模型，恢复只走侧栏 UI。
+- 工具：模型只能调用只读的 `planbox_list`；`planbox_resume` / `planbox_defer` 都不注册给模型，恢复与登记只走浏览器侧栏。
 
 常见问题：
 
@@ -144,7 +144,7 @@
 
 | 维度 | 状态 |
 |---|---|
-| macOS + Web/CLI | 已验证（当前 HEAD 测试 245 项） |
+| macOS + Web/CLI | 已验证（当前 HEAD 测试 259 项） |
 | Windows + Desktop | 代码路径已覆盖；**待 Windows 实机复验当前 HEAD** |
 | macOS Desktop | 未验证 |
 | Linux / iOS | 不在承诺内 |

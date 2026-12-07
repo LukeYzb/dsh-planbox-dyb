@@ -450,6 +450,29 @@ test('scan consumption only settles after a completed turn', async () => {
   assert.equal(store.scanPending().settle, undefined);
 });
 
+test('abnormal resume settles the scanned task instead of resurrecting it', async () => {
+  const now = 10_000;
+  const { ctx } = fakeHost({
+    sessions: [{ sessionId: 'abn', updatedAt: now, blank: false, running: false, projections: { values: { title: '中断会话' } } }],
+    events: {
+      abn: [turnStartEvent(), userEvent('先跑这个', { kind: 'user' }, now - 500)],
+    },
+  });
+  const store = tempStore();
+  const first = await scanCandidates(ctx, store, { refresh: true, now });
+  assert.equal(first.items.length, 1);
+  assert.equal(first.items[0].source, 'abnormal');
+  assert.ok(Number(first.items[0].userSeq) > 0, 'abnormal 项也要带用户消息 seq');
+
+  await resumeSelected(ctx, store, { ids: [first.items[0].id] });
+  assert.equal(store.scanPending().abn?.seq, Number(first.items[0].userSeq), '续跑后应挂起等待回合结算');
+  store.settleScanPending('abn', true);
+  assert.equal(store.scanConsumed().abn, Number(first.items[0].userSeq));
+
+  const second = await scanCandidates(ctx, store, { refresh: true, now: now + 1_000 });
+  assert.equal(second.items.some((item) => item.sessionId === 'abn'), false, '已结算的 abnormal 项不能再出现');
+});
+
 test('legacy dedupe files migrate into processed.json', () => {
   const base = tempStore();
   const dir = base.dataDir;
