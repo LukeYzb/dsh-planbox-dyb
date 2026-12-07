@@ -185,7 +185,7 @@
 - 测试：`npm test` **230 项**（宿主 151 通过 + 2 项 POSIX 跳过 / 客户端 42 / 生命周期 33 + 4），0 失败；`node --check` 通过；
 - 装机一致性：generation 的 index.js / client.js / scripts 与 HEAD 逐文件 sha256 相同；
 - 实机走查：1 分钟倒计时 → 取消压住该批（开关保持开）→ 立即重启生效；boot 续跑 `resumed=1`；
-- 模型登记任务开关：`autoRestartModelTasks=true` 时模型任务进入倒计时（实测 `countdown 60s`），关闭时返回 `manual-only`；
+- 模型登记任务已改为始终参与自动链路（旧开关 `autoRestartModelTasks` 已移除）；
 - 新增竞态用例：在飞 tick 被 boot 续跑抢先时返回 `already-handled`；批次已处理后点确认卡不再重启。
 
 ### 2026-12-06 自动重启交互收口

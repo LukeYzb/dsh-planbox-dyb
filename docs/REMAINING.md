@@ -34,7 +34,6 @@
 - [x] Windows 对最新代码复验（开关语义、正则关键词、倒计时定时器、取消文案）
 - [x] Windows `icacls` 记录数据目录权限（见 OPERATIONS 的 ACL 实测记录）
 - [x] 徽标 `aria-label` 带数量；overlay 轮询在关闭时降频（改为桥拾取 5 秒 + 隐藏时暂停）
-- [ ] `autoRestartModelTasks` 的 boot 续跑 + config 路由白名单补测试
 - [ ] `relaunch.tail.log` 证据缺失（无法恢复，仅保留说明）
 
 - [x] 倒计时跨进程问题：绑定 `restartBootId`，同进程重载恢复，新进程取消并提示。
