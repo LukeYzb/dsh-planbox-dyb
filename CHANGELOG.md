@@ -7,6 +7,8 @@
 
 ### 专家团评审修复（P0/P1）
 
+- scanHint 改为按会话存储，多会话并行时不会互相覆盖。
+
 - 触发句判定改用事件流兜底：session/event 的 assistant/message 先记入 store.scanHint，扫描时优先使用，替代定时补检；
 - 移除回合结束后的 4s/12s 补检定时器。
 

@@ -496,7 +496,6 @@ async function queueItemsWithDetails(ctx, store, options = {}) {
  * @returns {Promise<{ items: object[], scannedAt: number, scanError?: string }>} 扫描结果。
  */
 export async function scanCandidates(ctx, store, options = {}) {
-  const hint = options.hint ?? store.scanHint ?? null;
   const now = typeof options.now === 'number' ? options.now : Date.now();
   const keywordConfig = store.config();
   if (!options.refresh && store.scanCache) {
@@ -575,7 +574,7 @@ export async function scanCandidates(ctx, store, options = {}) {
             tailMessages(records),
             tailTurnState(records),
             {
-              hint,
+              hint: options.hint ?? store.scanHint?.[summary.sessionId] ?? null,
               dismissed,
               now,
               anchor: anchorOf(records),
@@ -3019,7 +3018,7 @@ export function apply(ctx) {
             // 用户继续对话：刷新本轮的一次性重启额度，并记下这一回合有真人发言。
             if (isRealUserMessage(event)) {
               realTurns.add(sessionId);
-              store.scanHint = null;
+              if (store.scanHint) delete store.scanHint[sessionId];
               if (cancelCountdownForActivity(store)) {
                 console.log('[planbox-dyb] 用户继续对话，撤掉倒计时');
               }
@@ -3034,7 +3033,10 @@ export function apply(ctx) {
             if (sessionId !== '' && realTurns.has(sessionId)) {
               const text = textOf(event.data?.message?.content ?? event.data?.content);
               if (text !== '' && !isAutoPrompt(text)) {
-                store.scanHint = { sessionId, text, at: Number(event.time) || Date.now() };
+                store.scanHint = {
+                  ...(store.scanHint ?? {}),
+                  [sessionId]: { sessionId, text, at: Number(event.time) || Date.now() },
+                };
               }
             }
             return;
