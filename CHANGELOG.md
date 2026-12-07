@@ -7,6 +7,9 @@
 
 ### 专家团评审修复（P0/P1）
 
+- M4 记账时机修正：投递成功先挂起（scan-pending），回合 completed 才记账；失败/中断放回可扫描。
+- Windows ACL 自动化断言：icacls 校验 Everyone / BUILTIN\\Users 无写权限。
+
 - S4：启动续跑每次写盘都基于最新持久状态，不再覆盖期间的用户操作。
 - S14：Desktop 判定去掉 `process.connected` 弱信号，避免 IPC wrapper 误判。
 - S15：`/restart` 在 30ms 延迟后重读状态，期间取消则不再执行。

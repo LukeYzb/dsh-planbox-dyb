@@ -804,6 +804,7 @@ export function createStore(options = {}) {
   const undoFile = path.join(dataDir, 'undo.json');
   const scanFile = path.join(dataDir, 'scan-cache.json');
   const scanConsumedFile = path.join(dataDir, 'scan-consumed.json');
+  const scanPendingFile = path.join(dataDir, 'scan-pending.json');
 
   const store = {
     dataDir,
@@ -1028,6 +1029,47 @@ export function createStore(options = {}) {
       if (Number(current[sessionId] ?? 0) >= next) return 0;
       writeJsonAtomic(scanConsumedFile, { ...current, [sessionId]: next });
       return next;
+    },
+
+    /** 会话 id -> 已投递但尚未确认完成的用户消息 seq。 */
+    scanPending() {
+      const value = readJson(scanPendingFile, {});
+      return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+    },
+
+    /**
+     * 续跑投递成功后先挂起：扫描时同样跳过，但不算已消费。
+     * 回合正常结束后由 settleScanPending 正式记账；失败/中断则放回可扫描。
+     * @param {string} sessionId - 会话 id。
+     * @param {number} seq - 命中的用户消息 seq。
+     * @returns {number} 挂起的 seq（0 表示未变）。
+     */
+    markScanPending(sessionId, seq) {
+      if (typeof sessionId !== 'string' || sessionId === '') return 0;
+      const next = Number(seq) || 0;
+      if (next <= 0) return 0;
+      const current = store.scanPending();
+      if (Number(current[sessionId] ?? 0) >= next) return 0;
+      writeJsonAtomic(scanPendingFile, { ...current, [sessionId]: next });
+      return next;
+    },
+
+    /**
+     * 结算挂起的 scan 记账。
+     * @param {string} sessionId - 会话 id。
+     * @param {boolean} completed - 回合是否正常结束。
+     * @returns {number} 结算的 seq（0 表示没有挂起项）。
+     */
+    settleScanPending(sessionId, completed) {
+      if (typeof sessionId !== 'string' || sessionId === '') return 0;
+      const pending = store.scanPending();
+      const seq = Number(pending[sessionId] ?? 0) || 0;
+      if (seq <= 0) return 0;
+      const next = { ...pending };
+      delete next[sessionId];
+      writeJsonAtomic(scanPendingFile, next);
+      if (completed) store.markScanConsumed(sessionId, seq);
+      return seq;
     },
 
     /** 忽略某个扫描结果，直到该会话再次更新。 */
@@ -1568,12 +1610,17 @@ export async function scanCandidates(ctx, store, options = {}) {
 
   const dismissedNow = store.dismissed();
   const consumedNow = typeof store.scanConsumed === 'function' ? store.scanConsumed() : {};
+  const pendingNow = typeof store.scanPending === 'function' ? store.scanPending() : {};
   const liveItems = items.filter((item) => {
     const ignoredAt = Number(dismissedNow[item.sessionId] ?? 0);
     if (ignoredAt > 0 && Number(item.updatedAt ?? 0) <= ignoredAt) return false;
-    // 已续跑过的同一句用户消息不再重复产出 scan 项。
+    // 已续跑或已投递等待完成的同一句用户消息不再重复产出 scan 项。
     if (item?.source === 'scan' && Number(item.userSeq ?? 0) > 0) {
-      return Number(item.userSeq) > Number(consumedNow[item.sessionId] ?? 0);
+      const settled = Math.max(
+        Number(consumedNow[item.sessionId] ?? 0),
+        Number(pendingNow[item.sessionId] ?? 0),
+      );
+      return Number(item.userSeq) > settled;
     }
     return true;
   });
@@ -1906,9 +1953,10 @@ export async function resumeSelected(ctx, store, options = {}) {
       // 已被用户或别的插件继续：直接消费掉，避免一直留在待续列表里反复触发重启。
       if (item.source === 'queue') queueIds.push(item.id);
       else dismissedSessions.push({ sessionId: item.sessionId, at: item.updatedAt });
-      // 记下已消费的用户消息 seq：同一句话不再被扫描重复产出。
+      // 投递成功只挂起：回合正常结束（turn/end completed）才正式记账；
+      // 失败/中断会放开，任务还能重新被扫出来。
       if (item.source === 'scan' && Number(item.userSeq ?? 0) > 0) {
-        store.markScanConsumed(item.sessionId, item.userSeq);
+        store.markScanPending(item.sessionId, item.userSeq);
       }
       doneIds.add(item.id);
       doneSessions.add(item.sessionId);
@@ -1941,9 +1989,10 @@ export async function resumeSelected(ctx, store, options = {}) {
       // 投递成功即消费记录：登记项删掉，扫描/异常项写忽略记录。不跟踪后续状态。
       if (item.source === 'queue') queueIds.push(item.id);
       else dismissedSessions.push({ sessionId: item.sessionId, at: item.updatedAt });
-      // 记下已消费的用户消息 seq：同一句话不再被扫描重复产出。
+      // 投递成功只挂起：回合正常结束（turn/end completed）才正式记账；
+      // 失败/中断会放开，任务还能重新被扫出来。
       if (item.source === 'scan' && Number(item.userSeq ?? 0) > 0) {
-        store.markScanConsumed(item.sessionId, item.userSeq);
+        store.markScanPending(item.sessionId, item.userSeq);
       }
       doneIds.add(item.id);
       doneSessions.add(item.sessionId);
@@ -4121,6 +4170,10 @@ export function apply(ctx) {
             return;
           }
           if (event?.type !== 'turn/end') return;
+          // 结算挂起的 scan 记账：正常结束才算已消费，失败/中断则放回可扫描。
+          if (sessionId !== '' && typeof store.settleScanPending === 'function') {
+            store.settleScanPending(sessionId, event?.data?.reason?.kind === 'completed');
+          }
           // 只在本回合有真实用户发言时巡检一次；插件续跑回合不触发，避免自我循环。
           if (sessionId === '' || realTurns.delete(sessionId)) quickTick.schedule();
         }),
