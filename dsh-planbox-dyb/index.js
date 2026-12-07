@@ -3785,7 +3785,9 @@ export function createToolDefinitions(ctx, store) {
       '不要只在回复里说“请重启后继续”。登记标题与续跑说明（做到哪、重启后做什么）；' +
       '尽量再填 nextSteps / filesTouched / verifyCommand 三项结构化快照——重启后模型靠它直接接上，' +
       '比一句通用提示更容易一次续跑成功。' +
-      '重启后侧栏“计划任务”会列出来，由用户审核后决定继续或忽略。',
+      '重启后侧栏“计划任务”会列出来，由用户审核后决定继续或忽略。 ' +
+      'Main path for plan tasks: before ending a turn, register work that needs a DSH restart to take effect, verify, or continue; ' +
+      'include a title, resume instructions, and the optional nextSteps / filesTouched / verifyCommand snapshot.',
     parameters: {
       type: 'object',
       additionalProperties: false,
