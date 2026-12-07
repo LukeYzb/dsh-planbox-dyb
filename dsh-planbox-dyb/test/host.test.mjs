@@ -2929,6 +2929,39 @@ test('deadline timer performs the restart without re-running the budget gate', a
   assert.deepEqual(exits, [0], '到点应直接执行内置 relaunch');
 });
 
+test('boot resumes carried restart items even when only model tasks are queued', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const sessionId = 'carry-boot';
+  fs.writeFileSync(
+    path.join(store.dataDir, 'auto-run.json'),
+    JSON.stringify({ restartItems: [{ sessionId, source: 'scan' }], bootId: 'old-boot' }),
+  );
+  const prompts = [];
+  const controller = {
+    prompt: async (request) => {
+      prompts.push(request);
+      return { ok: true };
+    },
+  };
+  const tick = await autoRestartTick(
+    { get: (name) => (name === 'sessionController' ? controller : undefined) },
+    store,
+    {
+      now: 10_000,
+      listed: { items: [{ sessionId, running: false, updatedAt: 1 }] },
+      pending: {
+        items: [{ id: 'queue:1', source: 'queue', origin: 'model', sessionId: 'm', updatedAt: 1 }],
+      },
+      resumable: [],
+      exit: () => {},
+    },
+  );
+  assert.equal(tick.action, 'boot-resume', '没有可扫项时也要走 boot 续跑');
+  assert.equal(tick.resumed, 1);
+  assert.equal(prompts.length, 1, '应给触发会话发续跑提示');
+});
+
 test('model queue items stay out of the automatic path', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
