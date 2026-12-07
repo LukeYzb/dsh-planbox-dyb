@@ -103,47 +103,6 @@
 				return undefined;
 			}, [auto?.bridgeReady, auto?.desktop]);
 
-			// 倒计时/等待桥期间播放静音音频：Chromium 通常不会冻结“可听”页面，
-			// 从而让隐藏/最小化窗口也能及时收到 SSE 或执行定时器。
-			React.useEffect(() => {
-				const active =
-					Number(auto?.restartAt ?? 0) > 0 ||
-					auto?.bridgeReady === true ||
-					auto?.pendingRestart === true;
-				if (!active) return undefined;
-				let ctx = null;
-				let osc = null;
-				try {
-					const AudioCtor = window.AudioContext || window.webkitAudioContext;
-					if (typeof AudioCtor === "function") {
-						ctx = new AudioCtor();
-						osc = ctx.createOscillator();
-						const gain = ctx.createGain();
-						// 极低增益：技术上在播放，实际听不到。
-						gain.gain.value = 0.0001;
-						osc.connect(gain);
-						gain.connect(ctx.destination);
-						osc.start();
-						void ctx.resume?.().catch(() => {});
-					}
-				} catch {
-					ctx = null;
-					osc = null;
-				}
-				return () => {
-					try {
-						osc?.stop();
-					} catch {
-						/* 已停止 */
-					}
-					try {
-						void ctx?.close?.();
-					} catch {
-						/* 已关闭 */
-					}
-				};
-			}, [auto?.restartAt, auto?.bridgeReady, auto?.pendingRestart]);
-
 			React.useEffect(() => {
 				if (restartAt <= 0) return undefined;
 				const timer = window.setInterval(() => setClock(Date.now()), 500);
