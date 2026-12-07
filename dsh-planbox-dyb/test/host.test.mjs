@@ -1381,7 +1381,7 @@ test('resumeSelected can resume an abnormal item by id', async () => {
   const result = await resumeSelected(ctx, store, { ids: ['abnormal:e2'] });
   assert.equal(result.resumed, 1);
   assert.equal(prompts.length, 1);
-  assert.equal(prompts[0].content[0].text, `继续${AUTO_MESSAGE_MARKER}`, '异常续跑也要带插件标记');
+  assert.equal(prompts[0].content[0].text, `继续 / continue${AUTO_MESSAGE_MARKER}`, '异常续跑也要带插件标记');
   assert.equal(isAutoPrompt(prompts[0].content[0].text), true);
 });
 
@@ -1629,9 +1629,9 @@ test('planbox_list lists model-registered tasks under 发现', async () => {
   assert.equal(value.count, 1);
 
   const text = list.output.render({}, value)[0].text;
-  assert.match(text, /【发现】/);
+  assert.match(text, /【发现 \/ Found】/);
   assert.match(text, /模型登记会话/);
-  assert.doesNotMatch(text, /【手动】/);
+  assert.doesNotMatch(text, /【手动 \/ Manual】/);
 });
 
 test('a turn ending triggers one immediate tick, coalescing bursty events', async () => {
