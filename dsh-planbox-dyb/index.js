@@ -2481,6 +2481,55 @@ async function waitForSessions(ctx, options = {}) {
  * @param {object} [options] - 测试注入（bootId / listed / pending / resume）。
  * @returns {Promise<object>} 执行结果。
  */
+/**
+ * 用重启前记录的 restartItems 给会话发续跑提示。
+ * 与 autoResumeOnBoot 分离：boot 早期服务可能未就绪，失败由巡检重试。
+ * @param {object} ctx - 宿主上下文。
+ * @param {ReturnType<typeof createStore>} store - 持久存储。
+ * @param {object|null} state - 当前状态；空则重新读取。
+ * @returns {Promise<number>} 成功投递的会话数。
+ */
+export async function resumeCarriedSessions(ctx, store, state = null) {
+  const current = state ?? readAutoRun(store);
+  const carried = Array.isArray(current.restartItems) ? current.restartItems : [];
+  if (carried.length === 0) return 0;
+  const controller = ctx.get?.('sessionController');
+  if (typeof controller?.prompt !== 'function') return 0;
+  let resumed = 0;
+  const failures = [];
+  for (const entry of carried) {
+    const sessionId = typeof entry?.sessionId === 'string' ? entry.sessionId : '';
+    if (sessionId === '') continue;
+    try {
+      await controller.prompt({
+        requestId: `planbox-resume-${Date.now()}-${sessionId}`,
+        sessionId,
+        mode: 'queue',
+        content: [
+          {
+            type: 'text',
+            text: markAutoMessage(
+              `${RESUME_PREFIX}DSH 已重启，请继续这个会话里未完成的任务。 / DSH has restarted; continue the unfinished task in this session.`,
+            ),
+          },
+        ],
+      });
+      resumed += 1;
+    } catch (error) {
+      failures.push(String(error?.message ?? error));
+    }
+  }
+  writeAutoRun(store, {
+    ...readAutoRun(store),
+    restartItems: [],
+    ...(resumed > 0
+      ? { status: 'done', resumed, ranAt: Date.now(), message: '' }
+      : { message: `续跑提示发送失败：${failures[0] ?? 'unknown'}` }),
+  });
+  if (failures.length > 0) console.warn('[planbox-dyb] 续跑提示失败：', failures.join('；'));
+  return resumed;
+}
+
 export async function autoResumeOnBoot(ctx, store, options = {}) {
   if (autoBootInFlight !== null) return autoBootInFlight;
   const run = autoResumeOnBootInner(ctx, store, options);
@@ -2546,50 +2595,9 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
       return { skipped: 'acknowledged' };
     }
     if (items.length === 0) {
-      // 重启前扫描到的任务（如助手尾句类）重启后可能不再复现：
-      // 用 restartItems 兜底续跑，保证「提示重启 → 重启后提示续跑」。
-      const carried = Array.isArray(state.restartItems) ? state.restartItems : [];
-      let resumedCarried = 0;
-      const controller = ctx.get?.('sessionController');
-      if (carried.length > 0 && typeof controller?.prompt === 'function') {
-        // prompt 用 queue 模式：会话仍标记运行中也能排队，不跳过。
-        for (const entry of carried) {
-          const sessionId = typeof entry?.sessionId === 'string' ? entry.sessionId : '';
-          if (sessionId === '') continue;
-          try {
-            await controller.prompt({
-              requestId: `planbox-resume-${Date.now()}-${sessionId}`,
-              sessionId,
-              mode: 'queue',
-              content: [
-                {
-                  type: 'text',
-                  text: markAutoMessage(
-                    `${RESUME_PREFIX}DSH 已重启，请继续这个会话里未完成的任务。 / DSH has restarted; continue the unfinished task in this session.`,
-                  ),
-                },
-              ],
-            });
-            resumedCarried += 1;
-          } catch {
-            /* 单个会话失败不拖累其余 */
-          }
-        }
-      }
-      if (resumedCarried > 0) {
-        writeAutoRun(store, {
-          ...freshState(),
-          bootId,
-          ranAt: Date.now(),
-          status: 'done',
-          resumed: resumedCarried,
-          failed: 0,
-          fingerprint: '',
-          pendingFingerprint: '',
-          attemptFingerprint: '',
-          restartItems: [],
-        });
-        return { resumed: resumedCarried, failed: 0, items: carried.length };
+      const carriedResumed = await resumeCarriedSessions(ctx, store, state);
+      if (carriedResumed > 0) {
+        return { resumed: carriedResumed, failed: 0, items: 0 };
       }
       writeAutoRun(store, {
         ...freshState(),
@@ -2883,6 +2891,11 @@ async function autoRestartTickInner(ctx, store, options = {}) {
   // 自动链路只处理扫描/中断项；手动与模型登记都留给面板审核。
   const items = allItems.filter((item) => autoEligible(item));
   if (items.length === 0) {
+    // 重启前记录的任务优先兜底：不依赖本次扫描能否复现。
+    const carriedResumed = await resumeCarriedSessions(ctx, store, state);
+    if (carriedResumed > 0) {
+      return { action: 'carried-resume', resumed: carriedResumed };
+    }
     // 启动后即使没有可扫项，也要走一次 boot 续跑：
     // 重启前捕获的任务（restartItems）靠这里兜底，否则永远发不出续跑提示。
     if (typeof state.bootId === 'string' && state.bootId !== '' && state.bootId !== PROCESS_BOOT_ID) {
