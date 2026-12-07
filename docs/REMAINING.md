@@ -37,7 +37,7 @@
 - [x] ~~允许重启授权词~~ 已由「开关 + 每轮用户发言最多一次」取代（最新设计）
 - [x] 倒计时绑定进程代际（`restartBootId`），新进程取消并提示
 - [x] 零宽标记容错（尾部空白/JSON 往返）
-- [x] 材料：mockup 设置页改正则 textarea，9 张截图重渲（`uiCommit 31f2f78`）
+- [x] 材料：mockup 设置页改正则 textarea，9 张截图重渲（`uiCommit ee18df8`）
 - [x] i18n：工具/API 文案双语，会话前缀改为中性的 `[PlanBox]`
 
 - [x] 正则错误本地化 + 客户端预检、徽标 aria-label、Desktop 桥拾取与 90 秒看门狗、S4/S14/S15
