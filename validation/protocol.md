@@ -26,6 +26,10 @@
 - 桌面端与网页端**顺序验证**；共享 profile/数据目录时不要同时跑两个宿主。
 - 停止条件：`state.json.stop=true`，或 `queue.json` 中本设备无 pending 任务且 `state.json.round` 已确认完成。
 
+## console-hm / 手机连接
+
+切换宿主前后按 `validation/console-hm.md`：确认旧 8899 释放、版本一致、固定端口、切换后健康检查。
+
 ## 启动
 
 macOS：

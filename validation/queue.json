@@ -95,6 +95,34 @@
         "重启器、旧标签页、设置、倒计时",
         "记录端口、数据目录、截图路径"
       ]
+    },
+    {
+      "id": "mac-r2-console-hm",
+      "device": "mac",
+      "mode": "desktop+web",
+      "kind": "manual",
+      "checklist": [
+        "切换前：记录 8899 持有 PID、console-hm 版本、token 哈希",
+        "停旧宿主并确认 8899 释放；两个 profile 版本一致（建议 0.8.2）",
+        "分别启动 Desktop 与 Web（顺序、隔离数据目录/端口）",
+        "每次启动后检查 8899 由新 PID 持有、console-hm 面板正常",
+        "手机重连测试；失败按 validation/console-hm.md 对照表记录",
+        "结果写入 validation/evidence/round-2/<device>.md"
+      ]
+    },
+    {
+      "id": "win-r2-console-hm",
+      "device": "win",
+      "mode": "desktop+web",
+      "kind": "manual",
+      "checklist": [
+        "切换前：记录 8899 持有 PID、console-hm 版本、token 哈希",
+        "停旧宿主并确认 8899 释放；两个 profile 版本一致（建议 0.8.2）",
+        "分别启动 Desktop 与 Web（顺序、隔离数据目录/端口）",
+        "每次启动后检查 8899 由新 PID 持有、console-hm 面板正常",
+        "手机重连测试；失败按 validation/console-hm.md 对照表记录",
+        "结果写入 validation/evidence/round-2/<device>.md"
+      ]
     }
   ]
 }
