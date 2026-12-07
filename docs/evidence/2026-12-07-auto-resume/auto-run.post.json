@@ -1,0 +1,40 @@
+{
+  "bootId": "33612:1796637755366",
+  "ranAt": 1796637778504,
+  "status": "done",
+  "fingerprint": "",
+  "restartAt": 0,
+  "requestedFingerprint": "",
+  "resumed": 0,
+  "failed": 1,
+  "pendingFingerprint": "",
+  "attempts": 1,
+  "lastFailure": {
+    "at": 1796637778504,
+    "fingerprint": "1-1luthxi",
+    "items": [
+      {
+        "id": "abnormal:session-dacac352-6129-4cea-b70d-8f88d3984670",
+        "error": "session \"session-dacac352-6129-4cea-b70d-8f88d3984670\" is already owned by an active write handle"
+      }
+    ]
+  },
+  "lastResumedAt": 1796636801822,
+  "ackFingerprint": "",
+  "restartBlocked": false,
+  "lastAutoAckAt": 1796636820586,
+  "autoRestarts": [
+    {
+      "at": 1796637739788,
+      "fingerprint": "1-1s1mu29",
+      "via": "builtin"
+    }
+  ],
+  "message": "",
+  "canceledNotice": null,
+  "restartBootId": "31196:1796636784437",
+  "desktopBridge": 0,
+  "restartItems": [],
+  "restartBudgetUsed": true,
+  "attemptFingerprint": ""
+}
