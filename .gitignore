@@ -19,3 +19,7 @@ Thumbs.db
 .release-keys/
 *.bak-*
 *.tgz
+
+# validation runner
+validation/.lock-*
+validation/evidence/**/artifacts/

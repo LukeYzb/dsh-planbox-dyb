@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "round": 1,
+  "baseCommit": "97986b3",
+  "status": "pending",
+  "stop": false,
+  "blockers": [
+    "B1 多实例租约/唤醒待双实例验证",
+    "B2 热重载残留监听",
+    "B4 macOS 宿主发布验证",
+    "B5 公开仓库历史 PII",
+    "B6 市场发布元数据"
+  ]
+}
