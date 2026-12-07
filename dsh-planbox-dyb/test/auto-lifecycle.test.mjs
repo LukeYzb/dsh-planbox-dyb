@@ -1018,7 +1018,7 @@ test('a confirmation card cannot restart after the batch was already handled', a
   assert.deepEqual(exits, [], '批次已处理时，点确认不能再重启');
 });
 
-test('model-registered tasks join the auto chain only when enabled', async () => {
+test('model-registered tasks join the auto chain', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
   store.add({ source: 'queue', origin: 'model', sessionId: 'm9', updatedAt: 1, anchor: { seq: 1 } });
@@ -1031,12 +1031,8 @@ test('model-registered tasks join the auto chain only when enabled', async () =>
     exit: () => {},
   };
 
-  const off = await autoRestartTick({}, store, base);
-  assert.equal(off.action, 'manual-only', '默认不把模型登记的任务算进自动链路');
-
-  store.saveConfig({ autoResume: true, autoRestartModelTasks: true });
-  const on = await autoRestartTick({}, store, base);
-  assert.equal(on.action, 'countdown', '打开开关后应按系统任务一样倒计时');
+  const tick = await autoRestartTick({}, store, base);
+  assert.equal(tick.action, 'countdown', '模型登记任务应按系统任务一样倒计时');
 });
 
 test('manual-only queue does not trigger an automatic restart', async () => {
@@ -1145,13 +1141,13 @@ test('boot auto-resume still resumes entries after the user kept chatting', asyn
     },
   });
 
-  // 模型登记的队列项不再自动续跑；只有扫描项参与自动链路。
-  assert.deepEqual(result, { resumed: 1, failed: 0, items: 1 });
-  assert.deepEqual([...resumedIds].sort(), ['scan:advanced'], '扫描项不因用户说话而取消');
+  // 模型登记与扫描项都参与自动链路；用户后续发言不会在 boot 阶段取消它们。
+  assert.deepEqual(result, { resumed: 2, failed: 0, items: 2 });
+  assert.deepEqual([...resumedIds].sort(), ['queue:q1', 'scan:advanced'], '两类任务都应续跑');
   const state = readAuto(store);
   assert.equal(state.status, 'done');
-  assert.equal(state.resumed, 1);
-  assert.equal(state.fingerprint, pendingFingerprint([advanced]));
+  assert.equal(state.resumed, 2);
+  assert.equal(state.fingerprint, pendingFingerprint([queueItem, advanced]));
 });
 
 test('boot auto-resume does not settle a batch just because the user replied', async () => {
@@ -1193,11 +1189,11 @@ test('boot auto-resume does not settle a batch just because the user replied', a
     }),
   });
 
-  assert.deepEqual(result, { resumed: 1, failed: 0, items: 1 });
+  assert.deepEqual(result, { resumed: 2, failed: 0, items: 2 });
   assert.equal(store.dismissed().s1, undefined, '不能因为用户说话就把扫描项写忽略');
   const state = readAuto(store);
   assert.equal(state.status, 'done');
-  assert.equal(state.fingerprint, pendingFingerprint([scanItem]));
+  assert.equal(state.fingerprint, pendingFingerprint([queueItem, scanItem]));
 });
 
 // ---------------------------------------------------------------------------

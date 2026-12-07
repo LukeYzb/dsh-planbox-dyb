@@ -224,8 +224,6 @@ test('config routes read, save and return defaults', async () => {
     autoResume: false,
     idleMinutes: 0,
     injectPolicy: true,
-    autoRestartModelTasks: false,
-    scanAssistant: true,
     keywords: [...DEFAULT_CONFIG.keywords],
     excludeKeywords: [...DEFAULT_CONFIG.excludeKeywords],
   });
@@ -2210,7 +2208,6 @@ test('auto config defaults, clamps and merges field by field', () => {
   const afterSwitch = store.saveConfig({ autoResume: false });
   assert.equal(afterSwitch.autoResume, false);
   assert.equal(afterSwitch.autoResume, false);
-  assert.equal(store.config().autoRestartModelTasks, false);
 });
 
 test('PROCESS_BOOT_ID stays stable across module reloads', async () => {
@@ -2784,7 +2781,7 @@ test('auto restart respects the attempt cap and silence window', async () => {
   assert.equal(silent.action, 'silence');
 });
 
-test('model queue items are left for manual review', async () => {
+test('model queue items join the automatic restart and boot resume', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
   store.add({ sessionId: 'q1', title: '模型登记', prompt: '继续', origin: 'model' });
@@ -2799,7 +2796,7 @@ test('model queue items are left for manual review', async () => {
     resumable: items,
     exit: (code) => exits.push(code),
   });
-  assert.equal(tick.action, 'manual-only', '模型登记任务不能触发自动重启');
+  assert.equal(tick.action, 'countdown', '模型登记任务应参与自动重启');
   assert.deepEqual(exits, []);
 
   let resumed = null;
@@ -2813,8 +2810,8 @@ test('model queue items are left for manual review', async () => {
       return { resumed: items.length, failed: 0, results: [] };
     },
   });
-  assert.deepEqual(boot, { resumed: 0, failed: 0, items: 0 }, '模型登记任务不能自动续跑');
-  assert.equal(resumed, null, '不能调用 resume');
+  assert.deepEqual(boot, { resumed: 1, failed: 0, items: 1 }, '模型登记任务应自动续跑');
+  assert.equal(resumed, true);
   assert.equal(store.queue().length, 1, '任务仍留在面板等待人工审核');
 });
 
@@ -4020,4 +4017,12 @@ test('assistant scan ignores the previous turn and only reads the last turn', as
   });
   const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now });
   assert.equal(scanned.items.length, 0, '上一轮助手消息不能触发');
+});
+
+test('clearing keyword lists means none, while missing fields use defaults', () => {
+  const cleared = normalizeConfig({ keywords: [], excludeKeywords: '' });
+  assert.deepEqual(cleared.keywords, []);
+  assert.deepEqual(cleared.excludeKeywords, []);
+  assert.deepEqual(normalizeConfig({}).keywords, [...DEFAULT_CONFIG.keywords]);
+  assert.deepEqual(normalizeConfig({}).excludeKeywords, [...DEFAULT_CONFIG.excludeKeywords]);
 });
