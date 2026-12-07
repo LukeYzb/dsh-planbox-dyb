@@ -2459,10 +2459,11 @@ export async function resumeCarriedSessions(ctx, store, state = null) {
     const sessionId = typeof entry?.sessionId === 'string' ? entry.sessionId : '';
     if (sessionId === '') continue;
     try {
-      await controller.prompt({
-        requestId: `planbox-resume-${Date.now()}-${sessionId}`,
-        sessionId,
-        mode: 'queue',
+      await controller.prompt(
+        {
+          requestId: `planbox-resume-${Date.now()}-${sessionId}`,
+          sessionId,
+          mode: 'queue',
         content: [
           {
             type: 'text',
@@ -2471,7 +2472,9 @@ export async function resumeCarriedSessions(ctx, store, state = null) {
             ),
           },
         ],
-      });
+        },
+        withTimeout(undefined, 15_000),
+      );
       resumed += 1;
     } catch (error) {
       failures.push(String(error?.message ?? error));
