@@ -1983,6 +1983,14 @@ function scheduleRestartDeadline(ctx, store, options, deadline) {
     void performAutoRestart(ctx, store, state, { ...options, fingerprint, items }).catch(() => {});
   }, delay);
   restartRuntime.deadlineTimer.unref?.();
+  // 到点前 15 秒先唤醒一次窗口：让渲染进程提前解冻，到点写桥后能被及时接住。
+  if (restartRuntime.prewakeTimer !== null) clearTimeout(restartRuntime.prewakeTimer);
+  const prewakeDelay = Math.max(0, Number(deadline) - Date.now() - 15_000);
+  restartRuntime.prewakeTimer = setTimeout(() => {
+    restartRuntime.prewakeTimer = null;
+    void wakeDesktopWindow().catch(() => {});
+  }, prewakeDelay + 50);
+  restartRuntime.prewakeTimer.unref?.();
 }
 
 /**
