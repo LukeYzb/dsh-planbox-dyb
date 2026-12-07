@@ -8,7 +8,7 @@ DSH 计划任务收件箱。
 
 **默认不会自动续跑，也不会在启动时发消息；面板标题右侧的「自动继续」开关打开后，才会在空闲时自动重启并在重启后续跑待续任务。**
 
-**平台**：宿主 Windows / macOS（0.9.0 两平台均已实机验证）；客户端为 DSH Web（Windows 桌面端 / Mac 浏览器）。Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。
+**平台**：宿主 Windows 桌面端；客户端为 DSH Web（Windows 桌面端 / Mac 浏览器）。macOS 宿主未做当前版本验证；Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。
 
 ## 安装
 
@@ -111,7 +111,7 @@ Tasks from the same session are grouped by turn, oldest to newest. Manual tasks,
 ### Notes
 
 - DSH Web only; no panel in headless mode.
-- Windows and macOS hosts are both device-verified for 0.9.0; the Mac Web client is verified by the user. Linux and iPadOS are not claimed as verified.
+- Windows desktop host is verified; the Mac Web client is verified by the user. macOS hosts are not verified for this version; Linux and iPadOS are not claimed as verified.
 - Automatic resume is off by default; turn on “Auto-continue” to enable idle auto-restart and post-restart resume. No task-completion tracking; review progress in the session.
 - Coexists with auto-resume plugins; sessions already resumed automatically are skipped before delivery.
 

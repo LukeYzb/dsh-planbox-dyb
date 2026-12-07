@@ -2,14 +2,14 @@
 
 ## 当前状态
 
-**npm latest 仍为 `0.8.7`；`0.9.0` 已合并进 `main`（发布候选，未发布）。Windows 与 macOS 实机验证均已完成（2026-12-06），发布动作待定。** 仓库只保留 `main` 一条长期分支；`0.9.0` 分支合并后已删除，历史在 `archive/*` tag。
+**npm latest 仍为 `0.8.7`；`0.9.0` 已合并进 `main`（发布候选，未发布）。Windows 桌面端自动继续实机验证完成；Mac 网页端由用户确认完成（2026-12-06）。** 仓库只保留 `main` 一条长期分支；`0.9.0` 分支合并后已删除，历史在 `archive/*` tag。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`（GitHub）、`keywords`、`engines` 已补齐；
 - registry 上 `latest = 0.8.7`，tarball 11 个文件、313.2 kB，含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json` / `market/index.json` / `screenshots.json` / `assets/screenshots/`；
 - 0.8.7 在 Windows 上测试 **55 + 18** 全过；0.8.6 发布版为 55 + 18；0.8.4 发布版为 52 + 18；0.8.3 发布版为 47 + 13；
 - 干净 Web profile 用 tarball 安装、`--dump-config`、宿主模块 import、卸载均验证通过；
 - 本机隔离 `DSH_HOME` 的空 profile 从 npm registry 安装 `0.8.7`，`--dump-config` 能看到 `planbox-dyb`，并确认截图资源随包安装；
-- 平台支持：宿主 Windows / macOS（0.9.0 两平台均已实机验证）；客户端 DSH Web（Windows 桌面端 / Mac 浏览器）。Linux 与 iOS/iPadOS 未实机验证，不作为承诺。
+- 平台支持：宿主 Windows 桌面端；客户端 DSH Web（Windows 桌面端 / Mac 浏览器）。macOS 宿主未做当前版本验证；Linux 与 iOS/iPadOS 未实机验证，不作为承诺。
 
 ## 剩余待办
 
@@ -29,7 +29,7 @@
 任何功能代码改动，发布前按顺序执行：
 
 1. **专家验收**：先让对应专家审查实现、边界和测试，不以“本机测试过了”替代；
-2. **Windows 本机验证**：跑 `node test/host.test.mjs`（当前 153 项，Windows 下 2 项 POSIX 权限测试跳过）和 `node test/client.test.mjs`（当前 42 项），以及 `test/auto-lifecycle*.test.mjs`（33 + 4 项）；
+2. **Windows 本机验证**：跑 `node test/host.test.mjs`（当前 177 项，Windows 下 2 项 POSIX 权限测试跳过）和 `node test/client.test.mjs`（当前 43 项），以及 `test/auto-lifecycle*.test.mjs`（36 + 2 项）；
 3. **提醒用户做 macOS 实机验证**：Windows 通过后明确提醒，不默认 macOS 已覆盖；
 4. macOS 验证结果记录到本文件；未完成前不发布正式版本。
 
@@ -59,13 +59,13 @@
 - [x] 重启 DSH 后侧栏入口、工具、系统提示都在（0.9.0 Windows，2026-12-04）
 - [x] 登记 / 异常中断 / 扫描 / 建议 / 中断恢复 / 全部忽略各走一次；设置保存、单条/全部忽略撤回、缺失徽标均已走查
 - [x] 0.9.0-mac.1 macOS：**已验证**（工具门禁、权限 0700/0600、面板/详情/回合定位/忽略）
-- [x] 0.9.0 macOS（设备验证）：机器侧已验证（工具门禁、数据目录 0700/0600、测试 253 项）；UI 走查由作者确认完成（2026-12-06）
+- [x] Mac 网页端：用户确认 UI/功能验证通过（2026-12-06；不要求 macOS 宿主测试）
 - [x] 卸载后配置树里的工具、入口、系统提示条目消失（`dsh plugin remove` 后 dump 为 0）
 - [x] 数据目录与卸载清理写入文档
 
 ### 质量
 
-- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0：宿主 172 + 客户端 43 + 生命周期 36 + 2，共 253；0.8.7：55 + 18；0.8.5 同为 55 + 18）
+- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0：宿主 175 通过 + 2 跳过、客户端 43、生命周期 36 + 2，共 258；0.8.7：55 + 18；0.8.5 同为 55 + 18）
 - [x] macOS 上 0.7.0 同样 41 + 11 全过（DSH 0.2.2-rc.5 / Node 24.19.0，`node --check` 通过）
 - [ ] CI（GitHub Actions 或等价）跑两套测试
 - [x] 至少一张面板截图或 GIF（用于 README 和社区目录验证；当前中文 6 张 + 英文 3 张，含「加入计划任务」、设置齿轮与撤回忽略）
@@ -132,8 +132,8 @@
 
 - 功能：关键词模糊匹配与配置迁移、100 步持久化撤回栈、按会话持久化扫描缓存、`/locate` 跳转预检、缺失徽标、行内与详情元信息去重、重启后续识别；
 - 整合历史：0.9.0 曾由 `release/0.9.0` 合并 Windows 线与 `0.9.0-mac.1`–`.7`，现在统一收敛到 `main`；
-- Windows：宿主 149 通过 + 2 项 POSIX 测试跳过、客户端 41 通过、生命周期 33 + 4 通过；`node --check` 通过；
-- macOS：253 项已跑通；UI 走查已确认（2026-12-06）；
+- Windows：宿主 175 通过 + 2 项 POSIX 测试跳过（共 177）、客户端 43 通过、生命周期 36 + 2 通过；`node --check` 通过；
+- Mac 网页端：用户确认 UI/功能通过；macOS 宿主未验证；
 - 专家评审：首轮 5 位专家 NO-GO；已修复 `/locate` 未知状态、撤回空步、恢复 missing id、缓存刷新、权限与截图缺口；最终候选仍待 Mac UI 和发布前 delta 复核；
 - Windows UI 走查通过（2026-12-04）：设置保存、单条/全部忽略撤回、撤回中提示、缺失徽标、无成功提示；
 - 安全收口：模型不暴露 `planbox_resume`；启动/迁移时 best-effort 收紧目录与文件权限；旧配置迁移到 `version: 2`；

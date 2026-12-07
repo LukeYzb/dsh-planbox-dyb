@@ -4,9 +4,9 @@
 
 DSH 插件：把“重启前没做完的活”变成可审核的计划任务。扫描会话最后一轮命中触发词 + 异常中断检测，用户在侧栏面板里查看详情、恢复或忽略。
 
-**状态：`0.8.7` 是 npm latest；`0.9.0` 是当前发布候选（Windows 与 macOS 实机验证已完成）。** 插件目录为 `dsh-planbox-dyb/`；最终从 `main` 打包发布。
+**状态：`0.8.7` 是 npm latest；`0.9.0` 是当前发布候选（Windows 桌面端已实机、Mac 网页端由用户确认）。** 插件目录为 `dsh-planbox-dyb/`；最终从 `main` 打包发布。
 
-**平台**：宿主 Windows / macOS（0.9.0 两平台均已实机验证）；客户端为 DSH Web（Windows 桌面端 / Mac 浏览器）。Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。
+**平台**：宿主 Windows 桌面端；客户端为 DSH Web（Windows 桌面端 / Mac 浏览器）。macOS 宿主未做当前版本验证；Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。
 
 ## 它做什么 / 不做什么
 
@@ -115,7 +115,7 @@ https://github.com/LukeYzb/dsh-planbox-dyb.git
 
 **Status:** `0.8.7` is published; `0.9.0` is the release candidate on `main` (not published).
 
-**Platform:** host on Windows and macOS (both device-verified for 0.9.0); client is DSH Web (Windows desktop / Mac browser). Linux and iOS/iPadOS are not claimed as verified platforms.
+**Platform:** host on Windows desktop; client is DSH Web (Windows desktop / Mac browser). macOS hosts are not verified for this version. Linux and iOS/iPadOS are not claimed as verified platforms.
 
 ### What it does / does not do
 
