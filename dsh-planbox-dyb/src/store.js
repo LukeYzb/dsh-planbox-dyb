@@ -154,6 +154,8 @@ export function createStore(options = {}) {
   const scanPendingFile = path.join(dataDir, 'scan-pending.json');
   const processedFile = path.join(dataDir, 'processed.json');
   const PROCESSED_VERSION = 1;
+  // 去重表上限：pending 项始终保留，其余按最后活动时间保留最近的若干条。
+  const PROCESSED_LIMIT = 500;
 
   /** 统一去重表：{ version, sessions: { sessionId: { seq, seqAt, consumedAt, pendingAt, dismissedAt } } } */
   const normalizeProcessed = (value) => {
@@ -176,6 +178,27 @@ export function createStore(options = {}) {
       const dismissedAt = Number(entry.dismissedAt) || 0;
       if (dismissedAt > 0) normalized.dismissedAt = dismissedAt;
       result[sessionId] = normalized;
+    }
+    const ids = Object.keys(result);
+    if (ids.length > PROCESSED_LIMIT) {
+      const score = (entry) =>
+        Math.max(
+          Number(entry.seqAt) || 0,
+          Number(entry.consumedAt) || 0,
+          Number(entry.pendingAt) || 0,
+          Number(entry.dismissedAt) || 0,
+        );
+      const keep = new Set(ids.filter((id) => Number(result[id].pendingAt) > 0));
+      const rest = ids
+        .filter((id) => !keep.has(id))
+        .sort((a, b) => score(result[b]) - score(result[a]));
+      for (const id of rest) {
+        if (keep.size >= PROCESSED_LIMIT) break;
+        keep.add(id);
+      }
+      for (const id of ids) {
+        if (!keep.has(id)) delete result[id];
+      }
     }
     return { version: PROCESSED_VERSION, sessions: result };
   };
