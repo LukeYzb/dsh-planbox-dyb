@@ -905,22 +905,7 @@ test('a registered task shows the tail of its prompt as the detail', async () =>
   assert.equal(tailOf('短任务', 180), '短任务');
 });
 
-test('planbox_defer tool records the acting session id', async () => {
-  const store = tempStore();
-  const { ctx } = fakeHost();
-  const tools = createToolDefinitions(ctx, store);
-  const defer = tools.find((tool) => tool.name === 'planbox_defer');
-  assert.ok(defer);
 
-  const value = await defer.execute(
-    { title: '重启后重建索引', prompt: '从索引 42 页继续' },
-    { agent: { id: 'session-xyz' } },
-  );
-  assert.equal(value.ok, true);
-  assert.equal(store.queue()[0].sessionId, 'session-xyz');
-  assert.equal(store.queue()[0].title, '重启后重建索引');
-  assert.equal(store.queue()[0].origin, 'model');
-});
 
 test('deferFromSession honours the turn anchor sent by the manual button', async () => {
   const { ctx } = fakeHost({
@@ -1038,11 +1023,12 @@ test('the defer route registers the current session for one click', async () => 
   assert.equal(bad.status, 400);
 });
 
-test('model tools expose registration and listing but not resume', () => {
+test('model tools expose listing only after registration was removed', () => {
   const { ctx } = fakeHost();
   const store = tempStore();
   const tools = createToolDefinitions(ctx, store);
-  assert.deepEqual(tools.map((tool) => tool.name), ['planbox_defer', 'planbox_list']);
+  assert.deepEqual(tools.map((tool) => tool.name), ['planbox_list']);
+  assert.equal(tools.some((tool) => tool.name === 'planbox_defer'), false);
   assert.equal(tools.some((tool) => tool.name === 'planbox_resume'), false);
 });
 
@@ -1977,21 +1963,16 @@ test('normalizeSnapshot trims, limits and returns null when empty', () => {
 test('planbox_defer stores the snapshot and the resume prompt carries it', async () => {
   const { ctx, prompts } = fakeHost();
   const store = tempStore();
-  const tools = createToolDefinitions(ctx, store);
-  const defer = tools.find((tool) => tool.name === 'planbox_defer');
-
-  const value = await defer.execute(
-    {
-      title: '结构化续跑',
-      prompt: '把 0.3.0 收尾',
-      nextSteps: ['补 client 样式', '重跑两套测试'],
-      filesTouched: ['dsh-planbox-dyb/client.js'],
-      verifyCommand: 'node test/host.test.mjs',
-      lastFailedCommand: 'node test/client.test.mjs',
-    },
-    { agent: { id: 's1' } },
-  );
-  assert.equal(value.ok, true);
+  const value = deferTask(store, {
+    sessionId: 's1',
+    title: '结构化续跑',
+    prompt: '把 0.3.0 收尾',
+    nextSteps: ['补 client 样式', '重跑两套测试'],
+    filesTouched: ['dsh-planbox-dyb/client.js'],
+    verifyCommand: 'node test/host.test.mjs',
+    lastFailedCommand: 'node test/client.test.mjs',
+    origin: 'manual',
+  });
   assert.equal(store.queue()[0].snapshot.nextSteps.length, 2);
 
   await resumeSelected(ctx, store, { ids: [value.id] });

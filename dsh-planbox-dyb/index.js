@@ -2,9 +2,9 @@
  * dsh-planbox-dyb — 宿主侧。
  *
  * 做三件事：
- *   1. 登记：模型在用户说“等重启后继续”时调用 planbox_defer，把任务写进持久队列；
- *   2. 检测：打开侧栏面板时冷扫描会话——找最后一条用户消息里写着“等重启后继续”的会话；
- *   3. 继续：一键把续跑提示投递给对应会话（冷会话会被重新唤醒并开始新一轮）。
+ *   1. 发现：扫描会话最后一轮（真实用户消息 + 助手消息），命中触发词即登记为待续任务；
+ *   2. 续跑：面板手动「继续」，或开关开启时倒计时自动重启后续跑；
+ *   3. 查看：模型可用 planbox_list 查看任务；登记与恢复都走侧栏 UI。
  *
  * 不依赖任何 DSH 内部包：只用 Node 内置模块，插件可以在没有 DSH 运行时时被直接 import 做单测。
  */
@@ -487,8 +487,8 @@ async function queueItemsWithDetails(ctx, store, options = {}) {
 /** 助手最后一条消息是否同时提到“重启”和“需要”（间隔内，排除反向说法）。 */
 
 /**
- * 兜底扫描：找“最后一条真实用户消息在说等重启后继续”的会话。
- * 主路径是模型调用 planbox_defer 主动登记，扫描只负责兜底；助手明确说“DSH 重启：需要”也自动收。
+ * 扫描会话最后一轮：真实用户消息与助手消息共用一套关键词，命中即收为待续任务。
+ * 这是自动发现的唯一入口；模型登记工具已移除，登记只剩面板手动入口。
  * @param {object} ctx - 宿主上下文（需要 sessionController）。
  * @param {ReturnType<typeof createStore>} store - 持久存储。
  * @param {{ refresh?: boolean, signal?: AbortSignal, now?: number }} [options] - 扫描选项。
@@ -2814,102 +2814,12 @@ function sessionIdOf(exec) {
 const OUTPUT_BASE = { type: 'object', additionalProperties: false };
 
 /**
- * 模型可调用的两个工具：登记与查看。恢复只走侧栏 UI。
+ * 模型可调用的工具只剩查看；登记与恢复都走侧栏 UI，自动发现靠扫描。
  * @param {object} ctx - 宿主上下文。
  * @param {ReturnType<typeof createStore>} store - 持久存储。
  * @returns {object[]} 工具定义。
  */
 export function createToolDefinitions(ctx, store) {
-  const deferTool = {
-    name: 'planbox_defer',
-    description:
-      '计划任务的主路径：凡是需要重启 DSH 才能生效、验证或继续的收尾，在结束本轮前调用本工具登记。' +
-      '不要只在回复里说“请重启后继续”。登记标题与续跑说明（做到哪、重启后做什么）；' +
-      '尽量再填 nextSteps / filesTouched / verifyCommand 三项结构化快照——重启后模型靠它直接接上，' +
-      '比一句通用提示更容易一次续跑成功。' +
-      '重启后侧栏“计划任务”会列出来，由用户审核后决定继续或忽略。 ' +
-      'Main path for plan tasks: before ending a turn, register work that needs a DSH restart to take effect, verify, or continue; ' +
-      'include a title, resume instructions, and the optional nextSteps / filesTouched / verifyCommand snapshot.',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      properties: {
-        title: { type: 'string', description: '任务名，用于面板显示（不超过 120 字） / Task title shown in the panel (≤120 chars)' },
-        prompt: { type: 'string', maxLength: 4000, description: '重启后给模型的续跑说明：上次进度、下一步（≤4000 字） / Resume instructions for the model: progress so far and next steps (≤4000 chars)' },
-        nextSteps: {
-          type: 'array',
-          items: { type: 'string' },
-          description: '重启后要做的下一步，按顺序，最多 12 条（例如「补 client.js 的样式」「重跑 host.test.mjs」） / Next steps after restart, in order (max 12)',
-        },
-        filesTouched: {
-          type: 'array',
-          items: { type: 'string' },
-          description: '这次改动涉及的仓库内相对路径，最多 20 个 / Repo-relative paths touched by this change (max 20)',
-        },
-        verifyCommand: {
-          type: 'string',
-          description: '改完后验证用的命令，例如 node test/host.test.mjs / Verification command, e.g. node test/host.test.mjs',
-        },
-        lastFailedCommand: {
-          type: 'string',
-          description: '上次失败的命令；没有就留空 / Last failed command, or empty',
-        },
-        note: { type: 'string', maxLength: 2000, description: '可选备注，仅内部参考（≤2000 字） / Optional note, internal use only (≤2000 chars)' },
-      },
-      required: ['title', 'prompt'],
-    },
-    output: {
-      schema: {
-        ...OUTPUT_BASE,
-        properties: {
-          ok: { type: 'boolean' },
-          id: { type: 'string' },
-          title: { type: 'string' },
-          pending: { type: 'integer' },
-        },
-        required: ['ok', 'id', 'title', 'pending'],
-      },
-      render(args, value) {
-        const steps = Array.isArray(args?.nextSteps) ? args.nextSteps.length : 0;
-        const extra = steps > 0 ? `，附带 ${steps} 条下一步快照` : '（未附结构化快照）';
-        return [
-          {
-            type: 'text',
-            text: `已登记计划任务「${value.title}」${extra}。重启后侧栏“计划任务”可查看建议并人工恢复（当前共 ${value.pending} 条）。`,
-          },
-        ];
-      },
-    },
-    async execute(args, exec) {
-      const sessionId = sessionIdOf(exec);
-      let anchor = null;
-      if (sessionId !== '') {
-        try {
-          const page = await ctx.sessionController.events(
-            { address: { kind: 'session', sessionId }, maxMessages: 30 },
-            withTimeout(undefined, 8_000),
-          );
-          anchor = anchorOf(page?.records);
-        } catch {
-          /* 读不到就不带锚点 */
-        }
-      }
-      const entry = deferTask(store, {
-        sessionId,
-        title: args?.title,
-        prompt: args?.prompt,
-        nextSteps: args?.nextSteps,
-        filesTouched: args?.filesTouched,
-        verifyCommand: args?.verifyCommand,
-        lastFailedCommand: args?.lastFailedCommand,
-        note: args?.note,
-        origin: 'model',
-        anchor,
-      });
-      return { ok: true, id: entry.id, title: entry.title, pending: store.queue().length };
-    },
-  };
-
   const listTool = {
     name: 'planbox_list',
     description: 'List plan tasks: manual, found, interrupted. / 列出计划任务：手动、发现、中断三类。',
@@ -3022,7 +2932,7 @@ export function createToolDefinitions(ctx, store) {
 
   // 只向模型暴露登记与查看；恢复必须由用户在侧栏面板审核后触发。
   // resumeSelected 仍由 /api/planbox/resume 使用，但不再注册模型工具。
-  return [deferTool, listTool];
+  return [listTool];
 }
 
 /**
@@ -3162,9 +3072,8 @@ export function apply(ctx) {
           interpolate: false,
           text:
             '计划任务约定：如果一项改动、验证或收尾必须重启 DSH 才能生效或继续，' +
-            '在结束本轮前调用 planbox_defer 登记（标题 + 续跑说明：做到哪、重启后做什么），' +
-            '并尽量填 nextSteps / filesTouched / verifyCommand，让重启后能直接接上；' +
-            '不要只在回复里让用户“重启后继续”。',
+            '在结束本轮前的回复里给出明确触发句（例如「重启：需要验证」或「重启后继续」），' +
+            '扫描会自动把它登记为待续任务并起倒计时；不要调用登记工具，也不要把触发句放在无关讨论里。',
         }),
       'planbox: policy',
     );
