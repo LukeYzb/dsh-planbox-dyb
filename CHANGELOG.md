@@ -113,6 +113,7 @@
 - 实机走查补齐：Add plan task、详情/建议/忽略撤回、开关确认、倒计时取消、失败确认、Tab/Esc；浅色主题待 DSH 外观设置验证。
 - 修复：设置页重复「返回」按钮、排除词 textarea 内容被裁切（真实 UI 走查发现）。
 - 优化默认纳入/排除正则：支持「重启：需要」「重启：需要验证」、`restart needed`/`needs a restart`，排除「重启不是必须的」「without restart」等；旧默认自动迁移。
+- 修复：abnormal 续跑挂起期间不再复活；挂起 TTL 改为可配（默认 120 分钟）；clipboard 失败回退 execCommand。
 - 修复：面板内倒计时只保留剩余时间，取消后广播 changed；加入计划任务按钮补 aria；新增 prepack 重建 client。
 - 变更：移除无 UI 的 `scanAssistant` / `autoRestartModelTasks` 开关（助手扫描始终开、模型任务始终参与）；关键词清空 = 一个都不要。
 - 变更：续跑提示/列表标签/工具参数补英文，中文/英文会话文本并列。
