@@ -4016,7 +4016,20 @@ export function apply(ctx) {
         'planbox: tick after turn end',
       );
     } catch (error) {
-      console.warn('[planbox-dyb] 当前宿主不支持 session/event，轮次结束的即时巡检退化为周期巡检：', error?.message ?? error);
+      console.warn(
+        '[planbox-dyb] 当前宿主不支持 session/event，退化为每 60 秒兜底巡检：',
+        error?.message ?? error,
+      );
+      // 旧宿主没有轮次事件：保留一个低频兜底，避免只剩启动/操作触发。
+      try {
+        ctx.effect(() => {
+          const timer = setInterval(() => quickTick.schedule(), 60_000);
+          timer.unref?.();
+          return () => clearInterval(timer);
+        }, 'planbox: legacy tick fallback');
+      } catch {
+        /* 极端宿主连 effect 都没有：放弃兜底 */
+      }
     }
   }
   // 市面上已有续跑类插件：检测到就停用自动继续，避免两边同时给同一会话发续跑提示。

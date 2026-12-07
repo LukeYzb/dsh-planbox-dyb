@@ -594,6 +594,8 @@ window.__ModuleLoader__.load({
 		// 自动重启后关闭旧标签页：新进程广播自己的 bootId，旧 bootId 的标签页自行退出。
 		const BOOT_CHANNEL = "dsh-planbox-dyb:boot";
 		let hostBootId = "";
+		/** 宿主是不是 Desktop：用于区分「桌面窗口」和「连到 Desktop 宿主的浏览器标签」。 */
+		let hostDesktopHint = false;
 		// 本页第一次看到的 bootId；之后若连到更新的进程，说明本页是重启前的旧标签页。
 		let initialBootId = "";
 		let bootChannel = null;
@@ -627,9 +629,15 @@ window.__ModuleLoader__.load({
 			return bridge === null;
 		}
 
-		/** 旧标签页尝试关闭；关不掉时给出全屏提示（中英双语，兼容两种界面语言）。 */
-		function retireStaleTab() {
-			const desktop = !shouldCloseStaleTab(desktopRestartBridge());
+		/**
+		 * 旧标签页尝试关闭；关不掉时给出全屏提示（中英双语，兼容两种界面语言）。
+		 * @param {boolean} [desktopHost] - 宿主是不是 Desktop。Desktop 宿主 + 普通浏览器标签时，
+		 *   浏览器里没有受控重启桥，但仍不能关闭用户标签，只提示切到桌面窗口。
+		 */
+		function retireStaleTab(desktopHost = hostDesktopHint) {
+			const hasBridge = desktopRestartBridge() !== null;
+			const browserOnDesktop = desktopHost && !hasBridge;
+			const desktop = desktopHost || !hasBridge;
 			if (!desktop) {
 				try {
 					window.close();
@@ -644,11 +652,17 @@ window.__ModuleLoader__.load({
 				overlay.style.cssText =
 					"position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;gap:6px;align-items:center;justify-content:center;background:rgba(0,0,0,.85);color:#fff;font:14px/1.6 system-ui,sans-serif;text-align:center;padding:24px;";
 				const zh = document.createElement("div");
-				zh.textContent = desktop ? "DSH 已重启，此窗口已失效。" : "DSH 已重启，此标签页已失效，请关闭。";
+				zh.textContent = browserOnDesktop
+					? "桌面端已重启，此页面已失效，请切回 DSH 窗口。"
+					: desktop
+						? "DSH 已重启，此窗口已失效。"
+						: "DSH 已重启，此标签页已失效，请关闭。";
 				const en = document.createElement("div");
-				en.textContent = desktop
-					? "DSH restarted — this window is stale."
-					: "DSH restarted — this tab is stale, please close it.";
+				en.textContent = browserOnDesktop
+					? "DSH restarted — this page is stale, switch back to the DSH window."
+					: desktop
+						? "DSH restarted — this window is stale."
+						: "DSH restarted — this tab is stale, please close it.";
 				en.style.cssText = "opacity:.72;font-size:12px;";
 				overlay.append(zh, en);
 				document.body.appendChild(overlay);
@@ -1873,6 +1887,7 @@ window.__ModuleLoader__.load({
 						const data = await request(`${API}/pending${refresh ? "?refresh=1" : ""}`);
 						if (seq !== loadSeq.current || muted.current) return;
 						setItems(Array.isArray(data.items) ? data.items : []);
+						hostDesktopHint = data.desktop === true;
 						setAuto({
 							autoResume: data.autoResume === true,
 				idleMinutes: Number.isFinite(Number(data.idleMinutes)) ? Number(data.idleMinutes) : 0,
@@ -2540,6 +2555,7 @@ window.__ModuleLoader__.load({
 						const data = await request(`${API}/state`);
 						if (!alive) return;
 						at = Number(data.restartAt) || 0;
+						hostDesktopHint = data.desktop === true;
 						setAuto({
 							autoResume: data.autoResume === true,
 							desktop: data.desktop === true,
