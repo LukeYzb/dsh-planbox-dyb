@@ -1172,7 +1172,7 @@ test('event-stream assistant hint covers lagging scan views', async () => {
   });
   const store = tempStore();
   // session/event 已经收到了助手消息：作为 hint 兜底
-  store.scanHint = { sessionId: 'h1', text: '重启：需要验证', at: 2_000 };
+  store.scanHint = { h1: { sessionId: 'h1', text: '重启：需要验证', at: 2_000 } };
   const scanned = await scanCandidates(ctx, store, {
     refresh: true,
     now: 10_000,
