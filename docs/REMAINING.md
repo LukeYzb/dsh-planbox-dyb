@@ -33,6 +33,8 @@
 - [ ] `autoRestartModelTasks` 的 boot 续跑 + config 路由白名单补测试
 - [ ] `relaunch.tail.log` 证据缺失（无法恢复，仅保留说明）
 
+- [x] 倒计时跨进程问题：绑定 `restartBootId`，同进程重载恢复，新进程取消并提示。
+
 ## 已知 i18n 残差
 
 - API 错误文本、模型工具描述仍为中文；

@@ -2831,6 +2831,8 @@ async function autoRestartTickInner(ctx, store, options = {}) {
         // 用刚重读的 latest：这次 await 期间启动续跑可能已写入 lastFailure/attempts，不能拿旧快照覆盖。
         ...latest,
         restartAt: deadline,
+        // 绑定当前进程代际：新进程不得恢复旧 deadline，避免重启后又自动重启。
+        restartBootId: bootId,
         requestedFingerprint: fingerprint,
         desktopBridge: 0,
         restartBlocked: false,
@@ -2930,7 +2932,29 @@ export function restorePendingRestart(store, hooks = {}) {
   const pending = readAutoRun(store);
   const at = Number(pending.restartAt ?? 0);
   const now = Number.isFinite(Number(hooks.now)) ? Number(hooks.now) : Date.now();
+  const bootId =
+    typeof hooks.bootId === 'string' && hooks.bootId !== '' ? hooks.bootId : PROCESS_BOOT_ID;
   if (at > 0) {
+    const storedBoot =
+      typeof pending.restartBootId === 'string' && pending.restartBootId !== ''
+        ? pending.restartBootId
+        : typeof pending.bootId === 'string'
+          ? pending.bootId
+          : '';
+    if (storedBoot !== bootId) {
+      // 跨进程的旧 deadline 一律作废：不挂 timer，避免双重启；留一条可见提示。
+      writeAutoRun(store, {
+        ...pending,
+        restartAt: 0,
+        requestedFingerprint: '',
+        restartItems: [],
+        canceledNotice: {
+          at: now,
+          message: '上次重启倒计时已随进程重启取消 / countdown canceled after process restart',
+        },
+      });
+      return 'stale';
+    }
     if (at > now) {
       hooks.scheduleDeadline?.(at);
       return 'rescheduled';
@@ -3407,7 +3431,16 @@ export function registerRoutes(ctx, store, connection) {
                 ? auto.lastFailure.items
                 : [],
             lastAuto:
-              Number(auto.ranAt ?? 0) > Number(auto.lastAutoAckAt ?? 0) &&
+              Number(auto.canceledNotice?.at ?? 0) > Number(auto.lastAutoAckAt ?? 0) &&
+              Number(auto.canceledNotice?.at ?? 0) >= Number(auto.ranAt ?? 0)
+                ? {
+                    at: Number(auto.canceledNotice.at),
+                    status: 'error',
+                    resumed: 0,
+                    failed: 0,
+                    message: String(auto.canceledNotice.message ?? ''),
+                  }
+                : Number(auto.ranAt ?? 0) > Number(auto.lastAutoAckAt ?? 0) &&
               autoNoticeVisible(auto)
                 ? {
                     at: Number(auto.ranAt),
@@ -3539,6 +3572,7 @@ export function registerRoutes(ctx, store, connection) {
               restartBlocked: false,
               // 旧提示可能来自已删除的限次逻辑，确认后一并清掉，避免下次误显示。
               message: '',
+              canceledNotice: null,
             });
             return json(200, { ok: true, autoFailures: [], lastAuto: null });
           }
