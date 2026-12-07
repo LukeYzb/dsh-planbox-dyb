@@ -26,6 +26,13 @@ export const PREVIOUS_DEFAULT_KEYWORDS = Object.freeze([
 /** 历史上出现过的默认关键词数组；命中任一整套才迁移，避免覆盖自定义。 */
 export const PREVIOUS_DEFAULT_KEYWORD_SETS = Object.freeze([
   Object.freeze([
+    '重启后?[^。；\n]{0,6}(?:继续|验证|复验|检查|测试|核对)',
+    '重启[：:]\\s*需要(?:\\s*(?:验证|继续|复验|检查|测试|核对)|[。.!！?？\\s]|$)',
+    '(?:(?:需要|必须|记得|别忘了)[^。；\n]{0,10}后(?:重启|重新启动))',
+    '(?:resume|continue) after restart',
+    '(?:(?:restart|relaunch)[^\n.]{0,20}(?:needed|required)|needs? (?:a )?restart)',
+  ]),
+  Object.freeze([
     '(?:重启后?.{0,8}(?:继续|验证|复验|检查|测试|核对)|必须.{0,10}后重启)',
     '(?:resume|continue) after restart',
   ]),

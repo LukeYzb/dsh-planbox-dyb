@@ -4215,6 +4215,27 @@ test('assistant scan ignores the previous turn and only reads the last turn', as
   assert.equal(scanned.items.length, 0, '上一轮助手消息不能触发');
 });
 
+test('restart: yes footer is a trigger', () => {
+  const keywords = DEFAULT_CONFIG.keywords;
+  assert.equal(regexListMatches('**重启**：是（装 643a1ed5e1ff）', keywords), true);
+  assert.equal(regexListMatches('重启：是', keywords), true);
+  assert.equal(regexListMatches('**重启**：否（未触发）', keywords), false);
+  assert.equal(regexListMatches('重启：是否有问题', keywords), false);
+});
+
+test('previous default keyword set migrates to include the yes trigger', () => {
+  const previous = [
+    '重启后?[^。；\n]{0,6}(?:继续|验证|复验|检查|测试|核对)',
+    '重启[：:]\\s*需要(?:\\s*(?:验证|继续|复验|检查|测试|核对)|[。.!！?？\\s]|$)',
+    '(?:(?:需要|必须|记得|别忘了)[^。；\n]{0,10}后(?:重启|重新启动))',
+    '(?:resume|continue) after restart',
+    '(?:(?:restart|relaunch)[^\n.]{0,20}(?:needed|required)|needs? (?:a )?restart)',
+  ];
+  const migrated = normalizeConfig({ keywords: previous }).keywords;
+  assert.equal(migrated.length, DEFAULT_CONFIG.keywords.length);
+  assert.ok(migrated.some((word) => word.includes('是')));
+});
+
 test('clearing keyword lists means none, while missing fields use defaults', () => {
   const cleared = normalizeConfig({ keywords: [], excludeKeywords: '' });
   assert.deepEqual(cleared.keywords, []);

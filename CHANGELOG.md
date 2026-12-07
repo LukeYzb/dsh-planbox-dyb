@@ -7,6 +7,8 @@
 
 ### 专家团评审修复（P0/P1）
 
+- 默认触发词新增「重启：是（…）」状态行（兼容 markdown ** 包裹）；上一版默认整组自动迁移，自定义词不受影响。
+
 - client.js 改为「分段源码 + 拼接产物」：src/client/01-helpers..04-banner-apply，`npm run build:client`（pretest 自动执行）生成单脚本 client.js；产物与原文件逐字节一致。
 
 - 拆出 src/restart.js：重启常量、restartRuntime、预算记录、确认卡撤销、桥看门狗、窗口恢复；PROCESS_BOOT_ID/bootStartedAt 迁入 store。
