@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "device": "win",
+  "round": 1,
+  "commit": "6ede5a8",
+  "platform": "win32/x64",
+  "hostname": "[host]",
+  "node": "v24.21.0",
+  "ranAt": "2026-12-07T16:26:07.602Z",
+  "tasks": [
+    {
+      "id": "win-r1-tests",
+      "kind": "automated",
+      "mode": "host",
+      "status": "passed",
+      "commands": [
+        {
+          "command": "npm test",
+          "code": 0,
+          "seconds": "4.3",
+          "output": "…x-dyb] tick {\"action\":\"no-restart-path\"}\n[planbox-dyb] tick {\"action\":\"no-restart-path\"}\n[planbox-dyb] tick {\"action\":\"no-exit\"}\n[planbox-dyb] tick {\"action\":\"countdown\",\"restartAt\":1796660827000,\"seconds\":60}\n✔ boot auto-resume runs once per bootId and again for a new boot (15.0045ms)\n✔ boot auto-resume skips disabled and conflicting setups without writing state (6.8953ms)\n✔ a boot with no sessions stays retryable for the same bootId (8.4819ms)\n✔ concurrent boot calls share one execution for the same bootId (6.7552ms)\n✔ boot auto-resume treats an empty pending list as done without resuming (6.9614ms)\n✔ idle restart requires resumable tasks and settles advanced siblings (8.2499ms)\n✔ idle restart honours the exact one-minute cooldown before listing sessions (9.4977ms)\n✔ the failure attempt cap blocks only a matching failed batch (15.624ms)\n✔ supervisor mode exits 75 without spawning while builtin mode spawns and exits 0 (8.4742ms)\n✔ restart announcements skip abnormal sessions (6.6984ms)\n✔ a restart announces 重启中 in the target session before exiting (5.7049ms)\n✔ auto restart uses a one-shot budget per user message (10.08ms)\n✔ legacy permission seqs migrate to a spent budget (3.8251ms)\n✔ a deadline tick still restarts after the budget was spent (7.3237ms)\n✔ the builtin path blocks when no relauncher is available and never queues a restart (6.3946ms)\n✔ an async relauncher that fails never exits the host (6.2436ms)\n✔ a missing appExit stops before the relauncher and writes no state (4.2113ms)\n✔ boot failures accumulate attempts and a later success resets the failure record (17.1644ms)\n✔ a thrown resume is recorded as an error and exposed through lastAuto (43.1852ms)\n✔ lastAuto success payload has the documented shape and auto-ack hides the banner (16.826ms)\n✔ the auto-ack route clears acknowledged failures and keeps the retry budget until the list is empty (20.0239ms)\n✔ anchor guard ignores assistant follow-ups but skips later user messages (0.8409ms)\n✔ anchor guard conservatively skips unreadable sessions but keeps readable siblings (0.3094ms)\n✔ boot early-return keeps the 30-minute restart budget (7.3149ms)\n✔ a stale desktop bridge rolls back its budget entry (8.5201ms)\n[planbox-dyb] tick {\"action\":\"already-handled\"}\n✔ a tick that was already in flight does not arm a countdown after boot resumed (26.114ms)\n[planbox-dyb] tick {\"action\":\"countdown\",\"restartAt\":10060000,\"seconds\":60}\n✔ a confirmation card cannot restart after the batch was already handled (42.1984ms)\n[planbox-dyb] tick {\"action\":\"manual-only\"}\n✔ model-registered tasks join the auto chain (3.8407ms)\n[planbox-dyb] tick {\"action\":\"manual-only\"}\n✔ manual-only queue does not trigger an automatic restart (3.5474ms)\n[planbox-dyb] tick {\"action\":\"manual-only\"}\n✔ a manually registered task without a source field is still excluded (3.8249ms)\n✔ boot auto-resume skips manual tasks (6.7084ms)\n✔ boot auto-resume still resumes entries after the user kept chatting (5.9829ms)\n✔ boot auto-resume does not settle a batch just because the user replied (5.5102ms)\n[planbox-dyb] tick {\"action\":\"countdown\",\"restartAt\":10060000,\"seconds\":60}\n[planbox-dyb] tick {\"action\":\"canceled-before-execute\",\"fingerprint\":\"1-1hbrp4o\"}\n✔ cancel during the in-flight restart wins over execution (65.8459ms)\n[planbox-dyb] tick {\"action\":\"restart-supervisor\",\"fingerprint\":\"1-ara98m\"}\n✔ a performed restart is recorded and old budget entries expire with the window (5.1577ms)\n✔ re-enabling and acknowledging reset the restart budget (6.2882ms)\n[planbox-dyb] tick {\"action\":\"boot-in-flight\"}\n✔ a tick never arms a countdown while the boot resume is still in flight (18.8423ms)\nℹ tests 37\nℹ suites 0\nℹ pass 37\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 451.9806\n✔ keyword input helpers split one regex per line (3.1072ms)\n✔ stale boot comparison uses process start time and ignores pid or malformed ids (0.4427ms)\nℹ tests 2\nℹ suites 0\nℹ pass 2\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 8.6146\n"
+        },
+        {
+          "command": "node --check index.js",
+          "code": 0,
+          "seconds": "0.1",
+          "output": ""
+        },
+        {
+          "command": "node --check client.js",
+          "code": 0,
+          "seconds": "0.1",
+          "output": ""
+        }
+      ]
+    },
+    {
+      "id": "win-r1-desktop",
+      "kind": "manual",
+      "mode": "desktop",
+      "status": "needs-human",
+      "checklist": [
+        "安装/升级 0.9.0 到 Desktop profile",
+        "面板/开关/倒计时/取消/桥/看门狗",
+        "双实例：旧实例只读、唤醒当前窗口",
+        "记录 ACL、bootId、instance.json"
+      ]
+    },
+    {
+      "id": "win-r1-web",
+      "kind": "manual",
+      "mode": "web",
+      "status": "needs-human",
+      "checklist": [
+        "独立端口/独立 DSH_PLANBOX_DIR 启动 Web",
+        "重启器/旧标签页/设置",
+        "记录端口、数据目录、日志"
+      ]
+    }
+  ]
+}
