@@ -172,3 +172,9 @@ icacls %USERPROFILE%\.dsh\planbox
 - 目录与文件都只继承「SYSTEM / Administrators / 本人」三条 ACE；
 - `chmod 0700/0600` 在 Windows 上是空操作，真实保护来自父目录 `%USERPROFILE%` 的 ACL 继承；
 - 若把 `DSH_PLANBOX_DIR` 指到 `C:\Users\Public` 等共享位置，ACL 会随之放宽，请自行加 `icacls /inheritance:r /grant:r`。
+
+## 桌面端重启的窗口限制
+
+- 页面不可见或系统睡眠时，Chromium 会节流定时器，顶部横幅的桥拾取可能延迟到窗口恢复可见；
+- 重启不会丢：桥在 90 秒内未被拾取时，看门狗会清桥、退还本轮额度并写一条错误提示；
+- 因此桌面端「到点自动重启」在窗口最小化/锁屏时可能延后，恢复可见后补执行。
