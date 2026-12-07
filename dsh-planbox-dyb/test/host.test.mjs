@@ -2985,6 +2985,15 @@ test('clearRestartWindow clears captured restart items', () => {
   const state = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
   assert.deepEqual(state.restartItems, []);
   assert.equal(state.restartAt, 0);
+
+  // 倒计时已被取消（restartAt=0）但 restartItems 残留时，也要清空。
+  fs.writeFileSync(
+    path.join(store.dataDir, 'auto-run.json'),
+    JSON.stringify({ restartAt: 0, requestedFingerprint: '', desktopBridge: 0, restartItems: [{ sessionId: 'b' }] }),
+  );
+  clearRestartWindow(store, { restartAt: 0, requestedFingerprint: '', desktopBridge: 0, restartItems: [{ sessionId: 'b' }] });
+  const cleared = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
+  assert.deepEqual(cleared.restartItems, [], '倒计时已取消时也要清空待续项');
 });
 
 test('model queue items stay out of the automatic path', async () => {
