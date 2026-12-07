@@ -2856,6 +2856,34 @@ async function autoRestartTickInner(ctx, store, options = {}) {
 let restartPrompt = null;
 /** 倒计时到点的宿主定时器；事件驱动模式下没有周期巡检，必须自己唤醒。 */
 let restartDeadlineTimer = null;
+/** 桌面桥看门狗：页面超过 90 秒没接住就清桥并退还额度，避免永久 pending。 */
+let bridgeWatchdogTimer = null;
+
+/**
+ * 给刚写的桌面桥挂一个看门狗。
+ * @param {object} store - 持久存储。
+ * @param {number} bridgeAt - 本次桥标记。
+ * @returns {void}
+ */
+function scheduleBridgeWatchdog(store, bridgeAt) {
+  if (bridgeWatchdogTimer !== null) clearTimeout(bridgeWatchdogTimer);
+  bridgeWatchdogTimer = setTimeout(() => {
+    bridgeWatchdogTimer = null;
+    const state = readAutoRun(store);
+    if (Number(state.desktopBridge ?? 0) !== Number(bridgeAt)) return;
+    writeAutoRun(store, {
+      ...state,
+      desktopBridge: 0,
+      // 这次重启没发生：退还额度，用户下一句话还能再试。
+      restartBudgetUsed: false,
+      status: 'error',
+      ranAt: Date.now(),
+      message: '桌面端没有接住重启请求（窗口可能被隐藏或定时器被节流），请手动重启一次。',
+    });
+    console.warn('[planbox-dyb] 桌面桥未被接住，已清掉标记并退还本轮额度');
+  }, 90_000);
+  bridgeWatchdogTimer.unref?.();
+}
 
 /**
  * 插件卸载/热重载时释放模块级定时器与挂起卡片，避免旧实例继续用旧 ctx 触发重启。
@@ -2865,6 +2893,10 @@ export function disposeAutoRestartState() {
   if (restartDeadlineTimer !== null) {
     clearTimeout(restartDeadlineTimer);
     restartDeadlineTimer = null;
+  }
+  if (bridgeWatchdogTimer !== null) {
+    clearTimeout(bridgeWatchdogTimer);
+    bridgeWatchdogTimer = null;
   }
   abortRestartPrompt();
 }
@@ -3055,14 +3087,17 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
   );
   // 桌面版：不 spawn、不 exit，只留下标记，等客户端（有 dshDesktop 桥）执行受控重启。
   if (desktopHostDetected()) {
+    const bridgeAt = Date.now();
     writeAutoRun(store, {
       ...state,
       restartAt: 0,
       requestedFingerprint: '',
-      desktopBridge: Date.now(),
+      desktopBridge: bridgeAt,
       restartBlocked: false,
       autoRestarts: pushAutoRestart(state, fingerprint, 'desktop'),
     });
+    // 看门狗：页面若没接住（窗口隐藏/定时器被节流/桥异常），不要永久停在 pending。
+    scheduleBridgeWatchdog(store, bridgeAt);
     return { action: 'desktop-bridge', fingerprint };
   }
   const supervisor = process.env.DSH_PLANBOX_SUPERVISOR === '1';
