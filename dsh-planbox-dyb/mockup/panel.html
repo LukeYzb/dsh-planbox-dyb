@@ -56,7 +56,8 @@
   .settings { padding: 12px; display: grid; gap: 12px; }
   .field { display: grid; gap: 5px; }
   .field label { font-size: 12px; font-weight: 600; }
-  .field input { width: 100%; padding: 8px 9px; border-radius: 8px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.04); color: #e8eaed; font: inherit; font-size: 12px; }
+  .field input, .field textarea { width: 100%; box-sizing: border-box; padding: 8px 9px; border-radius: 8px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.04); color: #e8eaed; font: inherit; font-size: 12px; line-height: 18px; resize: vertical; }
+  .field textarea { min-height: 64px; }
   .field .hint { font-size: 11px; color: #8b8f95; }
   .overlay { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.45); }
   .card { width: 320px; padding: 14px; border-radius: 12px; background: #1e1e1f; border: 1px solid rgba(255,255,255,.12); display: grid; gap: 8px; }
@@ -126,14 +127,16 @@ server/refund.ts
 
     <div class="settings hidden" id="settings">
       <div class="field">
-        <label data-i18n="kw">触发词</label>
-        <input value="" data-i18n="defaultKeywords" placeholder="默认：重启后继续、重启后复验" readonly />
-        <div class="hint" data-i18n="kwHint">用逗号或顿号分隔；留空使用默认触发词。匹配允许中间最多 10 个字。</div>
+        <label data-i18n="kw">纳入词</label>
+        <textarea rows="4" readonly data-value-zh="(?:重启后.{0,5}(?:继续|验证|复验|检查|测试|核对)|必须.{0,10}后重启)&#10;(?:resume|continue) after restart" data-value-en="(?:restart then (continue|verify|check|test))|(?:must restart after .{0,10})&#10;(?:resume|continue) after restart">(?:重启后.{0,5}(?:继续|验证|复验|检查|测试|核对)|必须.{0,10}后重启)
+(?:resume|continue) after restart</textarea>
+        <div class="hint" data-i18n="kwHint">每行一个正则；命中任一即登记「发现」；支持 . * ? (?:) 等语法。</div>
       </div>
       <div class="field">
         <label data-i18n="ex">排除词</label>
-        <input value="" data-i18n="defaultExclude" placeholder="默认：不排除" readonly />
-        <div class="hint" data-i18n="exHint">用逗号或顿号分隔；命中这些词的扫描结果不登记；手动/模型登记不受影响。</div>
+        <textarea rows="3" readonly data-value-zh="(?:不需要|不用|不必|无需|先别|(?&lt;![区分个特性能级类识告派])别)(?:重启|继续|验证|复验|检查|测试)&#10;(?:no need to|do not|don&#39;t|without)\s+(?:restart|resume|continue|verify)">(?:不需要|不用|不必|无需|先别|(?&lt;![区分个特性能级类识告派])别)(?:重启|继续|验证|复验|检查|测试)
+(?:no need to|do not|don&#39;t|without)\s+(?:restart|resume|continue|verify)</textarea>
+        <div class="hint" data-i18n="exHint">每行一个正则；命中任一则不登记；无效正则会被忽略并在保存时提示。</div>
       </div>
       <div class="foot" style="border-top:0;padding:0">
         <div class="right" style="margin-left:auto">
@@ -198,11 +201,11 @@ server/refund.ts
       confirmTitle: "Turn on auto-continue?",
       confirmText: "This wakes sessions and may incur model calls and cost. DSH restarts after 1 idle minute and then resumes pending tasks.",
       cancel: "Cancel", turnOn: "Turn on",
-      kw: "Trigger words", ex: "Exclude words",
-      defaultKeywords: "Default: restart then continue, restart then re-verify",
-      defaultExclude: "Default: none",
-      kwHint: "Separate with commas; leave empty for defaults. Up to 10 characters may sit between matched characters.",
-      exHint: "Separate with commas; matching scan results are skipped. Manual/model registrations are unaffected.",
+      kw: "Include words", ex: "Exclude words",
+      
+      
+      kwHint: "One regular expression per line; any match adds a “Found” task.",
+      exHint: "One regular expression per line; any match suppresses the task. Invalid patterns are ignored and reported on save.",
       back: "Back", reset: "Reset defaults", save: "Save",
       detail: "detail", tagFound2: "found"
     };
@@ -214,6 +217,9 @@ server/refund.ts
         if (dict[key] !== undefined && node.tagName === "INPUT") node.placeholder = dict[key];
       });
       document.title = "PlanBox";
+      document.querySelectorAll(`textarea[data-value-${lang}]`).forEach((node) => {
+        node.value = node.getAttribute(`data-value-${lang}`);
+      });
     }
     if (state === "overview") {
       // 默认：开关关、5 条任务

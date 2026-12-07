@@ -417,7 +417,8 @@ export function normalizeSnapshot(input = {}) {
 export function isAutoPrompt(text) {
   if (typeof text !== 'string') return false;
   // 程序判定只认不可见标记：前缀是给人看的，用户也可能原样引用，不能当成插件消息。
-  return text.endsWith(AUTO_MESSAGE_MARKER);
+  // 尾部空白/换行可能被宿主补齐；标记本身不是空白，trimEnd 后仍应在末尾。
+  return text.trimEnd().endsWith(AUTO_MESSAGE_MARKER);
 }
 
 function textOf(content) {
