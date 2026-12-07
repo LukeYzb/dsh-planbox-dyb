@@ -1072,6 +1072,18 @@ export function createStore(options = {}) {
       return seq;
     },
 
+    /**
+     * 启动时清空挂起记录：跨进程后旧回合不会再有 turn/end，
+     * 挂起记录会永久挡住该会话的 scan 项。
+     * @returns {number} 清掉的条数。
+     */
+    clearScanPending() {
+      const pending = store.scanPending();
+      const count = Object.keys(pending).length;
+      if (count > 0) writeJsonAtomic(scanPendingFile, {});
+      return count;
+    },
+
     /** 忽略某个扫描结果，直到该会话再次更新。 */
     dismiss(sessionId, at) {
       store.dismissMany([{ sessionId, at }]);
@@ -4134,6 +4146,12 @@ export function apply(ctx) {
   if (pendingBridge > 0) {
     scheduleBridgeWatchdog(store, pendingBridge);
     console.log('[planbox-dyb] 恢复桌面桥看门狗');
+  }
+  // 跨进程后旧的挂起回合不会再有 turn/end：清掉，避免任务被永久隐藏。
+  const clearedScanPending =
+    typeof store.clearScanPending === 'function' ? store.clearScanPending() : 0;
+  if (clearedScanPending > 0) {
+    console.log(`[planbox-dyb] 清理 ${clearedScanPending} 条跨进程挂起的 scan 记录`);
   }
   if (typeof ctx.on === 'function') {
     ctx.effect(
