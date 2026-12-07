@@ -14,7 +14,6 @@ window.__ModuleLoader__.load({
 
 		const NS = "planbox";
 		const API = "/api/planbox";
-		const POLL_MS = 15_000;
 		const CLIENT_VERSION = "0.9.0";
 
 		const FALLBACK = {
