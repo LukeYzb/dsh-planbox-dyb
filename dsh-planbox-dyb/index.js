@@ -1774,10 +1774,13 @@ async function autoRestartTickInner(ctx, store, options = {}) {
   // 自动链路只处理扫描/中断项；手动与模型登记都留给面板审核。
   const items = allItems.filter((item) => autoEligible(item));
   if (items.length === 0) {
-    // 重启前记录的任务优先兜底：不依赖本次扫描能否复现。
-    const carriedResumed = await resumeCarriedSessions(ctx, store, state);
-    if (carriedResumed > 0) {
-      return { action: 'carried-resume', resumed: carriedResumed };
+    // 只有跨进程（上一次 boot 遗留）才允许用 restartItems 兜底：
+    // 同进程内取消倒计时后，restartItems 可能还在，不能误发「已重启」提示。
+    if (typeof state.bootId === 'string' && state.bootId !== '' && state.bootId !== PROCESS_BOOT_ID) {
+      const carriedResumed = await resumeCarriedSessions(ctx, store, state);
+      if (carriedResumed > 0) {
+        return { action: 'carried-resume', resumed: carriedResumed };
+      }
     }
     // 启动后即使没有可扫项，也要走一次 boot 续跑：
     // 重启前捕获的任务（restartItems）靠这里兜底，否则永远发不出续跑提示。
@@ -2549,6 +2552,7 @@ export function registerRoutes(ctx, store, connection) {
               restartAt: 0,
               requestedFingerprint: '',
               desktopBridge: 0,
+              restartItems: [],
               ackFingerprint: armed !== '' ? armed : String(state.ackFingerprint ?? ''),
             });
             return json(200, { ok: true, action: 'cancel', autoResume: store.config().autoResume === true });
