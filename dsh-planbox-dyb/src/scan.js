@@ -13,15 +13,24 @@ const DEFAULT_ABNORMAL_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const DEFAULT_EXCLUDE_KEYWORDS = Object.freeze([
   '(?:不需要|不用|不必|无需|先别|(?<![区分个特性能级类识告派])别)(?:重启|继续|验证|复验|检查|测试)',
+  '(?:不需要|不用|不必|无需|先别|暂不|暂时不|先不)[^。；\n]{0,8}(?:重启|继续|验证|复验|检查|测试)',
+  '(?:重启|继续|验证)[^。；\n]{0,6}(?:不必要|不是必须|可以不做|不用做|不需要|无需)',
   '(?:no need to|do not|don\'t|without)\\s+(?:restart|resume|continue|verify)',
+  '(?:no|not|never)[^\n.]{0,20}(?:need|necessary)[^\n.]{0,20}(?:restart|relaunch)',
+  '(?:restart|relaunch)[^\n.]{0,20}(?:not needed|unnecessary)',
 ]);
 
 export const DEFAULT_KEYWORDS = Object.freeze([
-  // 「后」可选：同时覆盖「重启后继续」与「重启验证 / 重启检查」这类短说法。
-  '(?:重启后?.{0,8}(?:继续|验证|复验|检查|测试|核对)|必须.{0,10}后重启)',
+  // 中文动作词；限定在同一句内，避免跨句拼接。
+  '重启后?[^。；\n]{0,6}(?:继续|验证|复验|检查|测试|核对)',
+  // 状态行简写：「重启：需要」「重启：需要验证」。
+  '重启[：:]\\s*需要(?:\\s*(?:验证|继续|复验|检查|测试|核对)|[。.!！?？\\s]|$)',
+  // 「必须改完后重启 / 记得完成后重启」。
+  '(?:(?:需要|必须|记得|别忘了)[^。；\n]{0,10}后(?:重启|重新启动))',
   '(?:resume|continue) after restart',
+  // 英文常见说法：restart needed / restart required / needs a restart。
+  '(?:(?:restart|relaunch)[^\n.]{0,20}(?:needed|required)|needs? (?:a )?restart)',
 ]);
-
 
 export function isSafeRegexSource(source) {
   if (typeof source !== 'string') return false;

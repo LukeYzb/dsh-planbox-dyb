@@ -18,6 +18,16 @@ export const DEFAULT_CONFIG = Object.freeze({
   excludeKeywords: DEFAULT_EXCLUDE_KEYWORDS,
 });
 
+/** 上一版默认正则；只用于把旧默认值迁移到新默认值，不覆盖自定义。 */
+export const PREVIOUS_DEFAULT_KEYWORDS = Object.freeze([
+  '(?:重启后?.{0,8}(?:继续|验证|复验|检查|测试|核对)|必须.{0,10}后重启)',
+  '(?:resume|continue) after restart',
+]);
+export const PREVIOUS_DEFAULT_EXCLUDES = Object.freeze([
+  '(?:不需要|不用|不必|无需|先别|(?<![区分个特性能级类识告派])别)(?:重启|继续|验证|复验|检查|测试)',
+  '(?:no need to|do not|don\'t|without)\\s+(?:restart|resume|continue|verify)',
+]);
+
 const FUZZY_GAP = 5;
 
 export const CONFIG_LIMIT = 20;
@@ -68,19 +78,25 @@ export function normalizeConfig(input = {}) {
       .filter((word) => isSafeRegexSource(word))
       .slice(0, CONFIG_LIMIT);
   };
+  const sameList = (left, right) =>
+    left.length === right.length && left.every((entry, index) => entry === right[index]);
   const rawKeywords = splitWords(input?.keywords);
   const legacySet = new Set(LEGACY_DEFAULT_KEYWORDS.map((word) => word.toLowerCase()));
   const looksLegacyDefault =
     rawKeywords.length > 0 && rawKeywords.every((word) => legacySet.has(word.toLowerCase()));
+  const looksPreviousDefault = sameList(rawKeywords, PREVIOUS_DEFAULT_KEYWORDS);
   // 显式清空（[] 或空串）= 一个都不要；只有字段缺失时才用默认值。
-  const keywords = looksLegacyDefault
+  const keywords = looksLegacyDefault || looksPreviousDefault
     ? [...DEFAULT_KEYWORDS]
     : Object.hasOwn(input ?? {}, 'keywords')
       ? rawKeywords
       : [...DEFAULT_KEYWORDS];
-  const excludeKeywords = Object.hasOwn(input ?? {}, 'excludeKeywords')
-    ? splitWords(input?.excludeKeywords)
-    : [...DEFAULT_EXCLUDE_KEYWORDS];
+  const rawExcludes = splitWords(input?.excludeKeywords);
+  const excludeKeywords = !Object.hasOwn(input ?? {}, 'excludeKeywords')
+    ? [...DEFAULT_EXCLUDE_KEYWORDS]
+    : sameList(rawExcludes, PREVIOUS_DEFAULT_EXCLUDES)
+      ? [...DEFAULT_EXCLUDE_KEYWORDS]
+      : rawExcludes;
   return {
     autoResume,
     idleMinutes,

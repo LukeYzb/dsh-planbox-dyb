@@ -53,6 +53,8 @@ import {
   tailMessages,
   tailOf,
 } from '../index.js';
+import { PREVIOUS_DEFAULT_KEYWORDS, PREVIOUS_DEFAULT_EXCLUDES } from '../src/config.js';
+import { regexListMatches } from '../src/scan.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -4219,4 +4221,28 @@ test('clearing keyword lists means none, while missing fields use defaults', () 
   assert.deepEqual(cleared.excludeKeywords, []);
   assert.deepEqual(normalizeConfig({}).keywords, [...DEFAULT_CONFIG.keywords]);
   assert.deepEqual(normalizeConfig({}).excludeKeywords, [...DEFAULT_CONFIG.excludeKeywords]);
+});
+
+test('previous regex defaults migrate to the improved defaults', () => {
+  const migrated = normalizeConfig({
+    keywords: [...PREVIOUS_DEFAULT_KEYWORDS],
+    excludeKeywords: [...PREVIOUS_DEFAULT_EXCLUDES],
+  });
+  assert.deepEqual(migrated.keywords, [...DEFAULT_CONFIG.keywords]);
+  assert.deepEqual(migrated.excludeKeywords, [...DEFAULT_CONFIG.excludeKeywords]);
+  const custom = normalizeConfig({ keywords: ['自定义正则'], excludeKeywords: ['自定义排除'] });
+  assert.deepEqual(custom.keywords, ['自定义正则']);
+  assert.deepEqual(custom.excludeKeywords, ['自定义排除']);
+});
+
+test('regex defaults cover common restart wording and skip questions/negations', () => {
+  const hit = (text) =>
+    regexListMatches(text, DEFAULT_CONFIG.keywords) &&
+    !regexListMatches(text, DEFAULT_CONFIG.excludeKeywords);
+  for (const text of ['重启：需要', '重启：需要验证', '重启后验证', '重启验证', '必须改完后重启', 'restart needed', 'needs a restart', 'continue after restart']) {
+    assert.equal(hit(text), true, text);
+  }
+  for (const text of ['重启：需要多久', '不需要重启', '重启不是必须的', '暂时不用重启', 'restart not needed', 'without restart']) {
+    assert.equal(hit(text), false, text);
+  }
 });
