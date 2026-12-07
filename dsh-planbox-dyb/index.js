@@ -2532,6 +2532,55 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
       return { skipped: 'acknowledged' };
     }
     if (items.length === 0) {
+      // 重启前扫描到的任务（如助手尾句类）重启后可能不再复现：
+      // 用 restartItems 兜底续跑，保证「提示重启 → 重启后提示续跑」。
+      const carried = Array.isArray(state.restartItems) ? state.restartItems : [];
+      let resumedCarried = 0;
+      const controller = ctx.get?.('sessionController');
+      if (carried.length > 0 && typeof controller?.prompt === 'function') {
+        const running = new Set(
+          (Array.isArray(listed?.items) ? listed.items : [])
+            .filter((entry) => entry?.running === true)
+            .map((entry) => entry.sessionId),
+        );
+        for (const entry of carried) {
+          const sessionId = typeof entry?.sessionId === 'string' ? entry.sessionId : '';
+          if (sessionId === '' || running.has(sessionId)) continue;
+          try {
+            await controller.prompt({
+              requestId: `planbox-resume-${Date.now()}-${sessionId}`,
+              sessionId,
+              mode: 'queue',
+              content: [
+                {
+                  type: 'text',
+                  text: markAutoMessage(
+                    `${RESUME_PREFIX}DSH 已重启，请继续这个会话里未完成的任务。 / DSH has restarted; continue the unfinished task in this session.`,
+                  ),
+                },
+              ],
+            });
+            resumedCarried += 1;
+          } catch {
+            /* 单个会话失败不拖累其余 */
+          }
+        }
+      }
+      if (resumedCarried > 0) {
+        writeAutoRun(store, {
+          ...freshState(),
+          bootId,
+          ranAt: Date.now(),
+          status: 'done',
+          resumed: resumedCarried,
+          failed: 0,
+          fingerprint: '',
+          pendingFingerprint: '',
+          attemptFingerprint: '',
+          restartItems: [],
+        });
+        return { resumed: resumedCarried, failed: 0, items: carried.length };
+      }
       writeAutoRun(store, {
         ...freshState(),
         bootId,
