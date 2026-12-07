@@ -72,10 +72,10 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 
 | 分支 | 用途 | 当前版本 |
 |---|---|---|
-| `main` | **唯一长期分支**：开发、Windows/macOS 验证与发布都在这条线上 | 0.9.0 候选 |
+| `main` | **唯一长期分支**：开发、Windows 桌面端 + Mac 网页端验证与发布都在这条线上 | 0.9.0 候选 |
 
 - 功能改动走短命分支（如 `feat/<主题>`），测试通过后合回 `main`；
-- Windows 与 macOS 实机验证都直接在 `main` 上做，结果记录到 `RELEASE.md`；
+- Windows 桌面端与 Mac 网页端的验证都直接在 `main` 上做，结果记录到 `RELEASE.md`；
 - 发布时从 `main` 打 `vX.Y.Z` tag；
 - 已删除的历史分支（`snbc_win`、`mac`、`release/0.9.0`、`publish`）保留在 `archive/*` 标签中。
 
