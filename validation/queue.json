@@ -1,63 +1,99 @@
 {
   "version": 1,
-  "round": 1,
+  "round": 2,
   "tasks": [
     {
-      "id": "mac-r1-tests",
+      "id": "mac-r2-tests",
       "device": "mac",
       "mode": "host",
       "kind": "automated",
       "cwd": "dsh-planbox-dyb",
       "commands": [
-        ["npm", "test"],
-        ["node", "--check", "index.js"],
-        ["node", "--check", "client.js"]
+        [
+          "npm",
+          "test"
+        ],
+        [
+          "node",
+          "--check",
+          "index.js"
+        ],
+        [
+          "node",
+          "--check",
+          "client.js"
+        ]
       ]
     },
     {
-      "id": "mac-r1-ui",
+      "id": "mac-r2-desktop-ui",
       "device": "mac",
-      "mode": "web+desktop",
+      "mode": "desktop",
       "kind": "manual",
       "checklist": [
-        "Web：面板/设置/倒计时/旧标签页",
-        "Desktop：面板/桥/看门狗/旧窗口",
-        "记录 DSH 版本、commit、PID、截图路径"
+        "当前 DSH Desktop（profile link 到仓库）确认插件版本与 HEAD 一致",
+        "面板开关/关键词设置/倒计时取消",
+        "Desktop bridge/看门狗：记录 bridgeReady/desktopBridge/日志",
+        "旧窗口退役；instance.json 与 auto-run.bootId 一致",
+        "记录 PID、bootId、截图路径"
       ]
     },
     {
-      "id": "win-r1-tests",
+      "id": "mac-r2-web-ui",
+      "device": "mac",
+      "mode": "web",
+      "kind": "manual",
+      "checklist": [
+        "浏览器打开当前 Desktop 的 Web 端点（64429）验证 Web 客户端",
+        "如需 CLI Web：独立端口 + 独立 DSH_PLANBOX_DIR 启动，不共享当前数据目录",
+        "旧标签页关闭/遮罩、设置、倒计时取消",
+        "记录 URL、端口、数据目录、截图路径"
+      ]
+    },
+    {
+      "id": "win-r2-tests",
       "device": "win",
       "mode": "host",
       "kind": "automated",
       "cwd": "dsh-planbox-dyb",
       "commands": [
-        ["npm", "test"],
-        ["node", "--check", "index.js"],
-        ["node", "--check", "client.js"]
+        [
+          "npm",
+          "test"
+        ],
+        [
+          "node",
+          "--check",
+          "index.js"
+        ],
+        [
+          "node",
+          "--check",
+          "client.js"
+        ]
       ]
     },
     {
-      "id": "win-r1-desktop",
+      "id": "win-r2-desktop-ui",
       "device": "win",
       "mode": "desktop",
       "kind": "manual",
       "checklist": [
-        "安装/升级 0.9.0 到 Desktop profile",
-        "面板/开关/倒计时/取消/桥/看门狗",
-        "双实例：旧实例只读、唤醒当前窗口",
-        "记录 ACL、bootId、instance.json"
+        "面板开关/关键词设置逐项点按",
+        "双实例：保留旧实例，触发倒计时，确认旧实例只读、唤醒当前窗口",
+        "旧标签页/旧窗口、instance.json、bootId",
+        "记录 ACL、generation、PID、日志"
       ]
     },
     {
-      "id": "win-r1-web",
+      "id": "win-r2-web-ui",
       "device": "win",
       "mode": "web",
       "kind": "manual",
       "checklist": [
-        "独立端口/独立 DSH_PLANBOX_DIR 启动 Web",
-        "重启器/旧标签页/设置",
-        "记录端口、数据目录、日志"
+        "独立端口 + 独立 DSH_PLANBOX_DIR 启动 Web",
+        "重启器、旧标签页、设置、倒计时",
+        "记录端口、数据目录、截图路径"
       ]
     }
   ]
