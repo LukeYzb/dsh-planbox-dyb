@@ -2,11 +2,11 @@
   "version": 1,
   "device": "win",
   "round": 2,
-  "commit": "ab918ea",
+  "commit": "02f273b",
   "platform": "win32/x64",
   "hostname": "[host]",
-  "node": "v24.15.0",
-  "ranAt": "2026-12-07T18:57:57.700Z",
+  "node": "v24.21.0",
+  "ranAt": "2026-12-07T19:14:47.402Z",
   "tasks": [
     {
       "id": "win-r1-tests",
@@ -118,6 +118,39 @@
         "每次启动后检查 8899 由新 PID 持有、console-hm 面板正常",
         "手机重连测试；失败按 validation/console-hm.md 对照表记录",
         "结果写入 validation/evidence/round-2/<device>.md"
+      ]
+    },
+    {
+      "id": "win-r2-console-align",
+      "kind": "manual",
+      "mode": "desktop+web",
+      "status": "needs-human",
+      "checklist": [
+        "Desktop 0.7.8 / Web 0.8.0 对齐到 0.8.2",
+        "切换前后记录 8899 PID、token 哈希、隧道状态",
+        "手机重连实测"
+      ]
+    },
+    {
+      "id": "win-r2-b1-old-readonly",
+      "kind": "manual",
+      "mode": "desktop",
+      "status": "needs-human",
+      "checklist": [
+        "保留旧实例不关，触发一次 tick/状态事件",
+        "捕获取 action=not-owner 或 writeAutoRun 拒绝的日志证据",
+        "确认旧实例不写 bridge/续跑"
+      ]
+    },
+    {
+      "id": "win-r2-b2-hot-reload",
+      "kind": "manual",
+      "mode": "desktop",
+      "status": "needs-human",
+      "checklist": [
+        "不重启进程，连续两次 install_bundle",
+        "检查日志是否出现两套监听/重复巡检",
+        "记录旧日志文案是否残留"
       ]
     }
   ]
