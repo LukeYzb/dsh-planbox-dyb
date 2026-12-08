@@ -6,7 +6,7 @@
   "stop": false,
   "blockers": [
     "console-hm 版本对齐与手机重连",
-    "发布门 B4/B5/B6 待市场提交前关闭",
+    "发布门 B5/B6 待市场提交前关闭",
     "B2 runtime guard 待真实 install_bundle 热重载实测"
   ],
   "baselineCommit": "499ee76",
@@ -16,6 +16,7 @@
     "B2 热重载：win 两轮 install_bundle 未复现残留监听",
     "B1 多实例：DSH 干净重启不留旧实例；代码 not-owner + 单测 + 租约一致，按证据关闭，真实旧代际日志受限",
     "双宿主 DSH_HOME 隔离：mac 临时 DSH_HOME + profile 配置 + node_modules 软链已验证",
-    "mac Desktop 受控重启：idle retry + wake + bridge + 续跑通过"
+    "mac Desktop 受控重启：idle retry + wake + bridge + 续跑通过",
+    "B4 macOS 宿主验证：npm test 267 + 最小化/唤醒/重启/续跑通过"
   ]
 }
