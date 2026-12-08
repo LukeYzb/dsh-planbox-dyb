@@ -94,3 +94,10 @@ schtasks /Create /TN "DSH PlanBox Validation Runner" /TR "powershell.exe -NoProf
 - 如果 planbox 开发需要重启 DSH，但必须等用户先发消息才能继续或触发：由 **TRAE 宝** 在会话里直接提醒用户（例如「需要重启 DSH，请方便时发一条消息」），不等 win 侧转达。
 - TRAE 宝 在写 queue 任务或 evidence 时，如任务需要用户重启后才能验收，也请在任务/备注里写明。
 - win/mac 侧的自动重启仍按 planbox 的触发句约定走；本条约定的通知动作由 TRAE 宝 负责。
+
+## 历史重写（2026-12-08）
+
+- 已用 git-filter-repo 清理历史：移除 `docs/evidence/2026-12-07-ui/`，替换 `13559`/`YZBLUKE`；
+- 新的 main 头：`491e21a`；旧 SHA（含 `bb0590f`、`e013b4d`）全部失效；
+- **各设备请重新 clone，不要 pull**；旧 clone 会因历史分叉产生冲突；
+- 若 mac 在强推前推送过 `e013b4d` 相关提交，请对比本地后重新提交/推送。
