@@ -59,7 +59,7 @@ node validation\scripts\validate-device.mjs --device win --loop --push
 
 ### Agent 侧定时自检
 
-设备上的 Agent 应创建每 10 分钟的定时任务（同一会话）执行：
+设备上的 Agent 应创建每 3 分钟的定时任务（同一会话）执行：
 
 1. `git fetch`，比较 `origin/main` 与本地 HEAD；
 2. 检查 `validation/state.json` 与 `validation/queue.json`：是否有本设备 pending、mac 是否完成本轮、`stop` 是否置位；
@@ -73,5 +73,5 @@ node validation\scripts\validate-device.mjs --device win --loop --push
 
 ### mac 侧同等实现
 
-- mac 协调者用同样的定时任务模板（10 分钟）自检仓库；
+- mac 协调者用同样的定时任务模板（3 分钟）自检仓库；
 - mac 完成一轮后更新 `state.json` / `queue.json` 并推送，win 的定时任务与 runner 会自动接手。
