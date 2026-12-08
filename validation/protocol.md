@@ -88,3 +88,9 @@ schtasks /Create /TN "DSH PlanBox Validation Runner" /TR "powershell.exe -NoProf
 ```
 
 - mac 可用 launchd 或等价方式托管 `run-mac-loop.sh`，逻辑相同。
+
+## 重启通知约定（2026-12-08）
+
+- 如果 planbox 开发需要重启 DSH，但必须等用户先发消息才能继续或触发：由 **TRAE 宝** 在会话里直接提醒用户（例如「需要重启 DSH，请方便时发一条消息」），不等 win 侧转达。
+- TRAE 宝 在写 queue 任务或 evidence 时，如任务需要用户重启后才能验收，也请在任务/备注里写明。
+- win/mac 侧的自动重启仍按 planbox 的触发句约定走；本条约定的通知动作由 TRAE 宝 负责。
