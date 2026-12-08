@@ -39,3 +39,15 @@
 - 全屏 `screencapture` 仍只有桌面壁纸 → DSH Desktop 窗口受 **content protection/共享保护**，无法截图；
 - `AXIsProcessTrusted()` = **false**；System Events 因无 Accessibility 权限挂起，无法点按面板；
 - 结论：当前 mac Desktop 的 UI 验证受 macOS 权限阻断，不是窗口不存在；需要授予 Accessibility，或提供 Web 登录 URL。
+
+## 2026-12-08 09:03 AX UI 验证（窗口内容保护，改用 Accessibility）
+
+- `AXIsProcessTrusted()=true`；CoreGraphics 窗口 1347×805，坐标 0,25
+- 通过 AX 点开「计划任务」：面板正常显示，空列表提示、共 0 项、撤销忽略/全部忽略/中断恢复状态正确
+- 打开「设置」：纳入词 6 条、排除词 6 条，`AXTextArea` 可读到完整正则；保存/恢复默认/返回按钮存在
+- 自动继续开关：
+  - 初始 `AXCheckBox 自动继续 = 1`
+  - 关闭 → 0；再开启弹出确认「开启自动继续？」，点「开启」后恢复 1
+  - **确认弹窗/费用提示正常**，开关状态最终回到 1
+- 重新扫描：可点击，空列表提示保持
+- 未做：倒计时/取消/旧窗口退役（当前无待续任务；Desktop 重启会终止当前会话，需要单独的受控轮次）
