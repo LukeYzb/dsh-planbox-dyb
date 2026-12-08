@@ -75,3 +75,16 @@ node validation\scripts\validate-device.mjs --device win --loop --push
 
 - mac 协调者用同样的定时任务模板（3 分钟）自检仓库；
 - mac 完成一轮后更新 `state.json` / `queue.json` 并推送，win 的定时任务与 runner 会自动接手。
+
+### Windows：计划任务托管 runner（已安装）
+
+- 脚本：`validation/scripts/win-runner-watchdog.ps1`（runner 不在时清残留锁并拉起）
+- 计划任务：`DSH PlanBox Validation Runner`，每 3 分钟运行一次（交互式用户上下文）
+- 验证：杀掉 runner 后手动运行脚本，锁被重建、runner 自动恢复
+- 登记命令：
+
+```
+schtasks /Create /TN "DSH PlanBox Validation Runner" /TR "powershell.exe -NoProfile -ExecutionPolicy Bypass -File <repo>\validation\scripts\win-runner-watchdog.ps1" /SC MINUTE /MO 3 /F
+```
+
+- mac 可用 launchd 或等价方式托管 `run-mac-loop.sh`，逻辑相同。
