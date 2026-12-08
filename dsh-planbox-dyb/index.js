@@ -1072,6 +1072,14 @@ export function desktopHostDetected() {
 let autoBootInFlight = null;
 let tickInFlight = null;
 let restartInFlight = false;
+let idleRetryTimer = null;
+
+function clearIdleRetry() {
+  if (idleRetryTimer !== null) {
+    clearTimeout(idleRetryTimer);
+    idleRetryTimer = null;
+  }
+}
 
 /**
  * 轮次结束后立刻补一次巡检：短延迟合并同一批状态事件，避免连续触发多次 tick。
@@ -1634,12 +1642,12 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
  */
 export function idleState(listed, now, idleMinutes) {
   const items = Array.isArray(listed?.items) ? listed.items : [];
-  if (items.some((summary) => summary?.running === true)) return { idle: false, reason: 'running' };
   const latest = items.reduce((max, summary) => Math.max(max, Number(summary?.updatedAt ?? 0)), 0);
+  if (items.some((summary) => summary?.running === true)) return { idle: false, reason: 'running', latest };
   if (latest > 0 && now - latest < Math.max(0, idleMinutes) * 60_000) {
-    return { idle: false, reason: 'recent' };
+    return { idle: false, reason: 'recent', latest };
   }
-  return { idle: true, reason: 'idle' };
+  return { idle: true, reason: 'idle', latest };
 }
 
 /**
@@ -1728,6 +1736,7 @@ export async function autoRestartTick(ctx, store, options = {}) {
 }
 
 async function autoRestartTickInner(ctx, store, options = {}) {
+  clearIdleRetry();
   const config = store.config();
   if (config.autoResume !== true) {
     clearRestartState(store);
@@ -1792,8 +1801,21 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     }
   }
   // 有会话在跑（新轮次开始）就不能重启：把已经挂起的倒计时撤掉，等重新空闲再计时。
-  if (idleState(listed, now, config.idleMinutes).idle !== true) {
+  const idle = idleState(listed, now, config.idleMinutes);
+  if (idle.idle !== true) {
     clearRestartWindow(store, state);
+    // turn/end 后的巡检常常来得太早：此时 updatedAt 还落在 idleMinutes 内，
+    // 如果只返回 busy，之后没有任何事件会再触发，任务会永远停在「发现」。
+    // 仅在真实巡检（未注入固定 listed/now）时挂一个到空闲阈值的重试。
+    if (idle.reason === 'recent' && options.listed === undefined && options.now === undefined) {
+      clearIdleRetry();
+      const delay = Math.max(250, Number(idle.latest ?? 0) + Math.max(0, config.idleMinutes) * 60_000 - now + 250);
+      idleRetryTimer = setTimeout(() => {
+        idleRetryTimer = null;
+        void autoRestartTick(ctx, store);
+      }, delay);
+      idleRetryTimer.unref?.();
+    }
     return { action: 'busy' };
   }
 
@@ -3282,6 +3304,7 @@ export function apply(ctx) {
       quickTick.cancel();
       if (bootTimer !== null) clearTimeout(bootTimer);
       if (bootRetryTimer !== null) clearTimeout(bootRetryTimer);
+      clearIdleRetry();
       disposeAutoRestartState();
     };
   }, 'planbox: auto-restart');
