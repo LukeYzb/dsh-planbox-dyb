@@ -29,7 +29,7 @@
 任何功能代码改动，发布前按顺序执行：
 
 1. **专家验收**：先让对应专家审查实现、边界和测试，不以“本机测试过了”替代；
-2. **Windows 本机验证**：跑 `node test/host.test.mjs`（当前 183 项，Windows 下 2 项 POSIX 权限测试跳过，即 181 通过）和 `node test/client.test.mjs`（当前 43 项），以及 `test/auto-lifecycle*.test.mjs`（37 + 2 项）；
+2. **Windows 本机验证**：跑 `node test/host.test.mjs`（当前 184 项，Windows 下 2 项 POSIX 权限测试跳过，即 182 通过）和 `node test/client.test.mjs`（当前 43 项），以及 `test/auto-lifecycle*.test.mjs`（37 + 2 项）；
 3. **提醒用户做 Mac 网页端验证**：Windows 通过后明确提醒，不默认 Mac 浏览器已覆盖；
 4. Mac 网页端验证结果记录到本文件；未完成前不发布正式版本。
 
@@ -65,7 +65,7 @@
 
 ### 质量
 
-- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0：宿主 182 通过 + 1 跳过、客户端 43、生命周期 37 + 2，共 265；0.8.7：55 + 18；0.8.5 同为 55 + 18）
+- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0：宿主 183 通过 + 1 跳过、客户端 43、生命周期 37 + 2，共 266；0.8.7：55 + 18；0.8.5 同为 55 + 18）
 - [x] macOS 上 0.7.0 同样 41 + 11 全过（DSH 0.2.2-rc.5 / Node 24.19.0，`node --check` 通过）
 - [ ] CI（GitHub Actions 或等价）跑两套测试
 - [x] 至少一张面板截图或 GIF（用于 README 和社区目录验证；当前中文 6 张 + 英文 3 张，含设置齿轮与撤回忽略）
@@ -141,7 +141,7 @@
 
 - 功能：关键词模糊匹配与配置迁移、100 步持久化撤回栈、按会话持久化扫描缓存、`/locate` 跳转预检、缺失徽标、行内与详情元信息去重、重启后续识别；
 - 整合历史：0.9.0 曾由 `release/0.9.0` 合并 Windows 线与 `0.9.0-mac.1`–`.7`，现在统一收敛到 `main`；
-- Windows：宿主 181 通过 + 2 项 POSIX 测试跳过（共 183）、客户端 43 通过、生命周期 37 + 2 通过；`node --check` 通过；
+- Windows：宿主 182 通过 + 2 项 POSIX 测试跳过（共 184）、客户端 43 通过、生命周期 37 + 2 通过；`node --check` 通过；
 - Mac 网页端：用户确认 UI/功能通过；macOS 宿主未验证；
 - 专家评审：首轮 5 位专家 NO-GO；已修复 `/locate` 未知状态、撤回空步、恢复 missing id、缓存刷新、权限与截图缺口；最终候选仍待 Mac UI 和发布前 delta 复核；
 - Windows UI 走查通过（2026-12-04）：设置保存、单条/全部忽略撤回、撤回中提示、缺失徽标、无成功提示；
