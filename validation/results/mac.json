@@ -1,12 +1,12 @@
 {
   "version": 1,
   "device": "mac",
-  "round": 2,
-  "commit": "39232a8",
+  "round": 3,
+  "commit": "3c860be",
   "platform": "darwin/arm64",
   "hostname": "192.168.10.179",
   "node": "v24.21.0",
-  "ranAt": "2026-12-07T16:51:41.165Z",
+  "ranAt": "2026-12-08T01:56:43.482Z",
   "tasks": [
     {
       "id": "mac-r1-tests",
@@ -94,6 +94,56 @@
         "如需 CLI Web：独立端口 + 独立 DSH_PLANBOX_DIR 启动，不共享当前数据目录",
         "旧标签页关闭/遮罩、设置、倒计时取消",
         "记录 URL、端口、数据目录、截图路径"
+      ]
+    },
+    {
+      "id": "mac-r3-tests",
+      "kind": "automated",
+      "mode": "host",
+      "status": "passed",
+      "commands": [
+        {
+          "command": "npm test",
+          "code": 0,
+          "seconds": "3.4",
+          "output": "…:\"no-restart-path\"}\n[planbox-dyb] tick {\"action\":\"no-exit\"}\n[planbox-dyb] tick {\"action\":\"countdown\",\"restartAt\":1796695063009,\"seconds\":60}\n✔ boot auto-resume runs once per bootId and again for a new boot (7.642875ms)\n✔ boot auto-resume skips disabled and conflicting setups without writing state (5.4665ms)\n✔ a boot with no sessions stays retryable for the same bootId (2.623833ms)\n✔ concurrent boot calls share one execution for the same bootId (1.900375ms)\n✔ boot auto-resume treats an empty pending list as done without resuming (1.813708ms)\n✔ idle restart requires resumable tasks and settles advanced siblings (4.217959ms)\n✔ idle restart honours the exact one-minute cooldown before listing sessions (2.826291ms)\n✔ the failure attempt cap blocks only a matching failed batch (5.727333ms)\n✔ supervisor mode exits 75 without spawning while builtin mode spawns and exits 0 (3.087667ms)\n✔ restart announcements skip abnormal sessions (2.047542ms)\n✔ a restart announces 重启中 in the target session before exiting (2.773917ms)\n✔ auto restart uses a one-shot budget per user message (2.901542ms)\n✔ legacy permission seqs migrate to a spent budget (1.254917ms)\n✔ a deadline tick still restarts after the budget was spent (1.700125ms)\n✔ the builtin path blocks when no relauncher is available and never queues a restart (1.382167ms)\n✔ an async relauncher that fails never exits the host (1.882375ms)\n✔ a missing appExit stops before the relauncher and writes no state (1.505167ms)\n✔ boot failures accumulate attempts and a later success resets the failure record (3.981ms)\n✔ a thrown resume is recorded as an error and exposed through lastAuto (15.26475ms)\n✔ lastAuto success payload has the documented shape and auto-ack hides the banner (5.844625ms)\n✔ the auto-ack route clears acknowledged failures and keeps the retry budget until the list is empty (7.334583ms)\n✔ anchor guard ignores assistant follow-ups but skips later user messages (0.436ms)\n✔ anchor guard conservatively skips unreadable sessions but keeps readable siblings (0.103375ms)\n✔ boot early-return keeps the 30-minute restart budget (2.0405ms)\n✔ a stale desktop bridge rolls back its budget entry (1.566166ms)\n[planbox-dyb] tick {\"action\":\"already-handled\"}\n✔ a tick that was already in flight does not arm a countdown after boot resumed (8.671125ms)\n[planbox-dyb] tick {\"action\":\"countdown\",\"restartAt\":10060000,\"seconds\":60}\n✔ a confirmation card cannot restart after the batch was already handled (32.714084ms)\n[planbox-dyb] tick {\"action\":\"manual-only\"}\n✔ model-registered tasks join the auto chain (3.065958ms)\n[planbox-dyb] tick {\"action\":\"manual-only\"}\n✔ manual-only queue does not trigger an automatic restart (7.954542ms)\n[planbox-dyb] tick {\"action\":\"manual-only\"}\n✔ a manually registered task without a source field is still excluded (2.713584ms)\n✔ boot auto-resume skips manual tasks (1.975167ms)\n✔ boot auto-resume still resumes entries after the user kept chatting (1.710417ms)\n✔ boot auto-resume does not settle a batch just because the user replied (2.113542ms)\n[planbox-dyb] tick {\"action\":\"countdown\",\"restartAt\":10060000,\"seconds\":60}\n[planbox-dyb] tick {\"action\":\"canceled-before-execute\",\"fingerprint\":\"1-1hbrp4o\"}\n✔ cancel during the in-flight restart wins over execution (54.542666ms)\n[planbox-dyb] tick {\"action\":\"restart-supervisor\",\"fingerprint\":\"1-ara98m\"}\n✔ a performed restart is recorded and old budget entries expire with the window (2.354334ms)\n✔ re-enabling and acknowledging reset the restart budget (2.504541ms)\n[planbox-dyb] tick {\"action\":\"boot-in-flight\"}\n✔ a tick never arms a countdown while the boot resume is still in flight (13.911625ms)\nℹ tests 37\nℹ suites 0\nℹ pass 37\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 226.046583\n✔ keyword input helpers split one regex per line (2.386083ms)\n✔ stale boot comparison uses process start time and ignores pid or malformed ids (1.145375ms)\nℹ tests 2\nℹ suites 0\nℹ pass 2\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 8.130583\n"
+        },
+        {
+          "command": "node --check index.js",
+          "code": 0,
+          "seconds": "0.1",
+          "output": ""
+        },
+        {
+          "command": "node --check client.js",
+          "code": 0,
+          "seconds": "0.1",
+          "output": ""
+        }
+      ]
+    },
+    {
+      "id": "mac-r3-desktop-ui",
+      "kind": "manual",
+      "mode": "desktop",
+      "status": "needs-human",
+      "checklist": [
+        "AX 面板/设置/自动继续确认（已部分完成，复验一次）",
+        "空闲回合触发 60s 倒计时，点取消，确认 restartAt=0",
+        "受控放行一次到点重启：窗口恢复、旧窗口退役、续跑",
+        "记录 bootId/PID/实例租约"
+      ]
+    },
+    {
+      "id": "mac-r3-web-isolated",
+      "kind": "manual",
+      "mode": "web",
+      "status": "needs-human",
+      "checklist": [
+        "独立 DSH_HOME + DSH_PLANBOX_DIR + 64500 启动 dsh web",
+        "确认 host=cli、desktop:false、无共享 session 并发续跑",
+        "浏览器面板/设置/倒计时/重启/旧标签页",
+        "记录 host/bootId/端口/数据目录"
       ]
     }
   ]
