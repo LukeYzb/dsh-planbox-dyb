@@ -19,6 +19,7 @@
     "mac Desktop 受控重启：idle retry + wake + bridge + 续跑通过",
     "B4 macOS 宿主验证：npm test 267 + 最小化/唤醒/重启/续跑通过",
     "B5 公开历史 PII：git-filter-repo 已清理，旧 SHA 失效，各设备重新 clone",
-    "最终网页端：独立 host/面板/设置/重启/旧页退役通过"
+    "最终网页端：独立 host/面板/设置/重启/旧页退役通过",
+    "trae 侧队列收口：b2 guard 采纳 659aff5；dual-host 已文档化；console-hm-082 判无效（仓库无该依赖）；B6 改为 release 归属的发布门动作"
   ]
 }
