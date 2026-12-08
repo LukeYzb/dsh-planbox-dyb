@@ -26,3 +26,13 @@
 - Web 宿主上 console-hm/手机重连（console-hm 未加载）；
 - 面板开关逐项、关键词保存后行为；
 - Windows Web 隔离宿主。
+
+## 2026-12-08 09:41 console-hm 对齐与共享 DSH_HOME 风险
+
+- Web profile `dsh-console-hm` 已从 0.7.6 替换为 Desktop 的 0.8.2（旧包已备份）；
+- 重新启动 Web 宿主，`console-hm` 不再报 `cordis.patch.yml` 缺失（日志无 skip）；
+- **但发现严重问题**：Web 宿主与 Desktop 共用 DSH_HOME/session store 时：
+  - 新宿主自动扫描到当前活动会话；
+  - 尝试 `sessionController.prompt` 续跑，报 `session is already owned by an active write handle`；
+  - 说明“独立 DSH_PLANBOX_DIR”不足，会话库/DSH_HOME 也必须隔离，或关闭新宿主 autoResume。
+- 结论：双宿主共享 profile 仍不安全；Web 验证必须使用独立 DSH_HOME 或禁用自动继续后再启动。

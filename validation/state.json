@@ -10,6 +10,7 @@
     "console-hm 版本对齐与手机重连",
     "B4 macOS 宿主",
     "B5 公开 PII",
-    "B6 市场元数据"
+    "B6 市场元数据",
+    "双宿主共享 DSH_HOME/session store 会并发续跑"
   ]
 }
