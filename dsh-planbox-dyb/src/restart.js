@@ -3,7 +3,21 @@
  * 到点调度与 performAutoRestart 仍留 index（依赖巡检与扫描）。
  */
 
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import { PROCESS_BOOT_ID, readAutoRun, updateState, writeAutoRun } from './store.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const wakeScript = path.join(here, '..', 'scripts', 'wake-window.ps1');
+// Electron 子进程的 PATH 可能不含 System32：优先用绝对路径。
+const powershellExe = (() => {
+  const root = process.env.SystemRoot ?? 'C:\\Windows';
+  const absolute = path.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  return fs.existsSync(absolute) ? absolute : 'powershell.exe';
+})();
 
 export const AUTO_RESTART_NOTICE_MS = 60 * 1000;
 export const BRIDGE_STALE_MS = 5 * 60 * 1000;
@@ -128,6 +142,7 @@ export function restorePendingRestart(store, hooks = {}) {
 export async function wakeDesktopWindow() {
   if (process.env.DSH_PLANBOX_WAKE_WINDOW === '0') return false;
   const startedAt = Date.now();
+  console.log('[planbox-dyb] wake-window start');
   if (process.platform === 'win32') {
     return await new Promise((resolve) => {
       let child;
@@ -137,7 +152,8 @@ export async function wakeDesktopWindow() {
           ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', wakeScript],
           { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] },
         );
-      } catch {
+      } catch (error) {
+        console.warn('[planbox-dyb] wake-window 无法启动：', error?.message ?? error);
         resolve(false);
         return;
       }
@@ -158,7 +174,6 @@ export async function wakeDesktopWindow() {
       child.stdout?.on('data', (chunk) => {
         output += String(chunk);
       });
-      console.log('[planbox-dyb] wake-window start');
       child.on('error', (error) => {
         console.warn('[planbox-dyb] wake-window 启动失败：', error?.message ?? error);
         finish(false);
