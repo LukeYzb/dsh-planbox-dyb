@@ -189,7 +189,20 @@ export async function wakeDesktopWindow() {
     return await new Promise((resolve) => {
       let child;
       try {
-        child = spawn('osascript', ['-e', 'tell application "DSH Desktop" to activate'], {
+        // 仅 activate 不会把最小化窗口还原；补一次 AXMinimized=false（需要辅助功能权限）。
+        const wakeScriptMac = `tell application "DSH Desktop" to activate
+delay 0.2
+try
+  tell application "System Events"
+    tell process "DSH Desktop"
+      set frontmost to true
+      try
+        set value of attribute "AXMinimized" of window 1 to false
+      end try
+    end tell
+  end tell
+end try`;
+        child = spawn('osascript', ['-e', wakeScriptMac], {
           stdio: 'ignore',
         });
       } catch {
