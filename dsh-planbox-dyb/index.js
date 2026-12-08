@@ -1694,7 +1694,15 @@ async function spawnRelaunchScript() {
  */
 export async function autoRestartTick(ctx, store, options = {}) {
   if (!instanceLeaseOwner(store)) {
-    console.log('[planbox-dyb] tick {"action":"not-owner"}');
+    const lease = readInstanceLease(store);
+    console.log(
+      `[planbox-dyb] tick ${JSON.stringify({
+        action: 'not-owner',
+        bootId: PROCESS_BOOT_ID,
+        pid: process.pid,
+        leaseBootId: typeof lease?.bootId === 'string' ? lease.bootId : null,
+      })}`,
+    );
     return { action: 'not-owner' };
   }
   if (tickInFlight !== null) return { action: 'busy' };
