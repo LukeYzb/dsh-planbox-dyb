@@ -161,9 +161,16 @@
 			);
 		}
 
+		const CLIENT_RUNTIME_KEY = Symbol.for("dsh-planbox-dyb:client-runtime");
+
 		function apply(ctx) {
 			pluginCtx = ctx;
 			console.info(`[planbox-dyb] client v${CLIENT_VERSION}`);
+			try {
+				globalThis[CLIENT_RUNTIME_KEY]?.dispose?.();
+			} catch {
+				/* 旧实例清理失败不阻塞新实例 */
+			}
 
 			// 页面级 boot 轮询：不依赖面板/横幅是否挂载；重启后旧标签页即使从未打开面板也能退役。
 			let bootPoll = null;
@@ -185,6 +192,15 @@
 					});
 				}
 			}
+
+			globalThis[CLIENT_RUNTIME_KEY] = {
+				dispose: () => {
+					if (bootPoll !== null) {
+						window.clearInterval(bootPoll);
+						bootPoll = null;
+					}
+				},
+			};
 
 			// 先注册侧栏入口：即使后面的 turnTail 注册失败，它也不会一起消失。
 			ctx.slots.inject("sidebar.footer.action", () =>
