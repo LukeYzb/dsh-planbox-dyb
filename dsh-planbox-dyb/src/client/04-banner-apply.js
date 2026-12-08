@@ -166,19 +166,24 @@
 			console.info(`[planbox-dyb] client v${CLIENT_VERSION}`);
 
 			// 页面级 boot 轮询：不依赖面板/横幅是否挂载；重启后旧标签页即使从未打开面板也能退役。
-			const bootPoll = window.setInterval(() => {
-				if (document.visibilityState !== "visible") return;
-				void (async () => {
-					try {
-						const data = await request(`${API}/state`);
-						if (typeof data?.bootId === "string") announceBoot(data.bootId);
-					} catch {
-						/* 页面关闭/重启中忽略 */
-					}
-				})();
-			}, 5000);
-			if (typeof ctx.effect === "function") {
-				ctx.effect(() => () => window.clearInterval(bootPoll));
+			let bootPoll = null;
+			if (typeof window !== "undefined" && typeof window.setInterval === "function") {
+				bootPoll = window.setInterval(() => {
+					if (document.visibilityState !== "visible") return;
+					void (async () => {
+						try {
+							const data = await request(`${API}/state`);
+							if (typeof data?.bootId === "string") announceBoot(data.bootId);
+						} catch {
+							/* 页面关闭/重启中忽略 */
+						}
+					})();
+				}, 5000);
+				if (typeof ctx.effect === "function") {
+					ctx.effect(() => () => {
+						if (bootPoll !== null) window.clearInterval(bootPoll);
+					});
+				}
 			}
 
 			// 先注册侧栏入口：即使后面的 turnTail 注册失败，它也不会一起消失。
