@@ -215,7 +215,7 @@
       "owner": "mac",
       "kind": "manual+automated",
       "checklist": [
-        "mac 实机 npm test 全绿：264 项（宿主 182 / 客户端 43 / 生命周期 37+2）",
+        "mac 实机 npm test 全绿：266 项（宿主 184 / 客户端 43 / 生命周期 37+2）",
         "手测最小化 → 到点唤醒 → 重启 → 续跑",
         "证据写入 validation/evidence 与 RELEASE.md"
       ],

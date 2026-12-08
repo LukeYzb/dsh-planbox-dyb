@@ -4580,3 +4580,56 @@ test('instance lease hands the automatic chain to the newest boot only', () => {
   assert.equal(claimInstanceLease(store, '100:1000'), false, '旧实例不能抢回');
   assert.equal(claimInstanceLease(store, '300:3000'), true, '更新实例可再次接管');
 });
+
+test('second apply disposes the previous runtime routes and tools', async () => {
+  const previousDir = process.env.DSH_PLANBOX_DIR;
+  process.env.DSH_PLANBOX_DIR = tempStore().dataDir;
+  const makeContext = () => {
+    const routes = new Map();
+    const tools = new Map();
+    const handlers = new Map();
+    const ctx = {
+      get() { return undefined; },
+      connection: {
+        fetch: {
+          register(spec) { routes.set(spec.path, spec); return () => routes.delete(spec.path); },
+        },
+      },
+      tools: {
+        register(definition) { tools.set(definition.name, definition); return () => tools.delete(definition.name); },
+      },
+      on(event, handler) {
+        if (!handlers.has(event)) handlers.set(event, new Set());
+        handlers.get(event).add(handler);
+        return () => handlers.get(event)?.delete(handler);
+      },
+      effect(fn) {
+        const dispose = fn();
+        return typeof dispose === 'function' ? dispose : () => {};
+      },
+      logger: { warn() {}, info() {} },
+      sessionController: {
+        async list() { return { items: [] }; },
+        async events() { return { records: [] }; },
+        async search() { return { items: [], hasMore: false }; },
+        async prompt() { return { accepted: true }; },
+      },
+    };
+    return { ctx, routes, tools, handlers };
+  };
+  const first = makeContext();
+  const second = makeContext();
+  try {
+    await apply(first.ctx);
+    assert.ok(first.routes.has('/api/planbox/config'));
+    assert.equal(first.tools.size, 1);
+    await apply(second.ctx);
+    assert.equal(first.routes.size, 0, '上一代路由应被清理');
+    assert.equal(first.tools.size, 0, '上一代工具应被清理');
+    assert.ok(second.routes.has('/api/planbox/config'), '新一代路由仍在');
+  } finally {
+    try { globalThis[Symbol.for('dsh-planbox-dyb:runtime')]?.dispose?.(); } catch {}
+    if (previousDir === undefined) delete process.env.DSH_PLANBOX_DIR;
+    else process.env.DSH_PLANBOX_DIR = previousDir;
+  }
+});
