@@ -241,7 +241,7 @@
         "用 filter-repo 重建历史或保持仓库私有，结论写进 RELEASE.md"
       ],
       "depends_on": [],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "trae-r3-b6-market-meta",
