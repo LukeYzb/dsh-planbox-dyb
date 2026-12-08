@@ -94,9 +94,10 @@ $ node --check client.js → 0
 
 ## win-r3-b2-hot-reload (manual)
 
-- [ ] 不重启连续两次 install_bundle
-- [ ] 检查两套监听/重复巡检/旧日志残留
-- [ ] 记录 generation 与日志
+- [x] 不重启连续两次 install_bundle：临时副本 hot1 → hot2（generation `b272fe1226a1` → `0d36f23a4e49`），进程未重启
+- [x] 未观察到重复监听：01:50–01:59 共 3 次 apply（01:56:27 / 01:56:53 / 01:57:11），之后 `session status`、`tick`、`ready` 均各一次，无重复行
+- [x] 已记录 generation 与日志；测试后已把仓库版本装回（generation `0a3fc7cec008`）
+- 结论：当前版本未复现“热重载残留监听”；但客户端 bundle/路由仍依赖宿主卸载，更新后仍建议真实重启
 
 ## win-r3-desktop-ui (manual)
 
