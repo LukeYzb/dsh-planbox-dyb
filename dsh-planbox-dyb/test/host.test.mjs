@@ -4501,6 +4501,34 @@ test('regex defaults cover common restart wording and skip questions/negations',
   }
 });
 
+test('not-owner tick and state expose lease ownership', async () => {
+  const store = tempStore();
+  fs.writeFileSync(
+    path.join(store.dataDir, 'instance.json'),
+    JSON.stringify({ version: 1, bootId: '1:1', pid: 1, startedAt: 1 }),
+  );
+  assert.equal(instanceLeaseOwner(store), false);
+  const ticked = await autoRestartTick({}, store);
+  assert.equal(ticked.action, 'not-owner');
+
+  const routes = new Map();
+  const connection = {
+    fetch: {
+      register(definition) {
+        routes.set(definition.path, definition);
+        return () => {};
+      },
+    },
+  };
+  registerRoutes({}, store, connection);
+  const response = await routes.get('/api/planbox/state').fetch(
+    new Request('http://localhost/api/planbox/state'),
+  );
+  const data = await response.json();
+  assert.equal(data.leaseOwner, false);
+  assert.equal(typeof data.instancePid, 'number');
+});
+
 test('instance lease hands the automatic chain to the newest boot only', () => {
   const store = tempStore();
   assert.equal(instanceLeaseOwner(store), true, '无租约时视为单实例');
