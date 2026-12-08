@@ -88,9 +88,13 @@ $ node --check client.js → 0
 
 ## win-r3-b1-old-readonly (manual)
 
-- [ ] 两个实例都用当前代码
-- [ ] 旧实例触发 tick，抓 tick {"action":"not-owner"} 日志
-- [ ] 确认旧实例不写 bridge/不续跑
+- [ ] 两个实例都用当前代码：**未能稳定构造**
+  - 02:03:30 触发倒计时 → `wake-window ok 1938ms` → 02:03:35 重启；旧进程**已退出**（干净重启不留旧实例）
+  - 仍存活的旧实例是 03:09/03:10 代际，早于 `not-owner` 日志提交（4bc55e7），无法产生该日志
+- [ ] 旧实例触发 tick：无可观测的旧实例可触发
+- [ ] 确认旧实例不写 bridge/不续跑：本轮实例中未出现重复续跑；租约文件与 auto-run.bootId 一致
+- 代码侧证据：`autoRestartTick` 非持有者直接返回 `not-owner`；单测 `not-owner tick and state expose lease ownership` 覆盖
+- 结论：B1 的直接双实例日志受 DSH 重启行为限制（干净重启不留旧实例；脏残留跑旧代际），建议协调者按“代码 + 单测 + 租约文件”关闭 B1，或等 DSH 修复旧实例退出后再做真实双实例
 
 ## win-r3-b2-hot-reload (manual)
 
