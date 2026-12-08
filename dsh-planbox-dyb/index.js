@@ -2978,7 +2978,52 @@ export function createToolDefinitions(ctx, store) {
  * 插件入口。
  * @param {object} ctx - 宿主上下文。
  */
+const RUNTIME_KEY = Symbol.for('dsh-planbox-dyb:runtime');
+
 export function apply(ctx) {
+  // 同进程热重载：先让上一代实例释放所有 effect/监听/定时器，再注册新一代。
+  const previousRuntime = globalThis[RUNTIME_KEY];
+  if (previousRuntime !== undefined && typeof previousRuntime.dispose === 'function') {
+    try {
+      previousRuntime.dispose();
+    } catch (error) {
+      console.warn('[planbox-dyb] 上一代实例释放失败', error);
+    }
+  }
+  const runtime = {
+    generation: Number(previousRuntime?.generation ?? 0) + 1,
+    disposed: false,
+    disposers: new Set(),
+    dispose() {
+      if (this.disposed) return;
+      this.disposed = true;
+      for (const dispose of [...this.disposers].reverse()) {
+        try {
+          dispose();
+        } catch {
+          /* 单个清理失败不阻塞其余清理 */
+        }
+      }
+      this.disposers.clear();
+      try {
+        disposeAutoRestartState();
+      } catch {
+        /* 旧模块可能已卸载 */
+      }
+    },
+  };
+  globalThis[RUNTIME_KEY] = runtime;
+
+  // 收集所有 ctx.effect 的清理函数；热重载不依赖宿主卸载也能撤销旧监听。
+  if (typeof ctx.effect === 'function') {
+    const originalEffect = ctx.effect.bind(ctx);
+    ctx.effect = (...args) => {
+      const dispose = originalEffect(...args);
+      if (typeof dispose === 'function') runtime.disposers.add(dispose);
+      return dispose;
+    };
+  }
+
       const store = createStore({ dataDir: process.env.DSH_PLANBOX_DIR?.trim() || undefined });
   // 同进程热重载：先释放旧实例的定时器/确认卡，避免新旧逻辑并行。
   disposeAutoRestartState();
@@ -3234,7 +3279,7 @@ export function apply(ctx) {
   }, 'planbox: auto-restart');
 
   console.log(`[planbox-dyb] host=${desktopHostDetected() ? 'desktop' : 'cli'}`);
-  console.log('[planbox-dyb] ready');
+  console.log(`[planbox-dyb] ready (apply generation ${runtime.generation})`);
 }
 
 // HMR: 本目录已加入 hmr.root，保存后自动热重载。
