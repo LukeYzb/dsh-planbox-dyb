@@ -179,6 +179,17 @@
         "检查日志是否出现两套监听/重复巡检",
         "记录旧日志文案是否残留"
       ]
+    },
+    {
+      "id": "mac-r2-desktop-window",
+      "device": "mac",
+      "mode": "desktop",
+      "kind": "manual",
+      "checklist": [
+        "重启/重开后确认 DSH Desktop 主窗口出现并可交互",
+        "若无主窗口：点击 Dock / 菜单栏“窗口”恢复，记录是否成功",
+        "记录进程 PID、窗口 bounds、截图路径；若无法恢复则作为阻断"
+      ]
     }
   ]
 }
