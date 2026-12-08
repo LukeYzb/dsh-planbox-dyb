@@ -5,7 +5,6 @@
   "status": "in_progress",
   "stop": false,
   "blockers": [
-    "B1 双实例旧只读证据",
     "console-hm 版本对齐与手机重连",
     "双宿主共享 DSH_HOME 会并发续跑",
     "mac Desktop 倒计时/重启待空闲轮次",
@@ -15,6 +14,7 @@
   "featureFreeze": true,
   "releaseTarget": "npm+dshmarket",
   "resolved": [
-    "B2 热重载：win 两轮 install_bundle 未复现残留监听"
+    "B2 热重载：win 两轮 install_bundle 未复现残留监听",
+    "B1 多实例：DSH 干净重启不留旧实例；代码 not-owner + 单测 + 租约一致，按证据关闭，真实旧代际日志受限"
   ]
 }
