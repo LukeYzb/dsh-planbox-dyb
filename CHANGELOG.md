@@ -7,6 +7,8 @@
 
 ### 专家团评审修复（P0/P1）
 
+- 租约可观测性：not-owner 巡检打日志，/api/planbox/state 返回 leaseOwner 与 instancePid。
+
 - scanHint 改为按会话存储，多会话并行时不会互相覆盖。
 
 - 触发句判定改用事件流兜底：session/event 的 assistant/message 先记入 store.scanHint，扫描时优先使用，替代定时补检；

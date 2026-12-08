@@ -1693,7 +1693,10 @@ async function spawnRelaunchScript() {
  * @returns {Promise<{ action: string }>} 本轮动作。
  */
 export async function autoRestartTick(ctx, store, options = {}) {
-  if (!instanceLeaseOwner(store)) return { action: 'not-owner' };
+  if (!instanceLeaseOwner(store)) {
+    console.log('[planbox-dyb] tick {"action":"not-owner"}');
+    return { action: 'not-owner' };
+  }
   if (tickInFlight !== null) return { action: 'busy' };
   const run = autoRestartTickInner(ctx, store, options);
   tickInFlight = run;
@@ -2550,6 +2553,8 @@ export function registerRoutes(ctx, store, connection) {
             pendingRestart: typeof auto.pendingFingerprint === 'string' && auto.pendingFingerprint !== '',
             bridgeReady: Number(auto.desktopBridge ?? 0) > 0,
             bootId: PROCESS_BOOT_ID,
+            leaseOwner: instanceLeaseOwner(store),
+            instancePid: process.pid,
           });
         } catch (error) {
           return json(500, { ok: false, message: String(error?.message ?? error) });
