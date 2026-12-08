@@ -4636,3 +4636,102 @@ test('second apply disposes the previous runtime routes and tools', async () => 
     else process.env.DSH_PLANBOX_DIR = previousDir;
   }
 });
+
+test('two imports each apply once and leave a single listener set without touching the old store', async () => {
+  const runtimeKey = Symbol.for('dsh-planbox-dyb:runtime');
+  // 前面的用例可能已推进到更高代；本用例需要从干净的第 1 代开始。
+  try { globalThis[runtimeKey]?.dispose?.(); } catch {}
+  delete globalThis[runtimeKey];
+  const previousDir = process.env.DSH_PLANBOX_DIR;
+  const oldDir = makeTempDir('dsh-planbox-dyb-old-');
+  const newDir = makeTempDir('dsh-planbox-dyb-new-');
+  const makeContext = () => {
+    const routes = new Map();
+    const tools = new Map();
+    const handlers = new Map();
+    return {
+      routes,
+      tools,
+      handlers,
+      ctx: {
+        get() { return undefined; },
+        connection: {
+          fetch: {
+            register(spec) { routes.set(spec.path, spec); return () => routes.delete(spec.path); },
+          },
+        },
+        tools: {
+          register(definition) { tools.set(definition.name, definition); return () => tools.delete(definition.name); },
+        },
+        on(event, handler) {
+          if (!handlers.has(event)) handlers.set(event, new Set());
+          handlers.get(event).add(handler);
+          return () => handlers.get(event)?.delete(handler);
+        },
+        effect(fn) {
+          const dispose = fn();
+          return typeof dispose === 'function' ? dispose : () => {};
+        },
+        logger: { warn() {}, info() {} },
+        sessionController: {
+          async list() { return { items: [] }; },
+          async events() { return { records: [] }; },
+          async search() { return { items: [], hasMore: false }; },
+          async prompt() { return { accepted: true }; },
+        },
+      },
+    };
+  };
+  const first = makeContext();
+  const firstModule = await import('../index.js?hot-reload=a');
+  process.env.DSH_PLANBOX_DIR = oldDir;
+  await firstModule.apply(first.ctx);
+  // 旧 store 里放一份「用户消息会改写」的状态：残留监听或定时器一旦还活着就会写盘。
+  const oldAutoRunFile = path.join(oldDir, 'auto-run.json');
+  const oldAutoRun = `${JSON.stringify({
+    version: 1,
+    restartAt: Date.now() + 60_000,
+    requestedFingerprint: 'old-batch',
+    restartBudgetUsed: true,
+    restartItems: [{ sessionId: 'old-session' }],
+  }, null, 2)}\n`;
+  fs.writeFileSync(oldAutoRunFile, oldAutoRun);
+
+  const second = makeContext();
+  const secondModule = await import('../index.js?hot-reload=b');
+  process.env.DSH_PLANBOX_DIR = newDir;
+  try {
+    await secondModule.apply(second.ctx);
+    const runtime = globalThis[runtimeKey];
+    assert.equal(runtime.generation, 2, '第二次 apply 应进入第 2 代');
+
+    // 旧一代的 effect/on 全部撤销。
+    const oldListeners = [...first.handlers.values()].reduce((sum, set) => sum + set.size, 0);
+    assert.equal(oldListeners, 0, '旧实例的 session/event、api-session/status 监听应被清掉');
+    assert.equal(first.routes.size, 0, '旧实例的路由应被清掉');
+    assert.equal(first.tools.size, 0, '旧实例的工具应被清掉');
+    if (process.platform !== 'win32') {
+      assert.equal(process.listenerCount('SIGUSR2'), 1, '旧实例的 SIGUSR2 监听应被撤销');
+    }
+
+    // 新一代只有一套监听。
+    assert.equal(second.handlers.get('session/event')?.size, 1);
+    assert.equal(second.handlers.get('api-session/status')?.size, 1);
+
+    // 旧监听表即使被外部持有，也没有可触发的 handler；旧 store 保持原样。
+    for (const handler of first.handlers.get('session/event') ?? []) {
+      handler(
+        { id: 'old-session' },
+        {
+          type: 'user/message',
+          data: { source: { kind: 'user' }, content: [{ type: 'text', text: '继续' }] },
+        },
+      );
+    }
+    assert.equal(fs.readFileSync(oldAutoRunFile, 'utf8'), oldAutoRun, '旧 store 不应再被写入');
+  } finally {
+    try { globalThis[runtimeKey]?.dispose?.(); } catch {}
+    if (previousDir === undefined) delete process.env.DSH_PLANBOX_DIR;
+    else process.env.DSH_PLANBOX_DIR = previousDir;
+  }
+});
