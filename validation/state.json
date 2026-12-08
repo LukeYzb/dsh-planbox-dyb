@@ -10,8 +10,6 @@
     "console-hm 版本对齐与手机重连",
     "B4 macOS 宿主",
     "B5 公开 PII",
-    "B6 市场元数据",
-    "mac Desktop 重启后主窗口未恢复",
-    "mac Desktop UI 受截图/Accessibility 权限阻断"
+    "B6 市场元数据"
   ]
 }
