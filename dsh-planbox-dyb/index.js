@@ -150,6 +150,15 @@ export {
 export const name = 'planbox-dyb';
 export const inject = ['connection', 'tools', 'sessionController'];
 
+/**
+ * 双实例取证用的实例标识：B1 排查时需要把日志和具体进程/插件实例对上。
+ * @param {{ instanceId?: string }} store - 持久存储。
+ * @returns {string} 可直接拼进日志的 `bootId=... pid=... instanceId=...`。
+ */
+function instanceTag(store) {
+  return `bootId=${PROCESS_BOOT_ID} pid=${process.pid} instanceId=${store?.instanceId ?? ''}`;
+}
+
 
 /** 新旧数据目录都尽量收紧权限；Windows 由 ACL 管理，chmod 失败不阻塞。 */
 
@@ -1426,7 +1435,10 @@ export async function resumeCarriedSessions(ctx, store, state = null) {
 }
 
 export async function autoResumeOnBoot(ctx, store, options = {}) {
-  if (!instanceLeaseOwner(store)) return { skipped: 'not-owner' };
+  if (!instanceLeaseOwner(store)) {
+    console.log(`[planbox-dyb] auto-resume {"action":"not-owner"} ${instanceTag(store)}`);
+    return { skipped: 'not-owner' };
+  }
   if (autoBootInFlight !== null) return autoBootInFlight;
   const run = autoResumeOnBootInner(ctx, store, options);
   autoBootInFlight = run;
@@ -1694,15 +1706,8 @@ async function spawnRelaunchScript() {
  */
 export async function autoRestartTick(ctx, store, options = {}) {
   if (!instanceLeaseOwner(store)) {
-    const lease = readInstanceLease(store);
-    console.log(
-      `[planbox-dyb] tick ${JSON.stringify({
-        action: 'not-owner',
-        bootId: PROCESS_BOOT_ID,
-        pid: process.pid,
-        leaseBootId: typeof lease?.bootId === 'string' ? lease.bootId : null,
-      })}`,
-    );
+    // 保留 tick {"action":"not-owner"} 原文，ws 侧可直接按子串取证；实例标识附在行尾。
+    console.log(`[planbox-dyb] tick {"action":"not-owner"} ${instanceTag(store)}`);
     return { action: 'not-owner' };
   }
   if (tickInFlight !== null) return { action: 'busy' };
@@ -1711,8 +1716,8 @@ export async function autoRestartTick(ctx, store, options = {}) {
   try {
     const result = await run;
     try {
-      // 巡检判定写进宿主日志，出问题时能直接看到每个 tick 的决定。
-      console.log(`[planbox-dyb] tick ${JSON.stringify(result)}`);
+      // 巡检判定写进宿主日志，出问题时能直接看到每个 tick 的决定；行尾带实例标识便于双实例对照。
+      console.log(`[planbox-dyb] tick ${JSON.stringify(result)} ${instanceTag(store)}`);
     } catch {
       /* 日志失败不影响巡检 */
     }
@@ -2561,6 +2566,7 @@ export function registerRoutes(ctx, store, connection) {
             pendingRestart: typeof auto.pendingFingerprint === 'string' && auto.pendingFingerprint !== '',
             bridgeReady: Number(auto.desktopBridge ?? 0) > 0,
             bootId: PROCESS_BOOT_ID,
+            instanceId: store.instanceId,
             leaseOwner: instanceLeaseOwner(store),
             instancePid: process.pid,
           });
@@ -3030,7 +3036,9 @@ export function apply(ctx) {
   const leaseOwner = claimInstanceLease(store);
   store.instanceOwner = leaseOwner;
   if (!leaseOwner) {
-    console.warn('[planbox-dyb] 另一实例持有租约，本实例只读，不参与自动链路');
+    console.warn(`[planbox-dyb] 另一实例持有租约，本实例只读，不参与自动链路 ${instanceTag(store)}`);
+  } else {
+    console.log(`[planbox-dyb] 持有实例租约 ${instanceTag(store)}`);
   }
   // 上一轮由桥发起的重启标记必须在新进程启动时清掉，否则新页面一读到就会再重启一次。
   clearStaleBridge(store);

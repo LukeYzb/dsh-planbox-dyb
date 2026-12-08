@@ -254,6 +254,8 @@ export function createStore(options = {}) {
 
   const store = {
     dataDir,
+    // 同一进程内可能多次 apply（热重载）；instanceId 让日志能区分具体插件实例。
+    instanceId: options.instanceId ?? randomUUID(),
     queueFile,
     dismissedFile,
     processedFile,
