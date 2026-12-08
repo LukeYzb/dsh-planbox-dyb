@@ -1,16 +1,18 @@
 {
   "version": 1,
-  "round": 2,
-  "baseCommit": "ad8a8f8",
+  "round": 3,
+  "baseCommit": "499ee76",
   "status": "in_progress",
   "stop": false,
   "blockers": [
-    "B1 双实例旧只读证据/租约",
+    "B1 双实例旧只读证据",
     "B2 热重载残留监听",
     "console-hm 版本对齐与手机重连",
-    "B4 macOS 宿主",
-    "B5 公开 PII",
-    "B6 市场元数据",
-    "双宿主共享 DSH_HOME/session store 会并发续跑"
-  ]
+    "双宿主共享 DSH_HOME 会并发续跑",
+    "mac Desktop 倒计时/重启待空闲轮次",
+    "发布门 B4/B5/B6 待市场提交前关闭"
+  ],
+  "baselineCommit": "499ee76",
+  "featureFreeze": true,
+  "releaseTarget": "npm+dshmarket"
 }

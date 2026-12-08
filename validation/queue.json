@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "round": 2,
+  "round": 3,
   "tasks": [
     {
-      "id": "mac-r2-tests",
+      "id": "mac-r3-tests",
       "device": "mac",
       "mode": "host",
       "kind": "automated",
@@ -26,32 +26,31 @@
       ]
     },
     {
-      "id": "mac-r2-desktop-ui",
+      "id": "mac-r3-desktop-ui",
       "device": "mac",
       "mode": "desktop",
       "kind": "manual",
       "checklist": [
-        "当前 DSH Desktop（profile link 到仓库）确认插件版本与 HEAD 一致",
-        "面板开关/关键词设置/倒计时取消",
-        "Desktop bridge/看门狗：记录 bridgeReady/desktopBridge/日志",
-        "旧窗口退役；instance.json 与 auto-run.bootId 一致",
-        "记录 PID、bootId、截图路径"
+        "AX 面板/设置/自动继续确认（已部分完成，复验一次）",
+        "空闲回合触发 60s 倒计时，点取消，确认 restartAt=0",
+        "受控放行一次到点重启：窗口恢复、旧窗口退役、续跑",
+        "记录 bootId/PID/实例租约"
       ]
     },
     {
-      "id": "mac-r2-web-ui",
+      "id": "mac-r3-web-isolated",
       "device": "mac",
       "mode": "web",
       "kind": "manual",
       "checklist": [
-        "浏览器打开当前 Desktop 的 Web 端点（64429）验证 Web 客户端",
-        "如需 CLI Web：独立端口 + 独立 DSH_PLANBOX_DIR 启动，不共享当前数据目录",
-        "旧标签页关闭/遮罩、设置、倒计时取消",
-        "记录 URL、端口、数据目录、截图路径"
+        "独立 DSH_HOME + DSH_PLANBOX_DIR + 64500 启动 dsh web",
+        "确认 host=cli、desktop:false、无共享 session 并发续跑",
+        "浏览器面板/设置/倒计时/重启/旧标签页",
+        "记录 host/bootId/端口/数据目录"
       ]
     },
     {
-      "id": "win-r2-tests",
+      "id": "win-r3-tests",
       "device": "win",
       "mode": "host",
       "kind": "automated",
@@ -74,132 +73,58 @@
       ]
     },
     {
-      "id": "win-r2-desktop-ui",
+      "id": "win-r3-b1-old-readonly",
       "device": "win",
       "mode": "desktop",
       "kind": "manual",
       "checklist": [
-        "面板开关/关键词设置逐项点按",
-        "双实例：保留旧实例，触发倒计时，确认旧实例只读、唤醒当前窗口",
-        "旧标签页/旧窗口、instance.json、bootId",
-        "记录 ACL、generation、PID、日志"
+        "两个实例都用当前代码",
+        "旧实例触发 tick，抓 tick {\"action\":\"not-owner\"} 日志",
+        "确认旧实例不写 bridge/不续跑"
       ]
     },
     {
-      "id": "win-r2-web-ui",
+      "id": "win-r3-b2-hot-reload",
+      "device": "win",
+      "mode": "desktop",
+      "kind": "manual",
+      "checklist": [
+        "不重启连续两次 install_bundle",
+        "检查两套监听/重复巡检/旧日志残留",
+        "记录 generation 与日志"
+      ]
+    },
+    {
+      "id": "win-r3-desktop-ui",
+      "device": "win",
+      "mode": "desktop",
+      "kind": "manual",
+      "checklist": [
+        "面板开关/关键词逐项",
+        "旧标签页/旧窗口退役",
+        "倒计时取消+到点重启"
+      ]
+    },
+    {
+      "id": "win-r3-web-isolated",
       "device": "win",
       "mode": "web",
       "kind": "manual",
       "checklist": [
-        "独立端口 + 独立 DSH_PLANBOX_DIR 启动 Web",
-        "重启器、旧标签页、设置、倒计时",
-        "记录端口、数据目录、截图路径"
+        "独立 DSH_HOME + DSH_PLANBOX_DIR + 独立端口",
+        "确认不与 Desktop 共享 session",
+        "面板/设置/倒计时/旧标签页"
       ]
     },
     {
-      "id": "mac-r2-console-hm",
-      "device": "mac",
-      "mode": "desktop+web",
-      "kind": "manual",
-      "checklist": [
-        "切换前：记录 8899 持有 PID、console-hm 版本、token 哈希",
-        "停旧宿主并确认 8899 释放；两个 profile 版本一致（建议 0.8.2）",
-        "分别启动 Desktop 与 Web（顺序、隔离数据目录/端口）",
-        "每次启动后检查 8899 由新 PID 持有、console-hm 面板正常",
-        "手机重连测试；失败按 validation/console-hm.md 对照表记录",
-        "结果写入 validation/evidence/round-2/<device>.md"
-      ]
-    },
-    {
-      "id": "win-r2-console-hm",
+      "id": "win-r3-console-hm",
       "device": "win",
       "mode": "desktop+web",
       "kind": "manual",
       "checklist": [
-        "切换前：记录 8899 持有 PID、console-hm 版本、token 哈希",
-        "停旧宿主并确认 8899 释放；两个 profile 版本一致（建议 0.8.2）",
-        "分别启动 Desktop 与 Web（顺序、隔离数据目录/端口）",
-        "每次启动后检查 8899 由新 PID 持有、console-hm 面板正常",
-        "手机重连测试；失败按 validation/console-hm.md 对照表记录",
-        "结果写入 validation/evidence/round-2/<device>.md"
-      ]
-    },
-    {
-      "id": "mac-r2-console-align",
-      "device": "mac",
-      "mode": "desktop+web",
-      "kind": "manual",
-      "checklist": [
-        "把 Web profile 的 dsh-console-hm 从 0.7.6 对齐到 0.8.2（与 Desktop 一致）",
-        "确认切换前旧宿主退出、8899 释放",
-        "切换 Desktop/Web 后检查 8899 归属、token 哈希不变",
-        "手机重连实测；失败按 validation/console-hm.md 记录"
-      ]
-    },
-    {
-      "id": "win-r2-console-align",
-      "device": "win",
-      "mode": "desktop+web",
-      "kind": "manual",
-      "checklist": [
-        "Desktop 0.7.8 / Web 0.8.0 对齐到 0.8.2",
-        "切换前后记录 8899 PID、token 哈希、隧道状态",
+        "Desktop/Web console-hm 统一 0.8.2",
+        "切换前确认 8899 释放；切换后归属新 PID",
         "手机重连实测"
-      ]
-    },
-    {
-      "id": "win-r2-b1-old-readonly",
-      "device": "win",
-      "mode": "desktop",
-      "kind": "manual",
-      "checklist": [
-        "保留旧实例不关，触发一次 tick/状态事件",
-        "捕获取 action=not-owner 或 writeAutoRun 拒绝的日志证据",
-        "确认旧实例不写 bridge/续跑"
-      ]
-    },
-    {
-      "id": "mac-r2-b2-hot-reload",
-      "device": "mac",
-      "mode": "desktop",
-      "kind": "manual",
-      "checklist": [
-        "不重启进程，连续两次 install_bundle",
-        "检查日志是否出现两套监听/重复巡检",
-        "记录旧日志文案是否残留"
-      ]
-    },
-    {
-      "id": "win-r2-b2-hot-reload",
-      "device": "win",
-      "mode": "desktop",
-      "kind": "manual",
-      "checklist": [
-        "不重启进程，连续两次 install_bundle",
-        "检查日志是否出现两套监听/重复巡检",
-        "记录旧日志文案是否残留"
-      ]
-    },
-    {
-      "id": "mac-r2-desktop-window",
-      "device": "mac",
-      "mode": "desktop",
-      "kind": "manual",
-      "checklist": [
-        "重启/重开后确认 DSH Desktop 主窗口出现并可交互",
-        "若无主窗口：点击 Dock / 菜单栏“窗口”恢复，记录是否成功",
-        "记录进程 PID、窗口 bounds、截图路径；若无法恢复则作为阻断"
-      ]
-    },
-    {
-      "id": "mac-r2-desktop-permission",
-      "device": "mac",
-      "mode": "desktop",
-      "kind": "manual",
-      "checklist": [
-        "在 系统设置→隐私与安全性→辅助功能 授予 DSH Desktop/终端",
-        "或提供 DSH Web 登录 URL（含 token）给自动化",
-        "完成后重跑面板/设置/倒计时/旧窗口"
       ]
     }
   ]
