@@ -18,3 +18,7 @@
 3. Desktop 面板/旧标签页补漏；
 4. 独立 DSH_HOME + DSH_PLANBOX_DIR 的 Web 宿主；
 5. console-hm 0.8.2 对齐 + 手机重连。
+
+## 重启提醒协议
+
+PlanBox 需要重启但必须等用户先发消息时：先在 TRAE 宝会话里请它提醒用户，不自行重启；用户确认后再执行。
