@@ -190,6 +190,17 @@
         "若无主窗口：点击 Dock / 菜单栏“窗口”恢复，记录是否成功",
         "记录进程 PID、窗口 bounds、截图路径；若无法恢复则作为阻断"
       ]
+    },
+    {
+      "id": "mac-r2-desktop-permission",
+      "device": "mac",
+      "mode": "desktop",
+      "kind": "manual",
+      "checklist": [
+        "在 系统设置→隐私与安全性→辅助功能 授予 DSH Desktop/终端",
+        "或提供 DSH Web 登录 URL（含 token）给自动化",
+        "完成后重跑面板/设置/倒计时/旧窗口"
+      ]
     }
   ]
 }
