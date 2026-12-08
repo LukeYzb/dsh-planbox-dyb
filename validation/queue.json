@@ -207,6 +207,59 @@
         "win-r3-web-isolated"
       ],
       "status": "pending"
+    },
+    {
+      "id": "mac-r3-b4-release-verify",
+      "name": "B4 macOS 宿主发布验证",
+      "device": "mac",
+      "owner": "mac",
+      "kind": "manual+automated",
+      "checklist": [
+        "mac 实机 npm test 全绿：264 项（宿主 182 / 客户端 43 / 生命周期 37+2）",
+        "手测最小化 → 到点唤醒 → 重启 → 续跑",
+        "证据写入 validation/evidence 与 RELEASE.md"
+      ],
+      "depends_on": [
+        "mac-r3-tests",
+        "mac-r3-desktop-ui"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "trae-r3-b5-pii-scrub",
+      "name": "B5 公开仓库 PII 清理",
+      "device": "trae",
+      "owner": "trae",
+      "kind": "dev",
+      "targets": [
+        "仓库历史 .git（78c0239/84fc507/ee18df8）",
+        "RELEASE.md"
+      ],
+      "acceptance": [
+        "三个历史提交不含工作区路径与账号昵称",
+        "git log 全量扫描无 PII，扫描方式可复现",
+        "用 filter-repo 重建历史或保持仓库私有，结论写进 RELEASE.md"
+      ],
+      "depends_on": [],
+      "status": "pending"
+    },
+    {
+      "id": "trae-r3-b6-market-meta",
+      "name": "B6 市场元数据补齐",
+      "device": "trae",
+      "owner": "trae",
+      "kind": "dev",
+      "targets": [
+        "dshmarket 条目",
+        "RELEASE.md"
+      ],
+      "acceptance": [
+        "publishTimestamp 回填真实发布时间",
+        "3 个外链全部返回 200",
+        "PR 引用发布 commit，market 条目与 release commit 对应"
+      ],
+      "depends_on": [],
+      "status": "pending"
     }
   ]
 }
