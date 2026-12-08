@@ -12,3 +12,8 @@
   - `clearIdleRetry()` 在新 tick/插件释放时清理，避免重复定时器。
 - 验证：`npm test` 267 项通过；`idleState` 单测断言 latest/recent。
 - 待验证：重启加载后，真实用户消息 → 「发现」→ 1 分钟后倒计时 → 重启。
+
+## 外部重启失败记录（2026-12-08 12:49）
+
+- 使用 `nohup bash -c 'kill App; sleep; open -a DSH Desktop'` 重启，App 退出后包装 shell 被一并终止，日志只有 `restart start`，`open` 未执行，需要用户手动启动。
+- 结论：不要用 App 子进程的 nohup 做重启；应使用 PlanBox Desktop bridge，或 `validation/scripts/restart-dsh-macos.sh`（launchctl 托管，脱离 App 生命周期）。
