@@ -33,3 +33,15 @@
 - 建议协调者二选一：
   1. not-owner 分支打一行日志（低风险）；
   2. /api/planbox/state 增加 leaseOwner（或 readOnly）字段，便于面板/验证器读取。
+
+## 最小化唤醒修复验证（2026-12-08 09:29）
+
+- 根因：合并后 restart.js 丢失 spawn/fs/path/fileURLToPath 导入与 wakeScript/powershellExe 声明，wakeDesktopWindow 抛 ReferenceError 被静默 catch。
+- 修复：恢复导入与声明，wake 入口打 start 日志，spawn 失败改为 warn（commit f141eb9）。
+- 实测（窗口最小化）：
+  - 01:28:19 countdown（deadline 01:29:19）
+  - 01:29:19 wake-window start
+  - 01:29:22 wake-window ok 3244ms
+  - 01:29:24 launch（到点后约 5 秒，含唤醒耗时）
+- 结论：Windows Desktop 最小化到点唤醒+重启修复生效；B1 的唤醒部分在 Windows 侧闭环。
+- 剩余：旧实例只读的 not-owner 日志（需旧实例为可观测版本并触发一次巡检）。
