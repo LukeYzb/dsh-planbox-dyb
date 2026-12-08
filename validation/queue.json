@@ -223,7 +223,7 @@
         "mac-r3-tests",
         "mac-r3-desktop-ui"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "trae-r3-b5-pii-scrub",
