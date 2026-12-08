@@ -675,7 +675,13 @@ window.__ModuleLoader__.load({
 		/** 广播本页所连进程的 bootId；收到更新的 bootId 时关闭自己。 */
 		function announceBoot(bootId) {
 			if (typeof bootId !== "string" || bootId === "" || bootId === hostBootId) return;
+			const previousBootId = hostBootId;
 			hostBootId = bootId;
+			// 轮询自己发现新 bootId 时也要退役；否则只有收到别的标签页广播才会关。
+			if (isStaleBoot(previousBootId, bootId)) {
+				retireStaleTab();
+				return;
+			}
 			if (typeof BroadcastChannel === "undefined") return;
 			try {
 				if (bootChannel === null) {
