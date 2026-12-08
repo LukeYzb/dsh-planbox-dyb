@@ -18,6 +18,7 @@
     "双宿主 DSH_HOME 隔离：mac 临时 DSH_HOME + profile 配置 + node_modules 软链已验证",
     "mac Desktop 受控重启：idle retry + wake + bridge + 续跑通过",
     "B4 macOS 宿主验证：npm test 267 + 最小化/唤醒/重启/续跑通过",
-    "B5 公开历史 PII：git-filter-repo 已清理，旧 SHA 失效，各设备重新 clone"
+    "B5 公开历史 PII：git-filter-repo 已清理，旧 SHA 失效，各设备重新 clone",
+    "最终网页端：独立 host/面板/设置/重启/旧页退役通过"
   ]
 }
