@@ -25,3 +25,10 @@
 - CoreGraphics 可见两个 DSH Desktop 窗口（1347×805、500×500），但均不在当前屏幕/未置于前台；截图只有桌面壁纸
 - 结论：Desired 进程与租约正常，但 mac Desktop 重启后窗口未被带回前台，无法进行面板/设置/倒计时 UI 走查
 - 需要：用户点击 Dock/窗口唤出，或提供 56355 登录态
+
+## 2026-12-08 08:49 窗口复查
+
+- 用户反馈“窗口出来了”，但 CoreGraphics 只看到 DSH Desktop 的菜单栏窗口（layer 1000）和一个 24px 窗口；
+- 当前 DSH 主进程 pid 25968 于 08:47:21 启动，frontmost 是 DSH Desktop，但没有 1347×805 主窗口；
+- `screencapture` 仍只有桌面壁纸；Continue? 无主窗口可点按。
+- 结论：mac Desktop 重启/重开后存在“进程在、窗口未恢复”的状态，UI 验证继续受阻。
