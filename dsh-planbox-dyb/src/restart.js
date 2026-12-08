@@ -24,7 +24,15 @@ export const BRIDGE_STALE_MS = 5 * 60 * 1000;
 export const AUTO_RESTART_BUDGET_MS = 30 * 60 * 1000;
 
 /** 模块级运行态：确认卡与两个定时器（index 的调度/确认逻辑通过它访问）。 */
-export const restartRuntime = { prompt: null, deadlineTimer: null, watchdogTimer: null };
+// 热重载会换模块实例，运行态必须挂到 globalThis，否则旧实例的定时器/确认卡会残留。
+const RESTART_RUNTIME_KEY = Symbol.for('dsh-planbox-dyb:restart-runtime');
+export const restartRuntime =
+  globalThis[RESTART_RUNTIME_KEY] !== null && typeof globalThis[RESTART_RUNTIME_KEY] === 'object'
+    ? globalThis[RESTART_RUNTIME_KEY]
+    : (globalThis[RESTART_RUNTIME_KEY] = { prompt: null, deadlineTimer: null, watchdogTimer: null });
+for (const key of ['prompt', 'deadlineTimer', 'watchdogTimer']) {
+  if (!Object.hasOwn(restartRuntime, key)) restartRuntime[key] = null;
+}
 
 export function pushAutoRestart(state, fingerprint, via = 'builtin', now = Date.now()) {
   const list = Array.isArray(state?.autoRestarts) ? state.autoRestarts : [];

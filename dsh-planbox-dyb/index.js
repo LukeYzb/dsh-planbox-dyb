@@ -1069,15 +1069,22 @@ export function desktopHostDetected() {
  * @returns {{at: number, fingerprint: string, via: string}[]} 新的重启记录。
  */
 
-let autoBootInFlight = null;
-let tickInFlight = null;
-let restartInFlight = false;
-let idleRetryTimer = null;
+// 模块级状态必须跨 import 共享：热重载会换一个新的模块实例，
+// 若把 in-flight 去重留在模块作用域，旧实例的巡检/续跑就挡不住新实例。
+const IN_FLIGHT_KEY = Symbol.for('dsh-planbox-dyb:in-flight');
+const inFlight =
+  globalThis[IN_FLIGHT_KEY] !== null && typeof globalThis[IN_FLIGHT_KEY] === 'object'
+    ? globalThis[IN_FLIGHT_KEY]
+    : (globalThis[IN_FLIGHT_KEY] = {});
+for (const key of ['autoBoot', 'tick', 'idleRetryTimer']) {
+  if (!Object.hasOwn(inFlight, key)) inFlight[key] = null;
+}
+if (typeof inFlight.restart !== 'boolean') inFlight.restart = false;
 
 function clearIdleRetry() {
-  if (idleRetryTimer !== null) {
-    clearTimeout(idleRetryTimer);
-    idleRetryTimer = null;
+  if (inFlight.idleRetryTimer !== null) {
+    clearTimeout(inFlight.idleRetryTimer);
+    inFlight.idleRetryTimer = null;
   }
 }
 
@@ -1447,13 +1454,13 @@ export async function autoResumeOnBoot(ctx, store, options = {}) {
     console.log(`[planbox-dyb] auto-resume {"action":"not-owner"} ${instanceTag(store)}`);
     return { skipped: 'not-owner' };
   }
-  if (autoBootInFlight !== null) return autoBootInFlight;
+  if (inFlight.autoBoot !== null) return inFlight.autoBoot;
   const run = autoResumeOnBootInner(ctx, store, options);
-  autoBootInFlight = run;
+  inFlight.autoBoot = run;
   try {
     return await run;
   } finally {
-    if (autoBootInFlight === run) autoBootInFlight = null;
+    if (inFlight.autoBoot === run) inFlight.autoBoot = null;
   }
 }
 
@@ -1718,9 +1725,9 @@ export async function autoRestartTick(ctx, store, options = {}) {
     console.log(`[planbox-dyb] tick {"action":"not-owner"} ${instanceTag(store)}`);
     return { action: 'not-owner' };
   }
-  if (tickInFlight !== null) return { action: 'busy' };
+  if (inFlight.tick !== null) return { action: 'busy' };
   const run = autoRestartTickInner(ctx, store, options);
-  tickInFlight = run;
+  inFlight.tick = run;
   try {
     const result = await run;
     try {
@@ -1731,7 +1738,7 @@ export async function autoRestartTick(ctx, store, options = {}) {
     }
     return result;
   } finally {
-    if (tickInFlight === run) tickInFlight = null;
+    if (inFlight.tick === run) inFlight.tick = null;
   }
 }
 
@@ -1748,7 +1755,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
   }
   // 启动续跑还没结束：这一批正在投递，巡检不要同时起倒计时，
   // 否则两边抢同一批任务（实测会出现「倒计时被续跑写回抹掉、确认卡却仍能触发重启」）。
-  if (autoBootInFlight !== null) return { action: 'boot-in-flight' };
+  if (inFlight.autoBoot !== null) return { action: 'boot-in-flight' };
   const now = Number(options.now ?? Date.now());
   const bootId = options.bootId ?? PROCESS_BOOT_ID;
   let state = readAutoRun(store);
@@ -1810,11 +1817,11 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     if (idle.reason === 'recent' && options.listed === undefined && options.now === undefined) {
       clearIdleRetry();
       const delay = Math.max(250, Number(idle.latest ?? 0) + Math.max(0, config.idleMinutes) * 60_000 - now + 250);
-      idleRetryTimer = setTimeout(() => {
-        idleRetryTimer = null;
+      inFlight.idleRetryTimer = setTimeout(() => {
+        inFlight.idleRetryTimer = null;
         void autoRestartTick(ctx, store);
       }, delay);
-      idleRetryTimer.unref?.();
+      inFlight.idleRetryTimer.unref?.();
     }
     return { action: 'busy' };
   }
@@ -2188,12 +2195,12 @@ export async function announceManualRestart(ctx, store) {
 
 /** 真正执行重启：supervisor 退出 75，否则拉起内置重启器后退出 0。 */
 async function performAutoRestart(ctx, store, state, options = {}) {
-  if (restartInFlight) return { action: 'restart-in-flight' };
-  restartInFlight = true;
+  if (inFlight.restart) return { action: 'restart-in-flight' };
+  inFlight.restart = true;
   try {
     return await performAutoRestartInner(ctx, store, state, options);
   } finally {
-    restartInFlight = false;
+    inFlight.restart = false;
   }
 }
 
@@ -2627,14 +2634,14 @@ export function registerRoutes(ctx, store, connection) {
           if (store.config().autoResume !== true) {
             return json(409, { ok: false, message: '自动继续已关闭，不能重启 / Auto-continue is off; restart refused' });
           }
-          if (restartInFlight) {
+          if (inFlight.restart) {
             return json(409, { ok: false, message: '已有重启正在执行 / A restart is already in progress' });
           }
           if (Number(state.restartAt ?? 0) === 0) {
             return json(409, { ok: false, message: '当前没有待执行的重启 / No pending restart' });
           }
           const fingerprint = String(state.requestedFingerprint ?? '');
-          restartInFlight = true;
+          inFlight.restart = true;
           setTimeout(() => {
             // 30ms 等待期间用户可能已取消：执行前重读，仍指向同一批才继续。
             const latest = readAutoRun(store);
@@ -2642,11 +2649,11 @@ export function registerRoutes(ctx, store, connection) {
               Number(latest.restartAt ?? 0) > 0 &&
               String(latest.requestedFingerprint ?? '') === fingerprint;
             if (!stillArmed) {
-              restartInFlight = false;
+              inFlight.restart = false;
               return;
             }
             void performAutoRestartInner(ctx, store, latest, { fingerprint }).finally(() => {
-              restartInFlight = false;
+              inFlight.restart = false;
             });
           }, 30);
           return json(200, { ok: true, action: 'now', desktop: desktopHostDetected() });
@@ -3007,8 +3014,16 @@ export function createToolDefinitions(ctx, store) {
  * @param {object} ctx - 宿主上下文。
  */
 const RUNTIME_KEY = Symbol.for('dsh-planbox-dyb:runtime');
+const EFFECT_ORIGINAL_KEY = Symbol.for('dsh-planbox-dyb:effect-original');
+const ON_ORIGINAL_KEY = Symbol.for('dsh-planbox-dyb:on-original');
 
-export function apply(ctx) {
+/**
+ * 安装本代 runtime：全局单例 + 所有 effect/on 注册统一走 track()。
+ * 每条注册用 key 做 once 保护；同代重复注册直接复用，换代时上一代先整体 dispose。
+ * @param {object} ctx - 宿主上下文。
+ * @returns {object} 本代 runtime。
+ */
+function installRuntime(ctx) {
   // 同进程热重载：先让上一代实例释放所有 effect/监听/定时器，再注册新一代。
   const previousRuntime = globalThis[RUNTIME_KEY];
   if (previousRuntime !== undefined && typeof previousRuntime.dispose === 'function') {
@@ -3022,9 +3037,11 @@ export function apply(ctx) {
     generation: Number(previousRuntime?.generation ?? 0) + 1,
     disposed: false,
     disposers: new Set(),
+    registered: new Map(),
     dispose() {
       if (this.disposed) return;
       this.disposed = true;
+      // 反向执行：后注册的监听先撤，避免清理期间仍被旧监听回调。
       for (const dispose of [...this.disposers].reverse()) {
         try {
           dispose();
@@ -3033,6 +3050,7 @@ export function apply(ctx) {
         }
       }
       this.disposers.clear();
+      this.registered.clear();
       try {
         disposeAutoRestartState();
       } catch {
@@ -3040,19 +3058,84 @@ export function apply(ctx) {
       }
     },
   };
-  globalThis[RUNTIME_KEY] = runtime;
 
-  // 收集所有 ctx.effect 的清理函数；热重载不依赖宿主卸载也能撤销旧监听。
-  if (typeof ctx.effect === 'function') {
-    const originalEffect = ctx.effect.bind(ctx);
-    ctx.effect = (...args) => {
-      const dispose = originalEffect(...args);
-      if (typeof dispose === 'function') runtime.disposers.add(dispose);
-      return dispose;
+  /** 注册一次并登记清理；同一代内相同 key 只注册一次（once 保护）。 */
+  const track = (key, register) => {
+    if (runtime.disposed) return () => {};
+    const existing = runtime.registered.get(key);
+    if (existing !== undefined) return existing;
+    let dispose = null;
+    let active = true;
+    const cleanup = () => {
+      if (!active) return;
+      active = false;
+      runtime.registered.delete(key);
+      runtime.disposers.delete(cleanup);
+      const fn = dispose;
+      dispose = null;
+      if (typeof fn === 'function') {
+        try {
+          fn();
+        } catch {
+          /* 清理函数本身失败不影响其余注册 */
+        }
+      }
     };
-  }
+    runtime.registered.set(key, cleanup);
+    runtime.disposers.add(cleanup);
+    try {
+      dispose = register();
+    } catch (error) {
+      runtime.registered.delete(key);
+      runtime.disposers.delete(cleanup);
+      active = false;
+      throw error;
+    }
+    return cleanup;
+  };
 
-      const store = createStore({ dataDir: process.env.DSH_PLANBOX_DIR?.trim() || undefined });
+  // effectDepth 用来判断 ctx.on 是否发生在某个 effect 内：
+  // effect 内注册的监听由该 effect 的清理统一撤销，避免同一 disposer 被撤两次。
+  let effectDepth = 0;
+  let effectSeq = 0;
+  let onSeq = 0;
+  if (typeof ctx.effect === 'function') {
+    // 同一次 apply 内 ctx.effect 只会被包一层；重复 apply 复用最初的宿主实现。
+    const originalEffect = (ctx.effect[EFFECT_ORIGINAL_KEY] ?? ctx.effect).bind(ctx);
+    const effect = (fn, label) => {
+      const key = `effect:${label ?? `#${(effectSeq += 1)}`}`;
+      return track(key, () =>
+        originalEffect(() => {
+          effectDepth += 1;
+          try {
+            return fn();
+          } finally {
+            effectDepth -= 1;
+          }
+        }),
+      );
+    };
+    effect[EFFECT_ORIGINAL_KEY] = originalEffect;
+    ctx.effect = effect;
+  }
+  if (typeof ctx.on === 'function') {
+    const originalOn = (ctx.on[ON_ORIGINAL_KEY] ?? ctx.on).bind(ctx);
+    const on = (event, handler, options) => {
+      if (effectDepth === 0) {
+        return track(`on:${event}#${(onSeq += 1)}`, () => originalOn(event, handler, options));
+      }
+      return originalOn(event, handler, options);
+    };
+    on[ON_ORIGINAL_KEY] = originalOn;
+    ctx.on = on;
+  }
+  globalThis[RUNTIME_KEY] = runtime;
+  return runtime;
+}
+
+export function apply(ctx) {
+  const runtime = installRuntime(ctx);
+  const store = createStore({ dataDir: process.env.DSH_PLANBOX_DIR?.trim() || undefined });
   // 同进程热重载：先释放旧实例的定时器/确认卡，避免新旧逻辑并行。
   disposeAutoRestartState();
   const leaseOwner = claimInstanceLease(store);

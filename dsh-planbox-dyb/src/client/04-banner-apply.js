@@ -162,6 +162,42 @@
 		}
 
 		const CLIENT_RUNTIME_KEY = Symbol.for("dsh-planbox-dyb:client-runtime");
+		const BOOT_POLL_KEY = Symbol.for("dsh-planbox-dyb:boot-poll");
+
+		// 页面级 boot 轮询必须是 window 单例：重复 apply 只能保留一份，旧的一份先停掉。
+		function stopBootPoll() {
+			const host = typeof window !== "undefined" ? window : globalThis;
+			const current = host[BOOT_POLL_KEY];
+			if (typeof current !== "function") return;
+			host[BOOT_POLL_KEY] = null;
+			try {
+				current();
+			} catch {
+				/* 清理失败不阻塞新实例 */
+			}
+		}
+
+		function startBootPoll() {
+			stopBootPoll();
+			if (typeof window === "undefined" || typeof window.setInterval !== "function") return;
+			const host = window;
+			const timer = host.setInterval(() => {
+				if (document.visibilityState !== "visible") return;
+				void (async () => {
+					try {
+						const data = await request(`${API}/state`);
+						if (typeof data?.bootId === "string") announceBoot(data.bootId);
+					} catch {
+						/* 页面关闭/重启中忽略 */
+					}
+				})();
+			}, 5000);
+			const stop = () => {
+				host.clearInterval(timer);
+				if (host[BOOT_POLL_KEY] === stop) host[BOOT_POLL_KEY] = null;
+			};
+			host[BOOT_POLL_KEY] = stop;
+		}
 
 		function apply(ctx) {
 			pluginCtx = ctx;
@@ -172,33 +208,24 @@
 				/* 旧实例清理失败不阻塞新实例 */
 			}
 
-			// 页面级 boot 轮询：不依赖面板/横幅是否挂载；重启后旧标签页即使从未打开面板也能退役。
-			let bootPoll = null;
-			if (typeof window !== "undefined" && typeof window.setInterval === "function") {
-				bootPoll = window.setInterval(() => {
-					if (document.visibilityState !== "visible") return;
-					void (async () => {
-						try {
-							const data = await request(`${API}/state`);
-							if (typeof data?.bootId === "string") announceBoot(data.bootId);
-						} catch {
-							/* 页面关闭/重启中忽略 */
-						}
-					})();
-				}, 5000);
-				if (typeof ctx.effect === "function") {
-					ctx.effect(() => () => {
-						if (bootPoll !== null) window.clearInterval(bootPoll);
-					});
-				}
+			startBootPoll();
+			let disposeBootPoll = null;
+			if (typeof ctx.effect === "function") {
+				disposeBootPoll = ctx.effect(() => () => stopBootPoll(), "planbox: boot poll");
 			}
 
 			globalThis[CLIENT_RUNTIME_KEY] = {
 				dispose: () => {
-					if (bootPoll !== null) {
-						window.clearInterval(bootPoll);
-						bootPoll = null;
+					if (typeof disposeBootPoll === "function") {
+						const dispose = disposeBootPoll;
+						disposeBootPoll = null;
+						try {
+							dispose();
+						} catch {
+							/* 宿主清理失败不阻塞新实例 */
+						}
 					}
+					stopBootPoll();
 				},
 			};
 
