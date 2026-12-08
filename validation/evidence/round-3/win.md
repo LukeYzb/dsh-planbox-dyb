@@ -120,3 +120,19 @@ $ node --check client.js → 0
 - [ ] Desktop/Web console-hm 统一 0.8.2
 - [ ] 切换前确认 8899 释放；切换后归属新 PID
 - [ ] 手机重连实测
+
+## 需要人工的剩余项（2026-12-08 10:22）
+
+协调者已关闭 B1（代码+单测+租约）与 B2（Win 两轮热安装未复现），Win 侧无需再补这两项。
+
+仍为 needs-human、需要用户操作的项：
+
+1. `win-r3-desktop-ui`：面板开关/关键词设置逐项点按、旧标签页/旧窗口退役、倒计时取消+到点重启（需 GUI）。
+2. `win-r3-web-isolated`：独立 `DSH_HOME` + `DSH_PLANBOX_DIR` + 端口启动 Web 宿主（需另起服务，待授权）。
+3. `win-r3-console-hm`：Desktop profile console-hm `0.7.8`，Web profile **未安装**；8899 当前由 Desktop pid 20340 持有。需统一 0.8.2 并手机重连（需真机）。
+
+已自动化/已记录：
+
+- win-r3-tests：通过；
+- win-r3-b1-old-readonly：双实例日志受 DSH 重启行为限制，证据见上文；
+- win-r3-b2-hot-reload：未复现残留监听（generation hot1/hot2）。
