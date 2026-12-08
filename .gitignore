@@ -23,3 +23,5 @@ Thumbs.db
 # validation runner
 validation/.lock-*
 validation/evidence/**/artifacts/
+
+validation/.writer
