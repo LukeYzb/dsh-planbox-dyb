@@ -4527,10 +4527,51 @@ test('not-owner tick and state expose lease ownership', async () => {
   const data = await response.json();
   assert.equal(data.leaseOwner, false);
   assert.equal(typeof data.instancePid, 'number');
+  assert.equal(data.instanceId, store.instanceId, 'state 要暴露实例标识供双实例取证');
+});
+
+test('not-owner tick logs bootId/pid/instanceId and writes nothing', async () => {
+  const store = tempStore();
+  fs.writeFileSync(
+    path.join(store.dataDir, 'instance.json'),
+    JSON.stringify({ version: 1, bootId: '1:1', pid: 1, startedAt: 1 }),
+  );
+  const autoRun = path.join(store.dataDir, 'auto-run.json');
+  const logs = [];
+  const originalLog = console.log;
+  const originalWarn = console.warn;
+  console.log = (...args) => logs.push(args.join(' '));
+  console.warn = (...args) => logs.push(args.join(' '));
+  let resumed = 0;
+  try {
+    const ticked = await autoRestartTick({}, store, {
+      pending: { items: [{ id: 'x' }] },
+      resume: async () => {
+        resumed += 1;
+        return { resumed: 1, results: [] };
+      },
+    });
+    assert.equal(ticked.action, 'not-owner');
+    const boot = await autoResumeOnBoot({}, store, { bootId: 'other:2' });
+    assert.equal(boot.skipped, 'not-owner');
+  } finally {
+    console.log = originalLog;
+    console.warn = originalWarn;
+  }
+  assert.equal(resumed, 0, '旧实例不能触发续跑');
+  assert.equal(fs.existsSync(autoRun), false, '旧实例不能写 auto-run.json（含 bridge）');
+  const line = logs.find((entry) => entry.includes('"action":"not-owner"'));
+  assert.ok(line, `缺少 not-owner 日志：${logs.join('\n')}`);
+  assert.ok(line.includes(`bootId=${PROCESS_BOOT_ID}`), line);
+  assert.ok(line.includes(`pid=${process.pid}`), line);
+  assert.ok(line.includes(`instanceId=${store.instanceId}`), line);
 });
 
 test('instance lease hands the automatic chain to the newest boot only', () => {
   const store = tempStore();
+  const other = tempStore();
+  assert.ok(store.instanceId && other.instanceId);
+  assert.notEqual(store.instanceId, other.instanceId, '不同实例要有不同 instanceId');
   assert.equal(instanceLeaseOwner(store), true, '无租约时视为单实例');
   assert.equal(claimInstanceLease(store, '100:1000'), true);
   assert.equal(claimInstanceLease(store, '200:2000'), true, '更新启动的实例应接管');

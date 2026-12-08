@@ -145,7 +145,7 @@
       "depends_on": [
         "win-r3-b1-old-readonly"
       ],
-      "status": "pending"
+      "status": "done"
     },
     {
       "id": "trae-r3-b2-hot-reload-guard",
