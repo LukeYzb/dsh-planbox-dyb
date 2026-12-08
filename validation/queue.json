@@ -35,7 +35,8 @@
         "空闲回合触发 60s 倒计时，点取消，确认 restartAt=0",
         "受控放行一次到点重启：窗口恢复、旧窗口退役、续跑",
         "记录 bootId/PID/实例租约"
-      ]
+      ],
+      "status": "done"
     },
     {
       "id": "mac-r3-web-isolated",
@@ -47,7 +48,8 @@
         "确认 host=cli、desktop:false、无共享 session 并发续跑",
         "浏览器面板/设置/倒计时/重启/旧标签页",
         "记录 host/bootId/端口/数据目录"
-      ]
+      ],
+      "status": "done"
     },
     {
       "id": "win-r3-tests",
