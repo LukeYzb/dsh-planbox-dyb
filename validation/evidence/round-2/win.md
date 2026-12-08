@@ -22,3 +22,14 @@
 - [ ] 不重启进程，连续两次 install_bundle
 - [ ] 检查日志是否出现两套监听/重复巡检
 - [ ] 记录旧日志文案是否残留
+
+## B1 可观测性缺口（2026-12-08 09:00 补充）
+
+- 旧实例（03:09 组）仍在运行，但：
+  - 其主窗口进程监听 43127；/api/planbox/state 需要 Web 登录态（401）；
+  - 本地 mobile-remote/auth-token 不被 Web API 接受（query/header/cookie 均 401）。
+- 代码层：autoRestartTick 的 not-owner 分支直接 return、不打日志；/api/planbox/state 也不暴露租约归属。
+- 因此“旧实例只读”目前只能间接证明：租约 bootId 属于新实例 + 旧实例存活且未再写 auto-run.json。
+- 建议协调者二选一：
+  1. not-owner 分支打一行日志（低风险）；
+  2. /api/planbox/state 增加 leaseOwner（或 readOnly）字段，便于面板/验证器读取。
