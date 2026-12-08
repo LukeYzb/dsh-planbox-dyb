@@ -1,5 +1,5 @@
 # win-runner-watchdog.ps1
-# 由 Windows 计划任务每 3 分钟运行：若 validation runner 不在，则清理残留锁并拉起。
+# 由 Windows 计划任务每 10 分钟运行：若 validation runner 不在，则清理残留锁并拉起。
 # 由 DSH 重启/退出导致的 runner 消失会被自动补回。
 $ErrorActionPreference = 'SilentlyContinue'
 
