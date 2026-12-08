@@ -1,12 +1,12 @@
 {
   "version": 1,
   "device": "win",
-  "round": 2,
-  "commit": "02f273b",
+  "round": 3,
+  "commit": "3c860be",
   "platform": "win32/x64",
   "hostname": "[host]",
   "node": "v24.21.0",
-  "ranAt": "2026-12-07T19:14:47.402Z",
+  "ranAt": "2026-12-08T01:54:03.476Z",
   "tasks": [
     {
       "id": "win-r1-tests",
@@ -151,6 +151,87 @@
         "不重启进程，连续两次 install_bundle",
         "检查日志是否出现两套监听/重复巡检",
         "记录旧日志文案是否残留"
+      ]
+    },
+    {
+      "id": "win-r3-tests",
+      "kind": "automated",
+      "mode": "host",
+      "status": "passed",
+      "commands": [
+        {
+          "command": "npm test",
+          "code": 0,
+          "seconds": "8.9",
+          "output": "…ox-dyb] tick {\"action\":\"no-restart-path\"}\n[planbox-dyb] tick {\"action\":\"no-restart-path\"}\n[planbox-dyb] tick {\"action\":\"no-exit\"}\n[planbox-dyb] tick {\"action\":\"countdown\",\"restartAt\":1796694902896,\"seconds\":60}\n✔ boot auto-resume runs once per bootId and again for a new boot (13.9356ms)\n✔ boot auto-resume skips disabled and conflicting setups without writing state (5.7827ms)\n✔ a boot with no sessions stays retryable for the same bootId (7.3707ms)\n✔ concurrent boot calls share one execution for the same bootId (6.2793ms)\n✔ boot auto-resume treats an empty pending list as done without resuming (6.2082ms)\n✔ idle restart requires resumable tasks and settles advanced siblings (8.3696ms)\n✔ idle restart honours the exact one-minute cooldown before listing sessions (8.2789ms)\n✔ the failure attempt cap blocks only a matching failed batch (19.039ms)\n✔ supervisor mode exits 75 without spawning while builtin mode spawns and exits 0 (13.5144ms)\n✔ restart announcements skip abnormal sessions (6.936ms)\n✔ a restart announces 重启中 in the target session before exiting (6.0802ms)\n✔ auto restart uses a one-shot budget per user message (9.0386ms)\n✔ legacy permission seqs migrate to a spent budget (2.5873ms)\n✔ a deadline tick still restarts after the budget was spent (4.9473ms)\n✔ the builtin path blocks when no relauncher is available and never queues a restart (4.6741ms)\n✔ an async relauncher that fails never exits the host (5.1368ms)\n✔ a missing appExit stops before the relauncher and writes no state (3.4371ms)\n✔ boot failures accumulate attempts and a later success resets the failure record (10.5905ms)\n✔ a thrown resume is recorded as an error and exposed through lastAuto (30.6421ms)\n✔ lastAuto success payload has the documented shape and auto-ack hides the banner (13.3746ms)\n✔ the auto-ack route clears acknowledged failures and keeps the retry budget until the list is empty (14.6848ms)\n✔ anchor guard ignores assistant follow-ups but skips later user messages (0.4982ms)\n✔ anchor guard conservatively skips unreadable sessions but keeps readable siblings (0.1708ms)\n✔ boot early-return keeps the 30-minute restart budget (4.463ms)\n✔ a stale desktop bridge rolls back its budget entry (4.6791ms)\n[planbox-dyb] tick {\"action\":\"already-handled\"}\n✔ a tick that was already in flight does not arm a countdown after boot resumed (18.4668ms)\n[planbox-dyb] tick {\"action\":\"countdown\",\"restartAt\":10060000,\"seconds\":60}\n✔ a confirmation card cannot restart after the batch was already handled (43.9053ms)\n[planbox-dyb] tick {\"action\":\"manual-only\"}\n✔ model-registered tasks join the auto chain (4.1117ms)\n[planbox-dyb] tick {\"action\":\"manual-only\"}\n✔ manual-only queue does not trigger an automatic restart (4.6038ms)\n[planbox-dyb] tick {\"action\":\"manual-only\"}\n✔ a manually registered task without a source field is still excluded (4.2416ms)\n✔ boot auto-resume skips manual tasks (6.3281ms)\n✔ boot auto-resume still resumes entries after the user kept chatting (6.205ms)\n✔ boot auto-resume does not settle a batch just because the user replied (6.1269ms)\n[planbox-dyb] tick {\"action\":\"countdown\",\"restartAt\":10060000,\"seconds\":60}\n[planbox-dyb] tick {\"action\":\"canceled-before-execute\",\"fingerprint\":\"1-1hbrp4o\"}\n✔ cancel during the in-flight restart wins over execution (63.1632ms)\n[planbox-dyb] tick {\"action\":\"restart-supervisor\",\"fingerprint\":\"1-ara98m\"}\n✔ a performed restart is recorded and old budget entries expire with the window (3.8241ms)\n✔ re-enabling and acknowledging reset the restart budget (4.8202ms)\n[planbox-dyb] tick {\"action\":\"boot-in-flight\"}\n✔ a tick never arms a countdown while the boot resume is still in flight (23.3772ms)\nℹ tests 37\nℹ suites 0\nℹ pass 37\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 406.2995\n✔ keyword input helpers split one regex per line (2.95ms)\n✔ stale boot comparison uses process start time and ignores pid or malformed ids (0.3113ms)\nℹ tests 2\nℹ suites 0\nℹ pass 2\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 7.5676\n"
+        },
+        {
+          "command": "node --check index.js",
+          "code": 0,
+          "seconds": "0.1",
+          "output": ""
+        },
+        {
+          "command": "node --check client.js",
+          "code": 0,
+          "seconds": "0.1",
+          "output": ""
+        }
+      ]
+    },
+    {
+      "id": "win-r3-b1-old-readonly",
+      "kind": "manual",
+      "mode": "desktop",
+      "status": "needs-human",
+      "checklist": [
+        "两个实例都用当前代码",
+        "旧实例触发 tick，抓 tick {\"action\":\"not-owner\"} 日志",
+        "确认旧实例不写 bridge/不续跑"
+      ]
+    },
+    {
+      "id": "win-r3-b2-hot-reload",
+      "kind": "manual",
+      "mode": "desktop",
+      "status": "needs-human",
+      "checklist": [
+        "不重启连续两次 install_bundle",
+        "检查两套监听/重复巡检/旧日志残留",
+        "记录 generation 与日志"
+      ]
+    },
+    {
+      "id": "win-r3-desktop-ui",
+      "kind": "manual",
+      "mode": "desktop",
+      "status": "needs-human",
+      "checklist": [
+        "面板开关/关键词逐项",
+        "旧标签页/旧窗口退役",
+        "倒计时取消+到点重启"
+      ]
+    },
+    {
+      "id": "win-r3-web-isolated",
+      "kind": "manual",
+      "mode": "web",
+      "status": "needs-human",
+      "checklist": [
+        "独立 DSH_HOME + DSH_PLANBOX_DIR + 独立端口",
+        "确认不与 Desktop 共享 session",
+        "面板/设置/倒计时/旧标签页"
+      ]
+    },
+    {
+      "id": "win-r3-console-hm",
+      "kind": "manual",
+      "mode": "desktop+web",
+      "status": "needs-human",
+      "checklist": [
+        "Desktop/Web console-hm 统一 0.8.2",
+        "切换前确认 8899 释放；切换后归属新 PID",
+        "手机重连实测"
       ]
     }
   ]
