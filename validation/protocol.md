@@ -59,7 +59,7 @@ node validation\scripts\validate-device.mjs --device win --loop --push
 
 ### Agent 侧定时自检
 
-设备上的 Agent 应创建每 3 分钟的定时任务（同一会话）执行：
+设备上的 Agent 应创建每 10 分钟的定时任务（同一会话）执行：
 
 1. `git fetch`，比较 `origin/main` 与本地 HEAD；
 2. 检查 `validation/state.json` 与 `validation/queue.json`：是否有本设备 pending、mac 是否完成本轮、`stop` 是否置位；
@@ -73,13 +73,13 @@ node validation\scripts\validate-device.mjs --device win --loop --push
 
 ### mac 侧同等实现
 
-- mac 协调者用同样的定时任务模板（3 分钟）自检仓库；
+- mac 协调者用同样的定时任务模板（10 分钟）自检仓库；
 - mac 完成一轮后更新 `state.json` / `queue.json` 并推送，win 的定时任务与 runner 会自动接手。
 
 ### Windows：计划任务托管 runner（已安装）
 
 - 脚本：`validation/scripts/win-runner-watchdog.ps1`（runner 不在时清残留锁并拉起）
-- 计划任务：`DSH PlanBox Validation Runner`，每 3 分钟运行一次（交互式用户上下文）
+- 计划任务：`DSH PlanBox Validation Runner`，每 10 分钟运行一次（交互式用户上下文）
 - 验证：杀掉 runner 后手动运行脚本，锁被重建、runner 自动恢复
 - 登记命令：
 
