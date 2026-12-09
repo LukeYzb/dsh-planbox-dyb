@@ -2,14 +2,14 @@
 
 ## 当前状态
 
-**npm latest 仍为 `0.8.7`；`0.9.0` 已合并进 `main`（发布候选，未发布；当前 HEAD `b2606b6`，Windows 复验 287 项通过）。Windows 桌面端自动继续实机验证完成；Mac 网页端由用户确认完成（2026-12-06）；合并后 HEAD 尚未在 macOS 复验。** 仓库只保留 `main` 一条长期分支；`0.9.0` 分支合并后已删除，历史在 `archive/*` tag。
+**npm latest 仍为 `0.8.7`；`0.9.0` 已合并进 `main`（发布候选，未发布；当前 HEAD `641673c`，Windows 复验 287 项通过）。Windows 桌面端自动继续实机验证完成；Mac 网页端与 macOS 宿主已在当前 HEAD 加载并完成重启/续跑（2026-12-09）。** 仓库只保留 `main` 一条长期分支；`0.9.0` 分支合并后已删除，历史在 `archive/*` tag。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`（GitHub）、`keywords`、`engines` 已补齐；
 - registry 上 `latest = 0.8.7`，tarball 11 个文件、313.2 kB，含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json` / `market/index.json` / `screenshots.json` / `assets/screenshots/`；
 - 0.8.7 在 Windows 上测试 **55 + 18** 全过；0.8.6 发布版为 55 + 18；0.8.4 发布版为 52 + 18；0.8.3 发布版为 47 + 13；
 - 干净 Web profile 用 tarball 安装、`--dump-config`、宿主模块 import、卸载均验证通过；
 - 本机隔离 `DSH_HOME` 的空 profile 从 npm registry 安装 `0.8.7`，`--dump-config` 能看到 `planbox-dyb`，并确认截图资源随包安装；
-- 平台支持：宿主 Windows 桌面端；客户端 DSH Web（Windows 桌面端 / Mac 浏览器）。macOS 宿主已在 `659aff5` 复验重启/唤醒/续跑（2026-12-08），但合并后 HEAD（`1c6e0a1`）尚未在 macOS 复验；Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。
+- 平台支持：宿主 Windows 桌面端；客户端 DSH Web（Windows 桌面端 / Mac 浏览器）。macOS 宿主已在当前 HEAD `641673c` 加载并完成重启/续跑（2026-12-09）；Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。
 
 ## 剩余待办
 
@@ -133,7 +133,7 @@
 
 - 倒计时操作只在顶部 overlay；面板内仅显示剩余时间，避免重复按钮；
 - 浅色主题未实机验证（DSH 当前显式深色）；
-- macOS 宿主已在 `659aff5` 复验重启/唤醒/续跑（2026-12-08）；Linux / iOS 不作承诺；
+- macOS 宿主已在当前 HEAD `641673c` 加载并完成重启/续跑（2026-12-09）；Linux / iOS 不作承诺；
 - 旧标签页关闭受浏览器 `window.close()` 限制，关不掉时显示「此标签页已失效」遮罩；
 - `relaunch.tail.log` 证据文件缺失（无法恢复）；
 - `package.json` 已有 `prepack`（`node scripts/build-client.mjs`），发布前仍建议跑一次 `npm test` 确认。
@@ -142,7 +142,7 @@
 - 功能：关键词模糊匹配与配置迁移、100 步持久化撤回栈、按会话持久化扫描缓存、`/locate` 跳转预检、缺失徽标、行内与详情元信息去重、重启后续识别；
 - 整合历史：0.9.0 曾由 `release/0.9.0` 合并 Windows 线与 `0.9.0-mac.1`–`.7`，现在统一收敛到 `main`；
 - Windows：宿主 185 通过 + 2 项 POSIX 测试跳过（共 187）、客户端 43 通过、生命周期 37 + 2 通过；`node --check` 通过；
-- Mac 网页端：用户确认 UI/功能通过；macOS 宿主已在 `659aff5` 复验重启/唤醒/续跑；
+- Mac 网页端：用户确认 UI/功能通过；macOS 宿主已在当前 HEAD `641673c` 加载并完成重启/续跑；
 - 专家评审：首轮 5 位专家 NO-GO；已修复 `/locate` 未知状态、撤回空步、恢复 missing id、缓存刷新、权限与截图缺口；最终候选仍待 Mac UI 和发布前 delta 复核；
 - Windows UI 走查通过（2026-12-04）：设置保存、单条/全部忽略撤回、撤回中提示、缺失徽标、无成功提示；
 - 安全收口：模型不暴露 `planbox_resume`；启动/迁移时 best-effort 收紧目录与文件权限；旧配置迁移到 `version: 5`（按默认值集合识别，不需要升版号）；
