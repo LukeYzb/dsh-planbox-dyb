@@ -2,7 +2,7 @@
 
 - commit: `97986b3`
 - platform: darwin/arm64
-- hostname: 192.168.10.179
+- hostname: <lan-host>
 - node: v24.21.0
 
 ## mac-r1-tests

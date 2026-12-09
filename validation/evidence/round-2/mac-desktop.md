@@ -5,7 +5,7 @@
 - planbox bootId: `16371:1796661091168`
 - instance.json: pid `16371` / bootId `16371:1796661091168`
 - console-hm: Desktop `0.8.2` / Web `0.7.6`（不一致）
-- 8899 监听: DSH\x20De 16371 lukeyuzhibin   34u  IPv4 0x1d7f97023e949e3b      0t0  TCP *:8899 (LISTEN)
+- 8899 监听: DSH\x20De 16371 <user>   34u  IPv4 0x1d7f97023e949e3b      0t0  TCP *:8899 (LISTEN)
 - token: 81 bytes / sha256 前16 `4f311f726c231d37`
 - Desktop Web 端点: http://127.0.0.1:64429（401，需登录态）
 - Desktop 窗口当前不可见/最小化，UI 点按本轮无法自动执行；需用户唤起窗口后人工走查

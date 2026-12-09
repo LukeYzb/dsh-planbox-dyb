@@ -1155,6 +1155,15 @@ export function clearStaleBridge(store) {
     restartAt: 0,
     requestedFingerprint: '',
     pendingFingerprint: '',
+    // 跨进程时旧倒计时被取消：留下可见提示，不能静默。
+    ...(restartAt > 0
+      ? {
+          canceledNotice: {
+            at: Date.now(),
+            message: '上次重启倒计时已随进程重启取消 / countdown canceled after process restart',
+          },
+        }
+      : {}),
   });
   return true;
 }
@@ -1407,6 +1416,7 @@ export async function resumeCarriedSessions(ctx, store, state = null) {
   if (typeof controller?.prompt !== 'function') return 0;
   let resumed = 0;
   const failures = [];
+  const failedIds = new Set();
   for (const entry of carried) {
     const sessionId = typeof entry?.sessionId === 'string' ? entry.sessionId : '';
     if (sessionId === '') continue;
@@ -1436,14 +1446,26 @@ export async function resumeCarriedSessions(ctx, store, state = null) {
       resumed += 1;
     } catch (error) {
       failures.push(String(error?.message ?? error));
+      failedIds.add(sessionId);
     }
   }
+  // 只移除成功投递的条目；失败条目保留，下一次 boot 还能重试。
+  const remaining = carried.filter((entry) => failedIds.has(entry?.sessionId));
+  const now = Date.now();
   writeAutoRun(store, {
     ...readAutoRun(store),
-    restartItems: [],
-    ...(resumed > 0
-      ? { status: 'done', resumed, ranAt: Date.now(), message: '' }
-      : { message: `续跑提示发送失败：${failures[0] ?? 'unknown'}` }),
+    restartItems: remaining,
+    ...(failures.length > 0
+      ? {
+          status: 'error',
+          resumed,
+          failed: failures.length,
+          ranAt: now,
+          message: `续跑提示发送失败：${failures[0] ?? 'unknown'}`,
+        }
+      : resumed > 0
+        ? { status: 'done', resumed, failed: 0, ranAt: now, message: '' }
+        : { message: `续跑提示发送失败：${failures[0] ?? 'unknown'}` }),
   });
   if (failures.length > 0) console.warn('[planbox-dyb] 续跑提示失败：', failures.join('；'));
   return resumed;
@@ -1597,6 +1619,7 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
         fingerprint: '',
         attemptFingerprint: '',
         pendingFingerprint: '',
+        restartItems: [],
         attempts: Number(state.attempts ?? 0) + 1,
         lastFailure: {
           at: now,
@@ -1619,6 +1642,7 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
         lastResumedAt: now,
         ackFingerprint: '',
         restartBlocked: false,
+        restartItems: [],
       });
     }
     return {
@@ -2205,6 +2229,7 @@ async function performAutoRestart(ctx, store, state, options = {}) {
 }
 
 async function performAutoRestartInner(ctx, store, state, options = {}) {
+  if (!instanceLeaseOwner(store)) return { action: 'not-owner' };
   const fingerprint = String(options.fingerprint ?? '');
   // 重启前在目标会话里留一句提示，方便在会话里看出「这次重启是自动继续触发的」。
   const announceItems =
@@ -2630,6 +2655,9 @@ export function registerRoutes(ctx, store, connection) {
               ackFingerprint: armed !== '' ? armed : String(state.ackFingerprint ?? ''),
             });
             return json(200, { ok: true, action: 'cancel', autoResume: store.config().autoResume === true });
+          }
+          if (!instanceLeaseOwner(store)) {
+            return json(409, { ok: false, message: '另一实例持有租约，不能重启 / Another instance holds the lease; restart refused' });
           }
           if (store.config().autoResume !== true) {
             return json(409, { ok: false, message: '自动继续已关闭，不能重启 / Auto-continue is off; restart refused' });
@@ -3179,10 +3207,12 @@ export function apply(ctx) {
   const realTurns = new Set();
   // 插件在同一进程内被重载（安装新构建、热重载）时，内存里的倒计时会丢：
   // 按持久状态恢复——未到点就重挂定时器，已到点就立刻补一次巡检。
-  const restored = restorePendingRestart(store, {
-    scheduleDeadline: (at) => scheduleRestartDeadline(ctx, store, {}, at),
-    scheduleTick: () => quickTick.schedule(),
-  });
+  const restored = leaseOwner
+    ? restorePendingRestart(store, {
+        scheduleDeadline: (at) => scheduleRestartDeadline(ctx, store, {}, at),
+        scheduleTick: () => quickTick.schedule(),
+      })
+    : 'not-owner';
   if (restored === 'rescheduled') console.log('[planbox-dyb] 恢复未到点的重启倒计时');
   if (restored === 'expired') console.log('[planbox-dyb] 倒计时已到点，补一次巡检');
   // 重载时若桥还在等页面接住，旧模块的看门狗已随实例消失，这里重新挂上。

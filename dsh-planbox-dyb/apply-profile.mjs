@@ -49,23 +49,14 @@ const stamp = new Date().toISOString().replace(/[:.]/g, '-');
 const backupPath = `${profileManifestPath}.bak-${PACKAGE_NAME}-${stamp}`;
 fs.copyFileSync(profileManifestPath, backupPath);
 
-const linkSpec = `link:${sourceDir.replace(/\\/g, '/')}`;
-manifest.dependencies = manifest.dependencies ?? {};
-manifest.dependencies[PACKAGE_NAME] = linkSpec;
-
-manifest.dsh = manifest.dsh ?? {};
-manifest.dsh.profile = manifest.dsh.profile ?? {};
-const bundles = new Set(Array.isArray(manifest.dsh.profile.bundles) ? manifest.dsh.profile.bundles : []);
-bundles.add(PACKAGE_NAME);
-manifest.dsh.profile.bundles = [...bundles];
-
-fs.writeFileSync(profileManifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
-
+// 先完成 node_modules 链接校验与建链，再写 manifest：失败时 profile 必须保持原样。
 const linkPath = path.join(profileDir, 'node_modules', PACKAGE_NAME);
 fs.mkdirSync(path.join(profileDir, 'node_modules'), { recursive: true });
+let previousLink = null;
 try {
   const stats = fs.lstatSync(linkPath);
   if (stats.isSymbolicLink()) {
+    previousLink = fs.readlinkSync(linkPath);
     fs.unlinkSync(linkPath);
   } else {
     console.error(
@@ -81,7 +72,34 @@ try {
   }
 }
 
-fs.symlinkSync(sourceDir, linkPath, process.platform === 'win32' ? 'junction' : 'dir');
+try {
+  fs.symlinkSync(sourceDir, linkPath, process.platform === 'win32' ? 'junction' : 'dir');
+
+  const linkSpec = `link:${sourceDir.replace(/\\/g, '/')}`;
+  manifest.dependencies = manifest.dependencies ?? {};
+  manifest.dependencies[PACKAGE_NAME] = linkSpec;
+
+  manifest.dsh = manifest.dsh ?? {};
+  manifest.dsh.profile = manifest.dsh.profile ?? {};
+  const bundles = new Set(Array.isArray(manifest.dsh.profile.bundles) ? manifest.dsh.profile.bundles : []);
+  bundles.add(PACKAGE_NAME);
+  manifest.dsh.profile.bundles = [...bundles];
+
+  fs.writeFileSync(profileManifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+} catch (error) {
+  // 回滚：manifest 与链接都恢复到本次执行前。
+  try {
+    fs.rmSync(linkPath, { recursive: true, force: true });
+    if (previousLink !== null) {
+      fs.symlinkSync(previousLink, linkPath, process.platform === 'win32' ? 'junction' : 'dir');
+    }
+    fs.copyFileSync(backupPath, profileManifestPath);
+  } catch {
+    /* 回滚失败仍以原始错误退出，备份文件保留 */
+  }
+  console.error(`安装失败，已回滚 profile：${error.message}`);
+  process.exit(1);
+}
 
 console.log(`已备份 profile：${backupPath}`);
 console.log(`依赖：${PACKAGE_NAME} -> ${linkSpec}`);

@@ -10,6 +10,19 @@
 - 复盘 2026-12-08 下午的事故：在活动会话里对自身插件执行 `remove_bundle` → 宿主上下文被拆、会话僵死，随后重启让移除生效，Desktop 的清单重建 + 未引用 generation 清扫又把损失放大成「插件全消失」。全文 `docs/INCIDENT-2026-12-08-profile-wipe.md`。
 - `apply()` 新增自身安装目录检查（`selfInstallMissing`）：发现自己在被移除/替换时直接返回，不再挂事件与定时器，避免 `cannot create effect on inactive context` 把会话打死。
 - `writeJsonAtomic` 每次写盘前保留上一版 `<文件>.bak`，状态被外部清空/覆盖时还能捞回上一份。
+- 直播自升级复盘与安全升级脚本：`docs/INCIDENT-2026-12-09-live-self-upgrade.md`、`validation/safe-plugin-upgrade.ps1`（含「同版本不升版本号」的就地部署法）。
+
+### 发布前最小闭环（2026-12-09）
+
+- 修复 carried-resume 失败整批丢失：失败项保留在 `restartItems`，成功项才移除；
+- 修复跨进程取消倒计时静默：写入 `canceledNotice`，面板可见；
+- 修复 scan 续跑成功后 `restartItems` 残留导致的重复续跑；
+- 租约覆盖 `restorePendingRestart`、`performAutoRestartInner` 与 `/restart now`；
+- `apply-profile.mjs` 改为事务式：先校验/建链再写 manifest，失败回滚；
+- 市场：移除未发布的 0.9.0 幽灵条目；新增 dshmarket 可读的 `market/dshmarket-index.json`；
+- 清理当前树 PII（session transcript、内网 URL、LAN IP、用户名）；
+- 测试基线更新为 269 项（宿主 187 = 186 通过 + 1 跳过、客户端 43、生命周期 37 + 2）。
+- 合并后 Windows 复验（2026-12-09）：全套 **271 项**（宿主 189 = 187 通过 + 2 跳过、客户端 43、生命周期 37 + 2），0 失败；`node --check index.js client.js` 通过。
 
 ### 专家团评审修复（P0/P1）
 
