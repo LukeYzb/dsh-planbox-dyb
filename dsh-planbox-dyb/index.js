@@ -104,6 +104,7 @@ import {
   readJsonForWrite,
   resolveDataDir,
   writeJsonAtomic,
+  appendPluginLog,
 } from './src/store.js';
 export {
   createStore,
@@ -113,6 +114,7 @@ export {
   readJsonForWrite,
   resolveDataDir,
   writeJsonAtomic,
+  appendPluginLog,
 } from './src/store.js';
 
 import { sendPrompt, withTimeout } from './src/prompt.js';
@@ -132,6 +134,7 @@ import {
   restartRuntime,
   scheduleBridgeWatchdog,
   wakeDesktopWindow,
+  setClearLogger,
 } from './src/restart.js';
 export {
   AUTO_RESTART_BUDGET_MS,
@@ -145,6 +148,7 @@ export {
   restorePendingRestart,
   restartRuntime,
   scheduleBridgeWatchdog,
+  setClearLogger,
 } from './src/restart.js';
 
 export const name = 'planbox-dyb';
@@ -158,6 +162,29 @@ export const inject = ['connection', 'tools', 'sessionController'];
 function instanceTag(store) {
   return `bootId=${PROCESS_BOOT_ID} pid=${process.pid} instanceId=${store?.instanceId ?? ''}`;
 }
+
+/**
+ * 关键动作同时写宿主日志和插件自己的 plugin.log：
+ * 宿主 harness.log 会整段停写（实测 5 分钟不动），排查时不能只靠它。
+ * @param {object} store - 持久存储。
+ * @param {string} text - 一行日志。
+ */
+function plog(store, text) {
+  const line = String(text);
+  try {
+    console.log(`[planbox-dyb] ${line}`);
+  } catch {
+    /* 宿主日志失败不影响插件 */
+  }
+  try {
+    appendPluginLog(store, line);
+  } catch {
+    /* 诊断日志失败不影响主流程 */
+  }
+}
+
+// 事件探针默认关闭：排查宿主事件投递时用 DSH_PLANBOX_EVENT_PROBE=1 打开。
+const EVENT_PROBE = process.env.DSH_PLANBOX_EVENT_PROBE === '1';
 
 
 /** 新旧数据目录都尽量收紧权限；Windows 由 ACL 管理，chmod 失败不阻塞。 */
@@ -1205,7 +1232,7 @@ export function clearStaleBridge(store) {
 export function cancelCountdownForActivity(store) {
   const state = readAutoRun(store);
   if (Number(state.restartAt ?? 0) === 0 && Number(state.desktopBridge ?? 0) === 0) return false;
-  clearRestartWindow(store, state);
+  clearRestartWindow(store, state, 'user-activity');
   return true;
 }
 
@@ -1821,7 +1848,7 @@ export async function autoRestartTick(ctx, store, options = {}) {
         beforeArmed > 0 &&
         Number(result.restartAt ?? 0) === beforeArmed;
       if (!(quiet && (QUIET_TICK_ACTIONS.has(result?.action) || repeatedCountdown))) {
-        console.log(`[planbox-dyb] tick ${JSON.stringify(result)} ${instanceTag(store)}`);
+        plog(store, `tick ${JSON.stringify(result)} ${instanceTag(store)}`);
       }
     } catch {
       /* 日志失败不影响巡检 */
@@ -1900,7 +1927,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
   // 有会话在跑（新轮次开始）就不能重启：把已经挂起的倒计时撤掉，等重新空闲再计时。
   const idle = idleState(listed, now, config.idleMinutes);
   if (idle.idle !== true) {
-    clearRestartWindow(store, state);
+    clearRestartWindow(store, state, 'busy');
     // turn/end 后的巡检常常来得太早：此时 updatedAt 还落在 idleMinutes 内，
     // 如果只返回 busy，之后没有任何事件会再触发，任务会永远停在「发现」。
     // 仅在真实巡检（未注入固定 listed/now）时挂一个到空闲阈值的重试。
@@ -1944,7 +1971,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
         };
       }
     }
-    clearRestartWindow(store, state);
+    clearRestartWindow(store, state, 'empty');
     return { action: allItems.length === 0 ? 'empty' : 'manual-only' };
   }
 
@@ -1970,7 +1997,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
   if (safe.length === 0) {
     // 只是"这一轮读不到会话"时不要清倒计时：否则一次瞬时读失败就会把手上的倒计时作废。
     if (unreadableIds.size > 0) return { action: 'unreadable', unreadable: unreadableIds.size };
-    clearRestartWindow(store, state);
+    clearRestartWindow(store, state, 'no-resumable');
     return { action: 'no-resumable' };
   }
 
@@ -1978,7 +2005,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
   // await 期间启动续跑/确认卡可能已写过状态；后续判定用最新快照。
   state = readAutoRun(store);
   if (state.ackFingerprint === fingerprint) {
-    clearRestartWindow(store, state);
+    clearRestartWindow(store, state, 'acknowledged');
     return { action: 'acknowledged' };
   }
   if (state.fingerprint === fingerprint || state.attemptFingerprint === fingerprint) {
@@ -1995,7 +2022,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     Number(state.attempts ?? 0) >= AUTO_MAX_ATTEMPTS &&
     failedForThisBatch
   ) {
-    clearRestartWindow(store, state);
+    clearRestartWindow(store, state, 'failed-limit');
     return { action: 'failed-limit' };
   }
   // 同一批任务连续失败两次后不再自动重启，交给用户手动处理。
@@ -2005,7 +2032,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     state.lastFailure.fingerprint === fingerprint &&
     Number(state.attempts ?? 0) >= AUTO_MAX_ATTEMPTS
   ) {
-    clearRestartWindow(store, state);
+    clearRestartWindow(store, state, 'failed-limit');
     return { action: 'failed-limit' };
   }
 
@@ -2024,7 +2051,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
       writeAutoRun(store, state);
       console.log(`[planbox-dyb] 检测到新一轮真人发言（seq=${maxUserSeq}），重置重启额度`);
     } else {
-      clearRestartWindow(store, readAutoRun(store));
+      clearRestartWindow(store, readAutoRun(store), 'user-limit');
       return { action: 'user-limit' };
     }
   }
@@ -2032,7 +2059,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
   // 不再有窗口限次/每进程限次：只保留「每轮用户发言最多一次」的用户级预算。
   // 桌面版不看 appExit：到点后交给客户端调 dshDesktop.restartHarness()。
   if (!desktopHostDetected() && typeof exit !== 'function') {
-    clearRestartWindow(store, state);
+    clearRestartWindow(store, state, 'no-exit');
     writeAutoRun(store, { ...state, restartBlocked: true });
     return { action: 'no-exit' };
   }
@@ -2056,7 +2083,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
         latest.fingerprint === fingerprint ||
         latest.ackFingerprint === fingerprint
       ) {
-        clearRestartWindow(store, latest);
+        clearRestartWindow(store, latest, 'already-handled');
         return { action: 'already-handled' };
       }
       const deadline = now + noticeMs;
@@ -2082,7 +2109,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
           0,
         ),
       });
-      announceCountdown(ctx, fingerprint, safe, { noticeMs, deadline });
+      announceCountdown(ctx, store, fingerprint, safe, { noticeMs, deadline });
       scheduleRestartDeadline(ctx, store, { ...options, items: safe, fingerprint }, deadline);
       return { action: 'countdown', restartAt: deadline, seconds: Math.ceil(noticeMs / 1000) };
     }
@@ -2166,9 +2193,14 @@ function scheduleRestartDeadline(ctx, store, options, deadline) {
     if (Number(state.restartAt ?? 0) !== Number(deadline)) return;
     // P0：事件不可用时，「用户优先」只能靠到点前的这一次会话尾部核对。
     const spoke = await userSpokeSince(ctx, state, { signal: options.signal }).catch(() => false);
+    const armedSeq = (Array.isArray(state.restartItems) ? state.restartItems : []).reduce(
+      (max, item) => Math.max(max, Number(item?.userSeq ?? 0) || 0),
+      0,
+    );
+    plog(store, `到点复核：${spoke ? '用户已继续发言，撤销' : '无新发言，执行'}（armed seq=${armedSeq}）`);
     if (spoke) {
       abortRestartPrompt();
-      clearRestartWindow(store, readAutoRun(store));
+      clearRestartWindow(store, readAutoRun(store), 'user-spoke');
       console.log('[planbox-dyb] 用户在倒计时期间继续发言，撤销这次自动重启');
       return;
     }
@@ -2197,14 +2229,14 @@ function scheduleRestartDeadline(ctx, store, options, deadline) {
  * @param {{noticeMs?: number, deadline?: number}} [options] - 倒计时参数。
  */
 const announcedCountdowns = new Set();
-function announceCountdown(ctx, fingerprint, items, options = {}) {
+function announceCountdown(ctx, store, fingerprint, items, options = {}) {
   if (fingerprint === '') return;
   const deadline = Number(options.deadline ?? 0) || 0;
   const key = `${fingerprint}@${deadline}`;
   if (announcedCountdowns.has(key)) return;
   const controller = ctx?.sessionController;
   if (typeof controller?.prompt !== 'function') {
-    console.warn('[planbox-dyb] 倒计时已起，但宿主没有会话发送能力，本次不会留提示');
+    plog(store, '倒计时已起，但宿主没有会话发送能力，本次不会留提示');
     return;
   }
   const noticeMs = Number(options.noticeMs);
@@ -2236,6 +2268,7 @@ function announceCountdown(ctx, fingerprint, items, options = {}) {
       { timeoutMs: 5_000, label: 'countdown-notice' },
     ).catch(() => {
       /* 会话忙或已关闭：提示发不出去不影响倒计时 */
+      plog(store, `倒计时提示发送失败（${sessionId}），面板横幅仍会显示`);
     });
   }
 }
@@ -2561,7 +2594,7 @@ export function registerRoutes(ctx, store, connection) {
             }
           }
           const config = store.saveConfig(patch);
-          if (patch.autoResume === false) clearRestartWindow(store, readAutoRun(store));
+    if (patch.autoResume === false) clearRestartWindow(store, readAutoRun(store), 'disabled');
           releaseAckOnEnable(store, previous, patch);
           // 开关一打开就补一次巡检；关掉时也巡检一次以撤掉可能的倒计时。
           if (patch.autoResume !== undefined) {
@@ -3310,6 +3343,8 @@ export function apply(ctx) {
   SELF_FINGERPRINT = selfFingerprint();
   const runtime = installRuntime(ctx);
   const store = createStore({ dataDir: process.env.DSH_PLANBOX_DIR?.trim() || undefined });
+  // 倒计时被清掉时写清原因：排查「为什么没重启」不再靠猜。
+  setClearLogger((reason) => plog(store, `清掉倒计时（${reason}）`));
   // 同进程热重载：先释放旧实例的定时器/确认卡，避免新旧逻辑并行。
   disposeAutoRestartState();
   const leaseOwner = claimInstanceLease(store);
@@ -3353,6 +3388,8 @@ export function apply(ctx) {
   if (typeof ctx.on === 'function') {
     // 每次真人回合结束（status running=false）后做 3 次安静巡检：+2s / +12s / +22s。
     const statusBurst = createStatusBurst((quiet) => quickTick.schedule(quiet));
+    // 启动/热重载后先补一次三连扫：不依赖事件，覆盖重载后事件失效的空窗。
+    statusBurst.fire();
     ctx.effect(
       () => {
         const off = ctx.on('api-session/status', (_sessionId, running) => {
@@ -3382,19 +3419,21 @@ export function apply(ctx) {
         () =>
         ctx.on('session/event', (session, event) => {
           const sessionId = typeof session?.id === 'string' ? session.id : '';
-          // 探针：确认宿主到底投递哪些 session/event（诊断「真人发言不重置预算」用）。
-          try {
-            const type = String(event?.type ?? '?');
-            const n = (probeSeen.get(type) ?? 0) + 1;
-            probeSeen.set(type, n);
-            const hot = /user|prompt|turn\/start|turn\/end/.test(type);
-            if (n === 1 || (hot && n <= 30) || n % 200 === 0) {
-              const keys =
-                event && event.data && typeof event.data === 'object' ? Object.keys(event.data).join(',') : '';
-              console.log(`[planbox-dyb][probe] #${n} type=${type} session=${sessionId.slice(0, 8)} data=${keys}`);
+          // 探针：确认宿主到底投递哪些 session/event（DSH_PLANBOX_EVENT_PROBE=1 时打开）。
+          if (EVENT_PROBE) {
+            try {
+              const type = String(event?.type ?? '?');
+              const n = (probeSeen.get(type) ?? 0) + 1;
+              probeSeen.set(type, n);
+              const hot = /user|prompt|turn\/start|turn\/end/.test(type);
+              if (n === 1 || (hot && n <= 30) || n % 200 === 0) {
+                const keys =
+                  event && event.data && typeof event.data === 'object' ? Object.keys(event.data).join(',') : '';
+                plog(store, `[probe] #${n} type=${type} session=${sessionId.slice(0, 8)} data=${keys}`);
+              }
+            } catch {
+              /* 探针失败不影响主流程 */
             }
-          } catch {
-            /* 探针失败不影响主流程 */
           }
           if (event?.type === 'user/message') {
             // 用户继续对话：刷新本轮的一次性重启额度，并记下这一回合有真人发言。
@@ -3594,7 +3633,10 @@ export function apply(ctx) {
   }, 'planbox: auto-restart');
 
   console.log(`[planbox-dyb] host=${desktopHostDetected() ? 'desktop' : 'cli'}`);
-  console.log(`[planbox-dyb] ready (apply generation ${runtime.generation})`);
+  plog(store, `ready (apply generation ${runtime.generation})`);
+  if (runtime.generation > 1) {
+    plog(store, '检测到热重载：session/event 可能整段失效，验收请用完整启动');
+  }
 }
 
 // HMR: 本目录已加入 hmr.root，保存后自动热重载。

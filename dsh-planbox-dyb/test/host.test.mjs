@@ -15,6 +15,8 @@ import {
   autoNoticeVisible,
   announceManualRestart,
   clearRestartWindow,
+  setClearLogger,
+  appendPluginLog,
   resetRestartBudget,
   autoResumeOnBoot,
   autoRestartTick,
@@ -3317,6 +3319,34 @@ test('clearRestartWindow clears captured restart items', () => {
   clearRestartWindow(store, { restartAt: 0, requestedFingerprint: '', desktopBridge: 0, restartItems: [{ sessionId: 'b' }] });
   const cleared = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
   assert.deepEqual(cleared.restartItems, [], '倒计时已取消时也要清空待续项');
+});
+
+test('clearing a countdown records the reason', () => {
+  const store = tempStore();
+  const reasons = [];
+  setClearLogger((reason) => reasons.push(reason));
+  try {
+    fs.writeFileSync(
+      path.join(store.dataDir, 'auto-run.json'),
+      JSON.stringify({ restartAt: 5, requestedFingerprint: 'f2', restartItems: [{ sessionId: 'c' }] }),
+      'utf8',
+    );
+    clearRestartWindow(
+      store,
+      { restartAt: 5, requestedFingerprint: 'f2', desktopBridge: 0, restartItems: [{ sessionId: 'c' }] },
+      'unit-test',
+    );
+    assert.deepEqual(reasons, ['unit-test']);
+  } finally {
+    setClearLogger(null);
+  }
+});
+
+test('appendPluginLog writes diagnostics into the data dir', () => {
+  const store = tempStore();
+  appendPluginLog(store, 'unit-test line');
+  const text = fs.readFileSync(path.join(store.dataDir, 'plugin.log'), 'utf8');
+  assert.match(text, /unit-test line/);
 });
 
 test('user message clears stale restart items when countdown is gone', () => {
