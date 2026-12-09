@@ -1,6 +1,6 @@
 # 阻断 / 一般 / 建议问题清单（2026-12-09）
 
-> 基线：`main` @ `641673c`（已合并远端 `b757c83`）发布候选 0.9.0，工作树已修 F1–F4、apply-profile 事务化、market 索引与 PII 当前树；测试 **288 项**（宿主 206 = 204 通过 + 2 跳过、客户端 43、生命周期 37 + 2）。
+> 基线：`main` @ `641673c`（已合并远端 `b757c83`）发布候选 0.9.0，工作树已修 F1–F4、apply-profile 事务化、market 索引与 PII 当前树；测试 **289 项**（宿主 207 = 205 通过 + 2 跳过、客户端 43、生命周期 37 + 2）。
 > 结论：**仍不能发布 npm + dshmarket，需按下方阻断关闭后复评。**
 
 ## 一、阻断（发布前必须关闭）
@@ -13,7 +13,7 @@
 ### B-WIN. Windows 当前 HEAD 端到端
 
 Windows 的 Desktop UI、独立 Web、B2、console-hm 仍是 `needs-human`；旧活动会话已因 `remove_bundle` 僵死，需新会话接续。
-**判据**：Windows 重新 clone 新历史后按 HEAD 跑 288 项 + UI/Web 证据。
+**判据**：Windows 重新 clone 新历史后按 HEAD 跑 289 项 + UI/Web 证据。
 
 ### B6. 发布元数据
 
