@@ -13,6 +13,7 @@ import {
 export const DEFAULT_CONFIG = Object.freeze({
   autoResume: false,
   idleMinutes: 0,
+  restartNoticeSeconds: 60,
   injectPolicy: true,
   keywords: DEFAULT_KEYWORDS,
   excludeKeywords: DEFAULT_EXCLUDE_KEYWORDS,
@@ -92,6 +93,11 @@ export function normalizeConfig(input = {}) {
   const idleMinutes = Number.isFinite(idleRaw)
     ? Math.min(120, Math.max(0, Math.floor(idleRaw)))
     : DEFAULT_CONFIG.idleMinutes;
+  // 倒计时时长：0 = 立即执行；上限 600 秒，避免用户手滑设成几小时。
+  const noticeRaw = Number(input?.restartNoticeSeconds);
+  const restartNoticeSeconds = Number.isFinite(noticeRaw)
+    ? Math.min(600, Math.max(0, Math.round(noticeRaw)))
+    : DEFAULT_CONFIG.restartNoticeSeconds;
   // 旧配置里的 autoRestartLimit 只作为开启信号迁移，不再保留字段。
   const legacyLimit = Number(input?.autoRestartLimit);
   const autoResume = input?.autoResume === true || (Number.isFinite(legacyLimit) && legacyLimit > 0);
@@ -125,10 +131,10 @@ export function normalizeConfig(input = {}) {
   return {
     autoResume,
     idleMinutes,
+    restartNoticeSeconds,
     injectPolicy: input?.injectPolicy !== false,
     keywords,
     excludeKeywords,
   };
 }
-
 

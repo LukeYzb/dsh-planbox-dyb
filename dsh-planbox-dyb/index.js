@@ -2008,9 +2008,13 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     return { action: 'no-exit' };
   }
 
+  // 倒计时时长可在配置里调（默认 60 秒）；options.noticeMs 仅供测试注入。
+  const configNotice = Number(store.config()?.restartNoticeSeconds);
   const noticeMs = Number.isFinite(Number(options.noticeMs))
     ? Math.max(0, Number(options.noticeMs))
-    : AUTO_RESTART_NOTICE_MS;
+    : Number.isFinite(configNotice) && configNotice >= 0
+      ? Math.min(600, configNotice) * 1000
+      : AUTO_RESTART_NOTICE_MS;
   const requested = typeof state.requestedFingerprint === 'string' ? state.requestedFingerprint : '';
   const restartAt = Number(state.restartAt ?? 0);
   if (noticeMs > 0) {
@@ -2049,7 +2053,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
           0,
         ),
       });
-      armRestartPrompt(ctx, store, fingerprint, safe, { ...options, items: safe });
+      armRestartPrompt(ctx, store, fingerprint, safe, { ...options, items: safe, noticeMs });
       scheduleRestartDeadline(ctx, store, { ...options, items: safe, fingerprint }, deadline);
       return { action: 'countdown', restartAt: deadline, seconds: Math.ceil(noticeMs / 1000) };
     }
@@ -2187,7 +2191,10 @@ function armRestartPrompt(ctx, store, fingerprint, items, options = {}) {
   abortRestartPrompt();
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
   restartRuntime.prompt = { fingerprint, controller };
-  const minutes = Math.round(AUTO_RESTART_NOTICE_MS / 60_000);
+  const noticeMs = Number(options.noticeMs);
+  const minutes = Number.isFinite(noticeMs) && noticeMs >= 0
+    ? Math.max(1, Math.round(noticeMs / 60_000))
+    : Math.round(AUTO_RESTART_NOTICE_MS / 60_000);
   questions
     .ask({
       questions: [
