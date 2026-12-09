@@ -949,6 +949,9 @@ export async function resumeSelected(ctx, store, options = {}) {
   const selected = ids
     ? await itemsForIds(ctx, store, ids, options)
     : (await collectPending(ctx, store, { refresh: true, signal: options.signal })).items;
+  if (selected.length > 50) {
+    throw new Error(`一次最多恢复 50 条任务（当前 ${selected.length} 条），请分批处理。`);
+  }
 
   const doneIds = new Set();
   const doneSessions = new Set();

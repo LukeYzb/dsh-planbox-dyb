@@ -73,6 +73,10 @@ window.__ModuleLoader__.load({
 			anchorTurn: "第 {turn} 轮",
 			anchorTurnSeq: "第 {turn} 轮 · #{seq}",
 			resumeAllCount: "中断恢复（{count}）",
+			resumeConfirmTitle: "恢复全部中断任务？",
+			resumeConfirmText: "将向 {n} 个中断会话投递“继续”，可能产生模型调用费用。",
+			resumeConfirmCancel: "取消",
+			resumeConfirmOk: "全部恢复",
 			autoResumeConfirmIdle: "开启后，DSH 一空闲就会自动重启并续跑待续任务，可能产生模型调用费用。确认开启？",
 			fillCopied: "已复制续跑建议，粘贴到输入框即可",
 			defaultPrefix: "默认：{value}",
@@ -185,6 +189,10 @@ window.__ModuleLoader__.load({
 			anchorTurn: "Turn {turn}",
 			anchorTurnSeq: "Turn {turn} · #{seq}",
 			resumeAllCount: "Restore interrupted ({count})",
+			resumeConfirmTitle: "Resume interrupted tasks?",
+			resumeConfirmText: "This will resume {n} interrupted sessions and may incur model calls and cost.",
+			resumeConfirmCancel: "Cancel",
+			resumeConfirmOk: "Resume all",
 			autoResumeConfirmIdle: "Once enabled, DSH restarts as soon as it is idle, resumes pending tasks and may incur model costs. Enable now?",
 			fillCopied: "Suggestion copied — paste it into the composer",
 			defaultPrefix: "Defaults: {value}",
@@ -1249,6 +1257,7 @@ window.__ModuleLoader__.load({
 		function Panel(props) {
 			const { t, items, loading, busy, busyAction, error, result, notice, missingIds, pinnedId, jumpingId, undoCount, auto, autoFailures, onToggleAutoResume, onAckAuto, onAckAutoBanner, onRestartNow, onRestartCancel, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll, onUndo } = props;
 			const [confirmAuto, setConfirmAuto] = React.useState(false);
+			const [confirmResume, setConfirmResume] = React.useState(false);
 			const [clock, setClock] = React.useState(() => Date.now());
 			React.useEffect(() => {
 				if (!auto?.restartAt) return undefined;
@@ -1468,8 +1477,9 @@ window.__ModuleLoader__.load({
 				h(
 					"div",
 					{ className: "dpb-field" },
-					h("label", { className: "dpb-field-label" }, t("keywords")),
+					h("label", { className: "dpb-field-label", htmlFor: "dpb-keywords" }, t("keywords")),
 					h("textarea", {
+						id: "dpb-keywords",
 						rows: 4,
 						value: settingsDraft.keywords,
 						placeholder: t("defaultKeywords"),
@@ -1481,8 +1491,9 @@ window.__ModuleLoader__.load({
 				h(
 					"div",
 					{ className: "dpb-field" },
-					h("label", { className: "dpb-field-label" }, t("excludeKeywords")),
+					h("label", { className: "dpb-field-label", htmlFor: "dpb-exclude-keywords" }, t("excludeKeywords")),
 					h("textarea", {
+						id: "dpb-exclude-keywords",
 						rows: 4,
 						value: settingsDraft.excludeKeywords,
 						placeholder: t("defaultExclude"),
@@ -1662,6 +1673,35 @@ window.__ModuleLoader__.load({
 								),
 							)
 						: null,
+					confirmResume
+						? h(
+								"div",
+								{ className: "dpb-confirm", onClick: () => setConfirmResume(false) },
+								h(
+									"div",
+									{ className: "dpb-confirm-card", onClick: (event) => event.stopPropagation() },
+									h("div", { className: "dpb-confirm-title" }, t("resumeConfirmTitle")),
+									h("div", null, t("resumeConfirmText", { n: interrupted.length })),
+									h(
+										"div",
+										{ className: "dpb-confirm-actions" },
+										h("button", { type: "button", className: "dpb-mini", onClick: () => setConfirmResume(false) }, t("resumeConfirmCancel")),
+										h(
+											"button",
+											{
+												type: "button",
+												className: "dpb-primary dpb-mini",
+												onClick: () => {
+													setConfirmResume(false);
+													onResume(interrupted.map((item) => item.id));
+												},
+											},
+											t("resumeConfirmOk"),
+										),
+									),
+								),
+							)
+						: null,
 					result === null || settingsOpen
 						? null
 						: h(
@@ -1723,7 +1763,10 @@ window.__ModuleLoader__.load({
 											className: "dpb-primary",
 											disabled: busy || interrupted.length === 0,
 											title: interrupted.length === 0 ? t("noInterrupted") : undefined,
-											onClick: () => onResume(interrupted.map((item) => item.id)),
+											onClick: () => {
+											if (interrupted.length > 1) setConfirmResume(true);
+											else onResume(interrupted.map((item) => item.id));
+										},
 										},
 										resumeButtonLabel(t, busy, busyAction, interrupted.length),
 									),
@@ -1925,8 +1968,13 @@ window.__ModuleLoader__.load({
 					if (document.visibilityState === "visible") void load(false);
 				};
 				document.addEventListener("visibilitychange", onVisible);
+				// 面板关着时徽标也要跟上新扫描结果，低频刷新即可。
+				const badgeTimer = window.setInterval(() => {
+					if (document.visibilityState === "visible") void load(false);
+				}, 60_000);
 				return () => {
 					muted.current = true;
+					window.clearInterval(badgeTimer);
 					window.removeEventListener("dsh-planbox-dyb:changed", onChanged);
 					document.removeEventListener("visibilitychange", onVisible);
 				};
