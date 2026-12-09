@@ -2053,7 +2053,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
           0,
         ),
       });
-      armRestartPrompt(ctx, store, fingerprint, safe, { ...options, items: safe, noticeMs });
+      announceCountdown(ctx, fingerprint, safe, { noticeMs, deadline });
       scheduleRestartDeadline(ctx, store, { ...options, items: safe, fingerprint }, deadline);
       return { action: 'countdown', restartAt: deadline, seconds: Math.ceil(noticeMs / 1000) };
     }
@@ -2159,92 +2159,56 @@ function scheduleRestartDeadline(ctx, store, options, deadline) {
 }
 
 /**
- * 倒计时开始的同时挂一张确认卡（不阻塞倒计时）：
- * 确认 → 立刻重启；取消 → 压住这一批；不选 → 到点照常重启。
+ * 倒计时开始时在目标会话里留一条可见提示（替代问答卡）：
+ * 宿主里问答卡可能被丢弃或压根不渲染，提示消息至少让用户知道「马上要重启」。
+ * 用零宽标记包起来，不会被当成真人发言，也不干扰扫描。
  * @param {object} ctx - 宿主上下文。
- * @param {ReturnType<typeof createStore>} store - 持久存储。
  * @param {string} fingerprint - 这一批任务的指纹。
  * @param {object[]} items - 可续跑条目。
+ * @param {{noticeMs?: number, deadline?: number}} [options] - 倒计时参数。
  */
-function armRestartPrompt(ctx, store, fingerprint, items, options = {}) {
+const announcedCountdowns = new Set();
+function announceCountdown(ctx, fingerprint, items, options = {}) {
   if (fingerprint === '') return;
-  if (restartRuntime.prompt !== null && restartRuntime.prompt.fingerprint === fingerprint) return;
-  const agents = ctx.get?.('agents');
-  const questions = ctx.get?.('userQuestions');
-  if (typeof agents?.get !== 'function' || typeof questions?.ask !== 'function') {
-    console.warn('[planbox-dyb] 倒计时已起，但宿主没有可用的提问服务，本次不会弹确认卡');
+  const deadline = Number(options.deadline ?? 0) || 0;
+  const key = `${fingerprint}@${deadline}`;
+  if (announcedCountdowns.has(key)) return;
+  const controller = ctx?.sessionController;
+  if (typeof controller?.prompt !== 'function') {
+    console.warn('[planbox-dyb] 倒计时已起，但宿主没有会话发送能力，本次不会留提示');
     return;
   }
-  let agent;
-  for (const item of items) {
-    const candidate = agents.get(item?.sessionId);
-    if (candidate !== undefined) {
-      agent = candidate;
-      break;
-    }
-  }
-  if (agent === undefined) {
-    console.warn('[planbox-dyb] 倒计时已起，但没有找到对应会话的 agent，本次不会弹确认卡');
-    return;
-  }
-
-  abortRestartPrompt();
-  const controller = typeof AbortController === 'function' ? new AbortController() : null;
-  restartRuntime.prompt = { fingerprint, controller };
   const noticeMs = Number(options.noticeMs);
   const minutes = Number.isFinite(noticeMs) && noticeMs >= 0
     ? Math.max(1, Math.round(noticeMs / 60_000))
     : Math.round(AUTO_RESTART_NOTICE_MS / 60_000);
-  questions
-    .ask({
-      questions: [
-        {
-          id: 'planbox-restart',
-          header: '计划任务 / PlanBox',
-          // 宿主不知道界面语言：这里中英并列，避免 EN 用户只看到中文。
-          question:
-            `将在 ${minutes} 分钟后自动重启 DSH（${items.length} 条待续任务）。现在重启，还是取消这一次？\n` +
-            `DSH will restart automatically in ${minutes} minute(s) (${items.length} pending). Restart now, or defer this batch?`,
-          options: [
-            { label: '确认 / Confirm', description: '立即重启并在启动后自动续跑 / Restart now and resume after boot' },
-            { label: '取消 / Cancel', description: '这次不重启，任务保留 / Skip this batch, keep the tasks' },
-          ],
-        },
-      ],
-      agent,
-      ...(controller === null ? {} : { signal: controller.signal }),
-    })
-    .then((answer) => {
-      if (restartRuntime.prompt === null || restartRuntime.prompt.fingerprint !== fingerprint) return;
-      const picked = answer?.answers?.find((entry) => entry?.id === 'planbox-restart')?.selected ?? [];
-      if (picked.includes('确认') || picked.includes('确认 / Confirm')) {
-        abortRestartPrompt();
-        // 卡片可能挂了一段时间：只在「这批仍待重启」时才执行，避免续跑已经把任务处理掉后再重启一次。
-        const latest = readAutoRun(store);
-        if (latest.requestedFingerprint !== fingerprint || Number(latest.restartAt ?? 0) <= 0) {
-          clearRestartWindow(store, latest);
-          return;
-        }
-        void performAutoRestart(ctx, store, latest, { ...options, fingerprint });
-        return;
-      }
-      if (picked.includes('取消') || picked.includes('取消 / Cancel') || picked.includes('暂缓') || picked.includes('暂缓 / Defer')) {
-        abortRestartPrompt();
-        const current = readAutoRun(store);
-        writeAutoRun(store, {
-          ...current,
-          restartAt: 0,
-          requestedFingerprint: '',
-          ackFingerprint: fingerprint,
-        });
-      }
-    })
-    .catch(() => {
-      /* 无人回答 / 已撤销：交给倒计时自己走完 */
-    })
-    .finally(() => {
-      if (restartRuntime.prompt !== null && restartRuntime.prompt.fingerprint === fingerprint) restartRuntime.prompt = null;
+  const count = Array.isArray(items) ? items.length : 0;
+  const text =
+    `${RESUME_PREFIX}将在 ${minutes} 分钟后自动重启 DSH（${count} 条待续任务）；期间在会话里继续发言可撤销。\n` +
+    `DSH will restart automatically in ${minutes} minute(s) (${count} pending); keep chatting to cancel.`;
+  announcedCountdowns.add(key);
+  if (announcedCountdowns.size > 20) {
+    announcedCountdowns.delete(announcedCountdowns.values().next().value);
+  }
+  const sessions = new Set(
+    (Array.isArray(items) ? items : [])
+      .map((item) => item?.sessionId)
+      .filter((sessionId) => typeof sessionId === 'string' && sessionId !== ''),
+  );
+  for (const sessionId of sessions) {
+    void sendPrompt(
+      controller,
+      {
+        requestId: `planbox-countdown-${randomUUID()}`,
+        sessionId,
+        mode: 'queue',
+        content: [{ type: 'text', text: markAutoMessage(text) }],
+      },
+      { timeoutMs: 5_000, label: 'countdown-notice' },
+    ).catch(() => {
+      /* 会话忙或已关闭：提示发不出去不影响倒计时 */
     });
+  }
 }
 
 /**

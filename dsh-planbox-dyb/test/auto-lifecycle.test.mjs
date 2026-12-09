@@ -1021,49 +1021,6 @@ test('a tick that was already in flight does not arm a countdown after boot resu
   assert.equal(Number(readAuto(store).restartAt ?? 0), 0, '不能给已被续跑处理的批次挂倒计时');
 });
 
-test('a confirmation card cannot restart after the batch was already handled', async () => {
-  const store = tempStore();
-  store.saveConfig({ autoResume: true });
-  const item = { id: 'scan:race2', source: 'scan', sessionId: 'race2', updatedAt: 1 };
-  const exits = [];
-  let answer;
-  const ctx = {
-    get(name) {
-      if (name === 'agents') return { get: () => ({ id: 'agent-race2' }) };
-      if (name === 'userQuestions') {
-        return {
-          ask: () =>
-            new Promise((resolve) => {
-              answer = resolve;
-            }),
-        };
-      }
-      return undefined;
-    },
-  };
-
-  const armed = await autoRestartTick(ctx, store, {
-    now: 10_000_000,
-    listed: { items: [{ running: false, updatedAt: 1 }] },
-    pending: { items: [item] },
-    resumable: [item],
-    exit: (code) => exits.push(code),
-  });
-  assert.equal(armed.action, 'countdown');
-
-  // 卡片挂出后，续跑把这一批处理掉：倒计时被清空。
-  const autoRun = path.join(store.dataDir, 'auto-run.json');
-  fs.writeFileSync(
-    autoRun,
-    JSON.stringify({ ...readAuto(store), restartAt: 0, requestedFingerprint: '' }),
-    'utf8',
-  );
-
-  answer({ answers: [{ id: 'planbox-restart', selected: ['确认 / Confirm'] }] });
-  await new Promise((resolve) => setTimeout(resolve, 30));
-  assert.deepEqual(exits, [], '批次已处理时，点确认不能再重启');
-});
-
 test('model-registered tasks join the auto chain', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });

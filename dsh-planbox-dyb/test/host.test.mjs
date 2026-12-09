@@ -2921,85 +2921,56 @@ test('session activity cancels the countdown immediately', () => {
   assert.equal(cancelCountdownForActivity(store), false, '没有倒计时时不做写盘');
 });
 
-test('countdown arms a confirmation card that can restart immediately', async () => {
+test('countdown posts one visible notice into the session', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
-  const items = [{ id: 'queue:g1', source: 'scan', origin: 'scan', sessionId: 't1', updatedAt: 1, anchor: { seq: 1 } }];
-  const exits = [];
-  const asked = [];
-  let answer;
+  const items = [{ id: 'scan:n1', source: 'scan', sessionId: 'n1', updatedAt: 1, anchor: { seq: 1 } }];
+  const sent = [];
   const ctx = {
-    get(name) {
-      if (name === 'agents') return { get: (id) => (id === 't1' ? { id: 't1' } : undefined) };
-      if (name === 'userQuestions') {
-        return {
-          ask(request) {
-            asked.push(request);
-            return new Promise((resolve) => {
-              answer = resolve;
-            });
-          },
-        };
-      }
-      return undefined;
+    sessionController: {
+      prompt: async (request) => {
+        sent.push(request);
+        return { ok: true };
+      },
     },
   };
-
   const result = await autoRestartTick(ctx, store, {
     now: 10_000_000,
-    listed: { items: [{ running: false, updatedAt: 1 }] },
+    listed: { items: [{ sessionId: 'n1', running: false, updatedAt: 1 }] },
     pending: { items },
     resumable: items,
-    exit: (code) => exits.push(code),
-    spawnRelaunch: () => true,
+    exit: () => {},
   });
-
   assert.equal(result.action, 'countdown');
-  assert.equal(asked.length, 1, '倒计时开始时就挂卡');
-  assert.equal(asked[0].agent.id, 't1');
-
-  answer({ answers: [{ id: 'planbox-restart', selected: ['确认'] }] });
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.deepEqual(exits, [0], '确认后应立刻重启');
+  assert.equal(sent.length, 1, '起倒计时时留一条可见提示');
+  const text = sent[0].content?.[0]?.text ?? '';
+  assert.match(text, /将在 1 分钟后自动重启/);
+  assert.ok(text.endsWith(AUTO_MESSAGE_MARKER), '提示要带零宽标记，避免被当成真人发言');
 });
 
-test('declining the confirmation card suppresses the batch', async () => {
+test('countdown notice is posted once per armed window', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
-  const items = [{ id: 'queue:g2', source: 'scan', origin: 'scan', sessionId: 't2', updatedAt: 1, anchor: { seq: 1 } }];
-  const exits = [];
-  let answer;
+  const items = [{ id: 'scan:n2', source: 'scan', sessionId: 'n2', updatedAt: 1, anchor: { seq: 1 } }];
+  const sent = [];
   const ctx = {
-    get(name) {
-      if (name === 'agents') return { get: (id) => (id === 't2' ? { id: 't2' } : undefined) };
-      if (name === 'userQuestions') {
-        return {
-          ask() {
-            return new Promise((resolve) => {
-              answer = resolve;
-            });
-          },
-        };
-      }
-      return undefined;
+    sessionController: {
+      prompt: async (request) => {
+        sent.push(request);
+        return { ok: true };
+      },
     },
   };
-
-  const result = await autoRestartTick(ctx, store, {
+  const options = {
     now: 10_000_000,
-    listed: { items: [{ running: false, updatedAt: 1 }] },
+    listed: { items: [{ sessionId: 'n2', running: false, updatedAt: 1 }] },
     pending: { items },
     resumable: items,
-    exit: (code) => exits.push(code),
-  });
-
-  assert.equal(result.action, 'countdown');
-  answer({ answers: [{ id: 'planbox-restart', selected: ['取消'] }] });
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.deepEqual(exits, [], '取消后不能重启');
-  const state = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
-  assert.equal(state.ackFingerprint, pendingFingerprint(items));
-  assert.equal(state.restartAt, 0);
+    exit: () => {},
+  };
+  await autoRestartTick(ctx, store, options);
+  await autoRestartTick(ctx, store, { ...options, now: 10_000_010 });
+  assert.equal(sent.length, 1, '同一批同一窗口只提示一次');
 });
 
 test('runtime-context injection does not count as an advanced anchor', async () => {
