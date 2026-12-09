@@ -18,6 +18,7 @@ import {
   resetRestartBudget,
   autoResumeOnBoot,
   autoRestartTick,
+  userSpokeSince,
   classifyAnchors,
   clearStaleBridge,
   createQuickTickScheduler,
@@ -3102,6 +3103,91 @@ test('deadline timer performs the restart without re-running the budget gate', a
   // 等过 deadline：不再依赖巡检重算，直接退出重启。
   await new Promise((resolve) => setTimeout(resolve, 250));
   assert.deepEqual(exits, [0], '到点应直接执行内置 relaunch');
+});
+
+test('userSpokeSince detects a newer real user message', async () => {
+  const ctx = {
+    sessionController: {
+      events: async () => ({
+        records: [
+          {
+            type: 'event',
+            event: {
+              type: 'user/message',
+              seq: 11,
+              time: 2,
+              data: { content: [{ type: 'text', text: '我又说了一句' }] },
+            },
+          },
+        ],
+      }),
+    },
+  };
+  assert.equal(await userSpokeSince(ctx, { restartItems: [{ sessionId: 's1', userSeq: 10 }] }), true);
+  assert.equal(await userSpokeSince(ctx, { restartItems: [{ sessionId: 's1', userSeq: 11 }] }), false);
+  assert.equal(await userSpokeSince({}, { restartItems: [{ sessionId: 's1', userSeq: 10 }] }), false);
+});
+
+test('deadline cancels the restart when the user keeps talking', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [
+    { id: 'scan:talk', source: 'scan', sessionId: 'talk', updatedAt: 2, userSeq: 5, anchor: { seq: 5 } },
+  ];
+  const exits = [];
+  const ctx = {
+    sessionController: {
+      events: async () => ({
+        records: [
+          {
+            type: 'event',
+            event: { type: 'user/message', seq: 6, time: 3, data: { content: [{ type: 'text', text: '等等' }] } },
+          },
+        ],
+      }),
+    },
+  };
+  const armed = await autoRestartTick(ctx, store, {
+    now: Date.now(),
+    listed: { items: [{ sessionId: 'talk', running: false, updatedAt: 2 }] },
+    pending: { items },
+    resumable: items,
+    noticeMs: 60,
+    exit: (code) => exits.push(code),
+    spawnRelaunch: () => true,
+  });
+  assert.equal(armed.action, 'countdown');
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.deepEqual(exits, [], '用户继续发言后不应重启');
+  const state = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
+  assert.equal(Number(state.restartAt ?? 0), 0, '倒计时应被撤销');
+});
+
+test('quiet tick keeps no-op logs out', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const logs = [];
+  const original = console.log;
+  console.log = (...args) => {
+    logs.push(args.map(String).join(' '));
+  };
+  try {
+    const result = await autoRestartTick({}, store, {
+      quiet: true,
+      now: 10_000_000,
+      listed: { items: [] },
+      pending: { items: [] },
+      resumable: [],
+    });
+    assert.ok(['empty', 'no-resumable', 'manual-only'].includes(result.action), result.action);
+    assert.equal(
+      logs.some((line) => line.startsWith('[planbox-dyb] tick ')),
+      false,
+      '空转结果不应写 tick 日志',
+    );
+  } finally {
+    console.log = original;
+  }
 });
 
 test('boot resumes carried restart items even when only model tasks are queued', async () => {

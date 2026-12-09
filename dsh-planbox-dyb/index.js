@@ -1097,11 +1097,11 @@ function clearIdleRetry() {
 export function createQuickTickScheduler(run, delayMs = 1_200, maxRetries = 2, retryMs = 1_500) {
   let timer = null;
   let retries = 0;
-  const fire = () => {
+  const fire = (quiet = false) => {
     timer = null;
     let result;
     try {
-      result = run();
+      result = run(quiet);
     } catch {
       return;
     }
@@ -1110,7 +1110,7 @@ export function createQuickTickScheduler(run, delayMs = 1_200, maxRetries = 2, r
         // 轮次刚结束时机可能还在 running：巡检会返回 busy，稍后重试。
         if (value?.action === 'busy' && retries < maxRetries) {
           retries += 1;
-          timer = setTimeout(fire, retryMs);
+          timer = setTimeout(() => fire(quiet), retryMs);
           return;
         }
         retries = 0;
@@ -1120,10 +1120,10 @@ export function createQuickTickScheduler(run, delayMs = 1_200, maxRetries = 2, r
       });
   };
   return {
-    schedule() {
+    schedule(quiet = false) {
       retries = 0;
       if (timer !== null) return;
-      timer = setTimeout(fire, delayMs);
+      timer = setTimeout(() => fire(quiet), delayMs);
     },
     cancel() {
       if (timer === null) return;
@@ -1746,19 +1746,35 @@ async function spawnRelaunchScript() {
  * @param {object} [options] - 测试注入（now / listed / pending / spawnRelaunch / exit）。
  * @returns {Promise<{ action: string }>} 本轮动作。
  */
+// 30 秒安全巡检的 quiet 模式：这些「没有动作」的结果不写日志，真正起作用的动作照常写。
+const QUIET_TICK_ACTIONS = new Set([
+  'not-owner',
+  'busy',
+  'empty',
+  'disabled',
+  'manual-only',
+  'boot-in-flight',
+  'no-resumable',
+  'unreadable',
+  'self-missing',
+  'self-replaced',
+  'list-failed',
+]);
+
 export async function autoRestartTick(ctx, store, options = {}) {
+  const quiet = options.quiet === true;
   // 安装目录消失/被替换：不再巡检、不再起倒计时，避免在已被拆除的上下文里继续产生副作用。
   if (selfInstallMissing()) {
-    console.warn('[planbox-dyb] 自身安装目录已不存在，跳过本次巡检');
+    if (!quiet) console.warn('[planbox-dyb] 自身安装目录已不存在，跳过本次巡检');
     return { action: 'self-missing' };
   }
   if (selfReplaced()) {
-    console.warn('[planbox-dyb] 安装目录内容已变（正在被替换），跳过本次巡检');
+    if (!quiet) console.warn('[planbox-dyb] 安装目录内容已变（正在被替换），跳过本次巡检');
     return { action: 'self-replaced' };
   }
   if (!instanceLeaseOwner(store)) {
     // 保留 tick {"action":"not-owner"} 原文，ws 侧可直接按子串取证；实例标识附在行尾。
-    console.log(`[planbox-dyb] tick {"action":"not-owner"} ${instanceTag(store)}`);
+    if (!quiet) console.log(`[planbox-dyb] tick {"action":"not-owner"} ${instanceTag(store)}`);
     return { action: 'not-owner' };
   }
   if (inFlight.tick !== null) return { action: 'busy' };
@@ -1768,7 +1784,10 @@ export async function autoRestartTick(ctx, store, options = {}) {
     const result = await run;
     try {
       // 巡检判定写进宿主日志，出问题时能直接看到每个 tick 的决定；行尾带实例标识便于双实例对照。
-      console.log(`[planbox-dyb] tick ${JSON.stringify(result)} ${instanceTag(store)}`);
+      // 30 秒安全巡检走 quiet：空转结果不写，只保留真正起作用的动作，避免刷屏。
+      if (!(quiet && QUIET_TICK_ACTIONS.has(result?.action))) {
+        console.log(`[planbox-dyb] tick ${JSON.stringify(result)} ${instanceTag(store)}`);
+      }
     } catch {
       /* 日志失败不影响巡检 */
     }
@@ -2069,13 +2088,51 @@ async function autoRestartTickInner(ctx, store, options = {}) {
  * @returns {'rescheduled' | 'expired' | 'refunded' | 'idle'} 恢复结果。
  */
 
+/**
+ * 到点前核对：会话尾部最后一条真人消息的 seq 是否比占用额度时更靠后。
+ * 事件不可用的宿主上，这是「用户优先」的唯一保障；读不到会话时返回 false（按原计划执行）。
+ * @param {object} ctx - 宿主上下文（需要 sessionController）。
+ * @param {object} state - auto-run 状态快照。
+ * @returns {Promise<boolean>} 用户是否在倒计时期间又说过话。
+ */
+export async function userSpokeSince(ctx, state, options = {}) {
+  const controller = ctx?.sessionController;
+  if (typeof controller?.events !== 'function') return false;
+  const items = Array.isArray(state?.restartItems) ? state.restartItems : [];
+  if (items.length === 0) return false;
+  const signal = withTimeout(options.signal, 8_000);
+  for (const item of items) {
+    const sessionId = typeof item?.sessionId === 'string' ? item.sessionId : '';
+    const armedSeq = Number(item?.userSeq ?? 0) || 0;
+    if (sessionId === '' || armedSeq <= 0) continue;
+    try {
+      const page = await controller.events(
+        { address: { kind: 'session', sessionId }, maxMessages: 40 },
+        signal,
+      );
+      if (Number(tailMessages(page?.records ?? []).lastRealUserSeq ?? 0) > armedSeq) return true;
+    } catch {
+      /* 单个会话读失败就跳过，不拦这次重启 */
+    }
+  }
+  return false;
+}
+
 function scheduleRestartDeadline(ctx, store, options, deadline) {
   if (restartRuntime.deadlineTimer !== null) clearTimeout(restartRuntime.deadlineTimer);
   const delay = Math.max(0, Number(deadline) - Date.now()) + 50;
-  restartRuntime.deadlineTimer = setTimeout(() => {
+  restartRuntime.deadlineTimer = setTimeout(async () => {
     restartRuntime.deadlineTimer = null;
     const state = readAutoRun(store);
     if (Number(state.restartAt ?? 0) !== Number(deadline)) return;
+    // P0：事件不可用时，「用户优先」只能靠到点前的这一次会话尾部核对。
+    const spoke = await userSpokeSince(ctx, state, { signal: options.signal }).catch(() => false);
+    if (spoke) {
+      abortRestartPrompt();
+      clearRestartWindow(store, readAutoRun(store));
+      console.log('[planbox-dyb] 用户在倒计时期间继续发言，撤销这次自动重启');
+      return;
+    }
     // 到点直接执行：不再重扫/重算预算，避免到点被 user-limit 或指纹漂移撤掉。
     const fingerprint =
       typeof options.fingerprint === 'string' && options.fingerprint !== ''
@@ -2104,7 +2161,10 @@ function armRestartPrompt(ctx, store, fingerprint, items, options = {}) {
   if (restartRuntime.prompt !== null && restartRuntime.prompt.fingerprint === fingerprint) return;
   const agents = ctx.get?.('agents');
   const questions = ctx.get?.('userQuestions');
-  if (typeof agents?.get !== 'function' || typeof questions?.ask !== 'function') return;
+  if (typeof agents?.get !== 'function' || typeof questions?.ask !== 'function') {
+    console.warn('[planbox-dyb] 倒计时已起，但宿主没有可用的提问服务，本次不会弹确认卡');
+    return;
+  }
   let agent;
   for (const item of items) {
     const candidate = agents.get(item?.sessionId);
@@ -2113,7 +2173,10 @@ function armRestartPrompt(ctx, store, fingerprint, items, options = {}) {
       break;
     }
   }
-  if (agent === undefined) return;
+  if (agent === undefined) {
+    console.warn('[planbox-dyb] 倒计时已起，但没有找到对应会话的 agent，本次不会弹确认卡');
+    return;
+  }
 
   abortRestartPrompt();
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
@@ -3254,7 +3317,7 @@ export function apply(ctx) {
   clearStaleBridge(store);
   // 轮次开始立即撤倒计时；真实用户回合结束立即补一次巡检，不依赖周期。
   let runTickNow = null;
-  const quickTick = createQuickTickScheduler(() => runTickNow?.());
+  const quickTick = createQuickTickScheduler((quiet) => runTickNow?.(quiet));
   // 路由（登记任务、改开关）通过它请求一次巡检，不再依赖周期轮询。
   store.scheduleTick = () => quickTick.schedule();
   // 每个会话「这一回合是否有真人发言」：只有真人回合结束才巡检一次。
@@ -3362,18 +3425,18 @@ export function apply(ctx) {
         }),
         'planbox: tick after turn end',
       );
-      // 事件总线在某些宿主版本上只注册、不投递（本轮实测：热重载后一小时零事件）。
-      // 加一个低频安全巡检兜底，避免「一个事件没到 → 整条自动链路静默」。
+      // 事件总线可能只注册不投递（实测热重载后会整段失效），也可能干脆不可用。
+      // 30 秒安全巡检兜底：不依赖事件，空转结果静默，提示延迟压到半分钟内。
       try {
         ctx.effect(() => {
-          const timer = setInterval(() => quickTick.schedule(), 120_000);
+          const timer = setInterval(() => quickTick.schedule(true), 30_000);
           timer.unref?.();
           return () => clearInterval(timer);
         }, 'planbox: safety tick');
       } catch {
         /* 没有 effect 就只靠事件 */
       }
-      console.log('[planbox-dyb] 已挂 session/event 事件总线（2 分钟安全巡检兜底）');
+      console.log('[planbox-dyb] 已挂 session/event 事件总线（30 秒安全巡检兜底）');
     } catch (error) {
       console.warn(
         '[planbox-dyb] 当前宿主不支持 session/event，退化为每 60 秒兜底巡检：',
@@ -3382,7 +3445,7 @@ export function apply(ctx) {
       // 旧宿主没有轮次事件：保留一个低频兜底，避免只剩启动/操作触发。
       try {
         ctx.effect(() => {
-          const timer = setInterval(() => quickTick.schedule(), 60_000);
+          const timer = setInterval(() => quickTick.schedule(true), 60_000);
           timer.unref?.();
           return () => clearInterval(timer);
         }, 'planbox: legacy tick fallback');
@@ -3480,9 +3543,9 @@ export function apply(ctx) {
     // 避免续跑卡住时这里退化成永久轮询。
     let bootRetryCount = 0;
     const BOOT_RETRY_MAX = 30;
-    const run = async () => {
+    const run = async (quiet = false) => {
       try {
-        const result = await autoRestartTick(ctx, store);
+        const result = await autoRestartTick(ctx, store, quiet ? { quiet: true } : {});
         // 启动续跑在飞时巡检会被跳过；续跑结束后补一次，否则要等下一轮对话。
         if (
           result?.action === 'boot-in-flight' &&
