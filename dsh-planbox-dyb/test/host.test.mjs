@@ -525,6 +525,28 @@ test('a resumed scan item does not reappear for the same user message', async ()
   );
 });
 
+test('a matching scan candidate survives a non-cancelling follow-up', async () => {
+  const sessions = [{
+    sessionId: 'persist',
+    updatedAt: 5_000,
+    blank: false,
+    running: false,
+    projections: { values: { title: '保留候选' } },
+  }];
+  const events = { persist: [userEvent('这个任务，等重启后继续', { kind: 'user' }, 1_000)] };
+  const { ctx } = fakeHost({ sessions, events });
+  const store = tempStore();
+  const first = await scanCandidates(ctx, store, { refresh: true, now: 10_000 });
+  assert.equal(first.items.length, 1);
+
+  // 用户只是追问「没有重启」，不是取消；不能把已命中的任务抹掉。
+  events.persist.push(userEvent('没有重启，界面最小化了', { kind: 'user' }, 6_000));
+  sessions[0].updatedAt = 6_000;
+  const second = await scanCandidates(ctx, store, { refresh: true, now: 20_000 });
+  assert.equal(second.items.length, 1, '后续非取消消息后仍应保留候选项');
+  assert.equal(second.items[0].source, 'scan');
+});
+
 test('scan consumption only settles after a completed turn', async () => {
   const { ctx } = fakeHost({
     sessions: [

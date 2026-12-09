@@ -604,9 +604,11 @@ export async function scanCandidates(ctx, store, options = {}) {
             controller,
           );
           const records = page?.records;
+          const tail = tailMessages(records);
+          const excluded = regexListMatches(tail.lastRealUserText, keywordConfig.excludeKeywords);
           const item = detectCandidate(
             summary,
-            tailMessages(records),
+            tail,
             tailTurnState(records),
             {
               hint: options.hint ?? store.scanHint?.[summary.sessionId] ?? null,
@@ -619,9 +621,15 @@ export async function scanCandidates(ctx, store, options = {}) {
               assistantSince: Number(options.assistantSince ?? bootStartedAt(PROCESS_BOOT_ID)),
             },
           );
-          settled[index] = item;
+          // 用户刚发了一句后续（例如「没有重启，界面最小化了」）不应把已经命中的任务抹掉。
+          // 在短窗口内保留上一份候选，等显式忽略/续跑/超时再清。
+          const prior = cached?.item;
+          const keep =
+            item ??
+            (prior && !excluded && now - Number(prior.updatedAt ?? 0) <= 2 * 60_000 ? prior : null);
+          settled[index] = keep;
           if (updatedAt > 0) {
-            nextSessions[summary.sessionId] = { updatedAt, at: now, item: item ?? null };
+            nextSessions[summary.sessionId] = { updatedAt, at: now, item: keep ?? null };
           }
         } catch {
           settled[index] = null;

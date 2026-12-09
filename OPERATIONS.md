@@ -154,7 +154,7 @@
 
 | 维度 | 状态 |
 |---|---|
-| macOS + Web/CLI | 当前 `641673c` 已在 macOS 复验（287 项）（Windows 实测 287 项） |
+| macOS + Web/CLI | 当前 `641673c` 已在 macOS 复验（288 项）（Windows 实测 288 项） |
 | Windows + Desktop | 代码路径已覆盖；**待 Windows 实机复验当前 HEAD** |
 | macOS Desktop | 未验证 |
 | Linux / iOS | 不在承诺内 |
