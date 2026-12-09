@@ -22,6 +22,7 @@ import {
   classifyAnchors,
   clearStaleBridge,
   createQuickTickScheduler,
+  createStatusBurst,
   releaseAckOnEnable,
   cancelCountdownForActivity,
   collectPending,
@@ -2023,6 +2024,19 @@ test('a turn ending triggers one immediate tick, coalescing bursty events', asyn
   scheduler.cancel();
   await new Promise((resolve) => setTimeout(resolve, 40));
   assert.equal(calls, 1, '取消后不再执行');
+});
+
+test('a finished turn schedules three quiet scans', async () => {
+  const calls = [];
+  const burst = createStatusBurst((quiet) => calls.push(quiet), { count: 3, gapMs: 20, firstMs: 5 });
+  burst.fire();
+  burst.fire(); // 重复触发应重置整串，而不是叠加成 6 次
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  assert.equal(calls.length, 3);
+  assert.deepEqual(calls, [true, true, true], '三连扫都走并发安静模式');
+  burst.dispose();
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(calls.length, 3, 'dispose 后不再触发');
 });
 
 test('a quick tick retries once when the turn still looks busy', async () => {
