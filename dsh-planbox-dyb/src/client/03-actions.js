@@ -191,8 +191,13 @@
 					if (document.visibilityState === "visible") void load(false);
 				};
 				document.addEventListener("visibilitychange", onVisible);
+				// 面板关着时徽标也要跟上新扫描结果，低频刷新即可。
+				const badgeTimer = window.setInterval(() => {
+					if (document.visibilityState === "visible") void load(false);
+				}, 60_000);
 				return () => {
 					muted.current = true;
+					window.clearInterval(badgeTimer);
 					window.removeEventListener("dsh-planbox-dyb:changed", onChanged);
 					document.removeEventListener("visibilitychange", onVisible);
 				};
