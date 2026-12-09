@@ -2290,13 +2290,9 @@ function announceCountdown(ctx, store, fingerprint, items, options = {}) {
     ? Math.max(1, Math.round(noticeMs / 60_000))
     : Math.round(AUTO_RESTART_NOTICE_MS / 60_000);
   const count = Array.isArray(items) ? items.length : 0;
-  const desktopQuitHint =
-    process.platform === 'darwin' && desktopHostDetected()
-      ? '\n当前 macOS DSH Desktop 会在退出时弹出“退出应用?”确认，请点“退出”完成重启。\nOn this macOS host, confirm “Quit” if DSH asks before restarting.'
-      : '';
   const text =
     `${RESUME_PREFIX}将在 ${minutes} 分钟后自动重启 DSH（${count} 条待续任务）；期间在会话里继续发言可撤销。\n` +
-    `DSH will restart automatically in ${minutes} minute(s) (${count} pending); keep chatting to cancel.${desktopQuitHint}`;
+    `DSH will restart automatically in ${minutes} minute(s) (${count} pending); keep chatting to cancel.`;
 
   announcedCountdowns.add(key);
   if (announcedCountdowns.size > 20) {
@@ -2401,6 +2397,42 @@ export async function announceManualRestart(ctx, store) {
 }
 
 /** 真正执行重启：supervisor 退出 75，否则拉起内置重启器后退出 0。 */
+/** 写入桥后若很快仍未接住，说明宿主可能弹了退出确认；补一条会话消息提示。 */
+function scheduleQuitInterceptionAlert(ctx, store, bridgeAt, delay = 5_000) {
+  const timer = setTimeout(() => {
+    const latest = readAutoRun(store);
+    if (Number(latest.desktopBridge ?? 0) !== Number(bridgeAt)) return;
+    const sessions = new Set(
+      (Array.isArray(latest.restartItems) ? latest.restartItems : [])
+        .map((item) => item?.sessionId)
+        .filter((sessionId) => typeof sessionId === 'string' && sessionId !== ''),
+    );
+    const controller = ctx?.sessionController;
+    if (typeof controller?.prompt !== 'function') return;
+    for (const sessionId of sessions) {
+      void sendPrompt(
+        controller,
+        {
+          requestId: `planbox-quit-${Date.now()}-${sessionId}`,
+          sessionId,
+          mode: 'queue',
+          content: [
+            {
+              type: 'text',
+              text: markAutoMessage(
+                `${RESUME_PREFIX}检测到 DSH 退出确认弹窗，请点“退出”完成重启。\nDSH shows a quit confirmation; choose “Quit” to finish restarting.`,
+              ),
+            },
+          ],
+        },
+        { timeoutMs: 5_000, label: 'quit-interception' },
+      ).catch(() => {});
+    }
+  }, delay);
+  timer.unref?.();
+  return timer;
+}
+
 /** 桌面宿主退出前必须没有活动回合，否则 DSH 会弹“退出应用?”确认。 */
 async function anyRunningSessions(ctx) {
   try {
@@ -2481,6 +2513,8 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
       restartBlocked: false,
       autoRestarts: pushAutoRestart(latest, fingerprint, 'desktop'),
     });
+    // 5 秒内还没接桥，很可能是宿主退出确认拦住了；补一条会话消息提示。
+    scheduleQuitInterceptionAlert(ctx, store, bridgeAt);
     // 看门狗：页面若没接住（窗口隐藏/定时器被节流/桥异常），不要永久停在 pending。
     scheduleBridgeWatchdog(store, bridgeAt);
     return { action: 'desktop-bridge', fingerprint };
