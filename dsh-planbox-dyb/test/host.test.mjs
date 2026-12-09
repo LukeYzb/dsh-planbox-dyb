@@ -525,6 +525,26 @@ test('a resumed scan item does not reappear for the same user message', async ()
   );
 });
 
+test('quoted trigger examples in an assistant reply do not arm a restart', async () => {
+  const { ctx } = fakeHost({
+    sessions: [{
+      sessionId: 'quoted',
+      updatedAt: 5_000,
+      blank: false,
+      running: false,
+      projections: { values: { title: '解释触发词' } },
+    }],
+    events: {
+      quoted: [
+        userEvent('目前触发词有哪些？', { kind: 'user' }, 1_000),
+        assistantEvent('规则包括 `重启：需要` 和“重启后继续”；这只是示例，不是本次请求。', 2_000),
+      ],
+    },
+  });
+  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 10_000 });
+  assert.equal(scanned.items.length, 0, '引号里的示例不能触发重启');
+});
+
 test('a matching scan candidate survives a non-cancelling follow-up', async () => {
   const sessions = [{
     sessionId: 'persist',

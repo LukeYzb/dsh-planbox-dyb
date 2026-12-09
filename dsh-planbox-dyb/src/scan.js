@@ -293,6 +293,17 @@ export function abnormalWindowMs() {
   return days === 0 ? Number.POSITIVE_INFINITY : days * 24 * 60 * 60 * 1000;
 }
 
+/** 去掉行内代码/引号里的示例，避免助手解释触发词时把自己触发。 */
+export function stripQuotedTriggerExamples(text) {
+  if (typeof text !== 'string') return '';
+  return text
+    .replace(/`[^`\n]*`/g, ' ')
+    .replace(/“[^”\n]*”/g, ' ')
+    .replace(/‘[^’\n]*’/g, ' ')
+    .replace(/"[^"\n]*"/g, ' ')
+    .replace(/'[^'\n]*'/g, ' ');
+}
+
 export function detectCandidate(summary, tail, turn, options) {
   const sessionId = summary?.sessionId;
   if (typeof sessionId !== 'string') return null;
@@ -386,8 +397,9 @@ export function detectCandidate(summary, tail, turn, options) {
   let lastExcludeLine = -1;
   assistantLines.forEach((line, index) => {
     if (line.trim() === '') return;
-    if (regexListMatches(line, includes)) lastTriggerLine = index;
-    if (regexListMatches(line, excludes)) lastExcludeLine = index;
+    const matchLine = stripQuotedTriggerExamples(line);
+    if (regexListMatches(matchLine, includes)) lastTriggerLine = index;
+    if (regexListMatches(matchLine, excludes)) lastExcludeLine = index;
   });
   const assistantTriggered = lastTriggerLine >= 0 && lastTriggerLine > lastExcludeLine;
   if (
