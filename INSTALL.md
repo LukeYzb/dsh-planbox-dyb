@@ -33,7 +33,7 @@ dsh plugin --profile web add dsh-planbox-dyb
 > 开发或 registry 不可达时用这一节；普通安装用上面的 npm 方式。
 
 ```powershell
-git clone --branch main git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
+git clone --branch main git@github.com:LukeYzb/dsh-planbox-dyb.git
 cd dsh-planbox-dyb
 powershell -ExecutionPolicy Bypass -File .\dsh-planbox-dyb\install-target.ps1 -ProfileName web
 ```
@@ -50,7 +50,7 @@ powershell -ExecutionPolicy Bypass -File .\dsh-planbox-dyb\install-target.ps1 -P
 ## 源码安装（macOS）
 
 ```bash
-git clone --branch main git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
+git clone --branch main git@github.com:LukeYzb/dsh-planbox-dyb.git
 cd dsh-planbox-dyb
 node dsh-planbox-dyb/apply-profile.mjs "$HOME/.dsh/profiles/web" "$PWD/dsh-planbox-dyb"
 ```

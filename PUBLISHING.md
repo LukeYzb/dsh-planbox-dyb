@@ -1,6 +1,6 @@
 # 发布到 dsh-market（及官方 Discover）
 
-本文是操作手册。当前 `main` 已合入 `0.9.0` 发布候选（未发布）；Windows 与 macOS 实机验证均已完成，可从 `main` 发布。
+本文是操作手册。当前 `main` 已合入 `0.9.0` 发布候选（未发布）；Windows 与 macOS 实机验证均已完成。发布前必须先清 PII、修 market 索引、完成 B2/Windows 证据；当前不满足发布条件。
 
 ## 0. 先决条件
 
@@ -32,7 +32,7 @@ dsh-market 自己不维护条目，目录来自 **awesome-dsh-plugin** 仓库（
 
 公开 GitHub 仓库已建立：`https://github.com/LukeYzb/dsh-planbox-dyb`。提交一个文件：
 
-`data/plugins/<owner>__<repo>.yml`
+`data/plugins/LukeYzb__dsh-planbox-dyb.yml`（模板：`market/LukeYzb__dsh-planbox-dyb.yml`）
 
 ```yaml
 url: https://github.com/<owner>/<repo>
@@ -50,6 +50,9 @@ PR 合并后，`awesome-dsh-plugin.com` 与 dsh-market 通常一天内自动收�
 
 ## 3. 官方 Discover 索引（不需要 GitHub）
 
+`market/index.json` 是**官方 Discover format-1**，不是 dshmarket 的自定义目录源。dshmarket 用单独的 `market/dshmarket-index.json`（每项含 `name/url/category`，已用 dshmarket 1.86.1 `loadExtra` 验证 `status:"ok", count:1`）。
+不要把 `market/index.json` 加进 dshmarket 的「自定义目录源」，两者格式不同。
+
 `market/index.json` 已随包发布，可直接用 jsDelivr 的地址当索引源：
 
 ```
@@ -58,7 +61,7 @@ https://cdn.jsdelivr.net/npm/dsh-planbox-dyb@0.9.0/market/index.json
 
 > 该 URL 在 0.9.0 发布后可用；当前 npm latest 仍是 0.8.7。
 
-用户操作：开启实验性 **Custom plugin indexes** → **Plugins → Discover → Index sources** → 粘贴上面的 URL。
+用户操作：开启实验性 **Custom plugin indexes** → **Plugins → Discover → Index sources** → 粘贴上面的 URL。dshmarket 用户则用 `market/dshmarket-index.json` 的自托管 URL。
 
 自托管也可以：把 `market/index.json` 放到任意静态主机（UTF-8、2xx、无重定向）。
 

@@ -9,7 +9,7 @@
 - 0.8.7 在 Windows 上测试 **55 + 18** 全过；0.8.6 发布版为 55 + 18；0.8.4 发布版为 52 + 18；0.8.3 发布版为 47 + 13；
 - 干净 Web profile 用 tarball 安装、`--dump-config`、宿主模块 import、卸载均验证通过；
 - 本机隔离 `DSH_HOME` 的空 profile 从 npm registry 安装 `0.8.7`，`--dump-config` 能看到 `planbox-dyb`，并确认截图资源随包安装；
-- 平台支持：宿主 Windows 桌面端；客户端 DSH Web（Windows 桌面端 / Mac 浏览器）。macOS 宿主未做当前版本验证；Linux 与 iOS/iPadOS 未实机验证，不作为承诺。
+- 平台支持：宿主 Windows 桌面端；客户端 DSH Web（Windows 桌面端 / Mac 浏览器）。macOS 宿主已在 `659aff5` 复验重启/唤醒/续跑（2026-12-08）；Linux 与 iOS/iPadOS 未实机验证，不作为承诺。
 
 ## 剩余待办
 
@@ -29,7 +29,7 @@
 任何功能代码改动，发布前按顺序执行：
 
 1. **专家验收**：先让对应专家审查实现、边界和测试，不以“本机测试过了”替代；
-2. **Windows 本机验证**：跑 `node test/host.test.mjs`（当前 186 项，Windows 下 2 项 POSIX 权限测试跳过，即 184 通过）和 `node test/client.test.mjs`（当前 43 项），以及 `test/auto-lifecycle*.test.mjs`（37 + 2 项）；
+2. **Windows 本机验证**：跑 `node test/host.test.mjs`（当前 187 项，Windows 下 2 项 POSIX 权限测试跳过，即 185 通过）和 `node test/client.test.mjs`（当前 43 项），以及 `test/auto-lifecycle*.test.mjs`（37 + 2 项）；
 3. **提醒用户做 Mac 网页端验证**：Windows 通过后明确提醒，不默认 Mac 浏览器已覆盖；
 4. Mac 网页端验证结果记录到本文件；未完成前不发布正式版本。
 
@@ -45,7 +45,7 @@
 - [x] 加 `keywords`：`dsh`, `dsh-plugin`, `deepseek-harness`, `plan`, `resume`
 - [x] 加 `engines`（Node ≥ 20）
 - [x] `files` 包含 `LICENSE` / `README.md`，不包含测试、临时文件
-- [x] `npm pack --dry-run` 检查 tarball 内容（0.9.0：35 个文件 / 约 1.52 MB；0.8.7：313.2 kB）
+- [x] `npm pack --dry-run` 检查 tarball 内容（0.9.0：38 个文件 / 1,760,769 B packed / 2,164,299 B unpacked；0.8.7：313.2 kB）
 
 ### 安装与运行
 
@@ -65,7 +65,7 @@
 
 ### 质量
 
-- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0：宿主 187 通过 + 1 跳过、客户端 43、生命周期 37 + 2，共 270；0.8.7：55 + 18；0.8.5 同为 55 + 18）
+- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0 合并后：宿主 189 = 187 通过 + 2 跳过（Windows）、客户端 43、生命周期 37 + 2，共 271；0.8.7：55 + 18；0.8.5 同为 55 + 18）
 - [x] macOS 上 0.7.0 同样 41 + 11 全过（DSH 0.2.2-rc.5 / Node 24.19.0，`node --check` 通过）
 - [ ] CI（GitHub Actions 或等价）跑两套测试
 - [x] 至少一张面板截图或 GIF（用于 README 和社区目录验证；当前中文 6 张 + 英文 3 张，含设置齿轮与撤回忽略）
@@ -133,20 +133,20 @@
 
 - 倒计时操作只在顶部 overlay；面板内仅显示剩余时间，避免重复按钮；
 - 浅色主题未实机验证（DSH 当前显式深色）；
-- macOS 宿主未在当前 HEAD 复验；Linux / iOS 不作承诺；
+- macOS 宿主已在 `659aff5` 复验重启/唤醒/续跑（2026-12-08）；Linux / iOS 不作承诺；
 - 旧标签页关闭受浏览器 `window.close()` 限制，关不掉时显示「此标签页已失效」遮罩；
 - `relaunch.tail.log` 证据文件缺失（无法恢复）；
-- `package.json` 无 `prepack`，发布前必须手动跑 `npm test` 或 `build:client` 重建 `client.js`。
+- `package.json` 已有 `prepack`（`node scripts/build-client.mjs`），发布前仍建议跑一次 `npm test` 确认。
 
 
 - 功能：关键词模糊匹配与配置迁移、100 步持久化撤回栈、按会话持久化扫描缓存、`/locate` 跳转预检、缺失徽标、行内与详情元信息去重、重启后续识别；
 - 整合历史：0.9.0 曾由 `release/0.9.0` 合并 Windows 线与 `0.9.0-mac.1`–`.7`，现在统一收敛到 `main`；
-- Windows：宿主 184 通过 + 2 项 POSIX 测试跳过（共 186）、客户端 43 通过、生命周期 37 + 2 通过；`node --check` 通过；
-- Mac 网页端：用户确认 UI/功能通过；macOS 宿主未验证；
+- Windows：宿主 185 通过 + 2 项 POSIX 测试跳过（共 187）、客户端 43 通过、生命周期 37 + 2 通过；`node --check` 通过；
+- Mac 网页端：用户确认 UI/功能通过；macOS 宿主已在 `659aff5` 复验重启/唤醒/续跑；
 - 专家评审：首轮 5 位专家 NO-GO；已修复 `/locate` 未知状态、撤回空步、恢复 missing id、缓存刷新、权限与截图缺口；最终候选仍待 Mac UI 和发布前 delta 复核；
 - Windows UI 走查通过（2026-12-04）：设置保存、单条/全部忽略撤回、撤回中提示、缺失徽标、无成功提示；
 - 安全收口：模型不暴露 `planbox_resume`；启动/迁移时 best-effort 收紧目录与文件权限；旧配置迁移到 `version: 5`（按默认值集合识别，不需要升版号）；
-- tarball 0.9.0：35 个文件、约 1.52 MB；工作区临时目录干净 `npm install` 成功，版本 0.9.0 且 9 张截图资源存在；空 profile 安装已在隔离 `DSH_HOME` 复验（`--dump-config` 含 `planbox-dyb`）；
+- tarball 0.9.0：38 个文件 / 1,760,769 B packed / 2,164,299 B unpacked；工作区临时目录干净 `npm install` 成功，版本 0.9.0 且 9 张截图资源存在；空 profile 安装已在隔离 `DSH_HOME` 复验（`--dump-config` 含 `planbox-dyb`）；
 - 当前截图为 0.9.0 中文 6 张 + 英文 3 张示意图，仍不是真实 UI；市场发布时保留“示意图”标注。
 
 ### 2026-12-06 Windows Desktop 复验（受控重启）
@@ -157,7 +157,7 @@
 - 反证：`relaunch.log` 全程无新增「已拉起」行（最后一次是 16:01:57 旧代码的裸 spawn）；重启后 boot 自动续跑 `status=done, resumed=1`；
 - 测试：189 项全绿（宿主 131 / 客户端 35 / 生命周期 19 + 4，Windows 下 2 项 POSIX 跳过）；
 - 已修并随本机验证：读不到会话时不再把队列当「已推进」消费；`renameSync` 对 EPERM/EBUSY 重试；重启器改为等 `spawn` 事件再记「已拉起」；终止分支清理倒计时；
-- 打包与日志：`*.sh` 已随 `.gitattributes`（`*.sh text eol=lf`）修复，重新打出的 0.9.0 tarball 共 23 个文件、`planbox-supervise.sh` 的 CR 计数为 0；`relaunch.log` 改为写前先建数据目录（实测空 HOME 下仍能落盘 4 行、退出码 4）；Desktop 外的 CLI 路径未在本轮复验。
+- 打包与日志：`*.sh` 已随 `.gitattributes`（`*.sh text eol=lf`）修复，重新打出的 0.9.0 tarball 共 38 个文件、`planbox-supervise.sh` 的 CR 计数为 0；`relaunch.log` 改为写前先建数据目录（实测空 HOME 下仍能落盘 4 行、退出码 4）；Desktop 外的 CLI 路径未在本轮复验。
 
 ### 2026-12-06 macOS 旧标签页关闭实测（用户确认）
 
@@ -232,7 +232,7 @@
   "author": "ZhibinYU",
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@codehub.devcloud.cn-north-4.huaweicloud.com/b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git",
+    "url": "git+https://github.com/LukeYzb/dsh-planbox-dyb.git",
     "directory": "dsh-planbox-dyb"
   },
   "keywords": ["dsh", "dsh-plugin", "deepseek-harness", "plan", "resume", "task-inbox", "cross-platform"],
