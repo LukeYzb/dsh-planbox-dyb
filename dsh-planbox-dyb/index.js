@@ -1134,6 +1134,35 @@ export function createQuickTickScheduler(run, delayMs = 1_200, maxRetries = 2, r
 }
 
 /**
+ * 回合结束后做一小串安静巡检：默认 +2s / +12s / +22s 各扫一次，
+ * 比常驻 30 秒轮询更跟手，也不会一直空转。
+ * @param {(quiet: boolean) => void} schedule - 请求一次巡检。
+ * @param {{count?: number, gapMs?: number, firstMs?: number}} [options] - 参数（测试用）。
+ * @returns {{ fire: () => void, dispose: () => void }} 触发器。
+ */
+export function createStatusBurst(schedule, options = {}) {
+  const count = Math.max(1, Math.round(Number(options.count ?? 3)) || 3);
+  const gapMs = Math.max(0, Number(options.gapMs ?? 10_000));
+  const firstMs = Math.max(0, Number(options.firstMs ?? 2_000));
+  let timers = [];
+  const clear = () => {
+    for (const timer of timers) clearTimeout(timer);
+    timers = [];
+  };
+  return {
+    fire() {
+      clear();
+      for (let index = 0; index < count; index += 1) {
+        const timer = setTimeout(() => schedule(true), firstMs + index * gapMs);
+        timer.unref?.();
+        timers.push(timer);
+      }
+    },
+    dispose: clear,
+  };
+}
+
+/**
  * 新进程启动时清掉上一轮遗留的重启状态。
  * 只清 desktopBridge 不够：restartAt/requestedFingerprint 会跨进程存活，
  * 新进程会认旧 deadline，可能在没弹确认卡的情况下二次重启。
@@ -3322,20 +3351,26 @@ export function apply(ctx) {
     console.log(`[planbox-dyb] 清理 ${clearedScanPending} 条跨进程挂起的 scan 记录`);
   }
   if (typeof ctx.on === 'function') {
+    // 每次真人回合结束（status running=false）后做 3 次安静巡检：+2s / +12s / +22s。
+    const statusBurst = createStatusBurst((quiet) => quickTick.schedule(quiet));
     ctx.effect(
-      () =>
-        ctx.on('api-session/status', (_sessionId, running) => {
+      () => {
+        const off = ctx.on('api-session/status', (_sessionId, running) => {
           console.log(`[planbox-dyb] session status running=${String(running)}`);
           if (running !== true) {
-            // 本轮结束：稍等片刻让状态落盘/事件稳定，然后立刻判断是否需要重启。
-            quickTick.schedule();
-
+            // 本轮结束：先让状态落盘，再在 2/12/22 秒各扫一次。
+            statusBurst.fire();
             return;
           }
           // 不在 running=true 时撤倒计时：插件自己的「重启中」提示也会开一个回合，
           // 撤掉会把刚到点写入的桥清空，导致这次重启被取消。
           // 真实用户发言的撤销统一放到 session/event 的 user/message 分支。
-        }),
+        });
+        return () => {
+          if (typeof off === 'function') off();
+          statusBurst.dispose();
+        };
+      },
       'planbox: cancel countdown on new turn',
     );
     // api-session/status 只在 Agent 启动时报 true，轮次结束不一定报 false；
@@ -3403,17 +3438,17 @@ export function apply(ctx) {
         'planbox: tick after turn end',
       );
       // 事件总线可能只注册不投递（实测热重载后会整段失效），也可能干脆不可用。
-      // 30 秒安全巡检兜底：不依赖事件，空转结果静默，提示延迟压到半分钟内。
+      // 兜底拆成两层：回合结束后 3 连扫（跟手）+ 5 分钟低频兜底（防信号全丢）。
       try {
         ctx.effect(() => {
-          const timer = setInterval(() => quickTick.schedule(true), 30_000);
+          const timer = setInterval(() => quickTick.schedule(true), 300_000);
           timer.unref?.();
           return () => clearInterval(timer);
         }, 'planbox: safety tick');
       } catch {
         /* 没有 effect 就只靠事件 */
       }
-      console.log('[planbox-dyb] 已挂 session/event 事件总线（30 秒安全巡检兜底）');
+      console.log('[planbox-dyb] 已挂 session/event 事件总线（回合结束 3 连扫 + 5 分钟兜底）');
     } catch (error) {
       console.warn(
         '[planbox-dyb] 当前宿主不支持 session/event，退化为每 60 秒兜底巡检：',

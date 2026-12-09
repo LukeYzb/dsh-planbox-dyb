@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-**npm latest 仍为 `0.8.7`；`0.9.0` 已合并进 `main`（发布候选，未发布；当前 HEAD `1c6e0a1`，Windows 复验 282 项通过）。Windows 桌面端自动继续实机验证完成；Mac 网页端由用户确认完成（2026-12-06）；合并后 HEAD 尚未在 macOS 复验。** 仓库只保留 `main` 一条长期分支；`0.9.0` 分支合并后已删除，历史在 `archive/*` tag。
+**npm latest 仍为 `0.8.7`；`0.9.0` 已合并进 `main`（发布候选，未发布；当前 HEAD `1c6e0a1`，Windows 复验 283 项通过）。Windows 桌面端自动继续实机验证完成；Mac 网页端由用户确认完成（2026-12-06）；合并后 HEAD 尚未在 macOS 复验。** 仓库只保留 `main` 一条长期分支；`0.9.0` 分支合并后已删除，历史在 `archive/*` tag。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`（GitHub）、`keywords`、`engines` 已补齐；
 - registry 上 `latest = 0.8.7`，tarball 11 个文件、313.2 kB，含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json` / `market/index.json` / `screenshots.json` / `assets/screenshots/`；
@@ -65,7 +65,7 @@
 
 ### 质量
 
-- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0 合并后：宿主 200 = 198 通过 + 2 跳过（Windows）、客户端 43、生命周期 37 + 2，共 282；0.8.7：55 + 18；0.8.5 同为 55 + 18）
+- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0 合并后：宿主 201 = 199 通过 + 2 跳过（Windows）、客户端 43、生命周期 37 + 2，共 283；0.8.7：55 + 18；0.8.5 同为 55 + 18）
 - [x] macOS 上 0.7.0 同样 41 + 11 全过（DSH 0.2.2-rc.5 / Node 24.19.0，`node --check` 通过）
 - [ ] CI（GitHub Actions 或等价）跑两套测试
 - [x] 至少一张面板截图或 GIF（用于 README 和社区目录验证；当前中文 6 张 + 英文 3 张，含设置齿轮与撤回忽略）
