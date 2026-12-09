@@ -5,9 +5,11 @@
   "status": "in_progress",
   "stop": false,
   "blockers": [
-    "console-hm 版本对齐与手机重连",
-    "发布门 B6 待市场提交前关闭",
-    "B2 runtime guard 待真实 install_bundle 热重载实测"
+    "B2 真实 install_bundle 热重载待隔离宿主实测",
+    "Windows 最新 HEAD 端到端仍待完成",
+    "发布门 B6：npm/市场元数据未闭合",
+    "B5 公开历史 PII 仍待最终 filter-repo/fresh clone",
+    "专家团对 F1-F4/发布清单复评"
   ],
   "baselineCommit": "499ee76",
   "featureFreeze": true,
@@ -20,6 +22,14 @@
     "B4 macOS 宿主验证：npm test 267 + 最小化/唤醒/重启/续跑通过",
     "B5 公开历史 PII：git-filter-repo 已清理，旧 SHA 失效，各设备重新 clone",
     "最终网页端：独立 host/面板/设置/重启/旧页退役通过",
-    "trae 侧队列收口：b2 guard 采纳 659aff5；dual-host 已文档化；console-hm-082 判无效（仓库无该依赖）；B6 改为 release 归属的发布门动作"
+    "trae 侧队列收口：b2 guard 采纳 659aff5；dual-host 已文档化；console-hm-082 判无效（仓库无该依赖）；B6 改为 release 归属的发布门动作",
+    "F1 carried-resume 失败不再丢批次；回归通过",
+    "F2 跨进程取消写入 canceledNotice；回归通过",
+    "F3 scan 续跑清空 restartItems；回归通过",
+    "F4 lease 覆盖 restore/perform//restart now；回归通过",
+    "apply-profile 事务化（失败 manifest 不变）",
+    "market 幽灵 0.9.0 移除；dshmarket-index loadExtra ok",
+    "当前树 PII 清理；session transcript 移出仓库",
+    "0.8.7→0.9.0 包级升级隔离验证"
   ]
 }

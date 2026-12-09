@@ -29,7 +29,7 @@ git push origin main
 
 ## 仓库与分支
 
-- CodeArts（IPD 项目 `dsh-planbox-dyb`）：`git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git`
+- CodeArts（IPD 项目 `dsh-planbox-dyb`）：`git@github.com:LukeYzb/dsh-planbox-dyb.git`
 - 功能走短命 `feat/<主题>` 分支，测试通过后合回 `main`（0.9.0 分支已合并并删除）
 - 普通使用/发布取 `main`；验证结果记录到 `RELEASE.md`
 
@@ -38,7 +38,7 @@ git push origin main
 macOS / Linux：
 
 ```bash
-git clone --branch main git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
+git clone --branch main git@github.com:LukeYzb/dsh-planbox-dyb.git
 cd dsh-planbox-dyb
 node dsh-planbox-dyb/apply-profile.mjs "$HOME/.dsh/profiles/web" "$PWD/dsh-planbox-dyb"
 ```

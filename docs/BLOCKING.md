@@ -1,85 +1,66 @@
-# 阻断 / 一般 / 建议问题清单（2026-12-07 复核 · 第 5 轮）
+# 阻断 / 一般 / 建议问题清单（2026-12-09）
 
-> 范围：`dsh-planbox-dyb` 0.9.0，HEAD `00d8674`，264 项测试（182/43/37/2），Windows 实机。
-> 分析方式：代码走查（租约、唤醒、扫描、状态机）+ 运行态核对（进程、`instance.json`、`auto-run.json`、日志），本轮未修改代码。
+> 基线：`main` 发布候选 0.9.0，工作树已修 F1–F4、apply-profile 事务化、market 索引与 PII 当前树；测试 269 项。
+> 结论：**仍不能发布 npm + dshmarket，需按下方阻断关闭后复评。**
 
-## 一、阻断（后续任务）
+## 一、阻断（发布前必须关闭）
 
-### B1. 多实例租约与唤醒：已实现，待双实例验证
+### B2. 真实 install_bundle 热重载未验证
 
-**现状**：新增 `instance.json` 租约（`claimInstanceLease` / `instanceLeaseOwner`），`writeAutoRun` 拒绝非持有者写入；`autoRestartTick` / `autoResumeOnBoot` 对非持有者直接返回 `not-owner`；`wake-window.ps1` 按进程启动时间优先唤醒最新窗口。
+代码已有 runtime guard（`659aff5`），但真实双次 `install_bundle` 证据仍缺；Windows 旧证据 `3c860be` 早于 guard，不能使用。
+**判据**：隔离 `DSH_HOME` + 独立端口，连续两次 `install_bundle`，日志 `apply generation 1 → 2`，三 slot/路由各一套。
 
-**已验证**：单实例下 `instance.json` 的 `bootId/pid` 与 `auto-run.json.bootId` 一致；手动重启后旧进程退出、无重复续跑。
+### B-WIN. Windows 当前 HEAD 端到端
 
-**未验证（阻断发布）**：
-1. 双实例并存时，旧实例是否确实只读、不写桥、不重复续跑；
-2. 最小化当前实例时，到点唤醒是否命中**当前**窗口而非旧窗口，桥是否被接住；
-3. 旧实例运行**租约之前的版本**时仍会写状态（本轮已手工清理旧实例，属环境前提）。
+Windows 的 Desktop UI、独立 Web、B2、console-hm 仍是 `needs-human`；旧活动会话已因 `remove_bundle` 僵死，需新会话接续。
+**判据**：Windows 重新 clone 新历史后按 HEAD 跑 269 项 + UI/Web 证据。
 
-**验证步骤**：
-- 保留两个实例（旧窗口不关），触发倒计时，检查 `harness.log` 是否只有新实例产生 `countdown/bridge`；
-- 最小化新实例窗口，确认到点被唤醒并完成重启、续跑；
-- 记录 `instance.json` 归属与 `auto-run.bootId` 是否稳定。
+### B6. 发布元数据
 
-### B2. 插件热重载残留监听
+npm 0.9.0 未发布；`market/index.json` 已临时移除 0.9.0，发布后回填真实 `publishTimestamp`；raw 外链/市场卡片未验证。
+**判据**：npm 发布成功、注册表时间戳回填、外链 200、dshmarket 条目 PR。
 
-**现状**：`apply` 开头已 `disposeAutoRestartState()` 清定时器，但 `ctx.on` 监听、路由、客户端 bundle 仍依赖 DSH 卸载生命周期；实测重装后旧日志文案仍出现。
+### B-PII. 公开历史 PII
 
-**影响**：更新后新旧逻辑并行，重复巡检/倒计时；`realTurns`、`scanHint` 等内存态不一致。
+当前树已删除 session transcript/内网 URL/LAN IP/用户名，但旧提交历史仍含这些内容；公开 GitHub 前必须再 filter-repo 或 fresh clone。
+**判据**：公开 clone 的可达历史 grep 无 PII，旧 SHA 失效。
 
-**验证/修复**：入口增加重复 apply 的单例保护（全局版本号 + 主动 dispose 监听），或发布说明强制“更新后重启 DSH”；不重启连续两次安装做对比。
+### B-REVIEW. 专家复评
 
-### B4. macOS 宿主发布验证（条件阻断）
+F1–F4、apply-profile、market 索引变更需要专家团重跑证据后 PASS；上次评审为 NO-GO。
 
-仅当发布 macOS 宿主版本时阻断：当前 HEAD 264 项与 `osascript` 唤醒路径均未在 mac 实机验证；macOS Web 端已确认。
+## 二、已修复/已缓解（待复评）
 
-**判据**：mac 实机 `npm test` 264 项全绿 + 最小化唤醒手测。
+- F1 carried-resume 失败保留失败条目，不再整批丢；
+- F2 跨进程取消写入 `canceledNotice`，不再静默；
+- F3 scan 续跑成功后清 `restartItems`；
+- F4 lease 覆盖 restore/perform/`/restart now`；
+- apply-profile 先校验/建链再写 manifest，失败回滚；
+- `market/dshmarket-index.json` 通过 dshmarket `loadExtra`（`status:"ok", count:1`）；
+- 当前树 PII 清理，session 交接文件移出仓库；
+- 0.8.7 → 0.9.0 包级升级在隔离 profile 通过（运行时因临时 profile 缺 services 未完成）。
 
-### B5. 公开仓库历史含实机截图 PII（条件阻断）
+## 三、条件阻断
 
-仅当公开 GitHub 时阻断：当前树已删除 `docs/evidence/2026-12-07-ui/*.png`，但历史提交 `78c0239`/`84fc507`/`ee18df8` 仍含工作区路径/账号昵称。
+- console-hm 手机连接：不是 PlanBox 仓库依赖；若发布承诺手机连接，仍需 Windows 实机验证，否则单独记录。
+- Windows `install-target.ps1`、junction、OneDrive/空格路径未执行。
+- 0.8.7→0.9.0 的**运行时**升级未在完整 profile 验证。
 
-**判据**：公开前 filter-repo 重建历史，或确认仓库保持私有。
+## 四、一般问题
 
-### B6. 市场发布元数据未闭合（条件阻断）
+- 中断恢复批量执行无二次确认；
+- 徽标在面板关闭时可能停在旧数字；
+- 设置页 label/aria 与嵌套交互等 a11y 问题；
+- `shouldCloseStaleTab` 是死策略，测试与生产路径不一致；
+- 建议填入输入框依赖不存在的 conversation Service，退化为复制；
+- `all:true` 无批次上限；
+- localhost Origin 白名单不对称；
+- 验证产生的 `pending.json.before-*` 0644；
+- 租约无心跳回收；
+- 市场兼容性徽标在 0.2.3-alpha.3 未实测。
 
-仅当提交 dshmarket 时阻断：`publishTimestamp` 为预写值；raw 图标/截图依赖未更新的公开仓库。
+## 五、建议
 
-**判据**：发布后回填真实时间戳；3 个外链 200；PR 引用发布 commit。
-
-## 二、一般（可恢复）
-
-| # | 问题 | 说明 |
-|---|---|---|
-| G1 | 到点竞态 | 真实用户消息恰在写桥后到达会清桥、中止本次重启（用户优先） |
-| G2 | 跨会话取消 | 任一真实会话发言会撤销全局待重启（多会话下可能“莫名取消”） |
-| G3 | 讨论误触发残余 | 尾部 400 字内引用触发句仍会触发（每轮一次额度兜底） |
-| G4 | `scanHint` 内存增长 | 按会话保存助手文本，仅同会话新真人消息时清理 |
-| G5 | `processed` 裁剪副作用 | 被裁剪的 `dismissedAt` 可能让旧会话重新出现（极端量） |
-| G6 | 每回合可能两次巡检 | `running=false` 与 `turn/end` 各触发一次 |
-| G7 | `scanHint` 跨重载丢失 | 与 B2 同源 |
-| G8 | 非持有者窗口操作静默无效 | 旧实例写 `auto-run` 被租约拒绝，面板「取消/确认」返回成功但无效果，缺少提示 |
-| G9 | 租约无心跳回收 | 新实例关闭后，仍在运行的旧实例不会重新接管，自动链路停摆直到重启 |
-| G10 | Windows 当前 HEAD 走查证据 | 264 项已在本机跑通；面板开关/旧标签页 UI 尚未在 `00d8674` 走查并记录 |
-| G11 | 时间敏感测试 | deadline/TTL 用例依赖真实定时器，慢机器偶发 |
-
-> 原 B3（Windows HEAD 证据）本轮降级为 G10：264 项测试已在 Windows 通过，仅缺 UI 走查记录。
-
-## 三、建议（体验/维护）
-
-- 非持有者写状态被拒时，向客户端返回“另一实例在运行”而不是静默成功；
-- 给租约加心跳/过期回收，避免 G9；
-- wake 结果写入状态字段，避免日志丢失；
-- Windows `AllocConsole` 隐藏失败时可能闪现控制台；
-- 零宽标记可被复制伪造；
-- npm latest 仍为 0.8.7，发布收口未执行；
-- README 少量文案滞后。
-
-## 四、分析轮次记录
-
-- **第 5 轮（本轮）**：复核租约与唤醒最新窗口实现；确认 B1 缓解代码在位、单实例运行态干净；B3 降级为 G10；新发现 G8（非持有者静默无效）、G9（租约无心跳回收），均为一般，不构成新阻断。
-- **第 4 轮**：B1+B3 合并；B4–B6 标为条件阻断；未发现新的独立阻断。
-- **第 3 轮**：补充 B5（PII 历史）、B6（市场元数据）。
-- **第 1–2 轮**：发现多实例竞争、热重载残留、唤醒选错窗口、mac 验证；派生问题归并，无新增阻断。
-
-**结论**：阻断项稳定为 B1、B2（Windows 立即阻断）与 B4、B5、B6（条件阻断）；第 5 轮未发现新的独立阻断。
+- 把 F1–F4 回归、market loadExtra、PII scan 纳入 CI；
+- 发布前固定 fresh clone；
+- B2 只在隔离宿主做，禁止在活动会话 remove_bundle。

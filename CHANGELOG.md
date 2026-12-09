@@ -5,6 +5,17 @@
 
 ## [0.9.0] — 未发布
 
+### 发布前最小闭环（2026-12-09）
+
+- 修复 carried-resume 失败整批丢失：失败项保留在 `restartItems`，成功项才移除；
+- 修复跨进程取消倒计时静默：写入 `canceledNotice`，面板可见；
+- 修复 scan 续跑成功后 `restartItems` 残留导致的重复续跑；
+- 租约覆盖 `restorePendingRestart`、`performAutoRestartInner` 与 `/restart now`；
+- `apply-profile.mjs` 改为事务式：先校验/建链再写 manifest，失败回滚；
+- 市场：移除未发布的 0.9.0 幽灵条目；新增 dshmarket 可读的 `market/dshmarket-index.json`；
+- 清理当前树 PII（session transcript、内网 URL、LAN IP、用户名）；
+- 测试基线更新为 269 项（宿主 187 = 186 通过 + 1 跳过、客户端 43、生命周期 37 + 2）。
+
 ### 专家团评审修复（P0/P1）
 
 - 租约可观测性：not-owner 巡检打日志，/api/planbox/state 返回 leaseOwner 与 instancePid。

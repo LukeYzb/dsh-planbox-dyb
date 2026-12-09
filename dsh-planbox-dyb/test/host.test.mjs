@@ -2054,7 +2054,10 @@ test('clearStaleBridge keeps a same-process countdown', () => {
 
   fs.writeFileSync(autoRun, JSON.stringify({ bootId: 'old-boot', restartAt: future }), 'utf8');
   assert.equal(clearStaleBridge(store), true, '跨进程残留才清');
-  assert.equal(JSON.parse(fs.readFileSync(autoRun, 'utf8')).restartAt, 0);
+  const cleared = JSON.parse(fs.readFileSync(autoRun, 'utf8'));
+  assert.equal(cleared.restartAt, 0);
+  assert.ok(Number(cleared.canceledNotice?.at) > 0, '跨进程取消必须留下可见提示');
+  assert.match(String(cleared.canceledNotice?.message ?? ''), /取消|canceled/);
 });
 
 test('restoreQueue refuses to overwrite an unreadable queue file', () => {
@@ -3238,8 +3241,42 @@ test('boot resumes carried restart items when rescan finds nothing', async () =>
   );
   assert.deepEqual(boot, { resumed: 1, failed: 0, items: 0 });
   assert.equal(prompts.length, 1, '重启后应给触发会话发续跑提示');
+  const afterCarry = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
+  assert.deepEqual(afterCarry.restartItems, [], '成功后必须清空 carried 项，避免下次重启重复提示');
   assert.equal(prompts[0].mode, 'queue');
   assert.match(prompts[0].content[0].text, /^\[PlanBox\] /);
+});
+
+test('carried resume failure keeps that item for the next boot', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  fs.writeFileSync(
+    path.join(store.dataDir, 'auto-run.json'),
+    JSON.stringify({
+      status: 'done',
+      restartItems: [
+        { sessionId: 'bad', source: 'scan', userSeq: 2 },
+        { sessionId: 'ok', source: 'scan', userSeq: 3 },
+      ],
+      bootId: 'old-boot',
+    }),
+  );
+  const controller = {
+    prompt: async (request) => {
+      if (request.sessionId === 'bad') throw new Error('busy');
+      return { ok: true };
+    },
+  };
+  const boot = await autoResumeOnBoot(
+    { get: (name) => (name === 'sessionController' ? controller : undefined) },
+    store,
+    { bootId: 'new-boot', listed: { items: [] }, pending: { items: [] } },
+  );
+  assert.equal(boot.resumed, 1);
+  const state = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
+  assert.deepEqual(state.restartItems.map((entry) => entry.sessionId), ['bad'], '失败项必须保留');
+  assert.equal(state.status, 'error');
+  assert.equal(state.failed, 1);
 });
 
 test('boot auto-resume records failures and the ack route clears them', async () => {
@@ -4531,6 +4568,15 @@ test('not-owner tick and state expose lease ownership', async () => {
   assert.equal(data.leaseOwner, false);
   assert.equal(typeof data.instancePid, 'number');
   assert.equal(data.instanceId, store.instanceId, 'state 要暴露实例标识供双实例取证');
+
+  const restartResponse = await routes.get('/api/planbox/restart').fetch(
+    new Request('http://localhost/api/planbox/restart', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'now' }),
+    }),
+  );
+  assert.equal(restartResponse.status, 409, '非持有者不能直接重启');
 });
 
 test('not-owner tick logs bootId/pid/instanceId and writes nothing', async () => {
