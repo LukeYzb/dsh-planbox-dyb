@@ -88,6 +88,24 @@ powershell -ExecutionPolicy Bypass -File .\dsh-planbox-dyb\install-target.ps1 -P
 
 `link:` 安装不需要重新拷贝文件，拉代码后重启 DSH 即可；只有 profile 路径或结构变化时才重跑脚本。
 
+### 同版本重装会被静默拒绝（2026-12-09 实测）
+
+DSH 的 Plugin Manager 按 `name@version` 判重。用**相同版本号**重装一份内容不同的 tgz 时：
+
+1. 新构建其实会装成一个新 generation 并 `promoted`；
+2. 但操作返回 `application: failed`、`errorCode: already-installed`，**清单不会切过去**；
+3. 新 generation 变成「无人引用」，下一次启动做投影时被 `swept` 物理删除（不进回收站）；
+4. 于是运行中的插件仍是旧构建——看起来「升级完成」，实际什么都没生效。
+
+因此：
+
+- **每次代码改动都要升版本号**（例如 `0.9.0` → `0.9.1`）再打包安装；
+- 确实不想升版本号时，只走「就地换文件 + 让宿主重载」：把有差异的插件文件拷进**清单当前引用的那个 generation**，再执行
+  `plugin_manager set_plugin target=include:planbox-dyb enabled=true`；最后用 `validation/safe-plugin-upgrade.ps1 -Mode Verify`
+  确认 live 目录里搜得到 `selfInstallMissing`、且 `plugin-operations/operations.jsonl` 没有新的 `already-installed`；
+- **不要**在承载当前会话的实例里对 `dsh-planbox-dyb` 执行 `remove_bundle` / 卸载 / 替换（会让会话永久僵死）；
+- 因果链与恢复步骤见 [docs/INCIDENT-2026-12-09-live-self-upgrade.md](./docs/INCIDENT-2026-12-09-live-self-upgrade.md)，自检脚本见 `validation/safe-plugin-upgrade.ps1`。
+
 ## 卸载
 
 先备份 profile 的 `package.json`，然后：

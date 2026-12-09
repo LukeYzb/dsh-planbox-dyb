@@ -1,6 +1,6 @@
 # 发布到 dsh-market（及官方 Discover）
 
-本文是操作手册。当前 `main` 已合入 `0.9.0` 发布候选（未发布）；Windows 与 macOS 实机验证均已完成。发布前必须先清 PII、修 market 索引、完成 B2/Windows 证据；当前不满足发布条件。
+本文是操作手册。当前 `main` 已合入 `0.9.0` 发布候选（未发布）；Windows 已在当前 HEAD（`1c6e0a1`，271 项）复验，macOS 的验证停在 `659aff5`/`b757c83`，**合并后 HEAD 未在 macOS 复验**。发布前必须先清 PII、修 market 索引、完成 B2/Windows 证据；当前不满足发布条件。
 
 ## 0. 先决条件
 

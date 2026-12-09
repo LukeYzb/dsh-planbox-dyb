@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 import { escapeRegExp, keywordPatterns, summaryTitle, snippetAround, tailOf, turnOfItem, kindOf } from './src/summarize.js';
@@ -1744,6 +1744,15 @@ async function spawnRelaunchScript() {
  * @returns {Promise<{ action: string }>} 本轮动作。
  */
 export async function autoRestartTick(ctx, store, options = {}) {
+  // 安装目录消失/被替换：不再巡检、不再起倒计时，避免在已被拆除的上下文里继续产生副作用。
+  if (selfInstallMissing()) {
+    console.warn('[planbox-dyb] 自身安装目录已不存在，跳过本次巡检');
+    return { action: 'self-missing' };
+  }
+  if (selfReplaced()) {
+    console.warn('[planbox-dyb] 安装目录内容已变（正在被替换），跳过本次巡检');
+    return { action: 'self-replaced' };
+  }
   if (!instanceLeaseOwner(store)) {
     // 保留 tick {"action":"not-owner"} 原文，ws 侧可直接按子串取证；实例标识附在行尾。
     console.log(`[planbox-dyb] tick {"action":"not-owner"} ${instanceTag(store)}`);
@@ -3165,13 +3174,36 @@ function installRuntime(ctx) {
  * 自身是否还装在磁盘上。
  * 默认看本模块所在目录的 package.json：Desktop 的 generation 被 remove/replace 时
  * 目录先被删掉，此处即可判定「我正在被拆除」，从而不再挂事件与定时器。
+ * 同时检查 index.js：替换到一半时可能出现「package.json 还在、实现文件已先被删」的中间态。
  */
 export function selfInstallMissing(dir = path.dirname(fileURLToPath(import.meta.url))) {
   try {
-    return !fs.existsSync(path.join(dir, 'package.json'));
+    return (
+      !fs.existsSync(path.join(dir, 'package.json')) || !fs.existsSync(path.join(dir, 'index.js'))
+    );
   } catch {
     return false;
   }
+}
+
+/** 本模块加载时的安装指纹；apply 时记录，tick 时用来发现「目录还在但内容已被换」。 */
+let SELF_FINGERPRINT = '';
+
+/** 安装目录里 index.js 的 sha256；读不到返回空串。 */
+export function selfFingerprint(dir = path.dirname(fileURLToPath(import.meta.url))) {
+  try {
+    return createHash('sha256').update(fs.readFileSync(path.join(dir, 'index.js'))).digest('hex');
+  } catch {
+    return '';
+  }
+}
+
+/** 目录里的 index.js 已经和本进程当初加载的不是同一份 ⇒ 正在被替换，别再产生副作用。 */
+export function selfReplaced(expected = SELF_FINGERPRINT, dir = path.dirname(fileURLToPath(import.meta.url))) {
+  const want = typeof expected === 'string' ? expected : '';
+  if (want === '') return false;
+  const now = selfFingerprint(dir);
+  return now !== '' && now !== want;
 }
 
 export function apply(ctx) {
@@ -3185,6 +3217,8 @@ export function apply(ctx) {
     );
     return;
   }
+  // 记下本次加载的实现指纹；tick 时用它发现「目录还在但文件已被替换」。
+  SELF_FINGERPRINT = selfFingerprint();
   const runtime = installRuntime(ctx);
   const store = createStore({ dataDir: process.env.DSH_PLANBOX_DIR?.trim() || undefined });
   // 同进程热重载：先释放旧实例的定时器/确认卡，避免新旧逻辑并行。
