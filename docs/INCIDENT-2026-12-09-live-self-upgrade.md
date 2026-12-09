@@ -74,19 +74,48 @@ pwsh -File validation/safe-plugin-upgrade.ps1 -Mode Verify
 - `operations.jsonl` 里出现 `application: failed`、`errorCode: already-installed`；
 - `harness.log` 出现 `swept N unreferenced plugin generation(s)`。
 
-## 5. 当前状态
+### 同版本（不升版本号）部署法（2026-12-09 实测走通）
 
-- profile：`@deepseek-ai/dsh-base, @deepseek-ai/dsh-web-app, dsh-console-hm, dsh-planbox-dyb, dsh-web-mobile`，
-  `live` 三个 generation 与 `desired.json` 一致；`dsh-planbox-dyb 0.9.0` 在运行，但**是旧构建**。
-- `session-36b86ec2`：日志与缓存都在，投影读不出来；原始日志已备份到
-  `%USERPROFILE%\.dsh\backup-2026-12-09-session-repair\`，并已导出可读 Markdown 转录。
-- console-hm：公网隧道 `connected`，手机在线（与本事故无关，是上一轮的修复成果）。
-- 仓库：`main` 比远端 ahead 1（`d84a215`），推送因本机 SSH key 缺失被阻塞。
+不想改版本号时，`install_bundle` 会照常把新构建装成 generation 并 `promoted`，但操作返回
+`application: failed / already-installed`，**清单不会切过去**，新 generation 变孤儿、下次开机被扫掉。
+安全做法是「就地换文件 + 让宿主重载」：
 
-## 6. 待办（按安全顺序）
+```powershell
+# 1) 预检打包，拿到含加固的 tgz（避免版本号告警可忽略）
+validation/safe-plugin-upgrade.ps1
+# 2) 直接 install：会让管理器把新构建装成 generation（拿 generationId 和路径）
+plugin_manager install_bundle  target=<tgz 绝对路径>
+# 3) 只把有差异的插件文件拷进"清单当前引用的那个 generation"
+#    （本次实测只有 index.js 与 src/store.js 两处差异；先备份整个 generation 目录）
+# 4) 把孤儿 generation 移出 live/（别留着等 sweep）
+# 5) 让宿主重载该插件（实测会打印 ready (apply generation 2)，并写出 *.bak）
+plugin_manager set_plugin  target=include:planbox-dyb  enabled=true
+# 6) 校验
+validation/safe-plugin-upgrade.ps1 -Mode Verify   # 期望 ok live index.js 含 selfInstallMissing
+```
 
-1. 升版本到 **0.9.1**，用 `safe-plugin-upgrade.ps1` 预检并打包。
-2. 在**没有活动会话**的窗口安装 0.9.1（或在 Plugin Manager 里手动升级），安装后 `-Mode Verify`。
-3. 重启后用 `planbox_list` 冒烟，确认 `index.js` 里能搜到 `selfInstallMissing`。
-4. 老会话：先用导出的转录兜底；若还想在 UI 里打开，试「移走 projcache + 重启」让它重建
-   （日志完好，缓存是派生数据，删了不会丢数据）；仍不行就只能是 DSH 侧的投影兼容问题。
+要点：**清单 / desired.json / junction 一律不动**，所以不存在「新 generation 被 sweep」的问题；
+重载后 `planbox_list` 可调用、数据目录出现 `*.bak` 即说明新代码已在跑。
+
+## 5. 当前状态（2026-12-09 15:05）
+
+- profile：`@deepseek-ai/dsh-base, @deepseek-ai/dsh-web-app, dsh-console-hm, dsh-planbox-dyb, dsh-web-mobile`；
+  `live` 三个 generation 与 `desired.json` 一致，**无孤儿**；清单仍指向 `dsh-planbox-dyb+0.9.0+a0075e4aa02c`。
+- 运行中的 planbox **已带加固**：live `index.js` sha16 `77862D6E10157840` = 仓库 HEAD，
+  含 `selfInstallMissing`；`node --check` 通过；宿主在 15:02:40 重新 apply（`apply generation 2`），
+  数据目录出现 `scan-cache.json.bak`（新写盘逻辑生效）。版本号保持 0.9.0。
+- 备份：整份旧 generation → `validation/backups/gen-20261209-150153/`（含 source tgz），
+  新构建产生的孤儿 generation 也移到了同一目录（不留在 `live/` 里等 sweep）。
+- `session-36b86ec2`：日志完好，投影仍读不出（139 ms 直接报错）。
+  已做两个实验：①缓存存在 + 干净重启（14:43:52）→ 仍失败；②缓存移走 + 不重启 → 仍失败。
+  缓存已移到 `%USERPROFILE%\.dsh\backup-2026-12-09-session-repair\`，转录 Markdown 也已导出。
+- console-hm：公网隧道 `connected`，手机在线（上一轮修复成果，与本事故无关）。
+- 仓库：`main` 比远端 ahead 2（`d84a215`、`2215227`），推送因本机 SSH key 缺失被阻塞。
+
+## 6. 待办
+
+1. ~~升版本 / 安装加固构建~~ 已完成（同版本就地换文件 + 重载，见上）。
+2. 老会话最后一步实验：**缓存已移走 + 一次重启**，看 DSH 是否从事件日志重建投影。
+   成功 → 会话恢复可打开；失败 → 只保留转录，属 DSH 投影层兼容问题，不再折腾。
+3. 重启后用 `planbox_list` 冒烟，并确认 planbox `index.js` 里仍能搜到 `selfInstallMissing`。
+4. 推送恢复：补 git 身份 + SSH key（或换 HTTPS + token），再把 ahead 的提交推上去。
