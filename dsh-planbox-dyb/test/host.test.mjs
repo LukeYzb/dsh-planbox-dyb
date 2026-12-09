@@ -6,6 +6,7 @@ import test from 'node:test';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { createLineScrubber, scrubSecrets } from '../scripts/redact.mjs';
+import { restartRuntime } from '../src/restart.js';
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 
@@ -2945,6 +2946,27 @@ test('starting a new turn cancels an armed countdown', async () => {
   assert.equal(result.action, 'busy');
   const state = JSON.parse(fs.readFileSync(autoRun, 'utf8'));
   assert.equal(state.restartAt, 0, '新轮次开始时必须撤掉倒计时');
+});
+
+test('a running turn right after the countdown banner keeps the armed countdown', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const future = Date.now() + 60_000;
+  fs.writeFileSync(
+    path.join(store.dataDir, 'auto-run.json'),
+    JSON.stringify({ restartAt: future, requestedFingerprint: 'fp', restartItems: [{ sessionId: 's', source: 'scan' }] }),
+  );
+  restartRuntime.countdownNoticeAt = Date.now();
+  try {
+    const result = await autoRestartTick({}, store, {
+      listed: { items: [{ running: true, updatedAt: Date.now() }] },
+    });
+    assert.equal(result.action, 'busy');
+    const state = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
+    assert.equal(Number(state.restartAt), future, '横幅自己的回合不能清掉倒计时');
+  } finally {
+    restartRuntime.countdownNoticeAt = 0;
+  }
 });
 
 test('a written desktopBridge is not re-armed by the next tick', async () => {

@@ -1943,7 +1943,11 @@ async function autoRestartTickInner(ctx, store, options = {}) {
   // 有会话在跑（新轮次开始）就不能重启：把已经挂起的倒计时撤掉，等重新空闲再计时。
   const idle = idleState(listed, now, config.idleMinutes);
   if (idle.idle !== true) {
-    clearRestartWindow(store, state, 'busy');
+    // 倒计时横幅本身会开一个回合；紧随横幅的 busy 不能清掉倒计时。
+    // 真实用户发言由 session/event 的 user/message 分支立即撤销。
+    const noticeAt = Number(restartRuntime.countdownNoticeAt ?? 0) || 0;
+    const recentNotice = noticeAt > 0 && now - noticeAt < 2 * 60_000;
+    if (!recentNotice) clearRestartWindow(store, state, 'busy');
     // turn/end 后的巡检常常来得太早：此时 updatedAt 还落在 idleMinutes 内，
     // 如果只返回 busy，之后没有任何事件会再触发，任务会永远停在「发现」。
     // 仅在真实巡检（未注入固定 listed/now）时挂一个到空闲阈值的重试。
@@ -2287,6 +2291,7 @@ function announceCountdown(ctx, store, fingerprint, items, options = {}) {
       .map((item) => item?.sessionId)
       .filter((sessionId) => typeof sessionId === 'string' && sessionId !== ''),
   );
+  if (sessions.size > 0) restartRuntime.countdownNoticeAt = Date.now();
   for (const sessionId of sessions) {
     void sendPrompt(
       controller,
