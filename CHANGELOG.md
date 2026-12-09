@@ -5,6 +5,11 @@
 
 ## [0.9.0] — 未发布
 
+### 宿主提示与 Win 重启方案（2026-12-10）
+
+- macOS Desktop 倒计时消息增加“若弹出退出确认请点退出”的提示；
+- 记录 Win 外部重启 A 方案（Supervisor + Job Object），见 docs/WINDOWS-RELAUNCH-A-SUPERVISOR.md。
+
 ### 可用性/安全收口（2026-12-10）
 
 - 中断恢复多项时增加二次确认，避免一次点击批量产生模型费用；
