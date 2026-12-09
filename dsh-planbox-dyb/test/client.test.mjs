@@ -1259,7 +1259,7 @@ test('batch restore button only appears for interrupted items and passes ids', (
   assert.deepEqual(restored, [['abnormal:b']]);
 });
 
-test('panel countdown only shows the remaining time', () => {
+test('panel does not duplicate the countdown banner', () => {
   const module = loadForRender(source);
   const Panel = module.__test.Panel;
   const tree = Panel({
@@ -1311,9 +1311,7 @@ test('panel countdown only shows the remaining time', () => {
     return found;
   };
   const banner = find(tree)[0];
-  assert.ok(banner);
-  assert.equal(banner.children[0].children[0], 'autoRestartCountdown');
-  assert.equal(banner.children.length, 1, '面板内只显示剩余时间，操作统一由顶部横幅提供');
+  assert.equal(banner, undefined, '倒计时已改为对话消息，面板不再重复横幅');
 });
 
 test('stale-boot comparison retires only older tabs', () => {
