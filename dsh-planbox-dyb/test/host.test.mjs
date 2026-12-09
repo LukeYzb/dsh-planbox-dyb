@@ -241,6 +241,7 @@ test('config routes read, save and return defaults', async () => {
   assert.deepEqual(initialData.config, {
     autoResume: false,
     idleMinutes: 0,
+    restartNoticeSeconds: 60,
     injectPolicy: true,
     keywords: [...DEFAULT_CONFIG.keywords],
     excludeKeywords: [...DEFAULT_CONFIG.excludeKeywords],
@@ -257,6 +258,29 @@ test('config routes read, save and return defaults', async () => {
   const savedData = await saved.json();
   assert.equal(savedData.config.idleMinutes, 5);
   assert.deepEqual(store.config(), savedData.config);
+});
+
+test('restartNoticeSeconds is clamped and defaults to 60', () => {
+  assert.equal(normalizeConfig({}).restartNoticeSeconds, 60);
+  assert.equal(normalizeConfig({ restartNoticeSeconds: 180 }).restartNoticeSeconds, 180);
+  assert.equal(normalizeConfig({ restartNoticeSeconds: 9999 }).restartNoticeSeconds, 600);
+  assert.equal(normalizeConfig({ restartNoticeSeconds: -5 }).restartNoticeSeconds, 0);
+  assert.equal(normalizeConfig({ restartNoticeSeconds: 'abc' }).restartNoticeSeconds, 60);
+});
+
+test('countdown length follows restartNoticeSeconds', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true, restartNoticeSeconds: 180 });
+  const items = [{ id: 'scan:cfg', source: 'scan', sessionId: 'cfg', updatedAt: 1 }];
+  const result = await autoRestartTick({}, store, {
+    now: 10_000_000,
+    listed: { items: [{ sessionId: 'cfg', running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    exit: () => {},
+  });
+  assert.equal(result.action, 'countdown');
+  assert.equal(result.seconds, 180, '倒计时秒数应来自配置');
 });
 
 test('rewind ranges hide old turns from PlanBox visibility', () => {
