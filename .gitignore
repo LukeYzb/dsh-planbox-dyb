@@ -25,3 +25,6 @@ validation/.lock-*
 validation/evidence/**/artifacts/
 
 validation/.writer
+
+# 插件升级前的 profile 快照（含本机路径与凭据，不入库）
+validation/backups/
