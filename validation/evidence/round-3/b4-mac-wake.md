@@ -8,5 +8,5 @@
   - AX 将 DSH Desktop 窗口置为 minimized；
   - 直接调用 `wakeDesktopWindow()` → `wake true`；
   - 复查窗口 `min=false`，最小化已还原；
-  - `npm test` 268 项通过。
+  - `npm test` 269 项通过。
 - 未完成：最小化 → 真实倒计时 → 到点重启 → 续跑的整链；需受控空闲回合。

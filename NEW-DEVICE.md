@@ -1,7 +1,7 @@
 # 第二台设备接入清单
 
 > 从上到下照着做。默认那台是 **Windows / PowerShell**，macOS、Linux 的差异单独标出。
-> 仓库：`git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git`
+> 仓库：`git@github.com:LukeYzb/dsh-planbox-dyb.git`
 >
 > `main` 是唯一长期分支；旧分支已删除，历史在 `archive/*` tag。新设备按本文第 4 节克隆 `main`。
 
@@ -43,8 +43,8 @@ cat ~/.ssh/id_ed25519_codearts.pub
 `$HOME\.ssh\config`（Windows 是 `C:\Users\<你>\.ssh\config`）追加：
 
 ```
-Host codehub.devcloud.cn-north-4.huaweicloud.com
-  HostName codehub.devcloud.cn-north-4.huaweicloud.com
+Host github.com
+  HostName github.com
   User git
   IdentityFile ~/.ssh/id_ed25519_codearts
   IdentitiesOnly yes
@@ -54,7 +54,7 @@ Host codehub.devcloud.cn-north-4.huaweicloud.com
 
 ```powershell
 cd F:\dev
-git clone --branch main git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git
+git clone --branch main git@github.com:LukeYzb/dsh-planbox-dyb.git
 cd dsh-planbox-dyb
 ```
 
