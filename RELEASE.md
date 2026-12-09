@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-**npm latest 仍为 `0.8.7`；`0.9.0` 已合并进 `main`（发布候选，未发布；当前 HEAD `1c6e0a1`，Windows 复验 271 项通过）。Windows 桌面端自动继续实机验证完成；Mac 网页端由用户确认完成（2026-12-06）；合并后 HEAD 尚未在 macOS 复验。** 仓库只保留 `main` 一条长期分支；`0.9.0` 分支合并后已删除，历史在 `archive/*` tag。
+**npm latest 仍为 `0.8.7`；`0.9.0` 已合并进 `main`（发布候选，未发布；当前 HEAD `1c6e0a1`，Windows 复验 273 项通过）。Windows 桌面端自动继续实机验证完成；Mac 网页端由用户确认完成（2026-12-06）；合并后 HEAD 尚未在 macOS 复验。** 仓库只保留 `main` 一条长期分支；`0.9.0` 分支合并后已删除，历史在 `archive/*` tag。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`（GitHub）、`keywords`、`engines` 已补齐；
 - registry 上 `latest = 0.8.7`，tarball 11 个文件、313.2 kB，含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json` / `market/index.json` / `screenshots.json` / `assets/screenshots/`；
@@ -29,7 +29,7 @@
 任何功能代码改动，发布前按顺序执行：
 
 1. **专家验收**：先让对应专家审查实现、边界和测试，不以“本机测试过了”替代；
-2. **Windows 本机验证**：跑 `node test/host.test.mjs`（当前 189 项，Windows 下 2 项 POSIX 权限测试跳过，即 187 通过）和 `node test/client.test.mjs`（当前 43 项），以及 `test/auto-lifecycle*.test.mjs`（37 + 2 项）；
+2. **Windows 本机验证**：跑 `node test/host.test.mjs`（当前 191 项，Windows 下 2 项 POSIX 权限测试跳过，即 189 通过）和 `node test/client.test.mjs`（当前 43 项），以及 `test/auto-lifecycle*.test.mjs`（37 + 2 项）；
 3. **提醒用户做 Mac 网页端验证**：Windows 通过后明确提醒，不默认 Mac 浏览器已覆盖；
 4. Mac 网页端验证结果记录到本文件；未完成前不发布正式版本。
 
@@ -65,7 +65,7 @@
 
 ### 质量
 
-- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0 合并后：宿主 189 = 187 通过 + 2 跳过（Windows）、客户端 43、生命周期 37 + 2，共 271；0.8.7：55 + 18；0.8.5 同为 55 + 18）
+- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0 合并后：宿主 191 = 189 通过 + 2 跳过（Windows）、客户端 43、生命周期 37 + 2，共 273；0.8.7：55 + 18；0.8.5 同为 55 + 18）
 - [x] macOS 上 0.7.0 同样 41 + 11 全过（DSH 0.2.2-rc.5 / Node 24.19.0，`node --check` 通过）
 - [ ] CI（GitHub Actions 或等价）跑两套测试
 - [x] 至少一张面板截图或 GIF（用于 README 和社区目录验证；当前中文 6 张 + 英文 3 张，含设置齿轮与撤回忽略）

@@ -54,6 +54,8 @@ import {
   rewindRanges,
   scanCandidates,
   selfInstallMissing,
+  selfFingerprint,
+  selfReplaced,
   snippetAround,
   tailMessages,
   tailOf,
@@ -4788,6 +4790,27 @@ test('自身安装目录消失时判定为正在被移除，apply 不再挂事�
   assert.equal(selfInstallMissing(installed), false, '真实插件目录应判定为已安装');
   const gone = path.join(os.tmpdir(), `planbox-missing-${process.pid}-${Date.now()}`);
   assert.equal(selfInstallMissing(gone), true, '目录不存在应判定为已被移除');
+});
+
+test('替换到一半（package.json 还在、index.js 已删）也算正在被移除', () => {
+  const dir = makeTempDir('planbox-half-');
+  fs.writeFileSync(path.join(dir, 'package.json'), '{"name":"dsh-planbox-dyb"}');
+  assert.equal(selfInstallMissing(dir), true, '缺 index.js 应视为正在被移除');
+  fs.writeFileSync(path.join(dir, 'index.js'), 'export const x = 1;\n');
+  assert.equal(selfInstallMissing(dir), false, '两个文件都在才算完整安装');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('安装目录内容被换掉时能识别为正在替换', () => {
+  const dir = makeTempDir('planbox-replaced-');
+  fs.writeFileSync(path.join(dir, 'index.js'), 'export const v = 1;\n');
+  const fp = selfFingerprint(dir);
+  assert.equal(fp.length, 64, '应返回 sha256');
+  assert.equal(selfReplaced(fp, dir), false, '内容没变不算替换');
+  fs.writeFileSync(path.join(dir, 'index.js'), 'export const v = 2;\n');
+  assert.equal(selfReplaced(fp, dir), true, '内容变了应判定为正在替换');
+  assert.equal(selfReplaced('', dir), false, '没有基准指纹时不做判断，避免误报');
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('writeJsonAtomic 每次写入前保留上一版 .bak', () => {

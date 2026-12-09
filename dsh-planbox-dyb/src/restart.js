@@ -61,12 +61,26 @@ export function disposeAutoRestartState() {
   abortRestartPrompt();
 }
 
-export function scheduleBridgeWatchdog(store, bridgeAt) {
+export function scheduleBridgeWatchdog(store, bridgeAt, options = {}) {
   if (restartRuntime.watchdogTimer !== null) clearTimeout(restartRuntime.watchdogTimer);
+  const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 90_000;
+  // 默认重试一次：窗口刚被唤醒、定时器被节流时，第一轮桥请求经常接不住。
+  const retriesLeft = Number.isFinite(Number(options.retriesLeft))
+    ? Math.max(0, Math.trunc(Number(options.retriesLeft)))
+    : 1;
   restartRuntime.watchdogTimer = setTimeout(() => {
     restartRuntime.watchdogTimer = null;
     const state = readAutoRun(store);
     if (Number(state.desktopBridge ?? 0) !== Number(bridgeAt)) return;
+    if (retriesLeft > 0) {
+      const again = Date.now();
+      writeAutoRun(store, { ...state, desktopBridge: again });
+      console.warn(
+        `[planbox-dyb] 桌面桥 ${Math.round(timeoutMs / 1000)} 秒内没接住，重试一次（还剩 ${retriesLeft - 1} 次）`,
+      );
+      scheduleBridgeWatchdog(store, again, { timeoutMs, retriesLeft: retriesLeft - 1 });
+      return;
+    }
     writeAutoRun(store, {
       ...state,
       desktopBridge: 0,
@@ -76,8 +90,8 @@ export function scheduleBridgeWatchdog(store, bridgeAt) {
       ranAt: Date.now(),
       message: '桌面端没有接住重启请求（窗口可能被隐藏或定时器被节流），请手动重启一次。 / Desktop did not handle the restart request; please restart manually.',
     });
-    console.warn('[planbox-dyb] 桌面桥未被接住，已清掉标记并退还本轮额度');
-  }, 90_000);
+    console.warn('[planbox-dyb] 桌面桥两轮都没被接住，已清掉标记并退还本轮额度');
+  }, timeoutMs);
   restartRuntime.watchdogTimer.unref?.();
 }
 
