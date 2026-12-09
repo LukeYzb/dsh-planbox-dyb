@@ -65,7 +65,7 @@
 
 ### 质量
 
-- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0：宿主 185 通过 + 1 跳过、客户端 43、生命周期 37 + 2，共 268；0.8.7：55 + 18；0.8.5 同为 55 + 18）
+- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0：宿主 187 通过 + 1 跳过、客户端 43、生命周期 37 + 2，共 270；0.8.7：55 + 18；0.8.5 同为 55 + 18）
 - [x] macOS 上 0.7.0 同样 41 + 11 全过（DSH 0.2.2-rc.5 / Node 24.19.0，`node --check` 通过）
 - [ ] CI（GitHub Actions 或等价）跑两套测试
 - [x] 至少一张面板截图或 GIF（用于 README 和社区目录验证；当前中文 6 张 + 英文 3 张，含设置齿轮与撤回忽略）

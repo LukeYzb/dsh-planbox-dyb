@@ -127,6 +127,12 @@ export function readJsonForWrite(file, fallback) {
 
 export function writeJsonAtomic(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  // 留一版 .bak：插件状态被外部清空/覆盖后还能捞回上一份，而不是从零开始。
+  try {
+    if (fs.existsSync(file)) fs.copyFileSync(file, `${file}.bak`);
+  } catch {
+    /* 备份失败不阻塞主写入 */
+  }
   const temporary = `${file}.${process.pid}.${Date.now()}.tmp`;
   fs.writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
   renameWithRetry(temporary, file);

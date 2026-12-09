@@ -3133,7 +3133,30 @@ function installRuntime(ctx) {
   return runtime;
 }
 
+/**
+ * 自身是否还装在磁盘上。
+ * 默认看本模块所在目录的 package.json：Desktop 的 generation 被 remove/replace 时
+ * 目录先被删掉，此处即可判定「我正在被拆除」，从而不再挂事件与定时器。
+ */
+export function selfInstallMissing(dir = path.dirname(fileURLToPath(import.meta.url))) {
+  try {
+    return !fs.existsSync(path.join(dir, 'package.json'));
+  } catch {
+    return false;
+  }
+}
+
 export function apply(ctx) {
+  // Desktop 卸载/替换插件时，generation 目录会先消失，再过一会儿宿主才把旧模块卸下。
+  // 这期间若继续挂事件与路由，宿主会在已被拆除的上下文里建 effect，报
+  // `cannot create effect on inactive context` 并把会话打成永久僵死。
+  // 见 docs/INCIDENT-2026-12-08-profile-wipe.md。
+  if (selfInstallMissing()) {
+    console.warn(
+      '[planbox-dyb] 自身安装目录已不存在（插件正在被移除/替换）：本次不挂事件、不参与自动链路',
+    );
+    return;
+  }
   const runtime = installRuntime(ctx);
   const store = createStore({ dataDir: process.env.DSH_PLANBOX_DIR?.trim() || undefined });
   // 同进程热重载：先释放旧实例的定时器/确认卡，避免新旧逻辑并行。

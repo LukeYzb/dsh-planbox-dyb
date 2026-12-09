@@ -5,6 +5,12 @@
 
 ## [0.9.0] — 未发布
 
+### 事故复盘与加固（profile 被重建、插件被清扫）
+
+- 复盘 2026-12-08 下午的事故：在活动会话里对自身插件执行 `remove_bundle` → 宿主上下文被拆、会话僵死，随后重启让移除生效，Desktop 的清单重建 + 未引用 generation 清扫又把损失放大成「插件全消失」。全文 `docs/INCIDENT-2026-12-08-profile-wipe.md`。
+- `apply()` 新增自身安装目录检查（`selfInstallMissing`）：发现自己在被移除/替换时直接返回，不再挂事件与定时器，避免 `cannot create effect on inactive context` 把会话打死。
+- `writeJsonAtomic` 每次写盘前保留上一版 `<文件>.bak`，状态被外部清空/覆盖时还能捞回上一份。
+
 ### 专家团评审修复（P0/P1）
 
 - 租约可观测性：not-owner 巡检打日志，/api/planbox/state 返回 leaseOwner 与 instancePid。
