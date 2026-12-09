@@ -40,6 +40,14 @@ export function textOf(content) {
     .trim();
 }
 
+/** PlanBox 自己投递的倒计时/重启通知；宿主转成 user/message 时没有不可见标记。 */
+export function isPlanBoxNotice(text) {
+  if (typeof text !== 'string') return false;
+  return /^\s*\[PlanBox\]\s*(?:DSH\s*)?(?:将在|正在|已重启|重启中)|DSH\s+will\s+restart|DSH\s+has\s+restarted|restarting/i.test(
+    text,
+  );
+}
+
 /** DSH 在回合开始时会注入 runtime-context / time-context 等“假用户消息”。 */
 export function isInjectedSource(source) {
   const kind = source?.kind;

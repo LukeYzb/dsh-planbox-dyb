@@ -462,6 +462,22 @@ test('user message detection accepts both data.content and data.message.content'
     '插件自动续跑提示不算真人发言',
   );
   assert.equal(isRealUserMessage({ type: 'user/message', data: {} }), false);
+  assert.equal(
+    isRealUserMessage({
+      type: 'user/message',
+      data: { content: text('[PlanBox] 将在 1 分钟后自动重启 DSH（1 条待续任务）；期间在会话里继续发言可撤销。') },
+    }),
+    false,
+    'PlanBox 倒计时通知不能撤销自己的倒计时',
+  );
+  assert.equal(
+    isRealUserMessage({
+      type: 'user/message',
+      data: { content: text('[PlanBox] DSH 已重启，请继续这个会话里未完成的任务。 / DSH has restarted; continue.') },
+    }),
+    false,
+    'PlanBox 续跑通知不能算真人发言',
+  );
 });
 
 test('plugin messages carry an invisible marker and never count as real user input', () => {
