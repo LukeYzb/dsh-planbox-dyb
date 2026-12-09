@@ -2290,9 +2290,14 @@ function announceCountdown(ctx, store, fingerprint, items, options = {}) {
     ? Math.max(1, Math.round(noticeMs / 60_000))
     : Math.round(AUTO_RESTART_NOTICE_MS / 60_000);
   const count = Array.isArray(items) ? items.length : 0;
+  const desktopQuitHint =
+    process.platform === 'darwin' && desktopHostDetected()
+      ? '\n当前 macOS DSH Desktop 会在退出时弹出“退出应用?”确认，请点“退出”完成重启。\nOn this macOS host, confirm “Quit” if DSH asks before restarting.'
+      : '';
   const text =
     `${RESUME_PREFIX}将在 ${minutes} 分钟后自动重启 DSH（${count} 条待续任务）；期间在会话里继续发言可撤销。\n` +
-    `DSH will restart automatically in ${minutes} minute(s) (${count} pending); keep chatting to cancel.`;
+    `DSH will restart automatically in ${minutes} minute(s) (${count} pending); keep chatting to cancel.${desktopQuitHint}`;
+
   announcedCountdowns.add(key);
   if (announcedCountdowns.size > 20) {
     announcedCountdowns.delete(announcedCountdowns.values().next().value);

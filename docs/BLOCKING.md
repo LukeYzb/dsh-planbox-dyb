@@ -42,6 +42,8 @@ F1–F4、apply-profile、market 索引变更需要专家团重跑证据后 PASS
 
 ## 三、条件阻断
 
+- **Win 外部重启残余进程**：设计见 [WINDOWS-RELAUNCH-A-SUPERVISOR.md](./WINDOWS-RELAUNCH-A-SUPERVISOR.md)（[Win] Supervisor + Job Object，未实现）。
+
 - console-hm 手机连接：不是 PlanBox 仓库依赖；若发布承诺手机连接，仍需 Windows 实机验证，否则单独记录。
 - Windows `install-target.ps1`、junction、OneDrive/空格路径未执行。
 - 0.8.7→0.9.0 的**运行时**升级未在完整 profile 验证。
