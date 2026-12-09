@@ -97,25 +97,31 @@ validation/safe-plugin-upgrade.ps1 -Mode Verify   # 期望 ok live index.js 含 
 要点：**清单 / desired.json / junction 一律不动**，所以不存在「新 generation 被 sweep」的问题；
 重载后 `planbox_list` 可调用、数据目录出现 `*.bak` 即说明新代码已在跑。
 
-## 5. 当前状态（2026-12-09 15:05）
+## 5. 当前状态（2026-12-09 15:20，重启后核对）
 
+- 重启（15:06:39）**干净**：`projected generations: 3 linked, 0 unlinked`，**没有 sweep**；
+  planbox 15:06:43 `ready (apply generation 1)`，`planbox_list` 正常。
 - profile：`@deepseek-ai/dsh-base, @deepseek-ai/dsh-web-app, dsh-console-hm, dsh-planbox-dyb, dsh-web-mobile`；
   `live` 三个 generation 与 `desired.json` 一致，**无孤儿**；清单仍指向 `dsh-planbox-dyb+0.9.0+a0075e4aa02c`。
-- 运行中的 planbox **已带加固**：live `index.js` sha16 `77862D6E10157840` = 仓库 HEAD，
-  含 `selfInstallMissing`；`node --check` 通过；宿主在 15:02:40 重新 apply（`apply generation 2`），
-  数据目录出现 `scan-cache.json.bak`（新写盘逻辑生效）。版本号保持 0.9.0。
-- 备份：整份旧 generation → `validation/backups/gen-20261209-150153/`（含 source tgz），
-  新构建产生的孤儿 generation 也移到了同一目录（不留在 `live/` 里等 sweep）。
-- `session-36b86ec2`：日志完好，投影仍读不出（139 ms 直接报错）。
-  已做两个实验：①缓存存在 + 干净重启（14:43:52）→ 仍失败；②缓存移走 + 不重启 → 仍失败。
-  缓存已移到 `%USERPROFILE%\.dsh\backup-2026-12-09-session-repair\`，转录 Markdown 也已导出。
+- 运行中的 planbox **已带加固**（重启前后一直有效）：live `index.js` sha16 `77862D6E10157840` = 仓库 HEAD，
+  含 `selfInstallMissing`；重启后数据目录出现 `instance.json.bak` / `scan-cache.json.bak`（新写盘逻辑）。
+  版本号保持 0.9.0。备份：`validation/backups/gen-20261209-150153/`（旧 generation + source tgz + 孤儿 generation）。
+- `session-36b86ec2`：日志完好，**投影仍读不出**（重启后 68 ms 直接报错）。已做四组实验全部失败：
+  1. 缓存存在 + 干净重启（14:43:52）→ 失败；
+  2. 缓存移走 + 不重启 → 失败；
+  3. 缓存移走 + 重启（15:06:39，本次）→ 失败，且 projcache 没有被重建；
+  4. 把日志复制成新 id（整份 / 前 N 轮前缀 / 配小缓存）→ 同样失败。
+  结论：失败**不是缓存问题**，也不是日志损坏（2276 事件全可解、seq 连续）；DSH 对这个会话的
+  投影读取在 68–142 ms 内直接抛错，更像「该会话没被宿主加载/登记」导致 projections 无可用状态。
+  缓存与转录都在 `%USERPROFILE%\.dsh\backup-2026-12-09-session-repair\`。
 - console-hm：公网隧道 `connected`，手机在线（上一轮修复成果，与本事故无关）。
-- 仓库：`main` 比远端 ahead 2（`d84a215`、`2215227`），推送因本机 SSH key 缺失被阻塞。
+- 仓库：`main` 比远端 ahead（推送因本机 SSH key / git 身份缺失被阻塞）。
 
 ## 6. 待办
 
-1. ~~升版本 / 安装加固构建~~ 已完成（同版本就地换文件 + 重载，见上）。
-2. 老会话最后一步实验：**缓存已移走 + 一次重启**，看 DSH 是否从事件日志重建投影。
-   成功 → 会话恢复可打开；失败 → 只保留转录，属 DSH 投影层兼容问题，不再折腾。
-3. 重启后用 `planbox_list` 冒烟，并确认 planbox `index.js` 里仍能搜到 `selfInstallMissing`。
-4. 推送恢复：补 git 身份 + SSH key（或换 HTTPS + token），再把 ahead 的提交推上去。
+1. ~~升版本 / 安装加固构建~~ 已完成（同版本就地换文件 + 重载 + 重启验证，见上）。
+2. 老会话：剩下只能试「在 DSH 侧边栏里点开它」——UI 走的是 open/follow 路径，可能会顺手重建投影；
+   若 UI 也打不开，就以导出的转录为准，不再折腾（属 DSH 投影层问题）。
+3. 推送恢复：补 git 身份 + SSH key（或换 HTTPS + token），再把 ahead 的提交推上去。
+4. 可选：给 console-hm 提 issue —— 对「未加载会话」`ctl.projections` 直接抛错，插件只能退回空骨架，
+   建议插件改成先尝试 `history`/`page` 再降级，或把 `degraded` 原因显式展示给用户。
