@@ -8,7 +8,7 @@ DSH 计划任务收件箱。
 
 **默认不会自动续跑，也不会在启动时发消息；面板标题右侧的「自动继续」开关打开后，才会在空闲时自动重启并在重启后续跑待续任务。**
 
-**平台**：宿主 Windows 桌面端；客户端为 DSH Web（Windows 桌面端 / Mac 浏览器）。macOS 宿主未做当前版本验证；Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。
+**平台**：宿主 Windows 桌面端；客户端为 DSH Web（Windows 桌面端 / Mac 浏览器）。macOS 宿主在 `659aff5` 验证过重启/唤醒/续跑，合并后 HEAD（`1c6e0a1`）尚未在 macOS 复验；Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。
 
 ## 安装
 

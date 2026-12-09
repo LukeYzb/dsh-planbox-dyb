@@ -31,5 +31,7 @@
     "market 幽灵 0.9.0 移除；dshmarket-index loadExtra ok",
     "当前树 PII 清理；session transcript 移出仓库",
     "0.8.7→0.9.0 包级升级隔离验证"
-  ]
+  ],
+  "headCommit": "1c6e0a1",
+  "updatedAt": "2026-12-09T16:25:00+08:00"
 }
