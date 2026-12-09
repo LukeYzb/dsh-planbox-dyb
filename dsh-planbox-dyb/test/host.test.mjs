@@ -61,7 +61,6 @@ import {
   selfInstallMissing,
   selfFingerprint,
   selfReplaced,
-  snippetAround,
   tailMessages,
   tailOf,
 } from '../index.js';

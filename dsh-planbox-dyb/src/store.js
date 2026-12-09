@@ -14,7 +14,6 @@ import {
   LEGACY_DEFAULT_EXCLUDES,
   normalizeConfig,
 } from './config.js';
-import { normalizeAnchor } from './scan.js';
 
 export const DEFAULT_DATA_DIR = path.join(os.homedir(), '.dsh', 'planbox');
 /** 0.7.0 及更早版本的数据目录；首次启动时做一次只读迁移。 */

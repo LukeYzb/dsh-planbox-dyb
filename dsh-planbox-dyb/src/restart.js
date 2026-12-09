@@ -23,14 +23,14 @@ export const AUTO_RESTART_NOTICE_MS = 60 * 1000;
 export const BRIDGE_STALE_MS = 5 * 60 * 1000;
 export const AUTO_RESTART_BUDGET_MS = 30 * 60 * 1000;
 
-/** 模块级运行态：确认卡与两个定时器（index 的调度/确认逻辑通过它访问）。 */
-// 热重载会换模块实例，运行态必须挂到 globalThis，否则旧实例的定时器/确认卡会残留。
+/** 模块级运行态：截止定时器与看门狗（index 的调度逻辑通过它访问）。 */
+// 热重载会换模块实例，运行态必须挂到 globalThis，否则旧实例的定时器会残留。
 const RESTART_RUNTIME_KEY = Symbol.for('dsh-planbox-dyb:restart-runtime');
 export const restartRuntime =
   globalThis[RESTART_RUNTIME_KEY] !== null && typeof globalThis[RESTART_RUNTIME_KEY] === 'object'
     ? globalThis[RESTART_RUNTIME_KEY]
-    : (globalThis[RESTART_RUNTIME_KEY] = { prompt: null, deadlineTimer: null, watchdogTimer: null });
-for (const key of ['prompt', 'deadlineTimer', 'watchdogTimer']) {
+    : (globalThis[RESTART_RUNTIME_KEY] = { deadlineTimer: null, watchdogTimer: null });
+for (const key of ['deadlineTimer', 'watchdogTimer']) {
   if (!Object.hasOwn(restartRuntime, key)) restartRuntime[key] = null;
 }
 
@@ -38,15 +38,6 @@ export function pushAutoRestart(state, fingerprint, via = 'builtin', now = Date.
   const list = Array.isArray(state?.autoRestarts) ? state.autoRestarts : [];
   const kept = list.filter((entry) => Number.isFinite(Number(entry?.at)) && now - Number(entry.at) <= AUTO_RESTART_BUDGET_MS);
   return [...kept, { at: now, fingerprint: String(fingerprint ?? ''), via }];
-}
-
-export function abortRestartPrompt() {  if (restartRuntime.prompt === null) return;
-  try {
-    restartRuntime.prompt.controller?.abort();
-  } catch {
-    /* 撤销失败不影响主流程 */
-  }
-  restartRuntime.prompt = null;
 }
 
 export function disposeAutoRestartState() {
@@ -58,7 +49,6 @@ export function disposeAutoRestartState() {
     clearTimeout(restartRuntime.watchdogTimer);
     restartRuntime.watchdogTimer = null;
   }
-  abortRestartPrompt();
 }
 
 export function scheduleBridgeWatchdog(store, bridgeAt, options = {}) {
@@ -106,7 +96,6 @@ export function setClearLogger(fn) {
 }
 
 export function clearRestartWindow(store, state, reason = '') {
-  abortRestartPrompt();
   const restartAt = Number(state?.restartAt ?? 0);
   const requested = typeof state?.requestedFingerprint === 'string' ? state.requestedFingerprint : '';
   const bridge = Number(state?.desktopBridge ?? 0);

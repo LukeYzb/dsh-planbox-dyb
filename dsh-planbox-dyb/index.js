@@ -38,7 +38,6 @@ export {
 } from './src/messages.js';
 
 import {
-  CONFIG_WORD_LIMIT,
   DEFAULT_EXCLUDE_KEYWORDS,
   DEFAULT_KEYWORDS,
   abnormalWindowMs,
@@ -86,9 +85,7 @@ export {
 } from './src/config.js';
 
 import {
-  DEFAULT_DATA_DIR,
   renameWithRetry,
-  LEGACY_DATA_DIR,
   clearRestartState,
   bootStartedAt,
   createStore,
@@ -99,7 +96,6 @@ import {
   writeAutoRun,
   claimInstanceLease,
   instanceLeaseOwner,
-  readInstanceLease,
   readJson,
   readJsonForWrite,
   resolveDataDir,
@@ -125,7 +121,6 @@ import {
   AUTO_RESTART_BUDGET_MS,
   AUTO_RESTART_NOTICE_MS,
   BRIDGE_STALE_MS,
-  abortRestartPrompt,
   clearRestartWindow,
   disposeAutoRestartState,
   pushAutoRestart,
@@ -140,7 +135,6 @@ export {
   AUTO_RESTART_BUDGET_MS,
   AUTO_RESTART_NOTICE_MS,
   BRIDGE_STALE_MS,
-  abortRestartPrompt,
   clearRestartWindow,
   disposeAutoRestartState,
   pushAutoRestart,
@@ -1659,9 +1653,7 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
       return { resumed: 0, failed: 0, items: items.length, skipped: 'advanced' };
     }
     const resume = options.resume ?? resumeSelected;
-    // 这一批马上在本进程投递：撤掉可能已经挂上的倒计时和确认卡。
-    // 否则续跑成功写回会把 restartAt 抹成 0，卡片却还挂着同一指纹，点「确认」就多重启一次。
-    abortRestartPrompt();
+    // 这一批马上在本进程投递：撤掉可能已经挂上的倒计时，避免续跑写回后还留着旧窗口。
     const result = await resume(ctx, store, { ids: resumable.map((item) => item.id), all: false });
     const failedItems = (result?.results ?? []).filter((entry) => entry.ok !== true);
     const resumedCount = Number(result?.resumed ?? 0);
@@ -2118,7 +2110,6 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     }
   }
 
-  abortRestartPrompt();
   // 同理：到点执行时也用最新状态，别把 await 期间写下的失败记录/尝试次数抹掉。
   return performAutoRestart(ctx, store, readAutoRun(store), {
     ...options,
@@ -2199,7 +2190,6 @@ function scheduleRestartDeadline(ctx, store, options, deadline) {
     );
     plog(store, `到点复核：${spoke ? '用户已继续发言，撤销' : '无新发言，执行'}（armed seq=${armedSeq}）`);
     if (spoke) {
-      abortRestartPrompt();
       clearRestartWindow(store, readAutoRun(store), 'user-spoke');
       console.log('[planbox-dyb] 用户在倒计时期间继续发言，撤销这次自动重启');
       return;
