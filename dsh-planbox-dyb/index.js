@@ -3293,6 +3293,7 @@ export function apply(ctx) {
             // 用户继续对话：刷新本轮的一次性重启额度，并记下这一回合有真人发言。
             if (isRealUserMessage(event)) {
               realTurns.add(sessionId);
+              console.log(`[planbox-dyb] 收到真人发言（${sessionId || '?'}）`);
               if (store.scanHint) delete store.scanHint[sessionId];
               if (cancelCountdownForActivity(store)) {
                 console.log('[planbox-dyb] 用户继续对话，撤掉倒计时');
@@ -3326,9 +3327,21 @@ export function apply(ctx) {
             quickTick.schedule();
 
           }
-        }, { global: true }),
+        }),
         'planbox: tick after turn end',
       );
+      // 事件总线在某些宿主版本上只注册、不投递（本轮实测：热重载后一小时零事件）。
+      // 加一个低频安全巡检兜底，避免「一个事件没到 → 整条自动链路静默」。
+      try {
+        ctx.effect(() => {
+          const timer = setInterval(() => quickTick.schedule(), 120_000);
+          timer.unref?.();
+          return () => clearInterval(timer);
+        }, 'planbox: safety tick');
+      } catch {
+        /* 没有 effect 就只靠事件 */
+      }
+      console.log('[planbox-dyb] 已挂 session/event 事件总线（2 分钟安全巡检兜底）');
     } catch (error) {
       console.warn(
         '[planbox-dyb] 当前宿主不支持 session/event，退化为每 60 秒兜底巡检：',
