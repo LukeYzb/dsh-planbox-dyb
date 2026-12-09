@@ -4446,6 +4446,44 @@ test('negated assistant tail does not become a found task', async () => {
   assert.equal(scanned.items.length, 0);
 });
 
+test('negative phrase earlier in the tail does not cancel a later explicit trigger', async () => {
+  const now = Date.now();
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'as4', updatedAt: now, running: false, projections: { values: { title: '先否定后触发' } } },
+    ],
+    events: {
+      as4: [
+        turnStartEvent(),
+        userEvent('测自动重启', { kind: 'user' }, now - 2_000),
+        assistantEvent('如果你不想，回一句「先别重启」。\n\n重启：需要验证', now - 1_000),
+        turnEndEvent('completed', {}, now - 500),
+      ],
+    },
+  });
+  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now });
+  assert.equal(scanned.items.length, 1, '末尾的显式触发句应被认领');
+});
+
+test('a trigger followed by a later negation is not claimed', async () => {
+  const now = Date.now();
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'as5', updatedAt: now, running: false, projections: { values: { title: '先触发后否定' } } },
+    ],
+    events: {
+      as5: [
+        turnStartEvent(),
+        userEvent('看看', { kind: 'user' }, now - 2_000),
+        assistantEvent('重启：需要验证\n\n算了，不需要重启。', now - 1_000),
+        turnEndEvent('completed', {}, now - 500),
+      ],
+    },
+  });
+  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now });
+  assert.equal(scanned.items.length, 0, '末尾否定应压住前面的触发句');
+});
+
 test('assistant scan covers every assistant message in the current turn', async () => {
   const now = Date.now();
   const { ctx } = fakeHost({

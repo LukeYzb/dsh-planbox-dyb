@@ -379,6 +379,17 @@ export function detectCandidate(summary, tail, turn, options) {
   const assistantAt =
     assistantHint !== null ? Number(assistantHint.at ?? 0) : Number(tail.lastAssistantAt ?? 0);
   const assistantSince = Number(options.assistantSince ?? 0);
+  // 触发句按「最后一次表态」判定：先写「先别重启」、末尾再写「重启：需要验证」时，
+  // 前面的否定不该把后面的显式触发句一起否掉；反过来，末尾再否定仍然压得住。
+  const assistantLines = assistantMatch.split(/\r?\n/);
+  let lastTriggerLine = -1;
+  let lastExcludeLine = -1;
+  assistantLines.forEach((line, index) => {
+    if (line.trim() === '') return;
+    if (regexListMatches(line, includes)) lastTriggerLine = index;
+    if (regexListMatches(line, excludes)) lastExcludeLine = index;
+  });
+  const assistantTriggered = lastTriggerLine >= 0 && lastTriggerLine > lastExcludeLine;
   if (
     assistantText !== '' &&
     !isAutoPrompt(assistantText) &&
@@ -386,8 +397,7 @@ export function detectCandidate(summary, tail, turn, options) {
     // 只看「这条助手消息在最后一轮真实用户发言之后」即可。
     assistantAt >= assistantSince &&
     Number(tail.lastRealUserAt ?? 0) <= assistantAt &&
-    regexListMatches(assistantMatch, includes) &&
-    !regexListMatches(assistantMatch, excludes)
+    assistantTriggered
   ) {
     return {
       id: `scan:${sessionId}`,
