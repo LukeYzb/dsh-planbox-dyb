@@ -220,7 +220,7 @@ icacls %USERPROFILE%\.dsh\planbox
 - 现象：代码已删的日志文案仍出现，或旧行为继续执行；
 - 更严重（2026-12-09 实测）：`set_plugin enabled=true` 热重载后 `session/event` 订阅会**整段失效**——连 `assistant/message`、`user/message` 都收不到，直到下一次完整启动才恢复；日志表现为「已挂 session/event 事件总线」之后长期零事件；
 - 结论：JS 改动必须**真实重启** DSH 才生效；只重装只能更新工具/路由声明，不能保证行为；
-- 因此自动链路不依赖事件：2 分钟安全巡检负责触发扫描与倒计时，额度由「真人消息 seq 前进」刷新；
+- 巡检只在回合结束时触发：`turn/end` 立即补一次，`api-session/status` 的 `running=false` 再做 +2s / +12s / +22s 三连扫（quiet，空转不写日志）；不再保留常驻定时器，额度由「真人消息 seq 前进」刷新；
 - 验收口径：看 `tick countdown`、`检测到新一轮真人发言`、`Harness process exited (code 0)`、`resumed`，不要以事件日志为准。
 
 ## 到点竞态与扫描口径
@@ -228,6 +228,6 @@ icacls %USERPROFILE%\.dsh\planbox
 - 真实用户消息恰好在写桥后到达：会清桥并中止本次重启（用户优先），下一轮再触发；
 - 助手扫描只匹配**结尾 400 字**，回复正文里讨论触发句不会触发；
 - 触发句与否定词按「最后一次表态」逐行判定：先写否定、末尾再写触发句仍然认领；
-- events() 落盘滞后时，用 session/event 收到的 assistant/message 文本兜底（store.scanHint）；事件不可用时由 2 分钟安全巡检兜底；
+- events() 落盘滞后时，用 session/event 收到的 assistant/message 文本兜底（store.scanHint）；事件不可用时由回合结束三连扫兜底；
 - 重启额度占用时记录 `restartBudgetUserSeq`，后续扫描看到更靠后的真人 seq 即自动刷新（同一轮重复触发仍被挡住）；
 - 预唤醒已移除（避免抢焦点）；到点仍会先唤醒再写桥。

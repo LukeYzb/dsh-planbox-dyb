@@ -3437,18 +3437,9 @@ export function apply(ctx) {
         }),
         'planbox: tick after turn end',
       );
-      // 事件总线可能只注册不投递（实测热重载后会整段失效），也可能干脆不可用。
-      // 兜底拆成两层：回合结束后 3 连扫（跟手）+ 5 分钟低频兜底（防信号全丢）。
-      try {
-        ctx.effect(() => {
-          const timer = setInterval(() => quickTick.schedule(true), 300_000);
-          timer.unref?.();
-          return () => clearInterval(timer);
-        }, 'planbox: safety tick');
-      } catch {
-        /* 没有 effect 就只靠事件 */
-      }
-      console.log('[planbox-dyb] 已挂 session/event 事件总线（回合结束 3 连扫 + 5 分钟兜底）');
+      // 巡检只在回合结束时触发：turn/end 立即补一次；status running=false 再做 3 连扫。
+      // 不再保留常驻定时器——状态信号全丢时宁可等下一次回合，也不空转轮询。
+      console.log('[planbox-dyb] 已挂 session/event 事件总线（回合结束 3 连扫）');
     } catch (error) {
       console.warn(
         '[planbox-dyb] 当前宿主不支持 session/event，退化为每 60 秒兜底巡检：',
