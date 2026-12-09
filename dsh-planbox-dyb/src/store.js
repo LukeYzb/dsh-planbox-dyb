@@ -747,6 +747,35 @@ export function writeAutoRun(store, value) {
   }
 }
 
+/**
+ * 写插件自己的诊断日志：宿主 harness.log 会整段停写（实测 5 分钟不动），
+ * 关键动作额外落一份到数据目录，排查时不依赖宿主日志。
+ * @param {object} store - 持久存储。
+ * @param {string} line - 一行日志文本。
+ */
+export function appendPluginLog(store, line) {
+  try {
+    const file = path.join(store.dataDir, 'plugin.log');
+    let size = 0;
+    try {
+      size = fs.statSync(file).size;
+    } catch {
+      size = 0;
+    }
+    // 超过 256 KB 就滚动一份，避免长期运行无限增长。
+    if (size > 256 * 1024) {
+      try {
+        fs.renameSync(file, `${file}.1`);
+      } catch {
+        /* 滚动失败就继续追加 */
+      }
+    }
+    fs.appendFileSync(file, `${new Date().toISOString()} ${String(line).replace(/\r?\n/g, ' ')}\n`, 'utf8');
+  } catch {
+    /* 诊断日志失败不影响主流程 */
+  }
+}
+
 export function updateState(store, patch) {
   const current = readAutoRun(store);
   const next = typeof patch === 'function' ? patch(current) : { ...current, ...patch };

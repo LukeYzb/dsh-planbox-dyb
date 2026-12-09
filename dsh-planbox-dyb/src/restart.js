@@ -95,7 +95,17 @@ export function scheduleBridgeWatchdog(store, bridgeAt, options = {}) {
   restartRuntime.watchdogTimer.unref?.();
 }
 
-export function clearRestartWindow(store, state) {
+let clearLogger = null;
+
+/**
+ * 注册「倒计时被清掉」的日志回调：排查「为什么没重启」时能看到是谁清的。
+ * @param {(reason: string) => void} [fn] - 日志回调。
+ */
+export function setClearLogger(fn) {
+  clearLogger = typeof fn === 'function' ? fn : null;
+}
+
+export function clearRestartWindow(store, state, reason = '') {
   abortRestartPrompt();
   const restartAt = Number(state?.restartAt ?? 0);
   const requested = typeof state?.requestedFingerprint === 'string' ? state.requestedFingerprint : '';
@@ -104,6 +114,13 @@ export function clearRestartWindow(store, state) {
   if (restartAt === 0 && requested === '' && bridge === 0 && items === 0) return;
   // 取消/失败时一并清掉本轮捕获的待续项，避免下次重启误续跑。
   updateState(store, { restartAt: 0, requestedFingerprint: '', desktopBridge: 0, restartItems: [] });
+  if (typeof clearLogger === 'function') {
+    try {
+      clearLogger(reason || 'unknown');
+    } catch {
+      /* 日志失败不影响清理 */
+    }
+  }
 }
 
 export function resetRestartBudget(store) {
