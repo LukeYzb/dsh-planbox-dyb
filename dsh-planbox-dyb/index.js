@@ -17,12 +17,14 @@ import { fileURLToPath } from 'node:url';
 
 import { escapeRegExp, keywordPatterns, summaryTitle, snippetAround, tailOf, turnOfItem, kindOf } from './src/summarize.js';
 export { escapeRegExp, keywordPatterns, summaryTitle, snippetAround, tailOf, turnOfItem, kindOf } from './src/summarize.js';
+export { isPlanBoxNotice } from './src/messages.js';
 
 import {
   AUTO_MESSAGE_MARKER,
   MARKER_PATTERNS,
   RESUME_PREFIX,
   isAutoPrompt,
+  isPlanBoxNotice,
   isInjectedSource,
   markAutoMessage,
   textOf,
@@ -1268,7 +1270,7 @@ export function isRealUserMessage(event) {
   if (source !== undefined && isInjectedSource(source)) return false;
   const fromMessage = textOf(event?.data?.message?.content);
   const text = fromMessage !== '' ? fromMessage : textOf(event?.data?.content);
-  return text !== '' && !isAutoPrompt(text);
+  return text !== '' && !isAutoPrompt(text) && !isPlanBoxNotice(text);
 }
 
 /**
