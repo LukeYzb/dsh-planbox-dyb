@@ -1208,13 +1208,16 @@ export function releaseAckOnEnable(store, previous, patch) {
 
 /**
  * 只有真实用户输入才算「继续对话」：注入上下文与插件自带前缀都不算。
+ * 事件形状在不同宿主版本里不一致：`data.content` 与 `data.message.content` 都见过，
+ * 这里两个都取，避免用户发言被判成空 → 预算不重置、turn/end 不触发巡检。
  * @param {{type: string, data?: object}} event - 会话事件。
  * @returns {boolean} 是否真实用户消息。
  */
-function isRealUserMessage(event) {
+export function isRealUserMessage(event) {
   const source = event?.data?.source;
   if (source !== undefined && isInjectedSource(source)) return false;
-  const text = textOf(event?.data?.content);
+  const fromMessage = textOf(event?.data?.message?.content);
+  const text = fromMessage !== '' ? fromMessage : textOf(event?.data?.content);
   return text !== '' && !isAutoPrompt(text);
 }
 

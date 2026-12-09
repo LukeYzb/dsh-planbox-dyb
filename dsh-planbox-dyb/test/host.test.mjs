@@ -35,6 +35,7 @@ import {
   filterUnchangedAnchors,
   idleState,
   isAutoPrompt,
+  isRealUserMessage,
   markAutoMessage,
   AUTO_MESSAGE_MARKER,
   hardenDataDir,
@@ -378,6 +379,30 @@ test('isAutoPrompt excludes our own prompts', () => {
   assert.equal(isAutoPrompt('[自动继续] DSH 已重启'), false, '只认零宽标记，前缀不算');
   assert.equal(isAutoPrompt('  [自动继续] x'), false, '用户引用前缀不能被误伤');
   assert.equal(isAutoPrompt('用户说等重启后继续'), false);
+});
+
+test('user message detection accepts both data.content and data.message.content', () => {
+  const text = (value) => [{ type: 'text', text: value }];
+  assert.equal(isRealUserMessage({ type: 'user/message', data: { content: text('干活') } }), true);
+  assert.equal(
+    isRealUserMessage({ type: 'user/message', data: { message: { content: text('干活') } } }),
+    true,
+    'message.content 形状也应识别',
+  );
+  assert.equal(
+    isRealUserMessage({ type: 'user/message', data: { content: text('干活'), message: { content: [] } } }),
+    true,
+    'message.content 为空时回退到 data.content',
+  );
+  assert.equal(
+    isRealUserMessage({
+      type: 'user/message',
+      data: { message: { content: text(markAutoMessage('继续这个会话')) } },
+    }),
+    false,
+    '插件自动续跑提示不算真人发言',
+  );
+  assert.equal(isRealUserMessage({ type: 'user/message', data: {} }), false);
 });
 
 test('plugin messages carry an invisible marker and never count as real user input', () => {
