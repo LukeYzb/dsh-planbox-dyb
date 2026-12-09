@@ -154,7 +154,7 @@
 
 | 维度 | 状态 |
 |---|---|
-| macOS + Web/CLI | 远端 `b757c83` 已验证（269 项）；**合并后 HEAD 待 macOS 复验**（Windows 实测 286 项） |
+| macOS + Web/CLI | 远端 `b2606b6` 已在 macOS 复验（286 项）（Windows 实测 286 项） |
 | Windows + Desktop | 代码路径已覆盖；**待 Windows 实机复验当前 HEAD** |
 | macOS Desktop | 未验证 |
 | Linux / iOS | 不在承诺内 |
