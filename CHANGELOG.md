@@ -11,6 +11,7 @@
 - `apply()` 新增自身安装目录检查（`selfInstallMissing`）：发现自己在被移除/替换时直接返回，不再挂事件与定时器，避免 `cannot create effect on inactive context` 把会话打死。
 - 守卫补强（2026-12-09）：apply 时记录 `index.js` 指纹，每次巡检前先判「目录消失 / 文件已被换」→ 返回 `self-missing` / `self-replaced`，不再在已拆除或已替换的上下文里起倒计时；替换中途（`package.json` 还在、`index.js` 已先删）也算正在被移除。
 - Desktop 重启看门狗补一次重试：桥请求 90 秒没被接住时重写标记再等一轮，两轮都失败才退还额度并提示手动重启。
+- 扫描排除词按「最后一次表态」判定（2026-12-09）：助手消息里先写「先别重启」、末尾再写「重启：需要验证」时，之前的否定不再把末尾的显式触发句一起否掉；末尾再否定（「算了，不需要重启」）仍然压得住。
 - `writeJsonAtomic` 每次写盘前保留上一版 `<文件>.bak`，状态被外部清空/覆盖时还能捞回上一份。
 - 直播自升级复盘与安全升级脚本：`docs/INCIDENT-2026-12-09-live-self-upgrade.md`、`validation/safe-plugin-upgrade.ps1`（含「同版本不升版本号」的就地部署法）。
 
@@ -24,7 +25,7 @@
 - 市场：移除未发布的 0.9.0 幽灵条目；新增 dshmarket 可读的 `market/dshmarket-index.json`；
 - 清理当前树 PII（session transcript、内网 URL、LAN IP、用户名）；
 - 测试基线更新为 269 项（宿主 187 = 186 通过 + 1 跳过、客户端 43、生命周期 37 + 2）。
-- 合并后 Windows 复验（2026-12-09）：全套 **273 项**（宿主 191 = 189 通过 + 2 跳过、客户端 43、生命周期 37 + 2），0 失败；`node --check index.js client.js` 通过。
+- 合并后 Windows 复验（2026-12-09）：全套 **275 项**（宿主 193 = 191 通过 + 2 跳过、客户端 43、生命周期 37 + 2），0 失败；`node --check index.js client.js` 通过。
 
 ### 专家团评审修复（P0/P1）
 
