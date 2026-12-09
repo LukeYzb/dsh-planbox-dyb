@@ -29,8 +29,8 @@ const RESTART_RUNTIME_KEY = Symbol.for('dsh-planbox-dyb:restart-runtime');
 export const restartRuntime =
   globalThis[RESTART_RUNTIME_KEY] !== null && typeof globalThis[RESTART_RUNTIME_KEY] === 'object'
     ? globalThis[RESTART_RUNTIME_KEY]
-    : (globalThis[RESTART_RUNTIME_KEY] = { deadlineTimer: null, watchdogTimer: null, countdownNoticeAt: 0 });
-for (const key of ['deadlineTimer', 'watchdogTimer', 'countdownNoticeAt']) {
+    : (globalThis[RESTART_RUNTIME_KEY] = { deadlineTimer: null, watchdogTimer: null, countdownNoticeAt: 0, deferTimer: null });
+for (const key of ['deadlineTimer', 'watchdogTimer', 'countdownNoticeAt', 'deferTimer']) {
   if (!Object.hasOwn(restartRuntime, key)) restartRuntime[key] = null;
 }
 

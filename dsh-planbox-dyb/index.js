@@ -2401,6 +2401,29 @@ export async function announceManualRestart(ctx, store) {
 }
 
 /** 真正执行重启：supervisor 退出 75，否则拉起内置重启器后退出 0。 */
+/** 桌面宿主退出前必须没有活动回合，否则 DSH 会弹“退出应用?”确认。 */
+async function anyRunningSessions(ctx) {
+  try {
+    const listed = await ctx.sessionController.list({}, withTimeout(undefined, 3_000));
+    return (listed?.items ?? []).some((summary) => summary?.running === true);
+  } catch {
+    return false;
+  }
+}
+
+/** 活动回合结束前不写桌面桥；短延迟重试，用户取消/状态变化时自动失效。 */
+function scheduleDesktopRestartRetry(ctx, store, state, options, delay = 3_000) {
+  if (restartRuntime.deferTimer !== null) clearTimeout(restartRuntime.deferTimer);
+  restartRuntime.deferTimer = setTimeout(() => {
+    restartRuntime.deferTimer = null;
+    const latest = readAutoRun(store);
+    if (Number(latest.restartAt ?? 0) !== Number(state.restartAt ?? 0)) return;
+    if (String(latest.requestedFingerprint ?? '') !== String(state.requestedFingerprint ?? '')) return;
+    void performAutoRestart(ctx, store, latest, options).catch(() => {});
+  }, delay);
+  restartRuntime.deferTimer.unref?.();
+}
+
 async function performAutoRestart(ctx, store, state, options = {}) {
   if (inFlight.restart) return { action: 'restart-in-flight' };
   inFlight.restart = true;
@@ -2421,12 +2444,17 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
       : Array.isArray(state.restartItems)
         ? state.restartItems
         : [];
-  // 中断会话不能再被播报「重启中」：那会起一个回合，把 interrupted 尾巴改写成 aborted，
-  // 重启后既扫不到也续跑不了。中断项靠 boot 的「继续」恢复。
-  await announceRestarting(
-    ctx,
-    announceItems.filter((item) => item?.source !== 'abnormal'),
-  );
+  // 桌面版先不投递「重启中」：它会开一个回合，DSH 退出时就会弹“退出应用?”确认。
+  // Web/CLI 没有这个退出确认，可以正常播报。
+  const isDesktop = desktopHostDetected();
+  if (!isDesktop) {
+    // 中断会话不能再被播报「重启中」：那会起一个回合，把 interrupted 尾巴改写成 aborted，
+    // 重启后既扫不到也续跑不了。中断项靠 boot 的「继续」恢复。
+    await announceRestarting(
+      ctx,
+      announceItems.filter((item) => item?.source !== 'abnormal'),
+    );
+  }
   // 播报可能耗时；期间用户可能取消/新轮次已撤倒计时。执行前重读，取消优先。
   const latest = readAutoRun(store);
   const cancelled =
@@ -2436,7 +2464,12 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
       String(latest.requestedFingerprint ?? '') !== String(state.requestedFingerprint ?? ''));
   if (cancelled) return { action: 'canceled-before-execute', fingerprint };
   // 桌面版：不 spawn、不 exit，只留下标记，等客户端（有 dshDesktop 桥）执行受控重启。
-  if (desktopHostDetected()) {
+  if (isDesktop) {
+    if (await anyRunningSessions(ctx)) {
+      console.log('[planbox-dyb] 桌面重启延后：仍有活动回合');
+      scheduleDesktopRestartRetry(ctx, store, state, options);
+      return { action: 'deferred-busy' };
+    }
     // 先把窗口唤回可见：最小化时渲染进程冻结，不唤醒就没人接桥。
     await wakeDesktopWindow();
     const bridgeAt = Date.now();
