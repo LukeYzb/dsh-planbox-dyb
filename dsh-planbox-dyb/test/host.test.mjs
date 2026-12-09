@@ -3190,6 +3190,39 @@ test('quiet tick keeps no-op logs out', async () => {
   }
 });
 
+test('quiet tick does not repeat an armed countdown log', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [{ id: 'scan:q', source: 'scan', sessionId: 'q', updatedAt: 1, userSeq: 1 }];
+  const options = {
+    now: 10_000_000,
+    listed: { items: [{ sessionId: 'q', running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    noticeMs: 60_000,
+    exit: () => {},
+  };
+  const armed = await autoRestartTick({}, store, options);
+  assert.equal(armed.action, 'countdown');
+
+  const logs = [];
+  const original = console.log;
+  console.log = (...args) => {
+    logs.push(args.map(String).join(' '));
+  };
+  try {
+    const again = await autoRestartTick({}, store, { ...options, quiet: true, now: 10_000_010 });
+    assert.equal(again.action, 'countdown');
+    assert.equal(
+      logs.some((line) => line.startsWith('[planbox-dyb] tick ')),
+      false,
+      '重复报告已有倒计时不应再写日志',
+    );
+  } finally {
+    console.log = original;
+  }
+});
+
 test('boot resumes carried restart items even when only model tasks are queued', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });

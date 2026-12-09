@@ -1763,6 +1763,8 @@ const QUIET_TICK_ACTIONS = new Set([
 
 export async function autoRestartTick(ctx, store, options = {}) {
   const quiet = options.quiet === true;
+  // 判断这一轮是「新起倒计时」还是「重复报告已有倒计时」：后者在 quiet 模式下不写日志。
+  const beforeArmed = Number(readAutoRun(store).restartAt ?? 0) || 0;
   // 安装目录消失/被替换：不再巡检、不再起倒计时，避免在已被拆除的上下文里继续产生副作用。
   if (selfInstallMissing()) {
     if (!quiet) console.warn('[planbox-dyb] 自身安装目录已不存在，跳过本次巡检');
@@ -1785,7 +1787,11 @@ export async function autoRestartTick(ctx, store, options = {}) {
     try {
       // 巡检判定写进宿主日志，出问题时能直接看到每个 tick 的决定；行尾带实例标识便于双实例对照。
       // 30 秒安全巡检走 quiet：空转结果不写，只保留真正起作用的动作，避免刷屏。
-      if (!(quiet && QUIET_TICK_ACTIONS.has(result?.action))) {
+      const repeatedCountdown =
+        result?.action === 'countdown' &&
+        beforeArmed > 0 &&
+        Number(result.restartAt ?? 0) === beforeArmed;
+      if (!(quiet && (QUIET_TICK_ACTIONS.has(result?.action) || repeatedCountdown))) {
         console.log(`[planbox-dyb] tick ${JSON.stringify(result)} ${instanceTag(store)}`);
       }
     } catch {
