@@ -1,0 +1,45 @@
+{
+  "name": "dsh-profile-desktop",
+  "private": true,
+  "dependencies": {
+    "dsh-console-hm": "0.8.2",
+    "dsh-web-mobile": "3.2.1"
+  },
+  "dsh": {
+    "profile": {
+      "bundles": [
+        "@deepseek-ai/dsh-base",
+        "@deepseek-ai/dsh-web-app",
+        "dsh-console-hm",
+        "dsh-web-mobile"
+      ]
+    },
+    "desktop": {
+      "generationProjection": {
+        "version": 1,
+        "plugins": {
+          "dsh-console-hm": {
+            "generationId": "dsh-console-hm+0.8.2+677f1309bba7",
+            "visibleVersion": "0.8.2",
+            "previousOverride": {
+              "present": false
+            }
+          },
+          "dsh-web-mobile": {
+            "generationId": "dsh-web-mobile+3.2.1+9814ca8e5943",
+            "visibleVersion": "3.2.1",
+            "previousOverride": {
+              "present": false
+            }
+          }
+        }
+      }
+    }
+  },
+  "pnpm": {
+    "overrides": {
+      "dsh-console-hm": "link:../.generations/live/dsh-console-hm+0.8.2+677f1309bba7/node_modules/dsh-console-hm",
+      "dsh-web-mobile": "link:../.generations/live/dsh-web-mobile+3.2.1+9814ca8e5943/node_modules/dsh-web-mobile"
+    }
+  }
+}

@@ -53,11 +53,12 @@ import {
   updateState,
   rewindRanges,
   scanCandidates,
+  selfInstallMissing,
   snippetAround,
   tailMessages,
   tailOf,
 } from '../index.js';
-import { claimInstanceLease, instanceLeaseOwner } from '../src/store.js';
+import { claimInstanceLease, instanceLeaseOwner, writeJsonAtomic } from '../src/store.js';
 import { PREVIOUS_DEFAULT_KEYWORDS, PREVIOUS_DEFAULT_KEYWORD_SETS, PREVIOUS_DEFAULT_EXCLUDES } from '../src/config.js';
 import { regexListMatches } from '../src/scan.js';
 
@@ -4734,4 +4735,21 @@ test('two imports each apply once and leave a single listener set without touchi
     if (previousDir === undefined) delete process.env.DSH_PLANBOX_DIR;
     else process.env.DSH_PLANBOX_DIR = previousDir;
   }
+});
+
+test('自身安装目录消失时判定为正在被移除，apply 不再挂事件', () => {
+  const installed = path.join(TEST_DIR, '..');
+  assert.equal(selfInstallMissing(installed), false, '真实插件目录应判定为已安装');
+  const gone = path.join(os.tmpdir(), `planbox-missing-${process.pid}-${Date.now()}`);
+  assert.equal(selfInstallMissing(gone), true, '目录不存在应判定为已被移除');
+});
+
+test('writeJsonAtomic 每次写入前保留上一版 .bak', () => {
+  const dir = makeTempDir('planbox-bak-');
+  const file = path.join(dir, 'pending.json');
+  writeJsonAtomic(file, { version: 1 });
+  assert.equal(fs.existsSync(`${file}.bak`), false, '首次写入没有上一版可备份');
+  writeJsonAtomic(file, { version: 2 });
+  assert.deepEqual(JSON.parse(fs.readFileSync(`${file}.bak`, 'utf8')), { version: 1 });
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { version: 2 });
 });

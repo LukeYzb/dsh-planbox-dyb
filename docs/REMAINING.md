@@ -1,6 +1,6 @@
 # 0.9.0 剩余任务（发布前）
 
-> 基线：`main` 最新提交；测试 **268 项**（186 / 43 / 37 + 2），npm latest 仍 0.8.7。
+> 基线：`main` 最新提交；测试 **270 项**（188 / 43 / 37 + 2），npm latest 仍 0.8.7。
 > 七人终审后的状态：代码侧必修项已清，剩余为发布动作、P1 加固与实机证据。
 
 ## 已完成（勿再重复）
@@ -24,7 +24,7 @@
 
 - 环境：Windows 10/11 + DSH Desktop（profile `desktop`）；记录 DSH 版本与仓库 commit。
 - 同步：`git pull`，确认 `HEAD` 与仓库一致。
-- 测试：`cd dsh-planbox-dyb && npm test`，预期 **268 项**（宿主 186 = 185 通过 + 1 跳过、客户端 43、生命周期 37 + 2；Windows 下宿主 184 通过 + 2 项 POSIX 跳过）；`node --check index.js client.js` 通过。
+- 测试：`cd dsh-planbox-dyb && npm test`，预期 **270 项**（宿主 188 = 187 通过 + 1 跳过、客户端 43、生命周期 37 + 2；Windows 下宿主 186 通过 + 2 项 POSIX 跳过）；`node --check index.js client.js` 通过。
 - 安装/升级：用 `install-target.ps1`（支持 `DSH_HOME`），核对安装目录 `index.js` / `client.js` / `scripts` 与 HEAD 的 sha256 一致；记录 `icacls %USERPROFILE%\.dsh\planbox` 输出。
 - UI 冒烟：打开面板、开关确认/取消、设置正则 textarea 保存与非法正则提示、取消倒计时、旧标签页提示「切回 DSH 窗口」。
 - 自动链路：开启开关 → 空闲 → 1 分钟倒计时 → 自动重启 → boot 续跑 `resumed=1`；再验一次「取消」压住该批。

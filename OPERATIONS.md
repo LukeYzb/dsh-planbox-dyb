@@ -141,11 +141,20 @@
 - 迁移到新设备：**不要**直接复制旧队列或会话；session id 与工作区路径不通用，拷过去会得到点不开的条目。新设备从空队列开始；
 - 卸载后数据默认保留；确认不用再删除。
 
+## 硬性禁止（2026-12-08 事故结论）
+
+- **禁止在活动会话里卸载/替换承载该会话的插件**（例如对本插件执行 `remove_bundle`）。
+  这会把宿主上下文当场拆掉，之后每一轮都报 `cannot create effect on inactive context`，会话永久僵死。
+  热重载类验证必须在隔离宿主里做：独立 `DSH_HOME` + 独立端口。
+- 动插件前先快照 `package.json`、`cordis.patch.yml`、`.generations/desired.json`：
+  Desktop 对「清单未引用的 generation」是**立即物理删除**（不进回收站），约每 5 秒清扫一次。
+- 事故全文与恢复 SOP：`docs/INCIDENT-2026-12-08-profile-wipe.md`。
+
 ## 兼容性与国际化
 
 | 维度 | 状态 |
 |---|---|
-| macOS + Web/CLI | 已验证（当前 HEAD 测试 268 项） |
+| macOS + Web/CLI | 已验证（当前 HEAD 测试 270 项） |
 | Windows + Desktop | 代码路径已覆盖；**待 Windows 实机复验当前 HEAD** |
 | macOS Desktop | 未验证 |
 | Linux / iOS | 不在承诺内 |
