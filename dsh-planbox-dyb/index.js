@@ -2275,6 +2275,7 @@ function scheduleRestartDeadline(ctx, store, options, deadline) {
  * @param {{noticeMs?: number, deadline?: number}} [options] - 倒计时参数。
  */
 const announcedCountdowns = new Set();
+const announcedRestarting = new Set();
 function announceCountdown(ctx, store, fingerprint, items, options = {}) {
   if (fingerprint === '') return;
   const deadline = Number(options.deadline ?? 0) || 0;
@@ -2476,12 +2477,13 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
       : Array.isArray(state.restartItems)
         ? state.restartItems
         : [];
-  // 桌面版先不投递「重启中」：它会开一个回合，DSH 退出时就会弹“退出应用?”确认。
-  // Web/CLI 没有这个退出确认，可以正常播报。
+  // 桌面版也先发「重启中」；随后等到空闲再写桥。
+  // 不能每 3 秒重试都重发，按 fingerprint 去重。
   const isDesktop = desktopHostDetected();
-  if (!isDesktop) {
-    // 中断会话不能再被播报「重启中」：那会起一个回合，把 interrupted 尾巴改写成 aborted，
-    // 重启后既扫不到也续跑不了。中断项靠 boot 的「继续」恢复。
+  const noticeKey =
+    fingerprint || String(state.requestedFingerprint ?? '') || `at:${Number(state.restartAt ?? 0)}`;
+  if (!announcedRestarting.has(noticeKey)) {
+    announcedRestarting.add(noticeKey);
     await announceRestarting(
       ctx,
       announceItems.filter((item) => item?.source !== 'abnormal'),
@@ -2497,6 +2499,8 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
   if (cancelled) return { action: 'canceled-before-execute', fingerprint };
   // 桌面版：不 spawn、不 exit，只留下标记，等客户端（有 dshDesktop 桥）执行受控重启。
   if (isDesktop) {
+    // “重启中”消息本身会异步开回合；给它一个启动窗口，避免在 running=false 的瞬间写桥。
+    await new Promise((resolve) => setTimeout(resolve, 750));
     if (await anyRunningSessions(ctx)) {
       console.log('[planbox-dyb] 桌面重启延后：仍有活动回合');
       scheduleDesktopRestartRetry(ctx, store, state, options);
