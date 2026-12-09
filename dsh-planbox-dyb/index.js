@@ -1955,12 +1955,24 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     return { action: 'failed-limit' };
   }
 
-  // 每轮用户发言最多自动重启一次：用户继续对话时由 session/event 监听重置。
+  // 每轮用户发言最多自动重启一次：事件能到就由 session/event 重置；
+  // 事件不可用的宿主上，退化为「最新真人消息 seq 比上次占用时更大」来重置，
+  // 这样即使一个 session/event 都收不到，用户继续说话后额度也能自动刷新。
   const alreadyArmed =
     Number(state.restartAt ?? 0) > 0 && state.requestedFingerprint === fingerprint;
   if (!alreadyArmed && state.restartBudgetUsed === true) {
-    clearRestartWindow(store, readAutoRun(store));
-    return { action: 'user-limit' };
+    const maxUserSeq = (Array.isArray(safe) ? safe : []).reduce(
+      (max, item) => Math.max(max, Number(item.userSeq ?? 0) || 0),
+      0,
+    );
+    if (maxUserSeq > (Number(state.restartBudgetUserSeq ?? 0) || 0)) {
+      state = { ...state, restartBudgetUsed: false, restartBudgetUserSeq: maxUserSeq };
+      writeAutoRun(store, state);
+      console.log(`[planbox-dyb] 检测到新一轮真人发言（seq=${maxUserSeq}），重置重启额度`);
+    } else {
+      clearRestartWindow(store, readAutoRun(store));
+      return { action: 'user-limit' };
+    }
   }
   const exit = options.exit ?? ctx.get?.('appExit');
   // 不再有窗口限次/每进程限次：只保留「每轮用户发言最多一次」的用户级预算。
@@ -2006,6 +2018,11 @@ async function autoRestartTickInner(ctx, store, options = {}) {
         })),
         // 本轮用户发言的重启额度已用掉：再要重启需用户继续说一句话。
         restartBudgetUsed: true,
+        // 记住占用额度时的真人消息 seq：事件收不到时靠它判断「用户是否又说了一句」。
+        restartBudgetUserSeq: (Array.isArray(safe) ? safe : []).reduce(
+          (max, item) => Math.max(max, Number(item.userSeq ?? 0) || 0),
+          0,
+        ),
       });
       armRestartPrompt(ctx, store, fingerprint, safe, { ...options, items: safe });
       scheduleRestartDeadline(ctx, store, { ...options, items: safe, fingerprint }, deadline);
@@ -3284,11 +3301,26 @@ export function apply(ctx) {
     // api-session/status 只在 Agent 启动时报 true，轮次结束不一定报 false；
     // 直接订阅会话事件流的 turn/end，轮次一结束就补一次巡检。
     // 老宿主（如 0.2.2-rc.x）可能没有 session/event：注册失败不能拖垮整个插件。
+    const probeSeen = new Map();
     try {
       ctx.effect(
         () =>
         ctx.on('session/event', (session, event) => {
           const sessionId = typeof session?.id === 'string' ? session.id : '';
+          // 探针：确认宿主到底投递哪些 session/event（诊断「真人发言不重置预算」用）。
+          try {
+            const type = String(event?.type ?? '?');
+            const n = (probeSeen.get(type) ?? 0) + 1;
+            probeSeen.set(type, n);
+            const hot = /user|prompt|turn\/start|turn\/end/.test(type);
+            if (n === 1 || (hot && n <= 30) || n % 200 === 0) {
+              const keys =
+                event && event.data && typeof event.data === 'object' ? Object.keys(event.data).join(',') : '';
+              console.log(`[planbox-dyb][probe] #${n} type=${type} session=${sessionId.slice(0, 8)} data=${keys}`);
+            }
+          } catch {
+            /* 探针失败不影响主流程 */
+          }
           if (event?.type === 'user/message') {
             // 用户继续对话：刷新本轮的一次性重启额度，并记下这一回合有真人发言。
             if (isRealUserMessage(event)) {

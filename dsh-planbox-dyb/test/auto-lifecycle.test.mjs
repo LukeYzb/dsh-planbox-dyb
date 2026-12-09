@@ -531,6 +531,35 @@ test('auto restart uses a one-shot budget per user message', async () => {
   assert.equal(again.action, 'countdown', '用户继续对话后额度刷新');
 });
 
+test('a newer real user message refreshes the budget without session events', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const base = { id: 'scan:seq1', source: 'scan', sessionId: 'seqs', updatedAt: 1, userSeq: 10 };
+  const run = (items, now) =>
+    autoRestartTick({}, store, {
+      now,
+      listed: { items: [{ sessionId: 'seqs', running: false, updatedAt: 1 }] },
+      pending: { items },
+      resumable: items,
+      noticeMs: 60_000,
+      exit: () => {},
+    });
+
+  const first = await run([base], 10_000_000);
+  assert.equal(first.action, 'countdown');
+  assert.equal(readAuto(store).restartBudgetUserSeq, 10, '占用额度时记住当时的真人消息 seq');
+  assert.equal(cancelCountdownForActivity(store), true);
+
+  // 同一轮：seq 没前进，仍然被额度挡住（防止同一句触发反复重启）。
+  const blocked = await run([base], 10_000_100);
+  assert.equal(blocked.action, 'user-limit');
+
+  // 用户又说了一句：seq 前进，额度自动刷新，全程不依赖 session/event。
+  const next = { ...base, id: 'scan:seq2', userSeq: 11 };
+  const again = await run([next], 10_000_200);
+  assert.equal(again.action, 'countdown', 'seq 前进后额度应自动刷新');
+});
+
 test('legacy permission seqs migrate to a spent budget', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
