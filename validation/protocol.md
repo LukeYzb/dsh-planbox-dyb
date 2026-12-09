@@ -97,7 +97,7 @@ schtasks /Create /TN "DSH PlanBox Validation Runner" /TR "powershell.exe -NoProf
 
 ## 历史重写（2026-12-08）
 
-- 已用 git-filter-repo 清理历史：移除 `docs/evidence/2026-12-07-ui/`，替换 `13559`/`YZBLUKE`；
+- 已用 git-filter-repo 清理历史：移除 `docs/evidence/2026-12-07-ui/`，并替换历史里的本机用户名/账号目录名（当前树不再出现这些字面值）；
 - 新的 main 头：`491e21a`；旧 SHA（含 `bb0590f`、`e013b4d`）全部失效；
 - **各设备请重新 clone，不要 pull**；旧 clone 会因历史分叉产生冲突；
 - 若 mac 在强推前推送过 `e013b4d` 相关提交，请对比本地后重新提交/推送。

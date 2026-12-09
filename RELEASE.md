@@ -2,14 +2,14 @@
 
 ## 当前状态
 
-**npm latest 仍为 `0.8.7`；`0.9.0` 已合并进 `main`（发布候选，未发布）。Windows 桌面端自动继续实机验证完成；Mac 网页端由用户确认完成（2026-12-06）。** 仓库只保留 `main` 一条长期分支；`0.9.0` 分支合并后已删除，历史在 `archive/*` tag。
+**npm latest 仍为 `0.8.7`；`0.9.0` 已合并进 `main`（发布候选，未发布；当前 HEAD `1c6e0a1`，Windows 复验 271 项通过）。Windows 桌面端自动继续实机验证完成；Mac 网页端由用户确认完成（2026-12-06）；合并后 HEAD 尚未在 macOS 复验。** 仓库只保留 `main` 一条长期分支；`0.9.0` 分支合并后已删除，历史在 `archive/*` tag。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`（GitHub）、`keywords`、`engines` 已补齐；
 - registry 上 `latest = 0.8.7`，tarball 11 个文件、313.2 kB，含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json` / `market/index.json` / `screenshots.json` / `assets/screenshots/`；
 - 0.8.7 在 Windows 上测试 **55 + 18** 全过；0.8.6 发布版为 55 + 18；0.8.4 发布版为 52 + 18；0.8.3 发布版为 47 + 13；
 - 干净 Web profile 用 tarball 安装、`--dump-config`、宿主模块 import、卸载均验证通过；
 - 本机隔离 `DSH_HOME` 的空 profile 从 npm registry 安装 `0.8.7`，`--dump-config` 能看到 `planbox-dyb`，并确认截图资源随包安装；
-- 平台支持：宿主 Windows 桌面端；客户端 DSH Web（Windows 桌面端 / Mac 浏览器）。macOS 宿主已在 `659aff5` 复验重启/唤醒/续跑（2026-12-08）；Linux 与 iOS/iPadOS 未实机验证，不作为承诺。
+- 平台支持：宿主 Windows 桌面端；客户端 DSH Web（Windows 桌面端 / Mac 浏览器）。macOS 宿主已在 `659aff5` 复验重启/唤醒/续跑（2026-12-08），但合并后 HEAD（`1c6e0a1`）尚未在 macOS 复验；Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。
 
 ## 剩余待办
 
@@ -29,7 +29,7 @@
 任何功能代码改动，发布前按顺序执行：
 
 1. **专家验收**：先让对应专家审查实现、边界和测试，不以“本机测试过了”替代；
-2. **Windows 本机验证**：跑 `node test/host.test.mjs`（当前 187 项，Windows 下 2 项 POSIX 权限测试跳过，即 185 通过）和 `node test/client.test.mjs`（当前 43 项），以及 `test/auto-lifecycle*.test.mjs`（37 + 2 项）；
+2. **Windows 本机验证**：跑 `node test/host.test.mjs`（当前 189 项，Windows 下 2 项 POSIX 权限测试跳过，即 187 通过）和 `node test/client.test.mjs`（当前 43 项），以及 `test/auto-lifecycle*.test.mjs`（37 + 2 项）；
 3. **提醒用户做 Mac 网页端验证**：Windows 通过后明确提醒，不默认 Mac 浏览器已覆盖；
 4. Mac 网页端验证结果记录到本文件；未完成前不发布正式版本。
 
@@ -129,7 +129,7 @@
 - 干净安装 `dsh-planbox-dyb@0.8.7` 成功，`screenshots.json` 与详情截图随包安装。
 
 ## 0.9.0 发布候选验证记录（未发布）
-## 0.9.0 已知问题（发布前记录）
+### 0.9.0 已知问题（发布前记录）
 
 - 倒计时操作只在顶部 overlay；面板内仅显示剩余时间，避免重复按钮；
 - 浅色主题未实机验证（DSH 当前显式深色）；

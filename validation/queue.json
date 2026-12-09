@@ -23,7 +23,8 @@
           "--check",
           "client.js"
         ]
-      ]
+      ],
+      "status": "passed"
     },
     {
       "id": "mac-r3-desktop-ui",
@@ -36,7 +37,7 @@
         "受控放行一次到点重启：窗口恢复、旧窗口退役、续跑",
         "记录 bootId/PID/实例租约"
       ],
-      "status": "done"
+      "status": "needs-human"
     },
     {
       "id": "mac-r3-web-isolated",
@@ -49,7 +50,7 @@
         "浏览器面板/设置/倒计时/重启/旧标签页",
         "记录 host/bootId/端口/数据目录"
       ],
-      "status": "done"
+      "status": "needs-human"
     },
     {
       "id": "win-r3-tests",
@@ -72,7 +73,8 @@
           "--check",
           "client.js"
         ]
-      ]
+      ],
+      "status": "passed"
     },
     {
       "id": "win-r3-b1-old-readonly",
@@ -83,7 +85,8 @@
         "两个实例都用当前代码",
         "旧实例触发 tick，抓 tick {\"action\":\"not-owner\"} 日志",
         "确认旧实例不写 bridge/不续跑"
-      ]
+      ],
+      "status": "needs-human"
     },
     {
       "id": "win-r3-b2-hot-reload",
@@ -94,7 +97,8 @@
         "不重启连续两次 install_bundle",
         "检查两套监听/重复巡检/旧日志残留",
         "记录 generation 与日志"
-      ]
+      ],
+      "status": "needs-human"
     },
     {
       "id": "win-r3-desktop-ui",
@@ -105,7 +109,8 @@
         "面板开关/关键词逐项",
         "旧标签页/旧窗口退役",
         "倒计时取消+到点重启"
-      ]
+      ],
+      "status": "needs-human"
     },
     {
       "id": "win-r3-web-isolated",
@@ -116,7 +121,8 @@
         "独立 DSH_HOME + DSH_PLANBOX_DIR + 独立端口",
         "确认不与 Desktop 共享 session",
         "面板/设置/倒计时/旧标签页"
-      ]
+      ],
+      "status": "needs-human"
     },
     {
       "id": "win-r3-console-hm",
@@ -127,7 +133,8 @@
         "Desktop/Web console-hm 统一 0.8.2",
         "切换前确认 8899 释放；切换后归属新 PID",
         "手机重连实测"
-      ]
+      ],
+      "status": "needs-human"
     },
     {
       "id": "trae-r3-b1-owner-gate",
@@ -273,5 +280,6 @@
       "status": "pending",
       "note": "发布后回填动作，不是 TRAE 宝开发任务：npm 未发 0.9.0 前 market/index.json 的 publishTimestamp 只能是预写值；发布后回填真实时间、3 个外链 200、PR 引用发布 commit。"
     }
-  ]
+  ],
+  "statusNote": "任务状态以 validation/results/<device>.json 为准；本文件的 status 仅作历史批注。"
 }
