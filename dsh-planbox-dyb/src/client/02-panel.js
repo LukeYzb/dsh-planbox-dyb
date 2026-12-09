@@ -355,11 +355,8 @@
 									t("autoConflict", { plugins: auto.conflictPlugins.join("、") }),
 								)
 							: auto?.autoResume === true && Number(auto?.restartAt ?? 0) > 0
-								? h(
-										"div",
-										{ className: "dpb-banner bad" },
-										h("span", { className: "dpb-banner-text" }, t("autoRestartCountdown", { time: formatCountdown(Math.max(0, Math.ceil((Number(auto.restartAt) - clock) / 1000))) })),
-									)
+								// 倒计时已经由宿主投递为对话消息；面板不再重复一条横幅。
+								? null
 							: auto?.pendingRestart === true
 							? h("div", { className: "dpb-banner" }, t("autoRestarting"))
 							: auto?.desktop === true && auto?.autoResume === true && desktopRestartBridge() === null
