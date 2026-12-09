@@ -262,6 +262,38 @@ test('config routes read, save and return defaults', async () => {
   assert.deepEqual(store.config(), savedData.config);
 });
 
+test('a changed session updatedAt keeps the armed countdown', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const first = [{ id: 'scan:fp1', source: 'scan', sessionId: 'fp1', updatedAt: 1, userSeq: 3 }];
+  const base = {
+    now: 10_000_000,
+    listed: { items: [{ sessionId: 'fp1', running: false, updatedAt: 1 }] },
+    pending: { items: first },
+    resumable: first,
+    exit: () => {},
+  };
+  const armed = await autoRestartTick({}, store, base);
+  assert.equal(armed.action, 'countdown');
+  const armedFingerprint = JSON.parse(
+    fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'),
+  ).requestedFingerprint;
+
+  // 会话 updatedAt 变化（例如插入了倒计时提示消息）→ 指纹变化，但倒计时必须保留。
+  const next = [{ ...first[0], updatedAt: 2 }];
+  const again = await autoRestartTick({}, store, {
+    ...base,
+    now: 10_000_010,
+    listed: { items: [{ sessionId: 'fp1', running: false, updatedAt: 2 }] },
+    pending: { items: next },
+    resumable: next,
+  });
+  assert.equal(again.action, 'countdown', '指纹漂移不应清掉倒计时');
+  assert.equal(again.restartAt, armed.restartAt, '截止时间应保持不变');
+  const state = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
+  assert.notEqual(state.requestedFingerprint, armedFingerprint, '指纹应被更新');
+});
+
 test('restartNoticeSeconds is clamped and defaults to 60', () => {
   assert.equal(normalizeConfig({}).restartNoticeSeconds, 60);
   assert.equal(normalizeConfig({ restartNoticeSeconds: 180 }).restartNoticeSeconds, 180);

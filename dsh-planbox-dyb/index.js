@@ -1794,6 +1794,28 @@ async function spawnRelaunchScript() {
  * @param {object} [options] - 测试注入（now / listed / pending / spawnRelaunch / exit）。
  * @returns {Promise<{ action: string }>} 本轮动作。
  */
+/**
+ * 两批待续项是否指同一组会话（用于识别「倒计时还在走、只是指纹变了」）。
+ * @param {object[]} left - 已捕获的待续项。
+ * @param {object[]} right - 本次扫描到的待续项。
+ * @returns {boolean} 是否同一批。
+ */
+function sameBatchSessions(left, right) {
+  const idsOf = (list) =>
+    new Set(
+      (Array.isArray(list) ? list : [])
+        .map((item) => String(item?.sessionId ?? ''))
+        .filter((sessionId) => sessionId !== ''),
+    );
+  const leftIds = idsOf(left);
+  const rightIds = idsOf(right);
+  if (leftIds.size === 0 || leftIds.size !== rightIds.size) return false;
+  for (const id of leftIds) {
+    if (!rightIds.has(id)) return false;
+  }
+  return true;
+}
+
 // 30 秒安全巡检的 quiet 模式：这些「没有动作」的结果不写日志，真正起作用的动作照常写。
 const QUIET_TICK_ACTIONS = new Set([
   'not-owner',
@@ -2031,9 +2053,14 @@ async function autoRestartTickInner(ctx, store, options = {}) {
   // 每轮用户发言最多自动重启一次：事件能到就由 session/event 重置；
   // 事件不可用的宿主上，退化为「最新真人消息 seq 比上次占用时更大」来重置，
   // 这样即使一个 session/event 都收不到，用户继续说话后额度也能自动刷新。
-  const alreadyArmed =
-    Number(state.restartAt ?? 0) > 0 && state.requestedFingerprint === fingerprint;
-  if (!alreadyArmed && state.restartBudgetUsed === true) {
+  const armedAt = Number(state.restartAt ?? 0) > 0;
+  const alreadyArmed = armedAt && state.requestedFingerprint === fingerprint;
+  if (!alreadyArmed && armedAt && sameBatchSessions(state.restartItems, safe)) {
+    // 倒计时还在走，指纹因会话 updatedAt 变化而漂移：只更新指纹，保留窗口。
+    state = { ...state, requestedFingerprint: fingerprint };
+    writeAutoRun(store, state);
+    plog(store, `倒计时进行中，指纹更新为 ${fingerprint}（窗口保留）`);
+  } else if (!alreadyArmed && state.restartBudgetUsed === true) {
     const maxUserSeq = (Array.isArray(safe) ? safe : []).reduce(
       (max, item) => Math.max(max, Number(item.userSeq ?? 0) || 0),
       0,
@@ -2041,7 +2068,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     if (maxUserSeq > (Number(state.restartBudgetUserSeq ?? 0) || 0)) {
       state = { ...state, restartBudgetUsed: false, restartBudgetUserSeq: maxUserSeq };
       writeAutoRun(store, state);
-      console.log(`[planbox-dyb] 检测到新一轮真人发言（seq=${maxUserSeq}），重置重启额度`);
+      plog(store, `检测到新一轮真人发言（seq=${maxUserSeq}），重置重启额度`);
     } else {
       clearRestartWindow(store, readAutoRun(store), 'user-limit');
       return { action: 'user-limit' };
@@ -2110,6 +2137,18 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     }
   }
 
+  // 立即执行（noticeMs=0）也要占用本轮额度：否则重启后同一轮会被再次扫描、再次重启。
+  const immediate = readAutoRun(store);
+  if (immediate.restartBudgetUsed !== true) {
+    writeAutoRun(store, {
+      ...immediate,
+      restartBudgetUsed: true,
+      restartBudgetUserSeq: (Array.isArray(safe) ? safe : []).reduce(
+        (max, item) => Math.max(max, Number(item.userSeq ?? 0) || 0),
+        0,
+      ),
+    });
+  }
   // 同理：到点执行时也用最新状态，别把 await 期间写下的失败记录/尝试次数抹掉。
   return performAutoRestart(ctx, store, readAutoRun(store), {
     ...options,
