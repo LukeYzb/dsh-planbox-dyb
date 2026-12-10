@@ -76,6 +76,11 @@ export function scheduleBridgeWatchdog(store, bridgeAt, options = {}) {
           '当前 DSH Desktop 版本未提供自动重启接口，请手动重启；重启后会自动续跑。 / This DSH Desktop build has no restart bridge; restart manually and pending tasks will resume automatically.',
       });
       console.warn('[planbox-dyb] 客户端报告没有重启桥，转为手动重启提示');
+      try {
+        options.onManualFallback?.();
+      } catch {
+        /* 通知失败不影响降级 */
+      }
       return;
     }
     // 没有能力报告时再等一轮（客户端可能还没开始轮询）。
@@ -100,6 +105,11 @@ export function scheduleBridgeWatchdog(store, bridgeAt, options = {}) {
         '桌面端没有回应重启请求，请手动重启；重启后会自动续跑。 / The desktop client did not respond to the restart request; restart manually and pending tasks will resume automatically.',
     });
     console.warn('[planbox-dyb] 桌面桥两轮都没有被接住，转为手动重启提示');
+    try {
+      options.onManualFallback?.();
+    } catch {
+      /* 通知失败不影响降级 */
+    }
   }, timeoutMs);
   restartRuntime.watchdogTimer.unref?.();
 }
