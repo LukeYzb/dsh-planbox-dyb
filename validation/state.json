@@ -8,7 +8,7 @@
     "mac r4：c13f383 复验（桥探测/回环 PASS；active-write 实机与角标 5s 待验证；0.2.2 降级 N/A）",
     "B2 真实 install_bundle 热重载待隔离宿主实测",
     "Windows 最新 HEAD 端到端仍待完成",
-    "发布门 B6：npm/市场元数据未闭合",
+    "发布门 B6：awesome-dsh-plugin 旧条目描述更新与 PR 未完成",
     "B5 公开历史 PII 仍待最终 filter-repo/fresh clone",
     "专家团对 F1-F4/发布清单复评"
   ],
@@ -16,6 +16,7 @@
   "featureFreeze": true,
   "releaseTarget": "npm+dshmarket",
   "resolved": [
+    "npm 0.9.0 已发布（2026-12-10T09:01:06Z）；market publishTimestamp 已回填 1796893266",
     "B2 热重载：win 两轮 install_bundle 未复现残留监听",
     "B1 多实例：DSH 干净重启不留旧实例；代码 not-owner + 单测 + 租约一致，按证据关闭，真实旧代际日志受限",
     "双宿主 DSH_HOME 隔离：mac 临时 DSH_HOME + profile 配置 + node_modules 软链已验证",
