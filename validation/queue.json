@@ -60,7 +60,7 @@
       "kind": "manual+automated",
       "checklist": [
         "重新 clone 后 npm test：296 项（宿主 214 = 212 通过 + 2 跳过、客户端 43、生命周期 37 + 2）",
-        "Desktop ≥ 0.2.3-alpha.3：确认 preload 有 restartHarness，倒计时→写桥→ack→重启→续跑",
+        "Desktop ≥ 0.2.3-alpha.3：确认 preload 有 restartHarness，倒计时→写桥→ack→重启→续跑 — PASS（实机）",
         "Desktop 0.2.2-rc.x：确认 bridge-ping hasBridge=false，90 秒内收到「请手动重启」会话消息 + 面板提示，restartItems 保留，手动重启后 boot 续跑一次",
         "active write handle：忙会话上触发续跑，确认退避重试、不丢 restartItems、status=retry",
         "角标：登记任务后不开面板，15 秒内角标更新",
@@ -70,7 +70,7 @@
       ],
       "depends_on": [],
       "status": "needs-human",
-      "note": "单测/回环防护/静态桥能力 PASS；实机桥链路、active-write 实测、角标 15s 待重启加载 5a57e89 后验证"
+      "note": "桥链路实机 PASS（countdown→wake→bridge→restart→resumed=1）；单测/回环防护 PASS；active-write 实机与角标 15s 待验证；0.2.2-rc.x N/A"
     },
     {
       "id": "win-r3-tests",
