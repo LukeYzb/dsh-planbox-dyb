@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-**npm latest 仍为 `0.8.7`；`0.9.0` 已合并进 `main`（发布候选，未发布；当前 HEAD `6476dfe`，Windows 复验 294 项通过）。Windows 桌面端自动继续实机验证完成；Mac 网页端与 macOS 宿主已在当前 HEAD 加载并完成重启/续跑（2026-12-09）。** 仓库只保留 `main` 一条长期分支；`0.9.0` 分支合并后已删除，历史在 `archive/*` tag。
+**npm latest 仍为 `0.8.7`；`0.9.0` 已合并进 `main`（发布候选，未发布；当前 HEAD `64535be`，Windows 复验 294 项通过）。Windows 桌面端自动继续实机验证完成；Mac 网页端与 macOS 宿主已在当前 HEAD 加载并完成重启/续跑（2026-12-09）。** 仓库只保留 `main` 一条长期分支；`0.9.0` 分支合并后已删除，历史在 `archive/*` tag。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`（GitHub）、`keywords`、`engines` 已补齐；
 - registry 上 `latest = 0.8.7`，tarball 11 个文件、313.2 kB，含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json` / `market/index.json` / `screenshots.json` / `assets/screenshots/`；
