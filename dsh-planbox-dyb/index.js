@@ -2848,7 +2848,10 @@ function loopbackGuard(request) {
   const get = typeof headers?.get === 'function' ? (key) => headers.get(key) : null;
   const origin = get ? String(get('origin') ?? '') : '';
   const host = get ? String(get('host') ?? '') : '';
-  const ok = (value) => value === '' || /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(value);
+  const ok = (value) =>
+    value === '' ||
+    /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(value) ||
+    /^dsh-app:\/\/app$/i.test(value);
   return ok(origin) && ok(host);
 }
 
