@@ -2848,12 +2848,17 @@ function loopbackGuard(request) {
   const get = typeof headers?.get === 'function' ? (key) => headers.get(key) : null;
   const origin = get ? String(get('origin') ?? '') : '';
   const host = get ? String(get('host') ?? '') : '';
-  const ok = (value) =>
+  const okOrigin = (value) =>
     value === '' ||
     value === 'null' ||
     /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(value) ||
     /^dsh-app:/i.test(value);
-  return ok(origin) && ok(host);
+  // Host 头没有 scheme：127.0.0.1:59701 这种裸回环也要放行。
+  const okHost = (value) =>
+    value === '' ||
+    /^(https?:\/\/)?(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(value) ||
+    /^dsh-app:/i.test(value);
+  return okOrigin(origin) && okHost(host);
 }
 
 export function registerRoutes(ctx, store, connection) {
