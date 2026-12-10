@@ -2644,8 +2644,13 @@ window.__ModuleLoader__.load({
 			}, [auto?.bridgeReady, auto?.desktop]);
 
 			// 倒计时由宿主作为会话消息投递；客户端不再渲染全屏横幅或按钮。
-			// 保留这个 headless 组件只为拾取 desktopBridge（Desktop 重启桥）。
-			return null;
+			// 返回一个隐藏节点而不是 null：部分宿主对返回 null 的 overlay 不会挂载，
+			// React effect 就不会运行，desktopBridge 永远接不住。
+			return h("div", {
+				className: "dpb-bridge-sentinel",
+				"aria-hidden": "true",
+				style: { display: "none" },
+			});
 		}
 
 		const CLIENT_RUNTIME_KEY = Symbol.for("dsh-planbox-dyb:client-runtime");
