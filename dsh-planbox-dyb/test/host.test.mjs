@@ -30,6 +30,9 @@ import {
   anyRunningSessions,
   restartDeferExpired,
   RESTART_DEFER_MAX_MS,
+  tickStalled,
+  TICK_STALE_MS,
+  raceWithTimeout,
   releaseAckOnEnable,
   cancelCountdownForActivity,
   collectPending,
@@ -3384,6 +3387,20 @@ test('restartDeferExpired bounds the busy deferral window', () => {
   assert.equal(restartDeferExpired(now - 1_000, now), false, '刚延后不算过期');
   assert.equal(restartDeferExpired(now - RESTART_DEFER_MAX_MS, now), true, '到上限即过期');
   assert.equal(restartDeferExpired(now - 10, now, 5), true, '可自定义上限');
+});
+
+test('tickStalled detects a hung tick', () => {
+  const now = 1_000_000;
+  assert.equal(tickStalled(0, now), false, '没有开始时间不算卡死');
+  assert.equal(tickStalled(now - 1_000, now), false, '刚开始不算卡死');
+  assert.equal(tickStalled(now - TICK_STALE_MS, now), true, '到上限即卡死');
+  assert.equal(tickStalled(now - 5, now, 5), true, '可自定义上限');
+});
+
+test('raceWithTimeout falls back when the host call never resolves', async () => {
+  const never = new Promise(() => {});
+  assert.equal(await raceWithTimeout(never, 20, 'fallback'), 'fallback');
+  assert.equal(await raceWithTimeout(Promise.resolve('ok'), 100), 'ok');
 });
 
 test('boot resumes carried restart items even when only model tasks are queued', async () => {
