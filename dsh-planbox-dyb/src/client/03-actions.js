@@ -192,8 +192,9 @@
 				};
 				document.addEventListener("visibilitychange", onVisible);
 				// 面板关着时徽标也要跟上新扫描结果，低频刷新即可。
+				// 关闭状态用 refresh=1：徽标必须拿到最新扫描，缓存 TTL 会让它落后一轮。
 				const badgeTimer = window.setInterval(() => {
-					if (document.visibilityState === "visible") void load(false);
+					if (document.visibilityState === "visible") void load(open ? false : true);
 				}, 15_000);
 				return () => {
 					muted.current = true;
