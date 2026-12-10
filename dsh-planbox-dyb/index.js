@@ -2850,8 +2850,9 @@ function loopbackGuard(request) {
   const host = get ? String(get('host') ?? '') : '';
   const ok = (value) =>
     value === '' ||
+    value === 'null' ||
     /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(value) ||
-    /^dsh-app:\/\/app$/i.test(value);
+    /^dsh-app:/i.test(value);
   return ok(origin) && ok(host);
 }
 
@@ -3130,7 +3131,12 @@ export function registerRoutes(ctx, store, connection) {
       methods: ['POST'],
       requestBody: 'buffered',
       fetch: async (request) => {
-        if (!loopbackGuard(request)) return json(403, { ok: false, message: '只允许本机回环来源 / loopback origin required' });
+        if (!loopbackGuard(request)) {
+          const headers = request?.headers;
+          const get = typeof headers?.get === 'function' ? (key) => headers.get(key) : null;
+          plog(store, `bridge-ping rejected origin=${get ? get('origin') : '?'} host=${get ? get('host') : '?'}`);
+          return json(403, { ok: false, message: '只允许本机回环来源 / loopback origin required' });
+        }
         try {
           const body = await request.json().catch(() => ({}));
           const now = Date.now();
