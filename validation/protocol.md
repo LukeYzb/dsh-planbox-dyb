@@ -101,3 +101,16 @@ schtasks /Create /TN "DSH PlanBox Validation Runner" /TR "powershell.exe -NoProf
 - 新的 main 头：`491e21a`；旧 SHA（含 `bb0590f`、`e013b4d`）全部失效；
 - **各设备请重新 clone，不要 pull**；旧 clone 会因历史分叉产生冲突；
 - 若 mac 在强推前推送过 `e013b4d` 相关提交，请对比本地后重新提交/推送。
+
+## 重启验证纪律（2026-12-10）
+
+- **只用真实扫描候选/真实用户消息触发的任务验证自动重启**；禁止手工写入 `pending.json`/`queue.json`、伪造 `userSeq`、篡改 `processed.json` 来制造测试项。
+- 合成任务只允许在单元测试/隔离宿主中使用，不能作为发布证据。
+- 完整重启的判据必须同时满足：
+  1. 旧 PID 消失；
+  2. 新 PID 与 `bootId` 变化；
+  3. `instance.json` 与 `auto-run.bootId` 一致；
+  4. 日志出现新的 `ready (apply generation 1)`；
+  5. PlanBox 工具/面板可用，扫描任务能续跑。
+- 手动重启、弹窗取消、页面刷新都不算自动重启通过；失败要在 evidence 写清原因。
+- 自动重启仍可能被宿主确认框/宿主崩溃打断；不能把“未验证”写成“完整重启”。
