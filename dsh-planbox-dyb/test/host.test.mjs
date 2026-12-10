@@ -26,6 +26,8 @@ import {
   clearStaleBridge,
   createQuickTickScheduler,
   createStatusBurst,
+  rememberBounded,
+  anyRunningSessions,
   releaseAckOnEnable,
   cancelCountdownForActivity,
   collectPending,
@@ -3343,6 +3345,35 @@ test('quiet tick does not repeat an armed countdown log', async () => {
   } finally {
     console.log = original;
   }
+});
+
+test('rememberBounded keeps only the newest entries', () => {
+  const set = new Set();
+  rememberBounded(set, 'a', 2);
+  rememberBounded(set, 'b', 2);
+  rememberBounded(set, 'c', 2);
+  assert.deepEqual([...set], ['b', 'c']);
+});
+
+test('anyRunningSessions treats read failures as busy', async () => {
+  assert.equal(await anyRunningSessions({}), false, '没有会话服务时按不忙处理');
+  assert.equal(
+    await anyRunningSessions({
+      sessionController: { list: async () => ({ items: [{ running: true }] }) },
+    }),
+    true,
+  );
+  assert.equal(
+    await anyRunningSessions({
+      sessionController: {
+        list: async () => {
+          throw new Error('boom');
+        },
+      },
+    }),
+    true,
+    '读失败按忙处理，避免撞退出确认',
+  );
 });
 
 test('boot resumes carried restart items even when only model tasks are queued', async () => {

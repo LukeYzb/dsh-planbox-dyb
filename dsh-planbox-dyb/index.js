@@ -2277,6 +2277,23 @@ function scheduleRestartDeadline(ctx, store, options, deadline) {
  */
 const announcedCountdowns = new Set();
 const announcedRestarting = new Set();
+
+/**
+ * 有界去重集合：写入后超过上限就丢最早的一条，避免长生命周期进程里无限增长。
+ * @param {Set<string>} set - 目标集合。
+ * @param {string} key - 去重键。
+ * @param {number} [max] - 上限。
+ * @returns {Set<string>} 同一个集合。
+ */
+export function rememberBounded(set, key, max = 50) {
+  if (!(set instanceof Set) || typeof key !== 'string' || key === '') return set;
+  set.add(key);
+  const limit = Math.max(1, Number(max) || 50);
+  while (set.size > limit) {
+    set.delete(set.values().next().value);
+  }
+  return set;
+}
 function announceCountdown(ctx, store, fingerprint, items, options = {}) {
   if (fingerprint === '') return;
   const deadline = Number(options.deadline ?? 0) || 0;
@@ -2296,10 +2313,7 @@ function announceCountdown(ctx, store, fingerprint, items, options = {}) {
     `${RESUME_PREFIX}将在 ${minutes} 分钟后自动重启 DSH（${count} 条待续任务）；期间在会话里继续发言可撤销。\n` +
     `DSH will restart automatically in ${minutes} minute(s) (${count} pending); keep chatting to cancel.`;
 
-  announcedCountdowns.add(key);
-  if (announcedCountdowns.size > 20) {
-    announcedCountdowns.delete(announcedCountdowns.values().next().value);
-  }
+  rememberBounded(announcedCountdowns, key, 20);
   const sessions = new Set(
     (Array.isArray(items) ? items : [])
       .map((item) => item?.sessionId)
@@ -2400,10 +2414,13 @@ export async function announceManualRestart(ctx, store) {
 
 /** 真正执行重启：supervisor 退出 75，否则拉起内置重启器后退出 0。 */
 /** 写入桥后若很快仍未接住，说明宿主可能弹了退出确认；补一条会话消息提示。 */
+const quitAlerted = new Set();
 function scheduleQuitInterceptionAlert(ctx, store, bridgeAt, delay = 5_000) {
   const timer = setTimeout(() => {
     const latest = readAutoRun(store);
     if (Number(latest.desktopBridge ?? 0) !== Number(bridgeAt)) return;
+    if (quitAlerted.has(String(bridgeAt))) return;
+    rememberBounded(quitAlerted, String(bridgeAt), 20);
     const sessions = new Set(
       (Array.isArray(latest.restartItems) ? latest.restartItems : [])
         .map((item) => item?.sessionId)
@@ -2422,7 +2439,7 @@ function scheduleQuitInterceptionAlert(ctx, store, bridgeAt, delay = 5_000) {
             {
               type: 'text',
               text: markAutoMessage(
-                `${RESUME_PREFIX}检测到 DSH 退出确认弹窗，请点“退出”完成重启。\nDSH shows a quit confirmation; choose “Quit” to finish restarting.`,
+                `${RESUME_PREFIX}如果出现 DSH 退出确认弹窗，请点“退出”完成重启；没有弹窗则忽略本条。\nIf a DSH quit confirmation appears, choose “Quit” to finish restarting; otherwise ignore this message.`,
               ),
             },
           ],
@@ -2436,12 +2453,15 @@ function scheduleQuitInterceptionAlert(ctx, store, bridgeAt, delay = 5_000) {
 }
 
 /** 桌面宿主退出前必须没有活动回合，否则 DSH 会弹“退出应用?”确认。 */
-async function anyRunningSessions(ctx) {
+export async function anyRunningSessions(ctx) {
+  const controller = ctx?.sessionController;
+  if (typeof controller?.list !== 'function') return false;
   try {
-    const listed = await ctx.sessionController.list({}, withTimeout(undefined, 3_000));
+    const listed = await controller.list({}, withTimeout(undefined, 3_000));
     return (listed?.items ?? []).some((summary) => summary?.running === true);
   } catch {
-    return false;
+    // 读失败按“忙”处理：宁可延后，也不要在有活动回合时撞退出确认弹窗。
+    return true;
   }
 }
 
@@ -2484,7 +2504,7 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
   const noticeKey =
     fingerprint || String(state.requestedFingerprint ?? '') || `at:${Number(state.restartAt ?? 0)}`;
   if (!announcedRestarting.has(noticeKey)) {
-    announcedRestarting.add(noticeKey);
+    rememberBounded(announcedRestarting, noticeKey);
     await announceRestarting(
       ctx,
       announceItems.filter((item) => item?.source !== 'abnormal'),
