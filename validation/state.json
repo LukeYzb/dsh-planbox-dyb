@@ -1,10 +1,11 @@
 {
   "version": 1,
-  "round": 3,
-  "baseCommit": "499ee76",
+  "round": 4,
+  "baseCommit": "5a57e89",
   "status": "in_progress",
   "stop": false,
   "blockers": [
+    "mac r4：5a57e89 复验（桥能力探测/手动重启降级/瞬时锁重试/角标/回环防护/取消语义）",
     "B2 真实 install_bundle 热重载待隔离宿主实测",
     "Windows 最新 HEAD 端到端仍待完成",
     "发布门 B6：npm/市场元数据未闭合",
@@ -35,7 +36,7 @@
     "自动重启延后自锁修复：真实扫描→倒计时→空闲→wake→重启→resumed=1"
   ],
   "headCommit": "1c6e0a1",
-  "updatedAt": "2026-12-09T16:25:00+08:00",
+  "updatedAt": "2026-12-10T14:40:00+08:00",
   "p1": [
     "mac: 租约心跳回收",
     "mac: shouldCloseStaleTab 死策略",
