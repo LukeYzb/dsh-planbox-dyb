@@ -1,13 +1,4 @@
 // 片段：02-panel（由 scripts/build-client.mjs 拼接为 client.js，勿直接改产物）
-		function desktopRestartBridge() {
-			try {
-				const bridge = globalThis?.dshDesktop?.restartHarness;
-				return typeof bridge === "function" ? bridge : null;
-			} catch {
-				return null;
-			}
-		}
-
 		function Panel(props) {
 			const { t, items, loading, busy, busyAction, error, result, notice, missingIds, pinnedId, jumpingId, undoCount, auto, autoFailures, onToggleAutoResume, onAckAuto, onAckAutoBanner, onRestartNow, onRestartCancel, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll, onUndo } = props;
 			const [confirmAuto, setConfirmAuto] = React.useState(false);
@@ -362,8 +353,6 @@
 								? null
 							: auto?.pendingRestart === true
 							? h("div", { className: "dpb-banner" }, t("autoRestarting"))
-							: auto?.desktop === true && auto?.autoResume === true && desktopRestartBridge() === null
-								? h("div", { className: "dpb-banner" }, t("autoRestartDesktopManual"))
 							: auto?.restartBlocked === true && auto?.autoResume === true && lastAuto === null
 								? h("div", { className: "dpb-banner" }, t("autoRestartBlocked"))
 								: lastAuto !== null
