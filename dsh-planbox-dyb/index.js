@@ -115,8 +115,8 @@ export {
   appendPluginLog,
 } from './src/store.js';
 
-import { sendPrompt, withTimeout } from './src/prompt.js';
-export { sendPrompt, withTimeout } from './src/prompt.js';
+import { sendPrompt, sendPromptWithActiveRetry, withTimeout } from './src/prompt.js';
+export { sendPrompt, sendPromptWithActiveRetry, withTimeout } from './src/prompt.js';
 export { PROCESS_BOOT_ID, updateState } from './src/store.js';
 
 import {
@@ -1017,7 +1017,7 @@ export async function resumeSelected(ctx, store, options = {}) {
 
     resumingSessions.add(item.sessionId);
     try {
-      await sendPrompt(
+      await sendPromptWithActiveRetry(
         ctx.sessionController,
         {
           requestId: `planbox-${randomUUID()}`,
@@ -1082,6 +1082,9 @@ export function desktopHostDetected() {
   if (typeof process.env.DSH_DESKTOP_PROFILE === 'string' && process.env.DSH_DESKTOP_PROFILE !== '') return true;
   // 2) Desktop 把安装目录指向 app.asar 内的 dsh 包，CLI 安装不会有这一段。
   if (/app\.asar/i.test(String(process.env.DSH_INSTALL_DIR ?? ''))) return true;
+  // 3) Desktop 宿主的 argv 会带 dsh-desktop-host / app.asar\dsh；
+  //    不能只看 execPath（测试子进程同样是 Desktop exe）。
+  if (/dsh-desktop-host|app\.asar[\\/]dsh[\\/]/i.test(process.argv.map(String).join(' '))) return true;
   // 4) Desktop 用自身可执行文件当 node 运行宿主。
   if (/DSH Desktop(?:\.exe)?$/i.test(String(process.env.DSH_NODE_EXECUTABLE ?? ''))) return true;
   // 注意：不能用 process.execPath 判断——DSH 的子进程里 execPath 同样是 DSH Desktop.exe，
@@ -1653,6 +1656,7 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
         fingerprint: '',
         pendingFingerprint: '',
         attemptFingerprint: '',
+        message: '',
       });
       return { resumed: 0, failed: 0, items: 0 };
     }
@@ -1741,6 +1745,7 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
         ackFingerprint: '',
         restartBlocked: false,
         restartItems: [],
+        message: '',
       });
     }
     return {
@@ -1800,6 +1805,9 @@ async function spawnRelaunchScript() {
         PLANBOX_RELAUNCH_PID: String(process.pid),
         PLANBOX_RELAUNCH_ARGV: JSON.stringify(process.argv),
         PLANBOX_RELAUNCH_CWD: process.cwd(),
+        // 只有确认非 Desktop 的 CLI 宿主才授权终止旧进程；
+        // Desktop 宿主被 SIGTERM 会被 Electron 判定为崩溃，必须走重启桥。
+        PLANBOX_RELAUNCH_ALLOW_KILL: '1',
       },
     });
   } catch (error) {
@@ -3893,3 +3901,4 @@ export function apply(ctx) {
 }
 
 // HMR: 本目录已加入 hmr.root，保存后自动热重载。
+

@@ -24,3 +24,29 @@ export async function sendPrompt(controller, request, options = {}) {
     throw error;
   }
 }
+
+/** 宿主会话写入句柄被上一轮占用：同一会话的短暂竞争，可以退避重试。 */
+export function isActiveWriteLock(error) {
+  return /already owned by an active write handle/i.test(String(error?.message ?? error));
+}
+
+/**
+ * 续跑提示专用发送：DSH 重启后旧写入句柄可能还没释放，直接报
+ * “already owned by an active write handle”。这不是任务失败，短暂退避后重试。
+ */
+export async function sendPromptWithActiveRetry(controller, request, options = {}) {
+  const delays = Array.isArray(options.retryDelaysMs)
+    ? options.retryDelaysMs
+    : [0, 1_500, 4_000];
+  let lastError;
+  for (const delay of delays) {
+    if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+    try {
+      return await sendPrompt(controller, request, options);
+    } catch (error) {
+      lastError = error;
+      if (!isActiveWriteLock(error)) throw error;
+    }
+  }
+  throw lastError;
+}
