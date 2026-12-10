@@ -2321,19 +2321,26 @@ function announceCountdown(ctx, store, fingerprint, items, options = {}) {
   );
   if (sessions.size > 0) restartRuntime.countdownNoticeAt = Date.now();
   for (const sessionId of sessions) {
-    void sendPrompt(
-      controller,
-      {
-        requestId: `planbox-countdown-${randomUUID()}`,
-        sessionId,
-        mode: 'queue',
-        content: [{ type: 'text', text: markAutoMessage(text) }],
-      },
-      { timeoutMs: 5_000, label: 'countdown-notice' },
-    ).catch(() => {
-      /* 会话忙或已关闭：提示发不出去不影响倒计时 */
-      plog(store, `倒计时提示发送失败（${sessionId}），面板横幅仍会显示`);
-    });
+    const sendAttempt = (attempt) => {
+      void sendPrompt(
+        controller,
+        {
+          requestId: `planbox-countdown-${randomUUID()}`,
+          sessionId,
+          mode: 'queue',
+          content: [{ type: 'text', text: markAutoMessage(text) }],
+        },
+        { timeoutMs: 5_000, label: 'countdown-notice' },
+      ).catch(() => {
+        // 会话忙或已关闭：提示发不出去不影响倒计时，但补一次重试让用户尽量看到。
+        plog(store, `倒计时提示发送失败（${sessionId}），第 ${attempt + 1} 次`);
+        if (attempt === 0) {
+          const timer = setTimeout(() => sendAttempt(1), 3_000);
+          timer.unref?.();
+        }
+      });
+    };
+    sendAttempt(0);
   }
 }
 
@@ -2415,6 +2422,46 @@ export async function announceManualRestart(ctx, store) {
 /** 真正执行重启：supervisor 退出 75，否则拉起内置重启器后退出 0。 */
 /** 写入桥后若很快仍未接住，说明宿主可能弹了退出确认；补一条会话消息提示。 */
 const quitAlerted = new Set();
+const deferredNotified = new Set();
+
+/** 活动回合一直不结束时的延后上限：超过就取消本次自动重启并通知。 */
+export const RESTART_DEFER_MAX_MS = 5 * 60_000;
+
+/**
+ * 延后是否已超上限；`deferAt` 无效（0/非数字）视为「刚延后」，不算过期。
+ * @param {number} deferAt - 首次延后的时间戳。
+ * @param {number} [now] - 当前时间。
+ * @param {number} [maxMs] - 上限。
+ * @returns {boolean} 是否已超时。
+ */
+export function restartDeferExpired(deferAt, now = Date.now(), maxMs = RESTART_DEFER_MAX_MS) {
+  const at = Number(deferAt);
+  if (!Number.isFinite(at) || at <= 0) return false;
+  return now - at >= Math.max(0, Number(maxMs) || 0);
+}
+
+/** 给待续会话群发一条自动消息（失败忽略）。 */
+function sendNoticeToSessions(ctx, items, text, label) {
+  const controller = ctx?.sessionController;
+  if (typeof controller?.prompt !== 'function') return;
+  const sessions = new Set(
+    (Array.isArray(items) ? items : [])
+      .map((item) => item?.sessionId)
+      .filter((sessionId) => typeof sessionId === 'string' && sessionId !== ''),
+  );
+  for (const sessionId of sessions) {
+    void sendPrompt(
+      controller,
+      {
+        requestId: `planbox-${label}-${randomUUID()}`,
+        sessionId,
+        mode: 'queue',
+        content: [{ type: 'text', text: markAutoMessage(text) }],
+      },
+      { timeoutMs: 5_000, label },
+    ).catch(() => {});
+  }
+}
 function scheduleQuitInterceptionAlert(ctx, store, bridgeAt, delay = 5_000) {
   const timer = setTimeout(() => {
     const latest = readAutoRun(store);
@@ -2523,6 +2570,30 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
     // “重启中”消息本身会异步开回合；给它一个启动窗口，避免在 running=false 的瞬间写桥。
     await new Promise((resolve) => setTimeout(resolve, 750));
     if (await anyRunningSessions(ctx)) {
+      const deferAt = Number(latest.deferAt ?? 0) || Date.now();
+      if (restartDeferExpired(deferAt)) {
+        sendNoticeToSessions(
+          ctx,
+          announceItems,
+          `${RESUME_PREFIX}活动回合持续未结束，本次自动重启已取消；空闲后再说一句触发即可。\nAn active turn never finished; this auto-restart was cancelled. Trigger again once idle.`,
+          'defer-timeout',
+        );
+        plog(store, '活动回合超时，取消本次自动重启（busy-timeout）');
+        clearRestartWindow(store, readAutoRun(store), 'busy-timeout');
+        return { action: 'deferred-timeout' };
+      }
+      writeAutoRun(store, { ...latest, deferAt });
+      const deferKey = `${fingerprint}@${deferAt}`;
+      if (!deferredNotified.has(deferKey)) {
+        rememberBounded(deferredNotified, deferKey, 20);
+        const minutes = Math.max(1, Math.round(RESTART_DEFER_MAX_MS / 60_000));
+        sendNoticeToSessions(
+          ctx,
+          announceItems,
+          `${RESUME_PREFIX}检测到仍有活动回合，重启已顺延（最多等 ${minutes} 分钟）。\nAn active turn is still running; restart deferred (up to ${minutes} minutes).`,
+          'defer-notice',
+        );
+      }
       console.log('[planbox-dyb] 桌面重启延后：仍有活动回合');
       scheduleDesktopRestartRetry(ctx, store, state, options);
       return { action: 'deferred-busy' };
@@ -2536,6 +2607,7 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
       requestedFingerprint: '',
       desktopBridge: bridgeAt,
       restartBlocked: false,
+      deferAt: 0,
       autoRestarts: pushAutoRestart(latest, fingerprint, 'desktop'),
     });
     // 5 秒内还没接桥，很可能是宿主退出确认拦住了；补一条会话消息提示。
