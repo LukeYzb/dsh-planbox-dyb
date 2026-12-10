@@ -1143,7 +1143,6 @@ export function raceWithTimeout(promise, ms, fallback = null) {
   let timer = null;
   const guard = new Promise((resolve) => {
     timer = setTimeout(() => resolve(fallback), Math.max(0, Number(ms) || 0));
-    timer.unref?.();
   });
   return Promise.race([promise, guard]).finally(() => {
     if (timer !== null) clearTimeout(timer);
