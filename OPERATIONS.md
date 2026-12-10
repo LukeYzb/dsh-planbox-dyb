@@ -154,7 +154,7 @@
 
 | 维度 | 状态 |
 |---|---|
-| macOS + Web/CLI | 当前 `63e3c41` 已在 macOS 复验（289 项）（Windows 实测 291 项） |
+| macOS + Web/CLI | 当前 `c93f417` 已在 macOS 复验（289 项）（Windows 实测 291 项） |
 | Windows + Desktop | 代码路径已覆盖；**待 Windows 实机复验当前 HEAD** |
 | macOS Desktop | 未验证 |
 | Linux / iOS | 不在承诺内 |
