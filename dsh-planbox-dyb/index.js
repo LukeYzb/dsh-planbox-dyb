@@ -1842,6 +1842,7 @@ const QUIET_TICK_ACTIONS = new Set([
   'self-missing',
   'self-replaced',
   'list-failed',
+  'silence',
 ]);
 
 export async function autoRestartTick(ctx, store, options = {}) {
