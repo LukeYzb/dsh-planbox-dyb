@@ -115,8 +115,8 @@ export {
   appendPluginLog,
 } from './src/store.js';
 
-import { sendPrompt, sendPromptWithActiveRetry, withTimeout } from './src/prompt.js';
-export { sendPrompt, sendPromptWithActiveRetry, withTimeout } from './src/prompt.js';
+import { sendPrompt, sendPromptWithActiveRetry, withTimeout, isActiveWriteLock } from './src/prompt.js';
+export { sendPrompt, sendPromptWithActiveRetry, withTimeout, isActiveWriteLock } from './src/prompt.js';
 export { PROCESS_BOOT_ID, updateState } from './src/store.js';
 
 import {
@@ -1044,6 +1044,7 @@ export async function resumeSelected(ctx, store, options = {}) {
         source: item.source,
         ok: false,
         error: String(error?.message ?? error),
+        transient: isActiveWriteLock(error),
       });
     } finally {
       resumingSessions.delete(item.sessionId);
@@ -1078,6 +1079,9 @@ const AUTO_SILENCE_MS = 60 * 1000;
  * @returns {boolean} 是否运行在 Desktop。
  */
 export function desktopHostDetected() {
+  // 0) Desktop 宿主由 Electron 主进程经 stdio ipc 拉起：process.connected 为真；
+  //     CLI/普通 node 进程（含测试）为假。这是最可靠的信号，优先判断。
+  if (process.connected === true) return true;
   // 1) 部分版本会显式给出 profile 标记。
   if (typeof process.env.DSH_DESKTOP_PROFILE === 'string' && process.env.DSH_DESKTOP_PROFILE !== '') return true;
   // 2) Desktop 把安装目录指向 app.asar 内的 dsh 包，CLI 安装不会有这一段。
@@ -1709,6 +1713,35 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
     const failedItems = (result?.results ?? []).filter((entry) => entry.ok !== true);
     const resumedCount = Number(result?.resumed ?? 0);
     const now = Date.now();
+    const transientFailures = failedItems.filter((entry) => entry.transient === true);
+    if (failedItems.length > 0 && transientFailures.length === failedItems.length) {
+      // 会话写句柄暂被占用：不是永久失败。保留待续项并留空 bootId，
+      // 下一次巡检/boot 会重新尝试；不要消耗 attempt 上限。
+      writeAutoRun(store, {
+        ...freshState(),
+        bootId: '',
+        ranAt: now,
+        status: 'retry',
+        resumed: resumedCount,
+        failed: 0,
+        fingerprint: '',
+        attemptFingerprint: '',
+        pendingFingerprint: '',
+        attempts: Number(state.attempts ?? 0),
+        lastFailure: null,
+        restartItems:
+          Array.isArray(state.restartItems) && state.restartItems.length > 0
+            ? state.restartItems
+            : resumable.map((item) => ({
+                sessionId: item.sessionId,
+                source: item.source,
+                userSeq: Number(item.userSeq ?? 0) || 0,
+              })),
+        message:
+          '会话写句柄暂被占用，稍后自动重试。 / The session write handle is busy; retrying shortly.',
+      });
+      return { resumed: resumedCount, failed: 0, items: items.length, retry: true };
+    }
     if (failedItems.length > 0) {
       writeAutoRun(store, {
         ...freshState(),
@@ -2807,6 +2840,17 @@ function json(status, payload) {
  * @returns {() => void} 释放函数。
  */
 let bridgePingLoggedAt = 0;
+
+/** 写操作只接受回环来源：浏览器页面带 loopback Origin/Host，宿主内部调用两者为空。 */
+function loopbackGuard(request) {
+  const headers = request?.headers;
+  const get = typeof headers?.get === 'function' ? (key) => headers.get(key) : null;
+  const origin = get ? String(get('origin') ?? '') : '';
+  const host = get ? String(get('host') ?? '') : '';
+  const ok = (value) => value === '' || /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(value);
+  return ok(origin) && ok(host);
+}
+
 export function registerRoutes(ctx, store, connection) {
   const disposers = [];
 
@@ -3045,6 +3089,7 @@ export function registerRoutes(ctx, store, connection) {
       methods: ['POST'],
       requestBody: 'buffered',
       fetch: async (request) => {
+        if (!loopbackGuard(request)) return json(403, { ok: false, message: '只允许本机回环来源 / loopback origin required' });
         try {
           const body = await request.json().catch(() => ({}));
           const bridgeAt = Number(body?.bridgeAt ?? 0) || 0;
@@ -3073,6 +3118,7 @@ export function registerRoutes(ctx, store, connection) {
       methods: ['POST'],
       requestBody: 'buffered',
       fetch: async (request) => {
+        if (!loopbackGuard(request)) return json(403, { ok: false, message: '只允许本机回环来源 / loopback origin required' });
         try {
           const body = await request.json().catch(() => ({}));
           const now = Date.now();
@@ -3108,6 +3154,7 @@ export function registerRoutes(ctx, store, connection) {
       methods: ['POST'],
       requestBody: 'buffered',
       fetch: async (request) => {
+        if (!loopbackGuard(request)) return json(403, { ok: false, message: '只允许本机回环来源 / loopback origin required' });
         try {
           const body = await request.json().catch(() => ({}));
           const action = body?.action === 'cancel' ? 'cancel' : body?.action === 'now' ? 'now' : '';
@@ -3169,6 +3216,7 @@ export function registerRoutes(ctx, store, connection) {
       methods: ['POST'],
       requestBody: 'buffered',
       fetch: async (request) => {
+        if (!loopbackGuard(request)) return json(403, { ok: false, message: '只允许本机回环来源 / loopback origin required' });
         try {
           const body = await request.json().catch(() => ({}));
           const ids = Array.isArray(body?.ids) ? body.ids.filter((id) => typeof id === 'string') : [];
@@ -3215,6 +3263,7 @@ export function registerRoutes(ctx, store, connection) {
       methods: ['POST'],
       requestBody: 'buffered',
       fetch: async (request) => {
+        if (!loopbackGuard(request)) return json(403, { ok: false, message: '只允许本机回环来源 / loopback origin required' });
         try {
           const body = await request.json().catch(() => ({}));
           const ids = Array.isArray(body?.ids) ? body.ids.filter((id) => typeof id === 'string') : [];
@@ -3234,6 +3283,7 @@ export function registerRoutes(ctx, store, connection) {
       methods: ['POST'],
       requestBody: 'buffered',
       fetch: async (request) => {
+        if (!loopbackGuard(request)) return json(403, { ok: false, message: '只允许本机回环来源 / loopback origin required' });
         try {
           const body = await request.json().catch(() => ({}));
           const item = await deferFromSession(
@@ -3267,6 +3317,7 @@ export function registerRoutes(ctx, store, connection) {
       methods: ['POST'],
       requestBody: 'buffered',
       fetch: async (request) => {
+        if (!loopbackGuard(request)) return json(403, { ok: false, message: '只允许本机回环来源 / loopback origin required' });
         try {
           const body = await request.json().catch(() => ({}));
           const ids = Array.isArray(body?.ids) ? body.ids.filter((id) => typeof id === 'string') : [];
@@ -3346,7 +3397,8 @@ export function registerRoutes(ctx, store, connection) {
       path: '/api/planbox/undo',
       methods: ['POST'],
       requestBody: 'buffered',
-      fetch: async () => {
+      fetch: async (request) => {
+        if (!loopbackGuard(request)) return json(403, { ok: false, message: '只允许本机回环来源 / loopback origin required' });
         try {
           const record = store.popUndo();
           if (record === null) {

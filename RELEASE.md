@@ -113,7 +113,7 @@
 
 - 宿主 55 项、客户端 18 项全过；
 - tarball：7 个文件、35.0 kB，新增 `market/index.json`；
-- `engines.dsh` 为 `>=0.2.2-rc.1 <0.3.0`；
+- `engines.dsh` 为 `>=0.2.2-rc.1 <0.3.0`；Desktop 自动重启需 DSH Desktop ≥ `0.2.3-alpha.3`（preload `restartHarness`），`0.2.2-rc.x` 只支持手动重启 + 自动续跑；
 - jsDelivr 索引 `https://cdn.jsdelivr.net/npm/dsh-planbox-dyb@0.8.6/market/index.json` 返回 200，format-1 校验通过；
 - 空 profile 从 npm 安装 `0.8.6`、`--dump-config` 显示 `planbox-dyb`；
 - 0.8.6 无功能代码变化；macOS 实机验证沿用 0.8.5。
