@@ -1,4 +1,4 @@
-﻿// 片段：01-helpers（由 scripts/build-client.mjs 拼接为 client.js，勿直接改产物）
+// 片段：01-helpers（由 scripts/build-client.mjs 拼接为 client.js，勿直接改产物）
 /**
  * dsh-planbox-dyb — 浏览器侧。
  *
@@ -44,7 +44,6 @@ window.__ModuleLoader__.load({
 			autoResumeConfirmCancel: "取消",
 			autoRestarting: "已请求重启，正在重启…",
 			autoRestartBlocked: "当前启动方式不支持自动重启，只会重启后续跑；请用 scripts/planbox-supervise.sh web 启动（Windows 用同目录 planbox-supervise.ps1）",
-			autoRestartDesktopManual: "DSH Desktop 不支持自动重启；请手动重启，重启后会自动续跑。",
 			autoRestartBridgeFailed: "Desktop 拒绝了这次重启，请手动退出并重新打开 DSH。",
 			autoResumeFailed: "切换自动继续失败：{message}",
 			autoConflict: "检测到其他续跑插件（{plugins}），自动继续已停用，避免重复续跑",
@@ -155,7 +154,6 @@ window.__ModuleLoader__.load({
 			autoResumeConfirmCancel: "Cancel",
 			autoRestarting: "Restart requested; restarting…",
 			autoRestartBlocked: "This launch mode cannot auto-restart; only post-restart auto-resume works. Start with scripts/planbox-supervise.sh web (use planbox-supervise.ps1 on Windows).",
-			autoRestartDesktopManual: "DSH Desktop cannot auto-restart; restart manually and pending tasks resume automatically.",
 			autoRestartBridgeFailed: "Desktop declined the restart; quit and reopen DSH manually.",
 			autoResumeFailed: "Could not toggle auto-continue: {message}",
 			autoConflict: "Another resume plugin is installed ({plugins}); auto-continue stays off to avoid duplicate resumes.",
