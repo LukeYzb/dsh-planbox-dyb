@@ -28,6 +28,8 @@ import {
   createStatusBurst,
   rememberBounded,
   anyRunningSessions,
+  restartDeferExpired,
+  RESTART_DEFER_MAX_MS,
   releaseAckOnEnable,
   cancelCountdownForActivity,
   collectPending,
@@ -3374,6 +3376,14 @@ test('anyRunningSessions treats read failures as busy', async () => {
     true,
     '读失败按忙处理，避免撞退出确认',
   );
+});
+
+test('restartDeferExpired bounds the busy deferral window', () => {
+  const now = 1_000_000;
+  assert.equal(restartDeferExpired(0, now), false, '没有延后记录不算过期');
+  assert.equal(restartDeferExpired(now - 1_000, now), false, '刚延后不算过期');
+  assert.equal(restartDeferExpired(now - RESTART_DEFER_MAX_MS, now), true, '到上限即过期');
+  assert.equal(restartDeferExpired(now - 10, now, 5), true, '可自定义上限');
 });
 
 test('boot resumes carried restart items even when only model tasks are queued', async () => {
