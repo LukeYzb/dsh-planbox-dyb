@@ -42,7 +42,6 @@ window.__ModuleLoader__.load({
 			autoResumeConfirmOk: "开启",
 			autoResumeConfirmCancel: "取消",
 			autoRestarting: "已请求重启，正在重启…",
-			autoRestartBlocked: "当前启动方式不支持自动重启，只会重启后续跑；请用 scripts/planbox-supervise.sh web 启动（Windows 用同目录 planbox-supervise.ps1）",
 			autoRestartBridgeFailed: "Desktop 拒绝了这次重启，请手动退出并重新打开 DSH。",
 			autoResumeFailed: "切换自动继续失败：{message}",
 			autoConflict: "检测到其他续跑插件（{plugins}），自动继续已停用，避免重复续跑",
@@ -152,7 +151,6 @@ window.__ModuleLoader__.load({
 			autoResumeConfirmOk: "Turn on",
 			autoResumeConfirmCancel: "Cancel",
 			autoRestarting: "Restart requested; restarting…",
-			autoRestartBlocked: "This launch mode cannot auto-restart; only post-restart auto-resume works. Start with scripts/planbox-supervise.sh web (use planbox-supervise.ps1 on Windows).",
 			autoRestartBridgeFailed: "Desktop declined the restart; quit and reopen DSH manually.",
 			autoResumeFailed: "Could not toggle auto-continue: {message}",
 			autoConflict: "Another resume plugin is installed ({plugins}); auto-continue stays off to avoid duplicate resumes.",
@@ -1579,11 +1577,7 @@ window.__ModuleLoader__.load({
 							: auto?.autoResume === true && Number(auto?.restartAt ?? 0) > 0
 								// 倒计时已经由宿主投递为对话消息；面板不再重复一条横幅。
 								? null
-							: auto?.pendingRestart === true
-							? h("div", { className: "dpb-banner" }, t("autoRestarting"))
-							: auto?.restartBlocked === true && auto?.autoResume === true && lastAuto === null
-								? h("div", { className: "dpb-banner" }, t("autoRestartBlocked"))
-								: lastAuto !== null
+							: lastAuto !== null
 									? h(
 											"div",
 											{ className: "dpb-banner " + (lastAutoBad ? "bad" : "ok") },
@@ -1688,7 +1682,13 @@ window.__ModuleLoader__.load({
 						: h(
 								"div",
 								{ className: "dpb-foot" },
-								h("span", { className: "dpb-summary" }, t("selected", { n: items.length })),
+								h(
+									"span",
+									{ className: "dpb-summary" },
+									auto?.pendingRestart === true || Number(auto?.restartAt ?? 0) > 0
+										? t("autoRestarting")
+										: t("selected", { n: items.length }),
+								),
 								h(
 									"div",
 									{ className: "dpb-foot-actions" },
@@ -2542,6 +2542,15 @@ window.__ModuleLoader__.load({
 		}
 
 		/** 全屏顶部的重启倒计时横幅：面板没打开也能看见。 */
+		function desktopRestartBridge() {
+			try {
+				const bridge = globalThis?.dshDesktop?.restartHarness;
+				return typeof bridge === "function" ? bridge : null;
+			} catch {
+				return null;
+			}
+		}
+
 		function RestartBanner(props) {
 			const t = typeof props?.t === "function" ? props.t : fallbackT();
 			const [auto, setAuto] = React.useState(null);
@@ -2585,6 +2594,7 @@ window.__ModuleLoader__.load({
 							restartAt: at,
 							pendingRestart: data.pendingRestart === true,
 							bridgeReady: data.bridgeReady === true,
+							bridgeAt: Number(data.bridgeAt) || 0,
 						});
 					} catch {
 						/* 网络抖动忽略；下一次桥拾取再试 */
@@ -2621,13 +2631,22 @@ window.__ModuleLoader__.load({
 				const restart = desktopRestartBridge();
 				if (restart === null) return undefined;
 				bridgeFired.current = true;
+				const bridgeAt = Number(auto?.bridgeAt ?? 0) || 0;
 				try {
 					restart();
+					// 立即回写 ack：宿主据此取消看门狗，不再把“页面定时器被节流”误判成失败。
+					if (bridgeAt > 0) {
+						void request(`${API}/bridge-ack`, {
+							method: "POST",
+							headers: { "content-type": "application/json" },
+							body: JSON.stringify({ bridgeAt }),
+						}).catch(() => {});
+					}
 				} catch {
 					bridgeFired.current = false;
 				}
 				return undefined;
-			}, [auto?.bridgeReady, auto?.desktop]);
+			}, [auto?.bridgeReady, auto?.desktop, auto?.bridgeAt]);
 
 			// 倒计时由宿主作为会话消息投递；客户端不再渲染全屏横幅或按钮。
 			// 返回一个隐藏节点而不是 null：部分宿主对返回 null 的 overlay 不会挂载，

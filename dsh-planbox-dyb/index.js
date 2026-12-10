@@ -2364,8 +2364,8 @@ function announceCountdown(ctx, store, fingerprint, items, options = {}) {
     : Math.round(AUTO_RESTART_NOTICE_MS / 60_000);
   const count = Array.isArray(items) ? items.length : 0;
   const text =
-    `${RESUME_PREFIX}将在 ${minutes} 分钟后自动重启 DSH（${count} 条待续任务）；期间在会话里继续发言可撤销。\n` +
-    `DSH will restart automatically in ${minutes} minute(s) (${count} pending); keep chatting to cancel.`;
+    `${RESUME_PREFIX}将在 ${minutes} 分钟后自动重启 DSH（${count} 条待续任务）；回复任意消息（如“取消”）可撤销。\n` +
+    `DSH will restart automatically in ${minutes} minute(s) (${count} pending); reply anything (e.g. "cancel") to cancel.`;
 
   rememberBounded(announcedCountdowns, key, 20);
   const sessions = new Set(
@@ -2955,6 +2955,7 @@ export function registerRoutes(ctx, store, connection) {
             desktop: desktopHostDetected(),
             pendingRestart: typeof auto.pendingFingerprint === 'string' && auto.pendingFingerprint !== '',
             bridgeReady: Number(auto.desktopBridge ?? 0) > 0,
+            bridgeAt: Number(auto.desktopBridge ?? 0) || 0,
             restartBlocked: auto.restartBlocked === true,
             conflictPlugins: Array.isArray(store.conflictPlugins) ? store.conflictPlugins : [],
             bootId: PROCESS_BOOT_ID,
@@ -3014,6 +3015,7 @@ export function registerRoutes(ctx, store, connection) {
             restartAt: Number(auto.restartAt ?? 0) || 0,
             pendingRestart: typeof auto.pendingFingerprint === 'string' && auto.pendingFingerprint !== '',
             bridgeReady: Number(auto.desktopBridge ?? 0) > 0,
+            bridgeAt: Number(auto.desktopBridge ?? 0) || 0,
             bootId: PROCESS_BOOT_ID,
             instanceId: store.instanceId,
             leaseOwner: instanceLeaseOwner(store),
@@ -3021,6 +3023,34 @@ export function registerRoutes(ctx, store, connection) {
           });
         } catch (error) {
           return json(500, { ok: false, message: String(error?.message ?? error) });
+        }
+      },
+    }),
+  );
+
+  disposers.push(
+    connection.fetch.register({
+      path: '/api/planbox/bridge-ack',
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        try {
+          const body = await request.json().catch(() => ({}));
+          const bridgeAt = Number(body?.bridgeAt ?? 0) || 0;
+          const state = readAutoRun(store);
+          if (bridgeAt === 0 || Number(state.desktopBridge ?? 0) !== bridgeAt) {
+            return json(409, { ok: false, message: '桥标记已过期或不存在 / bridge token expired or missing' });
+          }
+          // 客户端确认接住了桥：清掉标记，看门狗自然退出；重启由 Desktop 执行。
+          writeAutoRun(store, {
+            ...state,
+            desktopBridge: 0,
+            bridgeAck: bridgeAt,
+            restartBlocked: false,
+          });
+          return json(200, { ok: true, action: 'bridge-ack', bridgeAt });
+        } catch (error) {
+          return json(400, { ok: false, message: String(error?.message ?? error) });
         }
       },
     }),

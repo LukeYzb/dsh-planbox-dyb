@@ -54,33 +54,21 @@ export function disposeAutoRestartState() {
 export function scheduleBridgeWatchdog(store, bridgeAt, options = {}) {
   if (restartRuntime.watchdogTimer !== null) clearTimeout(restartRuntime.watchdogTimer);
   const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 90_000;
-  // 默认重试一次：窗口刚被唤醒、定时器被节流时，第一轮桥请求经常接不住。
-  const retriesLeft = Number.isFinite(Number(options.retriesLeft))
-    ? Math.max(0, Math.trunc(Number(options.retriesLeft)))
-    : 1;
+  // 超时不再判死：窗口可能被隐藏/最小化，页面定时器被节流，多等几轮。
+  // 客户端真正接住桥后会回写 bridge-ack 并把 desktopBridge 清零，看门狗看到值变化即退出。
+  const misses = Number.isFinite(Number(options.misses)) ? Math.max(0, Math.trunc(Number(options.misses))) : 0;
   restartRuntime.watchdogTimer = setTimeout(() => {
     restartRuntime.watchdogTimer = null;
     const state = readAutoRun(store);
     if (Number(state.desktopBridge ?? 0) !== Number(bridgeAt)) return;
-    if (retriesLeft > 0) {
-      const again = Date.now();
-      writeAutoRun(store, { ...state, desktopBridge: again });
-      console.warn(
-        `[planbox-dyb] 桌面桥 ${Math.round(timeoutMs / 1000)} 秒内没接住，重试一次（还剩 ${retriesLeft - 1} 次）`,
-      );
-      scheduleBridgeWatchdog(store, again, { timeoutMs, retriesLeft: retriesLeft - 1 });
-      return;
-    }
-    writeAutoRun(store, {
-      ...state,
-      desktopBridge: 0,
-      // 这次重启没发生：退还额度，用户下一句话还能再试。
-      restartBudgetUsed: false,
-      status: 'error',
-      ranAt: Date.now(),
-      message: '桌面端没有接住重启请求（窗口可能被隐藏或定时器被节流），请手动重启一次。 / Desktop did not handle the restart request; please restart manually.',
+    console.warn(
+      `[planbox-dyb] 桌面桥 ${Math.round(timeoutMs / 1000)} 秒内没接住（第 ${misses + 1} 轮），继续等待；窗口可见后会自动接住`,
+    );
+    // 持续等待：不清任务、不退额度、不写 error。每轮等待翻倍，封顶 5 分钟。
+    scheduleBridgeWatchdog(store, bridgeAt, {
+      timeoutMs: Math.min(5 * 60_000, timeoutMs * 2),
+      misses: misses + 1,
     });
-    console.warn('[planbox-dyb] 桌面桥两轮都没被接住，已清掉标记并退还本轮额度');
   }, timeoutMs);
   restartRuntime.watchdogTimer.unref?.();
 }

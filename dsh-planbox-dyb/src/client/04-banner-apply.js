@@ -1,4 +1,13 @@
 // 片段：04-banner-apply（由 scripts/build-client.mjs 拼接为 client.js，勿直接改产物）
+		function desktopRestartBridge() {
+			try {
+				const bridge = globalThis?.dshDesktop?.restartHarness;
+				return typeof bridge === "function" ? bridge : null;
+			} catch {
+				return null;
+			}
+		}
+
 		function RestartBanner(props) {
 			const t = typeof props?.t === "function" ? props.t : fallbackT();
 			const [auto, setAuto] = React.useState(null);
@@ -42,6 +51,7 @@
 							restartAt: at,
 							pendingRestart: data.pendingRestart === true,
 							bridgeReady: data.bridgeReady === true,
+							bridgeAt: Number(data.bridgeAt) || 0,
 						});
 					} catch {
 						/* 网络抖动忽略；下一次桥拾取再试 */
@@ -78,13 +88,22 @@
 				const restart = desktopRestartBridge();
 				if (restart === null) return undefined;
 				bridgeFired.current = true;
+				const bridgeAt = Number(auto?.bridgeAt ?? 0) || 0;
 				try {
 					restart();
+					// 立即回写 ack：宿主据此取消看门狗，不再把“页面定时器被节流”误判成失败。
+					if (bridgeAt > 0) {
+						void request(`${API}/bridge-ack`, {
+							method: "POST",
+							headers: { "content-type": "application/json" },
+							body: JSON.stringify({ bridgeAt }),
+						}).catch(() => {});
+					}
 				} catch {
 					bridgeFired.current = false;
 				}
 				return undefined;
-			}, [auto?.bridgeReady, auto?.desktop]);
+			}, [auto?.bridgeReady, auto?.desktop, auto?.bridgeAt]);
 
 			// 倒计时由宿主作为会话消息投递；客户端不再渲染全屏横幅或按钮。
 			// 返回一个隐藏节点而不是 null：部分宿主对返回 null 的 overlay 不会挂载，
