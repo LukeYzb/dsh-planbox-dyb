@@ -205,11 +205,11 @@
 					if (document.visibilityState === "visible") void load(false);
 				};
 				document.addEventListener("visibilitychange", onVisible);
-				// 面板关着时徽标也要跟上新扫描结果，低频刷新即可。
-				// 关闭状态用 refresh=1：徽标必须拿到最新扫描，缓存 TTL 会让它落后一轮。
+				// 面板关着时徽标也要跟上新扫描结果；会话完成后宿主会立即预扫描，
+				// 这里 5 秒读一次缓存即可及时显示，不再每轮全量刷新。
 				const badgeTimer = window.setInterval(() => {
-					if (document.visibilityState === "visible") void load(open ? false : true);
-				}, 15_000);
+					if (document.visibilityState === "visible") void load(false);
+				}, 5_000);
 				return () => {
 					muted.current = true;
 					window.clearInterval(badgeTimer);
