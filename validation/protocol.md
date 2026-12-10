@@ -80,3 +80,19 @@ node validation\scripts\validate-device.mjs --device win --no-push
   5. PlanBox 工具/面板可用，扫描任务能续跑。
 - 手动重启、弹窗取消、页面刷新都不算自动重启通过；失败要在 evidence 写清原因。
 - 自动重启仍可能被宿主确认框/宿主崩溃打断；不能把“未验证”写成“完整重启”。
+
+
+## round 4：mac 复验最新 HEAD（5a57e89）
+
+由 mac 设备在最新 `main`（5a57e89）上完成，覆盖：
+
+1. `npm test` 296 项全绿；
+2. Desktop 桥能力探测：
+   - ≥0.2.3-alpha.3：`restartHarness` 存在，桥 ack 生效，自动重启成功；
+   - 0.2.2-rc.x：`hasBridge=false`，90 秒内收到「请手动重启」消息 + 面板提示，`restartItems` 保留，手动重启后 boot 续跑一次；
+3. `active write handle` 瞬时锁：退避重试、`status=retry`、不丢任务；
+4. 角标：不开面板 15 秒内更新；
+5. 回环防护：非 loopback Origin 的写操作返回 403；
+6. 取消语义：`[PlanBox]` 自动消息不撤销，真人消息撤销。
+
+证据写入 `validation/evidence/round-4/mac.md`，只写本设备结果；通过后由协调者在 `state.json` 关闭对应 blocker。

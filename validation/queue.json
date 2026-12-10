@@ -53,6 +53,25 @@
       "status": "passed"
     },
     {
+      "id": "mac-r4-latest-fixes",
+      "name": "mac 复验 5a57e89（桥能力探测/降级/瞬时锁/角标/回环防护）",
+      "device": "mac",
+      "owner": "mac",
+      "kind": "manual+automated",
+      "checklist": [
+        "重新 clone 后 npm test：296 项（宿主 214 = 212 通过 + 2 跳过、客户端 43、生命周期 37 + 2）",
+        "Desktop ≥ 0.2.3-alpha.3：确认 preload 有 restartHarness，倒计时→写桥→ack→重启→续跑",
+        "Desktop 0.2.2-rc.x：确认 bridge-ping hasBridge=false，90 秒内收到「请手动重启」会话消息 + 面板提示，restartItems 保留，手动重启后 boot 续跑一次",
+        "active write handle：忙会话上触发续跑，确认退避重试、不丢 restartItems、status=retry",
+        "角标：登记任务后不开面板，15 秒内角标更新",
+        "回环防护：带非 loopback Origin 的 POST 写操作返回 403",
+        "取消语义：[PlanBox] 自动消息不撤销倒计时，真人消息撤销",
+        "证据写入 validation/evidence/round-4/mac.md"
+      ],
+      "depends_on": [],
+      "status": "pending"
+    },
+    {
       "id": "win-r3-tests",
       "device": "win",
       "mode": "host",
