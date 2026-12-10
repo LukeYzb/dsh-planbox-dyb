@@ -2630,17 +2630,8 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
         return { action: 'deferred-timeout' };
       }
       writeAutoRun(store, { ...latest, deferAt });
-      const deferKey = `${fingerprint}@${deferAt}`;
-      if (!deferredNotified.has(deferKey)) {
-        rememberBounded(deferredNotified, deferKey, 20);
-        const minutes = Math.max(1, Math.round(RESTART_DEFER_MAX_MS / 60_000));
-        sendNoticeToSessions(
-          ctx,
-          announceItems,
-          `${RESUME_PREFIX}检测到仍有活动回合，重启已顺延（最多等 ${minutes} 分钟）。\nAn active turn is still running; restart deferred (up to ${minutes} minutes).`,
-          'defer-notice',
-        );
-      }
+      // 不能在延后时再发一条会话消息：它本身会开新回合，导致永远等不到空闲。
+      // 延后状态只写日志和 auto-run，由面板/下一轮处理。
       console.log('[planbox-dyb] 桌面重启延后：仍有活动回合');
       scheduleDesktopRestartRetry(ctx, store, state, options);
       return { action: 'deferred-busy' };
