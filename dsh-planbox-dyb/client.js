@@ -1,3 +1,4 @@
+﻿// 片段：01-helpers（由 scripts/build-client.mjs 拼接为 client.js，勿直接改产物）
 /**
  * dsh-planbox-dyb — 浏览器侧。
  *
@@ -47,10 +48,6 @@ window.__ModuleLoader__.load({
 			autoRestartBridgeFailed: "Desktop 拒绝了这次重启，请手动退出并重新打开 DSH。",
 			autoResumeFailed: "切换自动继续失败：{message}",
 			autoConflict: "检测到其他续跑插件（{plugins}），自动继续已停用，避免重复续跑",
-			autoRestartCountdown: "将在 {time} 后重启 DSH",
-			autoRestartBannerLabel: "计划任务：DSH 将自动重启，可立即重启或取消",
-			autoRestartNow: "立即重启",
-			autoRestartCancel: "取消",
 			autoFailureHint: "自动续跑失败：{message}。请手动处理，确认后不再自动重试。",
 			autoRestartDone: "上次自动重启：{time}，已完成，续跑 {resumed} 条",
 			autoRestartFailed: "上次自动重启：{time}，异常：{message}",
@@ -162,10 +159,6 @@ window.__ModuleLoader__.load({
 			autoRestartBridgeFailed: "Desktop declined the restart; quit and reopen DSH manually.",
 			autoResumeFailed: "Could not toggle auto-continue: {message}",
 			autoConflict: "Another resume plugin is installed ({plugins}); auto-continue stays off to avoid duplicate resumes.",
-			autoRestartCountdown: "DSH restarts in {time}",
-			autoRestartBannerLabel: "PlanBox: DSH will restart automatically; restart now or cancel",
-			autoRestartNow: "Restart now",
-			autoRestartCancel: "Cancel",
 			autoFailureHint: "Auto-resume failed: {message}. Please handle it manually; after you confirm, it will not retry automatically.",
 			autoRestartDone: "Last auto-restart: {time}, completed, resumed {resumed} task(s)",
 			autoRestartFailed: "Last auto-restart: {time}, failed: {message}",
@@ -505,14 +498,6 @@ window.__ModuleLoader__.load({
 			".dpb-banner.bad{background:var(--dpb-error-bg)}",
 			".dpb-banner.ok{background:var(--dpb-ok-bg)}",
 			".dpb-banner{margin:0 12px 8px;padding:7px 9px;border-radius:8px;background:rgba(255,170,0,.12);color:var(--dsw-alias-label-secondary,#b6bac0);font-size:11.5px;line-height:17px}",
-			".dpb-topbanner{position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:2147483000;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;background:rgba(198,40,40,.94);color:#fff;font-size:13px;line-height:18px;box-shadow:0 10px 30px rgba(0,0,0,.4);-webkit-app-region:no-drag;pointer-events:auto}",
-			".dpb-topbanner-text{font-weight:600;white-space:nowrap}",
-			".dpb-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}",
-			".dpb-topbanner-btn{height:30px;min-width:58px;padding:0 14px;border:1px solid rgba(255,255,255,.6);border-radius:8px;background:rgba(255,255,255,.18);color:#fff;font:inherit;font-size:12.5px;cursor:pointer;-webkit-app-region:no-drag;pointer-events:auto}",
-			".dpb-topbanner-btn:hover:not(:disabled){background:rgba(255,255,255,.3)}",
-			".dpb-topbanner-btn:disabled{opacity:.55;cursor:default}",
-			".dpb-topbanner-btn.ghost{background:transparent}",
-			"@media (max-width:560px){.dpb-topbanner{left:8px;right:8px;transform:none;justify-content:center;flex-wrap:wrap}.dpb-topbanner-text{white-space:normal}}",
 			".dpb-confirm{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35)}",
 			".dpb-confirm-card{width:min(320px,calc(100% - 40px));padding:14px;border-radius:12px;background:var(--dsw-alias-bg-layer-1,#1e1e1f);border:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.12));font-size:12.5px;line-height:18px}",
 			".dpb-confirm-title{font-weight:600;margin-bottom:6px}",
@@ -2574,8 +2559,6 @@ window.__ModuleLoader__.load({
 		function RestartBanner(props) {
 			const t = typeof props?.t === "function" ? props.t : fallbackT();
 			const [auto, setAuto] = React.useState(null);
-			const [clock, setClock] = React.useState(() => Date.now());
-			const [busy, setBusy] = React.useState(false);
 
 			React.useEffect(() => {
 				let alive = true;
@@ -2644,9 +2627,6 @@ window.__ModuleLoader__.load({
 				};
 			}, []);
 
-			const restartAt = Number(auto?.restartAt ?? 0);
-			const seconds = restartAt > 0 ? Math.max(0, Math.ceil((restartAt - clock) / 1000)) : 0;
-
 			// 宿主要求重启（desktopBridge 已写入）时，由页面把桥调起来——面板关着也生效。
 			const bridgeFired = React.useRef(false);
 			React.useEffect(() => {
@@ -2663,74 +2643,9 @@ window.__ModuleLoader__.load({
 				return undefined;
 			}, [auto?.bridgeReady, auto?.desktop]);
 
-			React.useEffect(() => {
-				if (restartAt <= 0) return undefined;
-				const timer = window.setInterval(() => setClock(Date.now()), 500);
-				return () => window.clearInterval(timer);
-			}, [restartAt]);
-
-			if (auto === null) return null;
-			if (restartAt <= 0 && auto.pendingRestart !== true && auto.bridgeReady !== true) return null;
-
-			const restart = async () => {
-				setBusy(true);
-				try {
-					const bridge = desktopRestartBridge();
-					if (bridge !== null) {
-						await bridge();
-						return;
-					}
-					await request(`${API}/restart`, {
-						method: "POST",
-						headers: { "content-type": "application/json" },
-						body: JSON.stringify({ action: "now" }),
-					});
-				} catch {
-					/* 状态由下一轮轮询刷新 */
-				} finally {
-					setBusy(false);
-				}
-			};
-
-			const cancel = async () => {
-				setBusy(true);
-				try {
-					await request(`${API}/restart`, {
-						method: "POST",
-						headers: { "content-type": "application/json" },
-						body: JSON.stringify({ action: "cancel" }),
-					});
-					setAuto((state) => (state === null ? state : { ...state, restartAt: 0 }));
-					window.dispatchEvent(new CustomEvent("dsh-planbox-dyb:changed"));
-				} catch {
-					/* 忽略，等下一轮刷新 */
-				} finally {
-					setBusy(false);
-				}
-			};
-
-			return h(
-				"div",
-				// 倒计时文本每秒更新：不能让读屏跟着每秒播报，文字节点设 aria-hidden，
-				// 另放一段不变的 role=status 说明。
-				{ className: "dpb-topbanner" },
-				h(
-					"span",
-					{ className: "dpb-topbanner-text", "aria-hidden": "true" },
-					restartAt > 0 ? t("autoRestartCountdown", { time: formatCountdown(seconds) }) : t("autoRestarting"),
-				),
-				h("span", { className: "dpb-sr-only", role: "status" }, t("autoRestartBannerLabel")),
-				h(
-					"button",
-					{ type: "button", className: "dpb-topbanner-btn", disabled: busy, onClick: restart },
-					t("autoRestartNow"),
-				),
-				h(
-					"button",
-					{ type: "button", className: "dpb-topbanner-btn ghost", disabled: busy, onClick: cancel },
-					t("autoRestartCancel"),
-				),
-			);
+			// 倒计时由宿主作为会话消息投递；客户端不再渲染全屏横幅或按钮。
+			// 保留这个 headless 组件只为拾取 desktopBridge（Desktop 重启桥）。
+			return null;
 		}
 
 		const CLIENT_RUNTIME_KEY = Symbol.for("dsh-planbox-dyb:client-runtime");

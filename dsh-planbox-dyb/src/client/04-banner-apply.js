@@ -2,8 +2,6 @@
 		function RestartBanner(props) {
 			const t = typeof props?.t === "function" ? props.t : fallbackT();
 			const [auto, setAuto] = React.useState(null);
-			const [clock, setClock] = React.useState(() => Date.now());
-			const [busy, setBusy] = React.useState(false);
 
 			React.useEffect(() => {
 				let alive = true;
@@ -72,9 +70,6 @@
 				};
 			}, []);
 
-			const restartAt = Number(auto?.restartAt ?? 0);
-			const seconds = restartAt > 0 ? Math.max(0, Math.ceil((restartAt - clock) / 1000)) : 0;
-
 			// 宿主要求重启（desktopBridge 已写入）时，由页面把桥调起来——面板关着也生效。
 			const bridgeFired = React.useRef(false);
 			React.useEffect(() => {
@@ -91,74 +86,9 @@
 				return undefined;
 			}, [auto?.bridgeReady, auto?.desktop]);
 
-			React.useEffect(() => {
-				if (restartAt <= 0) return undefined;
-				const timer = window.setInterval(() => setClock(Date.now()), 500);
-				return () => window.clearInterval(timer);
-			}, [restartAt]);
-
-			if (auto === null) return null;
-			if (restartAt <= 0 && auto.pendingRestart !== true && auto.bridgeReady !== true) return null;
-
-			const restart = async () => {
-				setBusy(true);
-				try {
-					const bridge = desktopRestartBridge();
-					if (bridge !== null) {
-						await bridge();
-						return;
-					}
-					await request(`${API}/restart`, {
-						method: "POST",
-						headers: { "content-type": "application/json" },
-						body: JSON.stringify({ action: "now" }),
-					});
-				} catch {
-					/* 状态由下一轮轮询刷新 */
-				} finally {
-					setBusy(false);
-				}
-			};
-
-			const cancel = async () => {
-				setBusy(true);
-				try {
-					await request(`${API}/restart`, {
-						method: "POST",
-						headers: { "content-type": "application/json" },
-						body: JSON.stringify({ action: "cancel" }),
-					});
-					setAuto((state) => (state === null ? state : { ...state, restartAt: 0 }));
-					window.dispatchEvent(new CustomEvent("dsh-planbox-dyb:changed"));
-				} catch {
-					/* 忽略，等下一轮刷新 */
-				} finally {
-					setBusy(false);
-				}
-			};
-
-			return h(
-				"div",
-				// 倒计时文本每秒更新：不能让读屏跟着每秒播报，文字节点设 aria-hidden，
-				// 另放一段不变的 role=status 说明。
-				{ className: "dpb-topbanner" },
-				h(
-					"span",
-					{ className: "dpb-topbanner-text", "aria-hidden": "true" },
-					restartAt > 0 ? t("autoRestartCountdown", { time: formatCountdown(seconds) }) : t("autoRestarting"),
-				),
-				h("span", { className: "dpb-sr-only", role: "status" }, t("autoRestartBannerLabel")),
-				h(
-					"button",
-					{ type: "button", className: "dpb-topbanner-btn", disabled: busy, onClick: restart },
-					t("autoRestartNow"),
-				),
-				h(
-					"button",
-					{ type: "button", className: "dpb-topbanner-btn ghost", disabled: busy, onClick: cancel },
-					t("autoRestartCancel"),
-				),
-			);
+			// 倒计时由宿主作为会话消息投递；客户端不再渲染全屏横幅或按钮。
+			// 保留这个 headless 组件只为拾取 desktopBridge（Desktop 重启桥）。
+			return null;
 		}
 
 		const CLIENT_RUNTIME_KEY = Symbol.for("dsh-planbox-dyb:client-runtime");
