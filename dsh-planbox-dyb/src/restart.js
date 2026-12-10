@@ -54,21 +54,52 @@ export function disposeAutoRestartState() {
 export function scheduleBridgeWatchdog(store, bridgeAt, options = {}) {
   if (restartRuntime.watchdogTimer !== null) clearTimeout(restartRuntime.watchdogTimer);
   const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 90_000;
-  // 超时不再判死：窗口可能被隐藏/最小化，页面定时器被节流，多等几轮。
-  // 客户端真正接住桥后会回写 bridge-ack 并把 desktopBridge 清零，看门狗看到值变化即退出。
   const misses = Number.isFinite(Number(options.misses)) ? Math.max(0, Math.trunc(Number(options.misses))) : 0;
   restartRuntime.watchdogTimer = setTimeout(() => {
     restartRuntime.watchdogTimer = null;
     const state = readAutoRun(store);
     if (Number(state.desktopBridge ?? 0) !== Number(bridgeAt)) return;
-    console.warn(
-      `[planbox-dyb] 桌面桥 ${Math.round(timeoutMs / 1000)} 秒内没接住（第 ${misses + 1} 轮），继续等待；窗口可见后会自动接住`,
-    );
-    // 持续等待：不清任务、不退额度、不写 error。每轮等待翻倍，封顶 5 分钟。
-    scheduleBridgeWatchdog(store, bridgeAt, {
-      timeoutMs: Math.min(5 * 60_000, timeoutMs * 2),
-      misses: misses + 1,
+    const nextMisses = misses + 1;
+    // 客户端明确报告 hasBridge=false：这个 DSH Desktop 版本没有重启接口，
+    // 继续等待没有意义。保留待续项，给出“请手动重启”的可见提示。
+    if (state.bridgeCapable === false) {
+      writeAutoRun(store, {
+        ...state,
+        desktopBridge: 0,
+        bridgeAck: 0,
+        restartAt: 0,
+        requestedFingerprint: '',
+        deferAt: 0,
+        status: 'error',
+        ranAt: Date.now(),
+        message:
+          '当前 DSH Desktop 版本未提供自动重启接口，请手动重启；重启后会自动续跑。 / This DSH Desktop build has no restart bridge; restart manually and pending tasks will resume automatically.',
+      });
+      console.warn('[planbox-dyb] 客户端报告没有重启桥，转为手动重启提示');
+      return;
+    }
+    // 没有能力报告时再等一轮（客户端可能还没开始轮询）。
+    if (nextMisses < 2) {
+      console.warn(
+        `[planbox-dyb] 桌面桥 ${Math.round(timeoutMs / 1000)} 秒内没接住（第 ${nextMisses} 轮），继续等待能力报告`,
+      );
+      scheduleBridgeWatchdog(store, bridgeAt, { timeoutMs: Math.min(5 * 60_000, timeoutMs * 2), misses: nextMisses });
+      return;
+    }
+    // 两轮都没有 ping/ack：客户端可能没加载，同样转手动重启提示，不清任务、不退额度。
+    writeAutoRun(store, {
+      ...state,
+      desktopBridge: 0,
+      bridgeAck: 0,
+      restartAt: 0,
+      requestedFingerprint: '',
+      deferAt: 0,
+      status: 'error',
+      ranAt: Date.now(),
+      message:
+        '桌面端没有回应重启请求，请手动重启；重启后会自动续跑。 / The desktop client did not respond to the restart request; restart manually and pending tasks will resume automatically.',
     });
+    console.warn('[planbox-dyb] 桌面桥两轮都没有被接住，转为手动重启提示');
   }, timeoutMs);
   restartRuntime.watchdogTimer.unref?.();
 }
