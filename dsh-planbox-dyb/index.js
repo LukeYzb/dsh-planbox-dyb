@@ -1114,6 +1114,41 @@ for (const key of ['autoBoot', 'tick', 'idleRetryTimer']) {
   if (!Object.hasOwn(inFlight, key)) inFlight[key] = null;
 }
 if (typeof inFlight.restart !== 'boolean') inFlight.restart = false;
+if (!Object.hasOwn(inFlight, 'tickAt')) inFlight.tickAt = 0;
+
+/** 巡检最长存活时间：宿主 API 偶发不 resolve，卡死的 tick 会把后续巡检永久挡成 busy。 */
+export const TICK_STALE_MS = 60_000;
+
+/**
+ * 巡检是否已卡死；记录时间缺失（0/非数字）视为「刚开始」，不算卡死。
+ * @param {number} tickAt - 巡检开始时间戳。
+ * @param {number} [now] - 当前时间。
+ * @param {number} [maxMs] - 上限。
+ * @returns {boolean} 是否卡死。
+ */
+export function tickStalled(tickAt, now = Date.now(), maxMs = TICK_STALE_MS) {
+  const at = Number(tickAt);
+  if (!Number.isFinite(at) || at <= 0) return false;
+  return now - at >= Math.max(0, Number(maxMs) || 0);
+}
+
+/**
+ * 给可能永不 resolve 的宿主调用加硬超时：到点就返回 fallback，不拖死巡检。
+ * @param {Promise<unknown>} promise - 宿主调用。
+ * @param {number} ms - 超时。
+ * @param {unknown} [fallback] - 超时返回值。
+ * @returns {Promise<unknown>} 结果或 fallback。
+ */
+export function raceWithTimeout(promise, ms, fallback = null) {
+  let timer = null;
+  const guard = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(fallback), Math.max(0, Number(ms) || 0));
+    timer.unref?.();
+  });
+  return Promise.race([promise, guard]).finally(() => {
+    if (timer !== null) clearTimeout(timer);
+  });
+}
 
 function clearIdleRetry() {
   if (inFlight.idleRetryTimer !== null) {
@@ -1863,7 +1898,12 @@ export async function autoRestartTick(ctx, store, options = {}) {
     if (!quiet) console.log(`[planbox-dyb] tick {"action":"not-owner"} ${instanceTag(store)}`);
     return { action: 'not-owner' };
   }
-  if (inFlight.tick !== null) return { action: 'busy' };
+  if (inFlight.tick !== null) {
+    if (!tickStalled(inFlight.tickAt)) return { action: 'busy' };
+    plog(store, `巡检卡住超过 ${Math.round(TICK_STALE_MS / 1000)}s，放弃旧任务重开一次`);
+    inFlight.tick = null;
+  }
+  inFlight.tickAt = Date.now();
   const run = autoRestartTickInner(ctx, store, options);
   inFlight.tick = run;
   try {
@@ -1883,7 +1923,10 @@ export async function autoRestartTick(ctx, store, options = {}) {
     }
     return result;
   } finally {
-    if (inFlight.tick === run) inFlight.tick = null;
+    if (inFlight.tick === run) {
+      inFlight.tick = null;
+      inFlight.tickAt = 0;
+    }
   }
 }
 
@@ -1978,7 +2021,11 @@ async function autoRestartTickInner(ctx, store, options = {}) {
   const pending = Object.hasOwn(options, 'pending')
     ? options.pending
     // 巡检必须拿最新扫描：refresh:false 在缓存过期时会返回旧值，导致「刚说的话」晚一轮才被收。
-    : await collectPending(ctx, store, { refresh: true }).catch(() => null);
+    // 宿主 API 偶发不 resolve：硬超时后按空结果返回，避免把 in-flight 永久占住。
+    : await raceWithTimeout(
+        collectPending(ctx, store, { refresh: true }).catch(() => null),
+        20_000,
+      );
   const allItems = Array.isArray(pending?.items) ? pending.items : [];
   // 自动链路只处理扫描/中断项；手动与模型登记都留给面板审核。
   const items = allItems.filter((item) => autoEligible(item));
