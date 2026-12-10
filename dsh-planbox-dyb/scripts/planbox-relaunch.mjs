@@ -83,6 +83,10 @@ async function main() {
   const waitMs = Math.max(1_000, Number(process.env.PLANBOX_RELAUNCH_WAIT_MS) || 15_000);
   log(`等待旧进程 ${pid} 退出`);
   if (!(await waitGone(pid, waitMs))) {
+    if (process.env.PLANBOX_RELAUNCH_ALLOW_KILL !== '1') {
+      log('旧进程未退出，且未授权终止（Desktop/未知宿主），放弃');
+      process.exit(3);
+    }
     // 旧宿主可能卡在退出确认/渲染进程里。不能直接放弃，否则用户看到的是
     // “计划任务已触发但 DSH 没重启”；也不能在旧进程还活着时拉起新宿主，
     // 否则会出现双宿主/双租约。先终止旧进程，确认退出后再拉起。
