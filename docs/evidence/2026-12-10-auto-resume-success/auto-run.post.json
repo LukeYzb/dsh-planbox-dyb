@@ -1,0 +1,37 @@
+{
+  "bootId": "28776:1796874507085",
+  "ranAt": 1796874523953,
+  "status": "done",
+  "fingerprint": "",
+  "restartAt": 0,
+  "requestedFingerprint": "",
+  "resumed": 1,
+  "failed": 0,
+  "pendingFingerprint": "1-3jznhq",
+  "attempts": 0,
+  "lastFailure": null,
+  "lastResumedAt": 1796713877055,
+  "ackFingerprint": "",
+  "restartBlocked": false,
+  "lastAutoAckAt": 1796638038622,
+  "autoRestarts": [
+    {
+      "at": 1796874099109,
+      "fingerprint": "1-2kerra",
+      "via": "builtin"
+    },
+    {
+      "at": 1796874360647,
+      "fingerprint": "1-3jznhq",
+      "via": "builtin"
+    }
+  ],
+  "message": "",
+  "canceledNotice": null,
+  "restartBootId": "2232:1796874220126",
+  "desktopBridge": 0,
+  "restartItems": [],
+  "restartBudgetUsed": true,
+  "attemptFingerprint": "1-3jznhq",
+  "restartBudgetUserSeq": 29238
+}

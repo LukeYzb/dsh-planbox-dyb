@@ -1,0 +1,32 @@
+{
+  "bootId": "13828:1796874121346",
+  "ranAt": 1796874144140,
+  "status": "empty",
+  "fingerprint": "",
+  "restartAt": 0,
+  "requestedFingerprint": "",
+  "resumed": 0,
+  "failed": 1,
+  "pendingFingerprint": "",
+  "attempts": 0,
+  "lastFailure": null,
+  "lastResumedAt": 1796713877055,
+  "ackFingerprint": "",
+  "restartBlocked": false,
+  "lastAutoAckAt": 1796638038622,
+  "autoRestarts": [
+    {
+      "at": 1796874099109,
+      "fingerprint": "1-2kerra",
+      "via": "builtin"
+    }
+  ],
+  "message": "续跑提示发送失败：session \"session-dacac352-6129-4cea-b70d-8f88d3984670\" is already owned by an active write handle",
+  "canceledNotice": null,
+  "restartBootId": "29064:1796873838012",
+  "desktopBridge": 0,
+  "restartItems": [],
+  "restartBudgetUsed": true,
+  "attemptFingerprint": "",
+  "restartBudgetUserSeq": 29014
+}
