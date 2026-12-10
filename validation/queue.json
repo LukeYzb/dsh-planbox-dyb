@@ -69,7 +69,8 @@
         "证据写入 validation/evidence/round-4/mac.md"
       ],
       "depends_on": [],
-      "status": "pending"
+      "status": "needs-human",
+      "note": "单测/回环防护/静态桥能力 PASS；实机桥链路、active-write 实测、角标 15s 待重启加载 5a57e89 后验证"
     },
     {
       "id": "win-r3-tests",
