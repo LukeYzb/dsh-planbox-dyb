@@ -1748,7 +1748,17 @@ window.__ModuleLoader__.load({
 		}
 
 		// 桥只允许触发一次：侧栏入口与 overlay sentinel 可能同时挂载。
-		let bridgeFiredGlobal = false;
+		// 用 globalThis 属性而不是顶层 let：client-modules 在同一 realm 重复求值会抛重复声明。
+		const BRIDGE_FIRED_KEY = "dsh-planbox-dyb:bridgeFired";
+		function bridgeFired() {
+			return globalThis[BRIDGE_FIRED_KEY] === true;
+		}
+		function markBridgeFired() {
+			globalThis[BRIDGE_FIRED_KEY] = true;
+		}
+		function unmarkBridgeFired() {
+			globalThis[BRIDGE_FIRED_KEY] = false;
+		}
 		function AutoResumeAction(props) {
 			const t = React.useMemo(() => translator(props.t), [props.t]);
 			const [open, setOpen] = React.useState(panelState.open);
@@ -1959,10 +1969,10 @@ window.__ModuleLoader__.load({
 			// 侧栏入口常驻，接住 Desktop 重启桥不再依赖 shell.overlay 是否挂载。
 			React.useEffect(() => {
 				if (auto?.bridgeReady !== true || auto?.desktop !== true) return undefined;
-				if (bridgeFiredGlobal) return undefined;
+				if (bridgeFired()) return undefined;
 				const restart = desktopRestartBridge();
 				if (restart === null) return undefined;
-				bridgeFiredGlobal = true;
+				markBridgeFired();
 				const bridgeAt = Number(auto?.bridgeAt ?? 0) || 0;
 				try {
 					restart();
@@ -1974,7 +1984,7 @@ window.__ModuleLoader__.load({
 						}).catch(() => {});
 					}
 				} catch {
-					bridgeFiredGlobal = false;
+					unmarkBridgeFired();
 				}
 				return undefined;
 			}, [auto?.bridgeReady, auto?.desktop, auto?.bridgeAt]);
@@ -2670,10 +2680,10 @@ window.__ModuleLoader__.load({
 			// 宿主要求重启（desktopBridge 已写入）时，由页面把桥调起来——面板关着也生效。
 			React.useEffect(() => {
 				if (auto?.bridgeReady !== true || auto?.desktop !== true) return undefined;
-				if (bridgeFiredGlobal) return undefined;
+				if (bridgeFired()) return undefined;
 				const restart = desktopRestartBridge();
 				if (restart === null) return undefined;
-				bridgeFiredGlobal = true;
+				markBridgeFired();
 				const bridgeAt = Number(auto?.bridgeAt ?? 0) || 0;
 				try {
 					restart();
@@ -2686,7 +2696,7 @@ window.__ModuleLoader__.load({
 						}).catch(() => {});
 					}
 				} catch {
-					bridgeFiredGlobal = false;
+					unmarkBridgeFired();
 				}
 				return undefined;
 			}, [auto?.bridgeReady, auto?.desktop, auto?.bridgeAt]);

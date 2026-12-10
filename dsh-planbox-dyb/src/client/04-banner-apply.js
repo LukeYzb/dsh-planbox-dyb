@@ -99,10 +99,10 @@
 			// 宿主要求重启（desktopBridge 已写入）时，由页面把桥调起来——面板关着也生效。
 			React.useEffect(() => {
 				if (auto?.bridgeReady !== true || auto?.desktop !== true) return undefined;
-				if (bridgeFiredGlobal) return undefined;
+				if (bridgeFired()) return undefined;
 				const restart = desktopRestartBridge();
 				if (restart === null) return undefined;
-				bridgeFiredGlobal = true;
+				markBridgeFired();
 				const bridgeAt = Number(auto?.bridgeAt ?? 0) || 0;
 				try {
 					restart();
@@ -115,7 +115,7 @@
 						}).catch(() => {});
 					}
 				} catch {
-					bridgeFiredGlobal = false;
+					unmarkBridgeFired();
 				}
 				return undefined;
 			}, [auto?.bridgeReady, auto?.desktop, auto?.bridgeAt]);
