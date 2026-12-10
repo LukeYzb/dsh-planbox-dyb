@@ -2517,6 +2517,9 @@ function sendNoticeToSessions(ctx, items, text, label) {
   }
 }
 function scheduleQuitInterceptionAlert(ctx, store, bridgeAt, delay = 5_000) {
+  // 退出确认弹窗是 macOS Desktop 的行为；Windows 不弹这个框，
+  // 不能在 Windows 上无条件发“请点退出”的提示。
+  if (process.platform !== 'darwin') return null;
   const timer = setTimeout(() => {
     const latest = readAutoRun(store);
     if (Number(latest.desktopBridge ?? 0) !== Number(bridgeAt)) return;
