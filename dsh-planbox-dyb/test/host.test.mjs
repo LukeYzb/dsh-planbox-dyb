@@ -532,6 +532,27 @@ test('a resumed scan item does not reappear for the same user message', async ()
   );
 });
 
+test('assistant trigger is matched in the full message, not only its tail', async () => {
+  const trailing = '这只是很长的说明。'.repeat(200);
+  const { ctx } = fakeHost({
+    sessions: [{
+      sessionId: 'fulltext',
+      updatedAt: 5_000,
+      blank: false,
+      running: false,
+      projections: { values: { title: '全文匹配' } },
+    }],
+    events: {
+      fulltext: [
+        userEvent('先看一下这个任务', { kind: 'user' }, 1_000),
+        assistantEvent(`前置说明\n重启：需要验证\n${trailing}`, 2_000),
+      ],
+    },
+  });
+  const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 10_000, assistantSince: 0 });
+  assert.equal(scanned.items.length, 1, '触发句在长消息开头也应命中');
+});
+
 test('quoted trigger examples in an assistant reply do not arm a restart', async () => {
   const { ctx } = fakeHost({
     sessions: [{
@@ -1296,7 +1317,7 @@ test('model tools expose listing only after registration was removed', () => {
   assert.equal(tools.some((tool) => tool.name === 'planbox_resume'), false);
 });
 
-test('assistant trigger only counts near the end of the reply', async () => {
+test('assistant trigger counts anywhere in the full reply', async () => {
   const run = async (assistant) => {
     const { ctx } = fakeHost({
       sessions: [
@@ -1314,9 +1335,8 @@ test('assistant trigger only counts near the end of the reply', async () => {
     return scanned.items.filter((item) => item.source === 'scan').length;
   };
 
-  // 触发句在开头、后面还有 600 字：不在结尾窗口内，不应认领。
-  assert.equal(await run('重启：需要验证' + '。'.repeat(600)), 0);
-  // 触发句在结尾：正常认领。
+  // 触发句在开头或结尾都应认领。
+  assert.equal(await run('重启：需要验证' + '。'.repeat(600)), 1);
   assert.equal(await run('。'.repeat(600) + '重启：需要验证'), 1);
 });
 

@@ -6,10 +6,9 @@
 import { MARKER_PATTERNS, isAutoPrompt, isInjectedSource, textOf } from './messages.js';
 import { keywordPatterns, snippetAround, summaryTitle, tailOf } from './summarize.js';
 
-export const ASSISTANT_MATCH_TAIL = 400;
+export const ASSISTANT_MATCH_TAIL = Number.POSITIVE_INFINITY;
 
 export const CONFIG_WORD_LIMIT = 120;
-const REGEX_TEST_TEXT_LIMIT = 400;
 
 const DEFAULT_ABNORMAL_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -101,7 +100,7 @@ export function isSafeRegexSource(source) {
 }
 
 export function regexListMatches(text, patterns) {
-  const value = String(text ?? '').slice(0, REGEX_TEST_TEXT_LIMIT);
+  const value = String(text ?? '');
   if (value === '') return false;
   for (const source of Array.isArray(patterns) ? patterns : []) {
     if (typeof source !== 'string' || source === '') continue;
@@ -383,10 +382,8 @@ export function detectCandidate(summary, tail, turn, options) {
     assistantHint !== null
       ? assistantHint.text
       : tail.turnAssistantText || tail.lastAssistantText || '';
-  // 只看回复结尾：触发句通常写在末尾；正文里引用规则不再被认领。
-  const assistantMatch = assistantText.length > ASSISTANT_MATCH_TAIL
-    ? assistantText.slice(-ASSISTANT_MATCH_TAIL)
-    : assistantText;
+  // 助手整条消息都参与匹配；引号/代码示例仍会被 stripQuotedTriggerExamples 去掉。
+  const assistantMatch = assistantText;
   const assistantAt =
     assistantHint !== null ? Number(assistantHint.at ?? 0) : Number(tail.lastAssistantAt ?? 0);
   const assistantSince = Number(options.assistantSince ?? 0);
