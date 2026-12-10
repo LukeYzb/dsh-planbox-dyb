@@ -1747,6 +1747,8 @@ window.__ModuleLoader__.load({
 			);
 		}
 
+		// 桥只允许触发一次：侧栏入口与 overlay sentinel 可能同时挂载。
+		let bridgeFiredGlobal = false;
 		function AutoResumeAction(props) {
 			const t = React.useMemo(() => translator(props.t), [props.t]);
 			const [open, setOpen] = React.useState(panelState.open);
@@ -1880,6 +1882,7 @@ window.__ModuleLoader__.load({
 			const load = React.useCallback(
 				async (refresh) => {
 					if (muted.current || busyRef.current) return;
+					pingBridge();
 					const seq = loadSeq.current + 1;
 					loadSeq.current = seq;
 					setLoading(true);
@@ -1894,6 +1897,7 @@ window.__ModuleLoader__.load({
 							supervisor: data.supervisor === true,
 							desktop: data.desktop === true,
 							bridgeReady: data.bridgeReady === true,
+							bridgeAt: Number(data.bridgeAt) || 0,
 							pendingRestart: data.pendingRestart === true,
 							restartBlocked: data.restartBlocked === true,
 							conflictPlugins: Array.isArray(data.conflictPlugins) ? data.conflictPlugins : [],
@@ -1951,6 +1955,29 @@ window.__ModuleLoader__.load({
 					document.removeEventListener("visibilitychange", onVisible);
 				};
 			}, [load, open]);
+
+			// 侧栏入口常驻，接住 Desktop 重启桥不再依赖 shell.overlay 是否挂载。
+			React.useEffect(() => {
+				if (auto?.bridgeReady !== true || auto?.desktop !== true) return undefined;
+				if (bridgeFiredGlobal) return undefined;
+				const restart = desktopRestartBridge();
+				if (restart === null) return undefined;
+				bridgeFiredGlobal = true;
+				const bridgeAt = Number(auto?.bridgeAt ?? 0) || 0;
+				try {
+					restart();
+					if (bridgeAt > 0) {
+						void request(`${API}/bridge-ack`, {
+							method: "POST",
+							headers: { "content-type": "application/json" },
+							body: JSON.stringify({ bridgeAt }),
+						}).catch(() => {});
+					}
+				} catch {
+					bridgeFiredGlobal = false;
+				}
+				return undefined;
+			}, [auto?.bridgeReady, auto?.desktop, auto?.bridgeAt]);
 
 			React.useEffect(() => {
 				if (pinnedId !== null && !items.some((item) => item.id === pinnedId)) {
@@ -2641,13 +2668,12 @@ window.__ModuleLoader__.load({
 			}, []);
 
 			// 宿主要求重启（desktopBridge 已写入）时，由页面把桥调起来——面板关着也生效。
-			const bridgeFired = React.useRef(false);
 			React.useEffect(() => {
 				if (auto?.bridgeReady !== true || auto?.desktop !== true) return undefined;
-				if (bridgeFired.current) return undefined;
+				if (bridgeFiredGlobal) return undefined;
 				const restart = desktopRestartBridge();
 				if (restart === null) return undefined;
-				bridgeFired.current = true;
+				bridgeFiredGlobal = true;
 				const bridgeAt = Number(auto?.bridgeAt ?? 0) || 0;
 				try {
 					restart();
@@ -2660,7 +2686,7 @@ window.__ModuleLoader__.load({
 						}).catch(() => {});
 					}
 				} catch {
-					bridgeFired.current = false;
+					bridgeFiredGlobal = false;
 				}
 				return undefined;
 			}, [auto?.bridgeReady, auto?.desktop, auto?.bridgeAt]);
