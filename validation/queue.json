@@ -70,7 +70,7 @@
       ],
       "depends_on": [],
       "status": "needs-human",
-      "note": "桥能力探测 hasBridge=true；evil Origin 403；dsh-app 被宿主外层拦截（插件层已放行）；active-write 与角标 5s 仍待实机"
+      "note": "c13f383：bridge-ping hasBridge=true PASS；evil Origin 403 PASS；dsh-app 被宿主外层先拦（插件层已放行）；active-write 实机与角标 5s 仍待验证；0.2.2-rc.x N/A"
     },
     {
       "id": "win-r3-tests",
