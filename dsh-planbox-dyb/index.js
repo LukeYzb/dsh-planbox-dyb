@@ -3885,6 +3885,9 @@ export function apply(ctx) {
           if (sessionId !== '' && typeof store.settleScanPending === 'function') {
             store.settleScanPending(sessionId, event?.data?.reason?.kind === 'completed');
           }
+          // 会话刚完成：立刻刷新扫描缓存，面板/角标下一次读取就是最新结果。
+          store.invalidateScan();
+          void scanCandidates(ctx, store, { refresh: true }).catch(() => null);
           // 只在本回合有真实用户发言时巡检一次；插件续跑回合不触发，避免自我循环。
           if (sessionId === '' || realTurns.delete(sessionId)) {
             quickTick.schedule();
