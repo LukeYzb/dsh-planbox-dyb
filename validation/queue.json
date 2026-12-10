@@ -70,7 +70,7 @@
       ],
       "depends_on": [],
       "status": "needs-human",
-      "note": "桥链路实机 PASS（countdown→wake→bridge→restart→resumed=1）；单测/回环防护 PASS；active-write 实机与角标 5s 待验证；0.2.2-rc.x N/A"
+      "note": "桥能力探测 hasBridge=true；evil Origin 403；dsh-app 被宿主外层拦截（插件层已放行）；active-write 与角标 5s 仍待实机"
     },
     {
       "id": "win-r3-tests",

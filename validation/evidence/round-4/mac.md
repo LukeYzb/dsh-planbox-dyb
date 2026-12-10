@@ -55,3 +55,13 @@
 - active write handle 实机 `status=retry`；
 - 角标 15 秒实机；
 - 0.2.2-rc.x `hasBridge=false` 降级（本机 N/A）。
+
+## 补充：加载 c13f383 后的回环/桥探测（2026-12-10 16:31）
+
+- 新 PID 9185，boot `9185:1796891466487`
+- `plugin.log`：`bridge-ping visible=true hasBridge=true desktop=true`（客户端桥能力探测通过）
+- HTTP 探测：
+  - `POST /api/planbox/config`，`Origin: http://evil.example` → **403**
+  - 同请求 `Origin: dsh-app://app` → **403**（返回早于 PlanBox 日志，属宿主层拦截；插件 `loopbackGuard` 代码已允许 `dsh-app:`）
+  - 同请求无 Origin、裸回环 Host → **401**（鉴权层，非回环拦截）
+- 结论：非回环写操作被拒；dsh-app 放行在插件代码层成立，实机被宿主更外层 CSRF 先拦，需在客户端真实请求路径复验。
