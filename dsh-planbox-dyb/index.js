@@ -186,7 +186,7 @@ const EVENT_PROBE = process.env.DSH_PLANBOX_EVENT_PROBE === '1';
 /** 新旧数据目录都尽量收紧权限；Windows 由 ACL 管理，chmod 失败不阻塞。 */
 
 /** 新目录里没有数据时，从旧 auto-resume 目录复制队列与忽略记录。 */
-const SCAN_TTL_MS = 30_000;
+const SCAN_TTL_MS = 10_000;
 /** 按会话持久化缓存的复用窗口；会话 updatedAt 不变时直接复用，避免重启后重读全部会话。 */
 const SCAN_PERSIST_TTL_MS = 10 * 60 * 1000;
 /** 单次扫描最多冷读多少个最近会话（按更新时间倒序）。 */
@@ -2661,7 +2661,17 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
     // 5 秒内还没接桥，很可能是宿主退出确认拦住了；补一条会话消息提示。
     scheduleQuitInterceptionAlert(ctx, store, bridgeAt);
     // 看门狗：页面若没接住（窗口隐藏/定时器被节流/桥异常），不要永久停在 pending。
-    scheduleBridgeWatchdog(store, bridgeAt);
+    scheduleBridgeWatchdog(store, bridgeAt, {
+      onManualFallback: () => {
+        const latest = readAutoRun(store);
+        sendNoticeToSessions(
+          ctx,
+          Array.isArray(latest.restartItems) ? latest.restartItems : [],
+          `${RESUME_PREFIX}当前 DSH Desktop 版本未提供自动重启接口，请手动重启；重启后会自动续跑。\nThis DSH Desktop build has no restart bridge; restart manually and pending tasks will resume automatically.`,
+          'manual-restart',
+        );
+      },
+    });
     return { action: 'desktop-bridge', fingerprint };
   }
   const supervisor = process.env.DSH_PLANBOX_SUPERVISOR === '1';
@@ -3769,6 +3779,7 @@ export function apply(ctx) {
             // 用户继续对话：刷新本轮的一次性重启额度，并记下这一回合有真人发言。
             if (isRealUserMessage(event)) {
               realTurns.add(sessionId);
+              store.invalidateScan();
               console.log(`[planbox-dyb] 收到真人发言（${sessionId || '?'}）`);
               if (store.scanHint) delete store.scanHint[sessionId];
               if (cancelCountdownForActivity(store)) {
@@ -3789,6 +3800,7 @@ export function apply(ctx) {
                   ...(store.scanHint ?? {}),
                   [sessionId]: { sessionId, text, at: Number(event.time) || Date.now() },
                 };
+                store.invalidateScan();
               }
             }
             return;
