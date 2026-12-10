@@ -3073,6 +3073,17 @@ export function registerRoutes(ctx, store, connection) {
               `bridge-ping visible=${body?.visible === true} hasBridge=${body?.hasBridge === true} desktop=${desktopHostDetected()}`,
             );
           }
+          const state = readAutoRun(store);
+          const capable = body?.hasBridge === true;
+          const visible = body?.visible === true;
+          if (state.bridgeCapable !== capable || state.bridgeVisible !== visible) {
+            writeAutoRun(store, {
+              ...state,
+              bridgeCapable: capable,
+              bridgeVisible: visible,
+              bridgeLastPingAt: now,
+            });
+          }
           return json(200, { ok: true });
         } catch (error) {
           return json(400, { ok: false, message: String(error?.message ?? error) });
