@@ -3,7 +3,15 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化：
 开发中的改动记在 `-dev` 下，两台设备以版本号判断对方装的是哪一份。
 
-## [0.9.0] — 未发布
+## [0.9.0] — 已发布（2026-12-10T09:01:06Z，registry.npmjs.org）
+
+### 发布记录（2026-12-10）
+
+- npm latest 更新为 `0.9.0`；
+- Windows Desktop 0.15.0：三连桥重启（countdown→desktopBridge→restartHarness→ack→重启→续跑）PASS；
+- Mac Desktop 0.2.3-alpha.3：桥链路 PASS；回环防护（evil Origin 403）PASS；
+- 旧版 0.2.2-rc.x：`hasBridge=false` 自动降级为「手动重启 + 重启后自动续跑」；
+- 角标 5 秒（turn/end 预扫描 + 5s 轮询）与 `active write handle` 实机观察仍待补。
 
 ### 修复延后提示自锁（2026-12-10）
 
