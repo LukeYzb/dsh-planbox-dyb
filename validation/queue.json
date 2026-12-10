@@ -37,7 +37,7 @@
         "受控放行一次到点重启：窗口恢复、旧窗口退役、续跑",
         "记录 bootId/PID/实例租约"
       ],
-      "status": "needs-human"
+      "status": "passed"
     },
     {
       "id": "mac-r3-web-isolated",
@@ -50,7 +50,7 @@
         "浏览器面板/设置/倒计时/重启/旧标签页",
         "记录 host/bootId/端口/数据目录"
       ],
-      "status": "needs-human"
+      "status": "passed"
     },
     {
       "id": "win-r3-tests",
@@ -279,6 +279,52 @@
       "depends_on": [],
       "status": "pending",
       "note": "发布后回填动作，不是 TRAE 宝开发任务：npm 未发 0.9.0 前 market/index.json 的 publishTimestamp 只能是预写值；发布后回填真实时间、3 个外链 200、PR 引用发布 commit。"
+    },
+    {
+      "id": "mac-r3-p1-lease-heartbeat",
+      "device": "mac",
+      "mode": "desktop",
+      "kind": "code",
+      "status": "pending",
+      "checklist": [
+        "租约加心跳/过期回收",
+        "旧实例关闭后新实例能接管",
+        "补回归测试"
+      ]
+    },
+    {
+      "id": "mac-r3-p1-stale-tab-cleanup",
+      "device": "mac",
+      "mode": "web",
+      "kind": "code",
+      "status": "pending",
+      "checklist": [
+        "移除 shouldCloseStaleTab 死策略或接入生产路径",
+        "同步测试与注释"
+      ]
+    },
+    {
+      "id": "mac-r3-p1-a11y-structure",
+      "device": "mac",
+      "mode": "desktop",
+      "kind": "code",
+      "status": "pending",
+      "checklist": [
+        "行容器不再嵌套按钮",
+        "详情按钮 aria-expanded",
+        "面板焦点回收"
+      ]
+    },
+    {
+      "id": "win-r3-remove-validation-runner",
+      "device": "win",
+      "mode": "desktop",
+      "kind": "manual",
+      "status": "pending",
+      "checklist": [
+        "删除计划任务 DSH PlanBox Validation Runner",
+        "结束 run-win-loop/watchdog 残留进程"
+      ]
     }
   ],
   "statusNote": "任务状态以 validation/results/<device>.json 为准；本文件的 status 仅作历史批注。"

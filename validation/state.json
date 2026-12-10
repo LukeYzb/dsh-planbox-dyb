@@ -35,5 +35,13 @@
     "自动重启延后自锁修复：真实扫描→倒计时→空闲→wake→重启→resumed=1"
   ],
   "headCommit": "1c6e0a1",
-  "updatedAt": "2026-12-09T16:25:00+08:00"
+  "updatedAt": "2026-12-09T16:25:00+08:00",
+  "p1": [
+    "mac: 租约心跳回收",
+    "mac: shouldCloseStaleTab 死策略",
+    "mac: 行容器/焦点结构性 a11y",
+    "win: 删除 Validation Runner 计划任务与残留进程",
+    "host: localhost Origin 白名单（DSH 宿主层）",
+    "release: 市场兼容性徽标/外链真机验证"
+  ]
 }
