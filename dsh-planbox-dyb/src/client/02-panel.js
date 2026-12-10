@@ -351,11 +351,7 @@
 							: auto?.autoResume === true && Number(auto?.restartAt ?? 0) > 0
 								// 倒计时已经由宿主投递为对话消息；面板不再重复一条横幅。
 								? null
-							: auto?.pendingRestart === true
-							? h("div", { className: "dpb-banner" }, t("autoRestarting"))
-							: auto?.restartBlocked === true && auto?.autoResume === true && lastAuto === null
-								? h("div", { className: "dpb-banner" }, t("autoRestartBlocked"))
-								: lastAuto !== null
+							: lastAuto !== null
 									? h(
 											"div",
 											{ className: "dpb-banner " + (lastAutoBad ? "bad" : "ok") },
@@ -460,7 +456,13 @@
 						: h(
 								"div",
 								{ className: "dpb-foot" },
-								h("span", { className: "dpb-summary" }, t("selected", { n: items.length })),
+								h(
+									"span",
+									{ className: "dpb-summary" },
+									auto?.pendingRestart === true || Number(auto?.restartAt ?? 0) > 0
+										? t("autoRestarting")
+										: t("selected", { n: items.length }),
+								),
 								h(
 									"div",
 									{ className: "dpb-foot-actions" },

@@ -4163,6 +4163,20 @@ test('desktopHostDetected follows the Desktop marker', () => {
   }
 });
 
+test('desktopHostDetected recognizes dsh-desktop-host argv', () => {
+  const before = process.argv;
+  try {
+    process.argv = [
+      'F:\\Program Files\\DSH Desktop\\DeepSeek Harness.exe',
+      '--expose-internals',
+      'F:\\Program Files\\DSH Desktop\\resources\\app.asar\\dsh\\node_modules\\@deepseek-ai\\dsh-desktop-host\\lib\\index.js',
+    ];
+    assert.equal(desktopHostDetected(), true, 'argv 带 dsh-desktop-host = Desktop');
+  } finally {
+    process.argv = before;
+  }
+});
+
 test('desktopHostDetected recognizes Desktop install signals', () => {
   const before = {
     install: process.env.DSH_INSTALL_DIR,
