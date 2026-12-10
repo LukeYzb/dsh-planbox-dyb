@@ -37,3 +37,21 @@
 - 代码与单测：**PASS**
 - 实机链路：**PENDING**（需重启加载 5a57e89 后完成）
 - 任务状态：保持 needs-human，不标记 done。
+
+## 补充：实机桥链路（重启加载 5a57e89 后）
+
+- 旧 boot：`7890:1796885364522`（pid 7890）
+- 新 boot：`8029:1796885547319`（pid 8029）
+- 日志：
+  - 06:51:10 `tick {"action":"countdown","restartAt":1796885529074,"seconds":60}`
+  - 06:52:26 `wake-window start`
+  - 06:52:29 新 boot `ready (apply generation 1)`
+- `auto-run.status=done`、`resumed=1`、`failed=0`
+- `autoRestarts=[{"fingerprint":"1-1xcu1o6","via":"desktop"}]`
+- 结论：Desktop ≥0.2.3-alpha.3 的 倒计时→写桥→ack→重启→续跑 **PASS**。
+
+## 仍待验证
+
+- active write handle 实机 `status=retry`；
+- 角标 15 秒实机；
+- 0.2.2-rc.x `hasBridge=false` 降级（本机 N/A）。
