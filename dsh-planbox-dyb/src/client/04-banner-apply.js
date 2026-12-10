@@ -97,13 +97,12 @@
 			}, []);
 
 			// 宿主要求重启（desktopBridge 已写入）时，由页面把桥调起来——面板关着也生效。
-			const bridgeFired = React.useRef(false);
 			React.useEffect(() => {
 				if (auto?.bridgeReady !== true || auto?.desktop !== true) return undefined;
-				if (bridgeFired.current) return undefined;
+				if (bridgeFiredGlobal) return undefined;
 				const restart = desktopRestartBridge();
 				if (restart === null) return undefined;
-				bridgeFired.current = true;
+				bridgeFiredGlobal = true;
 				const bridgeAt = Number(auto?.bridgeAt ?? 0) || 0;
 				try {
 					restart();
@@ -116,7 +115,7 @@
 						}).catch(() => {});
 					}
 				} catch {
-					bridgeFired.current = false;
+					bridgeFiredGlobal = false;
 				}
 				return undefined;
 			}, [auto?.bridgeReady, auto?.desktop, auto?.bridgeAt]);

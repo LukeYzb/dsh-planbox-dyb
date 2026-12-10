@@ -1,4 +1,6 @@
 // 片段：03-actions（由 scripts/build-client.mjs 拼接为 client.js，勿直接改产物）
+		// 桥只允许触发一次：侧栏入口与 overlay sentinel 可能同时挂载。
+		let bridgeFiredGlobal = false;
 		function AutoResumeAction(props) {
 			const t = React.useMemo(() => translator(props.t), [props.t]);
 			const [open, setOpen] = React.useState(panelState.open);
@@ -132,6 +134,7 @@
 			const load = React.useCallback(
 				async (refresh) => {
 					if (muted.current || busyRef.current) return;
+					pingBridge();
 					const seq = loadSeq.current + 1;
 					loadSeq.current = seq;
 					setLoading(true);
@@ -146,6 +149,7 @@
 							supervisor: data.supervisor === true,
 							desktop: data.desktop === true,
 							bridgeReady: data.bridgeReady === true,
+							bridgeAt: Number(data.bridgeAt) || 0,
 							pendingRestart: data.pendingRestart === true,
 							restartBlocked: data.restartBlocked === true,
 							conflictPlugins: Array.isArray(data.conflictPlugins) ? data.conflictPlugins : [],
@@ -203,6 +207,29 @@
 					document.removeEventListener("visibilitychange", onVisible);
 				};
 			}, [load, open]);
+
+			// 侧栏入口常驻，接住 Desktop 重启桥不再依赖 shell.overlay 是否挂载。
+			React.useEffect(() => {
+				if (auto?.bridgeReady !== true || auto?.desktop !== true) return undefined;
+				if (bridgeFiredGlobal) return undefined;
+				const restart = desktopRestartBridge();
+				if (restart === null) return undefined;
+				bridgeFiredGlobal = true;
+				const bridgeAt = Number(auto?.bridgeAt ?? 0) || 0;
+				try {
+					restart();
+					if (bridgeAt > 0) {
+						void request(`${API}/bridge-ack`, {
+							method: "POST",
+							headers: { "content-type": "application/json" },
+							body: JSON.stringify({ bridgeAt }),
+						}).catch(() => {});
+					}
+				} catch {
+					bridgeFiredGlobal = false;
+				}
+				return undefined;
+			}, [auto?.bridgeReady, auto?.desktop, auto?.bridgeAt]);
 
 			React.useEffect(() => {
 				if (pinnedId !== null && !items.some((item) => item.id === pinnedId)) {
