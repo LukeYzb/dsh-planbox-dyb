@@ -8,7 +8,7 @@
     "mac r4：c13f383 复验（桥探测/回环 PASS；active-write 实机与角标 5s 待验证；0.2.2 降级 N/A）",
     "B2 真实 install_bundle 热重载待隔离宿主实测",
     "Windows 最新 HEAD 端到端仍待完成",
-    "发布门 B6：awesome-dsh-plugin 旧条目描述更新与 PR 未完成",
+    "发布门 B6：awesome-dsh-plugin PR #22216 已提交，待合并",
     "B5 公开历史 PII 仍待最终 filter-repo/fresh clone",
     "专家团对 F1-F4/发布清单复评"
   ],

@@ -70,7 +70,7 @@
       ],
       "depends_on": [],
       "status": "needs-human",
-      "note": "c13f383：bridge-ping hasBridge=true PASS；evil Origin 403 PASS；dsh-app 被宿主外层先拦（插件层已放行）；active-write 实机与角标 5s 仍待验证；0.2.2-rc.x N/A"
+      "note": "c13f383：bridge-ping hasBridge=true PASS；evil Origin 403 PASS；dsh-app 被宿主外层先拦（插件层已放行）；active-write 实机与角标 5s 仍待验证；0.2.2-rc.x N/A；发布门 B6 = awesome PR #22216 待合并"
     },
     {
       "id": "win-r3-tests",
