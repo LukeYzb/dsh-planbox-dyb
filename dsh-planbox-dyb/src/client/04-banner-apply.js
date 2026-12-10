@@ -8,6 +8,21 @@
 			}
 		}
 
+		let lastBridgePingAt = 0;
+		function pingBridge() {
+			const now = Date.now();
+			if (now - lastBridgePingAt < 15_000) return;
+			lastBridgePingAt = now;
+			void request(`${API}/bridge-ping`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({
+					visible: document.visibilityState === "visible",
+					hasBridge: typeof globalThis?.dshDesktop?.restartHarness === "function",
+				}),
+			}).catch(() => {});
+		}
+
 		function RestartBanner(props) {
 			const t = typeof props?.t === "function" ? props.t : fallbackT();
 			const [auto, setAuto] = React.useState(null);
@@ -39,6 +54,7 @@
 					pickup = null;
 				};
 				const load = async () => {
+					pingBridge();
 					try {
 						const data = await request(`${API}/state`);
 						if (!alive) return;

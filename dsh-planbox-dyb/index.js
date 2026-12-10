@@ -2796,6 +2796,7 @@ function json(status, payload) {
  * @param {object} connection - connection 服务。
  * @returns {() => void} 释放函数。
  */
+let bridgePingLoggedAt = 0;
 export function registerRoutes(ctx, store, connection) {
   const disposers = [];
 
@@ -3049,6 +3050,30 @@ export function registerRoutes(ctx, store, connection) {
             restartBlocked: false,
           });
           return json(200, { ok: true, action: 'bridge-ack', bridgeAt });
+        } catch (error) {
+          return json(400, { ok: false, message: String(error?.message ?? error) });
+        }
+      },
+    }),
+  );
+
+  disposers.push(
+    connection.fetch.register({
+      path: '/api/planbox/bridge-ping',
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        try {
+          const body = await request.json().catch(() => ({}));
+          const now = Date.now();
+          if (now - (bridgePingLoggedAt ?? 0) > 30_000) {
+            bridgePingLoggedAt = now;
+            plog(
+              store,
+              `bridge-ping visible=${body?.visible === true} hasBridge=${body?.hasBridge === true} desktop=${desktopHostDetected()}`,
+            );
+          }
+          return json(200, { ok: true });
         } catch (error) {
           return json(400, { ok: false, message: String(error?.message ?? error) });
         }
