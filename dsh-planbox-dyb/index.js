@@ -2840,6 +2840,7 @@ function json(status, payload) {
  * @returns {() => void} 释放函数。
  */
 let bridgePingLoggedAt = 0;
+let routeProbeLoggedAt = 0;
 
 /** 写操作只接受回环来源：浏览器页面带 loopback Origin/Host，宿主内部调用两者为空。 */
 function loopbackGuard(request) {
@@ -2996,6 +2997,10 @@ export function registerRoutes(ctx, store, connection) {
       requestBody: 'buffered',
       fetch: async (request) => {
         try {
+          if (Date.now() - (routeProbeLoggedAt ?? 0) > 10_000) {
+            routeProbeLoggedAt = Date.now();
+            plog(store, 'probe GET /pending');
+          }
           const refreshing = new URL(request.url).searchParams.get('refresh') === '1';
           const pending = await collectPending(ctx, store, { refresh: refreshing });
           const auto = readAutoRun(store);
@@ -3059,6 +3064,10 @@ export function registerRoutes(ctx, store, connection) {
       requestBody: 'buffered',
       fetch: async () => {
         try {
+          if (Date.now() - (routeProbeLoggedAt ?? 0) > 10_000) {
+            routeProbeLoggedAt = Date.now();
+            plog(store, 'probe GET /state');
+          }
           const auto = readAutoRun(store);
           const config = store.config();
           return json(200, {
