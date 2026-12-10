@@ -343,13 +343,13 @@ test('the header shows an auto-restart switch', () => {
   assert.equal(source.includes('dpb-help-btn'), false, '问号说明已移除');
 });
 
-test('tail add shows a done state and the countdown banner is aria-quiet', () => {
+test('tail add shows a done state and countdown is message-only', () => {
   const source = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8');
   assert.match(source, /setState\("done"\)/, '加入成功要有 done 态');
   assert.match(source, /state === "done"[\s\S]{0,40}?t\("added"\)/, 'done 态要显示「已加入」');
-  assert.doesNotMatch(source, /role: "alert", "aria-live": "assertive"/, '倒计时每秒更新不能走 assertive');
-  assert.match(source, /"aria-hidden": "true"/, '倒计时文字要对读屏隐藏');
-  assert.match(source, /autoRestartBannerLabel/, '另给一段不变的读屏说明');
+  assert.doesNotMatch(source, /className: "dpb-topbanner"/, '倒计时不再渲染全屏横幅');
+  assert.doesNotMatch(source, /autoRestartBannerLabel/, '倒计时文案只由宿主消息投递');
+  assert.match(source, /倒计时由宿主作为会话消息投递/, '保留消息投递说明');
 });
 
 test('stale tabs are only closed on the web client, never in Desktop', () => {

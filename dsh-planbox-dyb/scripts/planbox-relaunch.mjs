@@ -80,10 +80,30 @@ async function main() {
     process.exit(2);
   }
 
+  const waitMs = Math.max(1_000, Number(process.env.PLANBOX_RELAUNCH_WAIT_MS) || 15_000);
   log(`等待旧进程 ${pid} 退出`);
-  if (!(await waitGone(pid, 60_000))) {
-    log('旧进程 60s 内未退出，放弃');
-    process.exit(3);
+  if (!(await waitGone(pid, waitMs))) {
+    // 旧宿主可能卡在退出确认/渲染进程里。不能直接放弃，否则用户看到的是
+    // “计划任务已触发但 DSH 没重启”；也不能在旧进程还活着时拉起新宿主，
+    // 否则会出现双宿主/双租约。先终止旧进程，确认退出后再拉起。
+    log(`旧进程 ${pid} 在 ${waitMs}ms 内未退出，发送终止信号`);
+    try {
+      process.kill(pid, 'SIGTERM');
+    } catch (error) {
+      log(`终止旧进程失败：${error?.message ?? error}`);
+    }
+    if (!(await waitGone(pid, 10_000))) {
+      try {
+        process.kill(pid, 'SIGKILL');
+      } catch (error) {
+        log(`强制终止旧进程失败：${error?.message ?? error}`);
+      }
+      if (!(await waitGone(pid, 5_000))) {
+        log('旧进程强制终止后仍未退出，放弃启动新宿主');
+        process.exit(3);
+      }
+    }
+    log(`旧进程 ${pid} 已退出，继续启动新宿主`);
   }
 
   const [node, entry, ...rest] = argv;
