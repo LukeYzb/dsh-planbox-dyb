@@ -12,7 +12,7 @@
 ## 循环
 
 1. 协调者更新 `queue.json` 与 `state.json`，推送到 `main`；
-2. 设备运行 `validate-device.mjs --device <id> --loop --push`；
+2. 设备按需运行 `validate-device.mjs --device <id> --no-push`（单次执行，不轮询）；
 3. 设备每轮先 `git pull --rebase --autostash`，只执行自己未完成的 pending 任务；
 4. 结果写入 `results/<device>.json` 并提交推送；
 5. 协调者读到两边结果，判定阻断是否关闭；关闭则 `state.json.stop=true`，否则写下一轮。
@@ -41,53 +41,19 @@ node validation/scripts/validate-device.mjs --device mac --loop --push
 Windows：
 
 ```powershell
-node validation\scripts\validate-device.mjs --device win --loop --push
+node validation\scripts\validate-device.mjs --device win --no-push
 ```
 
-单次运行去掉 `--loop`；只跑不推送加 `--no-push`。
+需要提交结果时加 `--push`；不再使用 `--loop`。
 
-## 无人值守轮询（设备自驱动）
+## 无人值守轮询（2026-12-10 已停用）
 
-目标：设备不需要人盯仓库，mac 完成/新队列出现后，win 自动继续，反之亦然。
-
-### 设备侧常驻 runner
-
-- Windows：`validation\scripts\run-win-loop.cmd`（等价于 `validate-device.mjs --device win --loop --push`）
-- macOS：`bash validation/scripts/run-mac-loop.sh`（等价于 `validate-device.mjs --device mac --loop --push`）
-- runner 每 45 秒 pull 一次，自动执行本设备 automated 任务并推送；manual 任务标记 needs-human。
-- **注意**：DSH 重启会带走 runner 子进程。若 `validation/.lock-<device>` 指向已死进程，清掉锁并重启 runner。
-
-### Agent 侧定时自检
-
-设备上的 Agent 应创建每 10 分钟的定时任务（同一会话）执行：
-
-1. `git fetch`，比较 `origin/main` 与本地 HEAD；
-2. 检查 `validation/state.json` 与 `validation/queue.json`：是否有本设备 pending、mac 是否完成本轮、`stop` 是否置位；
-3. 有变化就拉取并继续（自动任务交给 runner；需判断/写证据/改码的工作由 Agent 执行并推送）；
-4. 无变化只回一句“无变化”，不要重复分析。
-
-### 停止
-
-- 协调者把 `state.json.stop` 置为 `true` 后，runner 退出；Agent 定时任务也应删除；
-- 发布前仍需人工确认阻断项全部关闭。
-
-### mac 侧同等实现
-
-- mac 协调者用同样的定时任务模板（10 分钟）自检仓库；
-- mac 完成一轮后更新 `state.json` / `queue.json` 并推送，win 的定时任务与 runner 会自动接手。
-
-### Windows：计划任务托管 runner（已安装）
-
-- 脚本：`validation/scripts/win-runner-watchdog.ps1`（runner 不在时清残留锁并拉起）
-- 计划任务：`DSH PlanBox Validation Runner`，每 10 分钟运行一次（交互式用户上下文）
-- 验证：杀掉 runner 后手动运行脚本，锁被重建、runner 自动恢复
-- 登记命令：
-
-```
-schtasks /Create /TN "DSH PlanBox Validation Runner" /TR "powershell.exe -NoProfile -ExecutionPolicy Bypass -File <repo>\validation\scripts\win-runner-watchdog.ps1" /SC MINUTE /MO 3 /F
-```
-
-- mac 可用 launchd 或等价方式托管 `run-mac-loop.sh`，逻辑相同。
+- 双设备自动轮询已取消：不再保留 45 秒 runner、10 分钟 Agent 自检，也不再托管计划任务；
+- 验证改为按需单次执行：`node validation/scripts/validate-device.mjs --device <win|mac> --no-push`（需要提交结果时加 `--push`）；
+- 已删除 `run-win-loop.cmd`、`run-mac-loop.sh`、`win-runner-watchdog.ps1` 与 `validation/prompts/win-loop.md`；
+- Windows 上若仍看到 `DSH PlanBox Validation Runner` 计划任务，用管理员权限执行：
+  `schtasks /delete /TN "DSH PlanBox Validation Runner" /F`；
+- macOS 侧请同时移除 launchd/cron 里对应的 loop 任务。
 
 ## 重启通知约定（2026-12-08）
 

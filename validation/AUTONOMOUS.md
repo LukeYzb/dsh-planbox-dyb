@@ -1,5 +1,7 @@
 # 双设备自动轮询与交接
 
+> 2026-12-10 起**停用自动轮询**：不再创建 10 分钟定时任务，也不再跑 45 秒 runner；本文档只保留交接约定。
+
 目标：两边都不需要用户重复提醒；各自轮询仓库，发现对方完成或出现新证据就继续。
 
 ## 规则
@@ -11,17 +13,13 @@
 5. **停止条件**：`state.stop=true`，或 `state.blockers` 为空且两边结果指向同一 commit。
 6. **倒计时/重启**只能在空闲回合执行；活动回合内只记录，不强行重启。
 
-## 每 10 分钟轮询（DSH 定时任务）
+## 轮询（2026-12-10 已停用）
 
-macOS（已配置本会话）：
-
-```text
-[双设备验证轮询]
-git pull --rebase --autostash
-读取 state/queue/results；有对方新结果就继续本机任务；无变化则 no-op。
-```
-
-Windows：在 Windows 的 DSH 会话里创建同样的 10 分钟定时任务，prompt 模板见 `validation/prompts/win-loop.md`。
+- 不再创建 10 分钟定时任务、不再托管 45 秒 runner；
+- 验证改为按需单次执行，见 `protocol.md`「无人值守轮询（2026-12-10 已停用）」；
+- Windows 上若仍看到 `DSH PlanBox Validation Runner` 计划任务，管理员权限执行
+  `schtasks /delete /TN "DSH PlanBox Validation Runner" /F`；
+- macOS 侧请移除 launchd/cron 里对应的 loop 任务。
 
 ## 快速检查
 
