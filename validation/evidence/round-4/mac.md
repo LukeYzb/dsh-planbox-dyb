@@ -1,0 +1,39 @@
+# mac round-4 复验 5a57e89（2026-12-10）
+
+- 仓库：main @ e8f65fc（代码 5a57e89）
+- 设备：mac Desktop DSH 0.2.3-alpha.3
+
+## 已完成
+
+1. `npm test`：296 项通过（宿主 214 = 213 通过 + 1 跳过、客户端 43、生命周期 37 + 2）
+2. `npm run ci`：通过
+3. `node --check index.js`：通过
+4. 回环防护：
+   - `POST /api/planbox/config`，`Origin: http://evil.example` → **403**
+   - 同请求 `Origin: http://127.0.0.1:<port>` → **401**（鉴权在插件之前，符合预期）
+5. 取消语义（单测覆盖，全过）：
+   - `session activity cancels the countdown immediately`
+   - `deadline cancels the restart when the user keeps talking`
+   - `negative phrase earlier in the tail does not cancel a later explicit trigger`
+   - `a matching scan candidate survives a non-cancelling follow-up`
+6. 瞬时锁/重试（单测覆盖，全过）：
+   - `a transient unreadable read keeps the armed countdown`
+   - `renameWithRetry retries transient locks and surfaces real errors`
+   - `a boot with no sessions stays retryable for the same bootId`
+7. Desktop 桥能力静态确认：
+   - DSH Desktop app.asar 含 `restartHarness` 10 处；
+   - 当前宿主版本 ≥0.2.3-alpha.3，具备桥接口。
+   - 注意：当前运行进程仍加载 9259f9f，**尚未加载 5a57e89**。
+
+## 未完成 / 待条件
+
+- Desktop ≥0.2.3-alpha.3 的实时链路（倒计时→写桥→ack→重启→续跑）：需要重启加载 5a57e89 后用真实触发消息验证；
+- 0.2.2-rc.x 的 hasBridge=false 降级：当前 mac 宿主不是该版本，N/A（需 Win/旧版宿主验证）；
+- active write handle 实机重试：仅单测覆盖，未在忙会话上实测 `status=retry`；
+- 角标 15 秒更新：代码已含 panel-closed refresh（45acfae/2dfcf17），未完成实机登记观察（AX 未找到“加入计划任务”按钮，无法注入真实任务）。
+
+## 结论
+
+- 代码与单测：**PASS**
+- 实机链路：**PENDING**（需重启加载 5a57e89 后完成）
+- 任务状态：保持 needs-human，不标记 done。
