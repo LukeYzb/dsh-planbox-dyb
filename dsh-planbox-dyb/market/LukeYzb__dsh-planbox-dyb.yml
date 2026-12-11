@@ -10,9 +10,9 @@ description:
 # 图标与截图（示意图/模拟数据）；公开仓库推送后启用
 icon: https://raw.githubusercontent.com/LukeYzb/dsh-planbox-dyb/main/dsh-planbox-dyb/assets/icon-180.png
 screenshots:
-  - https://raw.githubusercontent.com/LukeYzb/dsh-planbox-dyb/main/dsh-planbox-dyb/assets/screenshots/01-overview.zh.png
-  - https://raw.githubusercontent.com/LukeYzb/dsh-planbox-dyb/main/dsh-planbox-dyb/assets/screenshots/02-fee-confirm.zh.png
-  - https://raw.githubusercontent.com/LukeYzb/dsh-planbox-dyb/main/dsh-planbox-dyb/assets/screenshots/03-restart-status.zh.png
-  - https://raw.githubusercontent.com/LukeYzb/dsh-planbox-dyb/main/dsh-planbox-dyb/assets/screenshots/04-work-info.zh.png
-  - https://raw.githubusercontent.com/LukeYzb/dsh-planbox-dyb/main/dsh-planbox-dyb/assets/screenshots/05-settings.zh.png
-  - https://raw.githubusercontent.com/LukeYzb/dsh-planbox-dyb/main/dsh-planbox-dyb/assets/screenshots/06-failure.zh.png
+  - https://raw.githubusercontent.com/LukeYzb/dsh-planbox-dyb/main/dsh-planbox-dyb/assets/screenshots/10-normal.zh.png
+  - https://raw.githubusercontent.com/LukeYzb/dsh-planbox-dyb/main/dsh-planbox-dyb/assets/screenshots/11-success.zh.png
+  - https://raw.githubusercontent.com/LukeYzb/dsh-planbox-dyb/main/dsh-planbox-dyb/assets/screenshots/12-failure.zh.png
+  - https://raw.githubusercontent.com/LukeYzb/dsh-planbox-dyb/main/dsh-planbox-dyb/assets/screenshots/10-normal.en.png
+  - https://raw.githubusercontent.com/LukeYzb/dsh-planbox-dyb/main/dsh-planbox-dyb/assets/screenshots/11-success.en.png
+  - https://raw.githubusercontent.com/LukeYzb/dsh-planbox-dyb/main/dsh-planbox-dyb/assets/screenshots/12-failure.en.png

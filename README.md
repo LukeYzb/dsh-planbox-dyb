@@ -6,7 +6,7 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 
 **状态：`0.9.0` 是 npm latest（2026-12-10 发布）。** 插件目录为 `dsh-planbox-dyb/`；最终从 `main` 打包发布。
 
-**平台**：宿主 Windows 桌面端；客户端为 DSH Web（Windows 桌面端 / Mac 浏览器）。macOS 宿主未做当前版本验证；Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。**Desktop 自动重启需 DSH Desktop ≥ 0.2.3-alpha.3（`restartHarness`）；0.2.2-rc.x 降级为“手动重启 + 重启后自动续跑”。**
+**平台**：宿主 Windows 桌面端（DSH Desktop 0.15.0 三连自动重启通过）；客户端为 DSH Web（Windows 桌面端 / Mac 浏览器，Mac 网页端已确认）。macOS 宿主已在 DSH Desktop 0.2.3-alpha.3 验证自动重启桥链路（`c13f383`）；Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。**Desktop 自动重启需 DSH Desktop ≥ 0.2.3-alpha.3（`restartHarness`）；0.2.2-rc.x 降级为“手动重启 + 重启后自动续跑”。**
 
 ## 它做什么 / 不做什么
 
@@ -27,7 +27,7 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 - **三类任务**：手动登记、关键词「发现」（纳入词命中、排除词不命中）、异常中断；普通聊天不会误判。
 - **撤回忽略**：单条/全部忽略都进入 100 步持久化撤回栈，底部「撤回」恢复上一步。
 
-![PlanBox 面板总览](dsh-planbox-dyb/assets/screenshots/01-overview.zh.png)
+![PlanBox 面板总览](dsh-planbox-dyb/assets/screenshots/10-normal.zh.png)
 
 *0.9.0 界面示意（模拟数据）。*
 
@@ -37,13 +37,13 @@ DSH 插件：把“重启前没做完的活”变成可审核的计划任务。�
 2. **打开面板**：重启 DSH 后，打开侧栏底部的「计划任务」；面板按会话分组，手动、发现、中断任务按回合从旧到新排列，最近点开过的会话优先。
 3. **查看详情**：点行内「详情」在当前行展开完整说明、下一步、涉及文件与验证命令；行内显示「第 N 轮」锚点与相对时间，详情底部只显示精确时间。点整行仍然跳转会话；会话不存在不跳转，回合不存在时回退到最新回合，并在任务标签右侧显示红色「缺失」。
 
-![PlanBox 详情示意](dsh-planbox-dyb/assets/screenshots/04-work-info.zh.png)
+![PlanBox 自动重启完成](dsh-planbox-dyb/assets/screenshots/11-success.zh.png)
 
 *0.9.0 界面示意（模拟数据）。*
 
 4. **使用建议**：点「建议」自动生成续跑建议并填入输入框，不发送；输入框已有内容时先确认是否追加。拿不到输入框接口时（当前 DSH 桌面端即如此）退化为复制到剪贴板，并给出「已复制」提示。
 
-![PlanBox 自动继续确认](dsh-planbox-dyb/assets/screenshots/02-fee-confirm.zh.png)
+![PlanBox 续跑失败兜底](dsh-planbox-dyb/assets/screenshots/12-failure.zh.png)
 
 *0.9.0 界面示意（模拟数据）。*
 
@@ -115,7 +115,7 @@ https://github.com/LukeYzb/dsh-planbox-dyb.git
 
 **Status:** `0.8.7` is published; `0.9.0` is the release candidate on `main` (not published).
 
-**Platform:** host on Windows desktop; client is DSH Web (Windows desktop / Mac browser). macOS hosts are not verified for this version. Linux and iOS/iPadOS are not claimed as verified platforms.
+**Platform:** host on Windows desktop (DSH Desktop 0.15.0, three consecutive auto-restarts passed); client is DSH Web (Windows desktop / Mac browser, Mac browser confirmed). macOS hosts were verified on DSH Desktop 0.2.3-alpha.3 with the restart bridge chain (`c13f383`). Linux and iOS/iPadOS are not claimed as verified platforms.
 
 ### What it does / does not do
 
@@ -125,15 +125,15 @@ https://github.com/LukeYzb/dsh-planbox-dyb.git
 
 **Resume interrupted** sends one "continue" message per interrupted item and deletes the record after delivery. It does not track completion; that is the main difference from auto-resume plugins.
 
-![Plan tasks overview](dsh-planbox-dyb/assets/screenshots/01-overview.en.png)
+![Plan tasks overview](dsh-planbox-dyb/assets/screenshots/10-normal.en.png)
 
 *0.9.0 interface illustration (synthetic data).*
 
-![Task details](dsh-planbox-dyb/assets/screenshots/04-work-info.en.png)
+![Auto-restart completed](dsh-planbox-dyb/assets/screenshots/11-success.en.png)
 
 *0.9.0 interface illustration (synthetic data).*
 
-![Keyword settings](dsh-planbox-dyb/assets/screenshots/05-settings.en.png)
+![Resume failure fallback](dsh-planbox-dyb/assets/screenshots/12-failure.en.png)
 
 *0.9.0 interface illustration (synthetic data).*
 
