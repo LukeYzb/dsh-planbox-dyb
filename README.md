@@ -2,7 +2,7 @@
 
 中文 | [English](#english)
 
-DSH 插件：把“重启前没做完的活”变成可审核的计划任务。扫描会话最后一轮命中触发词 + 异常中断检测，用户在侧栏面板里查看详情、恢复或忽略。
+别让“要重启才生效”的步骤被忘在旧会话里。PlanBox 把重启/中断任务按会话 + 回合收进计划任务，重启后在侧栏面板审核、继续或忽略；扫描会话最后一轮命中触发词 + 异常中断检测。
 
 **状态：`0.9.0` 是 npm latest（2026-12-10 发布）。** 插件目录为 `dsh-planbox-dyb/`；最终从 `main` 打包发布。
 
@@ -111,9 +111,9 @@ https://github.com/LukeYzb/dsh-planbox-dyb.git
 
 ## English
 
-**PlanBox** is a DSH plugin that turns unfinished work from before a restart into reviewable plan tasks. It combines keyword/assistant-tail scanning and interrupted-turn detection; you review the details, fill a continuation suggestion, resume, or dismiss from the sidebar.
+Don't let restart-required steps sit forgotten in an old session. **PlanBox** turns unfinished work from before a restart into reviewable plan tasks pinned to their session turn. It combines keyword/assistant-tail scanning and interrupted-turn detection; after the restart you review the details, fill a continuation suggestion, resume, or dismiss from the sidebar.
 
-**Status:** `0.8.7` is published; `0.9.0` is the release candidate on `main` (not published).
+**Status:** `0.9.0` is published as npm latest (2026-12-10); GitHub Release `v0.9.0` is public.
 
 **Platform:** host on Windows desktop (DSH Desktop 0.15.0, three consecutive auto-restarts passed); client is DSH Web (Windows desktop / Mac browser, Mac browser confirmed). macOS hosts were verified on DSH Desktop 0.2.3-alpha.3 with the restart bridge chain (`c13f383`). Linux and iOS/iPadOS are not claimed as verified platforms.
 
