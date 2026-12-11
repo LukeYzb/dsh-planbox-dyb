@@ -46,3 +46,9 @@ done
 - `pure.html`：`?view=overview|detail|confirm|success|failure|settings`
 - `pure/*.png`：1600×900 画布内的纯面板截图，无标题/品牌语/角标
 - 生成命令把 `slides.html?slide=` 换成 `pure.html?view=`，输出到 `pure/`
+
+## 六张纯面板（三种状态 × 中英）
+
+- `pure6.html`：`?view=normal|success|failure&lang=zh|en`
+- `pure6/*.png`：2400×1350，居中面板，含顶部、横幅（可选）、底部按钮
+- 三种状态：无横幅 / 自动重启完成 / 自动重启失败
