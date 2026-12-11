@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=1600, initial-scale=1" />
+<title>PlanBox market slides v2</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#17191e; --panel2:#1d2026; --line:rgba(255,255,255,.10);
+    --text:#f2f4f8; --muted:#9aa2ae; --dim:#6f7783; --blue:#4c7dff; --blue2:#6f95ff;
+    --green:#35c98a; --red:#ff6b72; --amber:#e7b45c;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text)}
+  body{width:1600px;height:900px;overflow:hidden}
+  .slide{display:none;width:1600px;height:900px;position:relative;overflow:hidden;
+    background:
+      radial-gradient(900px 520px at 82% 8%, rgba(76,125,255,.20), transparent 60%),
+      radial-gradient(700px 520px at 10% 100%, rgba(53,201,138,.10), transparent 60%),
+      linear-gradient(135deg,#0f1115 0%,#11151c 55%,#0d1015 100%);
+    padding:64px 78px;
+  }
+  .slide.active{display:block}
+  .grain{position:absolute;inset:0;opacity:.25;pointer-events:none;
+    background-image:radial-gradient(rgba(255,255,255,.06) 1px, transparent 1px);
+    background-size:18px 18px;mask-image:linear-gradient(90deg,transparent,#000 35%,#000 70%,transparent)}
+  .brand{display:flex;align-items:center;gap:12px;font-size:15px;letter-spacing:.2px}
+  .mark{width:30px;height:30px;border-radius:9px;background:linear-gradient(145deg,#2e5bff,#72a0ff);
+    display:grid;place-items:center;color:#fff;font-size:16px;box-shadow:0 6px 18px rgba(46,91,255,.35)}
+  .brand b{font-size:17px}.brand span{color:var(--dim)}
+  .badge{margin-left:auto;font-size:12px;color:var(--muted);border:1px solid var(--line);
+    border-radius:999px;padding:6px 12px;background:rgba(255,255,255,.03)}
+  .hero{display:grid;grid-template-columns:1.02fr .98fr;gap:54px;margin-top:52px;align-items:center}
+  .eyebrow{font-size:13px;letter-spacing:.16em;color:var(--blue2);text-transform:uppercase;margin-bottom:16px}
+  h1{font-size:64px;line-height:1.08;letter-spacing:-2.4px;margin:0;font-weight:750}
+  h1 em{font-style:normal;color:var(--blue2)}
+  .sub{font-size:19px;line-height:1.65;color:var(--muted);margin:22px 0 0;max-width:700px}
+  .steps{display:flex;gap:10px;margin-top:34px;flex-wrap:wrap}
+  .step{font-size:13px;color:#cfd8ea;border:1px solid rgba(76,125,255,.28);background:rgba(76,125,255,.08);
+    padding:9px 13px;border-radius:999px;display:flex;align-items:center;gap:8px}
+  .step i{width:18px;height:18px;border-radius:50%;background:var(--blue);color:#fff;font-style:normal;
+    display:grid;place-items:center;font-size:11px;font-weight:700}
+  .panel{width:100%;max-width:610px;background:linear-gradient(180deg,#1b1e24,#15181d);
+    border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.45);
+    transform:rotate(.3deg)}
+  .phead{display:flex;align-items:center;gap:9px;padding:14px 16px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.015)}
+  .picon{width:18px;height:18px;border-radius:50%;border:1.5px solid #b7bfcc}
+  .ptitle{font-weight:650;font-size:15px}.pcount{color:var(--dim);font-size:12px}
+  .phead .sp{flex:1}
+  .toggle{width:38px;height:22px;border-radius:999px;background:var(--blue);position:relative}
+  .toggle:after{content:"";position:absolute;top:3px;left:19px;width:16px;height:16px;border-radius:50%;background:#fff}
+  .gear{color:var(--dim);font-size:15px}
+  .pbody{padding:6px 16px 14px}
+  .section{font-size:11.5px;color:var(--dim);margin:11px 0 3px}
+  .task{padding:11px 0;border-bottom:1px solid rgba(255,255,255,.07)}
+  .task:last-child{border-bottom:0}
+  .tag{font-size:10.5px;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.08);color:#c3cad6}
+  .tag.scan{background:rgba(76,125,255,.14);color:#9fb8ff}
+  .tag.int{background:rgba(255,107,114,.14);color:#ff9da2}
+  .tag.manual{background:rgba(255,255,255,.06);color:#aab2be}
+  .tline{display:flex;align-items:center;gap:8px}
+  .tt{font-size:14.5px;font-weight:600}
+  .sn{font-size:12.5px;line-height:1.55;color:#aab2be;margin-top:5px}
+  .meta{font-size:11px;color:var(--dim);margin-top:5px}
+  .acts{display:flex;gap:5px;margin-top:7px}
+  .acts span{font-size:11px;color:#aab2be;padding:4px 8px;border-radius:6px;background:rgba(255,255,255,.03)}
+  .acts .primary{background:rgba(76,125,255,.18);color:#bcd0ff}
+  .callout{position:absolute;display:flex;align-items:center;gap:8px;font-size:12px;color:#d9e4ff}
+  .dot{width:26px;height:26px;border-radius:50%;background:var(--blue);display:grid;place-items:center;
+    color:#fff;font-size:12px;font-weight:700;box-shadow:0 0 0 6px rgba(76,125,255,.14)}
+  .big{font-size:52px;line-height:1.12;letter-spacing:-1.8px;margin:0;font-weight:750}
+  .lead{font-size:17px;color:var(--muted);line-height:1.65;margin:18px 0 0;max-width:620px}
+  .head2{max-width:700px}
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:34px;max-width:760px}
+  .card{background:rgba(255,255,255,.035);border:1px solid var(--line);border-radius:14px;padding:18px 16px}
+  .card b{display:block;font-size:15px;margin-bottom:7px}
+  .card p{margin:0;color:var(--muted);font-size:12.5px;line-height:1.6}
+  .k{width:28px;height:28px;border-radius:8px;background:rgba(76,125,255,.16);color:#a9c0ff;
+    display:grid;place-items:center;font-size:14px;margin-bottom:12px}
+  .split{display:grid;grid-template-columns:1.02fr .98fr;gap:50px;margin-top:46px;align-items:start}
+  .detail{background:rgba(255,255,255,.035);border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:14px}
+  .detail .dtitle{font-size:13px;font-weight:650;margin-bottom:9px;color:#dfe6f2}
+  .detail p{margin:0 0 9px;color:#aeb7c4;font-size:12.5px;line-height:1.7}
+  .detail .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:#9aa8bc}
+  .flow{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:30px}
+  .node{position:relative;background:rgba(255,255,255,.035);border:1px solid var(--line);border-radius:14px;padding:15px 14px;min-height:112px}
+  .node b{font-size:12.5px;color:#dfe7f5}.node p{font-size:11.5px;line-height:1.55;color:var(--muted);margin:8px 0 0}
+  .node .num{font-size:10px;color:var(--blue2);letter-spacing:.12em;margin-bottom:8px}
+  .node:after{content:"";position:absolute;top:50%;right:-7px;width:12px;height:1px;background:rgba(76,125,255,.5)}
+  .node:last-child:after{display:none}
+  .chat{margin-top:24px;display:grid;gap:10px}
+  .msg{max-width:560px;padding:11px 13px;border-radius:12px 12px 12px 4px;background:rgba(76,125,255,.12);
+    border:1px solid rgba(76,125,255,.20);font-size:12.5px;line-height:1.6;color:#d8e3fb}
+  .msg small{display:block;color:#8fa5d8;font-size:10.5px;margin-top:5px}
+  .msg.auto{background:rgba(255,255,255,.035);border-color:var(--line);color:#c7d0dd}
+  .final{display:grid;grid-template-columns:.9fr 1.1fr;gap:54px;margin-top:50px;align-items:center}
+  .warn{background:rgba(255,107,114,.10);border:1px solid rgba(255,107,114,.25);border-radius:12px;
+    padding:14px 15px;color:#ffd0d2;font-size:12.5px;line-height:1.65;display:flex;gap:10px}
+  .warn b{display:block;font-size:13px;margin-bottom:4px;color:#fff}
+  .warn .x{margin-left:auto;color:#ffb3b7;font-size:12px}
+  .okb{background:rgba(53,201,138,.10);border:1px solid rgba(53,201,138,.25);border-radius:12px;padding:14px 15px;color:#d8f7ea;font-size:12.5px;line-height:1.65;display:flex;gap:10px}
+  .okb b{display:block;font-size:13px;margin-bottom:4px;color:#fff}
+  .okb .x{margin-left:auto;color:#9fe6c8;font-size:12px}
+  .mini{background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:14px}
+  .mini .row{display:flex;align-items:center;justify-content:space-between;font-size:12.5px;color:#c4ccd8;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+  .mini .row:last-child{border-bottom:0}.mini .ok{color:var(--green);font-size:11px}
+  .foot{position:absolute;left:78px;right:78px;bottom:34px;display:flex;justify-content:space-between;align-items:center;
+    color:var(--dim);font-size:11.5px;border-top:1px solid rgba(255,255,255,.07);padding-top:13px}
+  .foot b{color:#b8c3d6;font-weight:600}
+  .stamp{position:absolute;right:78px;top:70px;font-size:11px;color:#8b95a5;border:1px dashed rgba(255,255,255,.18);
+    border-radius:6px;padding:4px 8px;transform:rotate(-2deg)}
+  .accent{color:var(--green)} .blue{color:var(--blue2)}
+</style>
+</head>
+<body>
+
+<!-- 1 hero -->
+<section class="slide" data-slide="1">
+  <div class="grain"></div>
+  <div class="brand"><span class="mark">✓</span><b>PlanBox</b><span>计划任务收件箱</span><span class="badge">示意图 · mock data</span></div>
+  <div class="hero">
+    <div>
+      <div class="eyebrow">Before restart · after restart</div>
+      <h1>重启之后，<br><em>接着做。</em></h1>
+      <p class="sub">DSH 重启前，把未完成的工作收进计划任务；重启后审核、<span style="white-space:nowrap">继续或忽略</span>。<br>不再靠记忆，也不丢上下文。</p>
+      <div class="steps">
+        <span class="step"><i>1</i>重启前登记</span>
+        <span class="step"><i>2</i>重启后审核</span>
+        <span class="step"><i>3</i>继续 / 忽略</span>
+      </div>
+    </div>
+    <div>
+      <div class="panel">
+        <div class="phead"><span class="picon"></span><span class="ptitle">计划任务</span><span class="pcount">3</span><span class="sp"></span><span class="toggle"></span><span class="gear">⚙</span><span class="gear">✕</span></div>
+        <div class="pbody">
+          <div class="section">支付重构</div>
+          <div class="task">
+            <div class="tline"><span class="tag scan">发现</span><span class="tt">补齐退款回调幂等</span></div>
+            <div class="sn">先把幂等键补上，再跑一遍对账；上次失败在重试环节。</div>
+            <div class="meta">3 分钟前 · 第 12 轮 · #348</div>
+            <div class="acts"><span class="primary">建议</span><span>详情</span><span>忽略</span></div>
+          </div>
+          <div class="task">
+            <div class="tline"><span class="tag int">中断</span><span class="tt">登录失败重试策略</span></div>
+            <div class="sn">异常中断：tool timeout，重试策略还没落盘。</div>
+            <div class="meta">1 小时前 · 第 7 轮 · #204</div>
+            <div class="acts"><span class="primary">继续</span><span>详情</span><span>忽略</span></div>
+          </div>
+          <div class="task">
+            <div class="tline"><span class="tag manual">手动</span><span class="tt">迁移接口文档到新目录</span></div>
+            <div class="sn">把 docs/api 下的旧文档迁到 docs/http，并补索引。</div>
+            <div class="meta">18 分钟前 · 第 9 轮 · #271</div>
+            <div class="acts"><span class="primary">建议</span><span>详情</span><span>忽略</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span><b>PlanBox</b> · 重启不丢任务</span><span>开源 · MIT · DSH 插件</span></div>
+</section>
+
+<!-- 2 auto capture -->
+<section class="slide" data-slide="2">
+  <div class="grain"></div>
+  <div class="brand"><span class="mark">✓</span><b>PlanBox</b><span>自动发现</span><span class="badge">示意图 · mock data</span></div>
+  <div class="split">
+    <div>
+      <div class="eyebrow">No manual bookkeeping</div>
+      <h1 class="big">不用自己记，<br><em>DSH 自动发现。</em></h1>
+      <p class="lead">扫描会话里的重启意图和异常中断，自动生成“发现 / 中断”任务；手动任务仍由你登记。</p>
+      <div class="cards">
+        <div class="card"><div class="k">⌕</div><b>发现</b><p>识别“重启后继续”等真实意图，不靠定时轮询。</p></div>
+        <div class="card"><div class="k">!</div><b>中断</b><p>回合异常结束时自动收录，保留锚点与上下文。</p></div>
+        <div class="card"><div class="k">＋</div><b>手动</b><p>面板或回复下“加入计划任务”，随时补录。</p></div>
+      </div>
+    </div>
+    <div>
+      <div class="panel">
+        <div class="phead"><span class="picon"></span><span class="ptitle">计划任务</span><span class="pcount">4</span><span class="sp"></span><span class="toggle"></span><span class="gear">⚙</span></div>
+        <div class="pbody">
+          <div class="section">当前会话</div>
+          <div class="task">
+            <div class="tline"><span class="tag scan">发现</span><span class="tt">重启后验证导出逻辑</span></div>
+            <div class="sn">等待重启后验证：空行过滤是否导致表头错位。</div>
+            <div class="meta">刚刚 · 第 5 轮 · #156</div>
+            <div class="acts"><span class="primary">继续</span><span>详情</span><span>忽略</span></div>
+          </div>
+          <div class="task">
+            <div class="tline"><span class="tag int">中断</span><span class="tt">登录失败重试策略</span></div>
+            <div class="sn">异常中断：tool timeout：重试策略还没落盘。</div>
+            <div class="meta">1 小时前 · 第 7 轮 · #204</div>
+            <div class="acts"><span class="primary">继续</span><span>详情</span><span>忽略</span></div>
+          </div>
+          <div class="task">
+            <div class="tline"><span class="tag manual">手动</span><span class="tt">清理旧配置字段</span></div>
+            <div class="sn">把 config 里已废弃的三个字段删掉，并补迁移说明。</div>
+            <div class="meta">昨天 · 第 3 轮 · #98</div>
+            <div class="acts"><span class="primary">建议</span><span>详情</span><span>忽略</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span><b>扫描</b> · 只认真实意图，不打扰正常对话</span><span>PlanBox · 0.9</span></div>
+</section>
+
+<!-- 3 review -->
+<section class="slide" data-slide="3">
+  <div class="grain"></div>
+  <div class="brand"><span class="mark">✓</span><b>PlanBox</b><span>审核与恢复</span><span class="badge">示意图 · mock data</span></div>
+  <div class="split">
+    <div>
+      <div class="eyebrow">Human in the loop</div>
+      <h1 class="big">继续什么，<br><em>由你决定。</em></h1>
+      <p class="lead">展开详情，查看下一步、涉及文件和验证命令；先“建议”补全输入，再决定继续还是忽略。</p>
+      <div class="detail">
+        <div class="dtitle">详情 · 补齐退款回调幂等</div>
+        <p>先把退款回调的幂等键补上，再跑一遍对账；上次失败在重试环节。</p>
+        <p class="mono">1. 补幂等键<br>2. 重跑对账</p>
+        <p class="mono">涉及文件：server/refund.ts<br>验证：npm test</p>
+        <p class="mono" style="color:#ff9da2">上次失败：node broken.mjs</p>
+      </div>
+    </div>
+    <div>
+      <div class="panel">
+        <div class="phead"><span class="picon"></span><span class="ptitle">计划任务</span><span class="pcount">3</span><span class="sp"></span><span class="toggle"></span><span class="gear">⚙</span></div>
+        <div class="pbody">
+          <div class="task">
+            <div class="tline"><span class="tag scan">发现</span><span class="tt">补齐退款回调幂等</span></div>
+            <div class="sn">先把幂等键补上，再跑一遍对账；上次失败在重试环节。</div>
+            <div class="meta">3 分钟前 · 第 12 轮 · #348</div>
+            <div class="acts"><span class="primary">建议</span><span>详情</span><span>忽略</span></div>
+            <div class="detail" style="margin-top:10px;font-size:11.5px">下一步：补幂等键 → 重跑对账<br>涉及：server/refund.ts<br>验证：npm test</div>
+          </div>
+          <div class="task"><div class="tline"><span class="tag int">中断</span><span class="tt">登录失败重试策略</span></div><div class="sn">异常中断：tool timeout。</div><div class="meta">1 小时前 · 第 7 轮 · #204</div><div class="acts"><span class="primary">继续</span><span>详情</span><span>忽略</span></div></div>
+          <div class="task"><div class="tline"><span class="tag manual">手动</span><span class="tt">迁移接口文档</span></div><div class="sn">把 docs/api 迁到 docs/http，并补索引。</div><div class="meta">18 分钟前 · 第 9 轮</div><div class="acts"><span class="primary">建议</span><span>详情</span><span>忽略</span></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span><b>审核</b> · 不自动执行未确认的任务</span><span>PlanBox · 0.9</span></div>
+</section>
+
+<!-- 4 auto restart -->
+<section class="slide" data-slide="4">
+  <div class="grain"></div>
+  <div class="brand"><span class="mark">✓</span><b>PlanBox</b><span>自动继续</span><span class="badge">示意图 · mock data</span></div>
+  <div class="head2" style="margin-top:38px">
+    <div class="eyebrow">Idle → restart → resume</div>
+    <h1 class="big">空闲才重启，<br><em>重启后继续。</em></h1>
+    <p class="lead" style="max-width:760px">默认关闭。开启后，空闲达到阈值才倒计时；到点唤醒、重启，并把待续任务送回会话。</p>
+  </div>
+  <div class="flow">
+    <div class="node"><div class="num">01</div><b>倒计时</b><p>会话里出现消息，随时可撤销。</p></div>
+    <div class="node"><div class="num">02</div><b>唤醒</b><p>恢复最小化窗口，等空闲。</p></div>
+    <div class="node"><div class="num">03</div><b>重启</b><p>只在一个实例里执行，保留预算。</p></div>
+    <div class="node"><div class="num">04</div><b>续跑</b><p>重启后接上未完成的任务。</p></div>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:26px">
+    <div class="chat">
+      <div class="msg">[PlanBox] 将在 1 分钟后自动重启 DSH（1 条待续任务）；回复任意消息可撤销。<small>倒计时消息 · 可取消</small></div>
+      <div class="msg auto">[PlanBox] DSH 已重启。请接着处理此前标注“等重启后继续”的任务。<small>重启后 · 自动续跑</small></div>
+    </div>
+    <div class="panel">
+      <div class="phead"><span class="picon"></span><span class="ptitle">计划任务</span><span class="pcount">1</span><span class="sp"></span><span class="toggle"></span><span class="gear">⚙</span></div>
+      <div class="pbody">
+        <div class="okb" style="margin:10px 0 4px"><div><b>上次自动重启 · 已完成</b>续跑 1 条 · 09:57</div><span class="x">确认</span></div>
+        <div class="task"><div class="tline"><span class="tag scan">发现</span><span class="tt">重启后验证导出逻辑</span></div><div class="sn">已续跑，等待你的下一步。</div><div class="meta">刚刚 · 第 5 轮</div><div class="acts"><span class="primary">详情</span><span>忽略</span></div></div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span><b>安全</b> · 默认关闭 · 空闲才触发 · 可撤销</span><span>PlanBox · 0.9</span></div>
+</section>
+
+<!-- 5 failure -->
+<section class="slide" data-slide="5">
+  <div class="grain"></div>
+  <div class="brand"><span class="mark">✓</span><b>PlanBox</b><span>失败兜底</span><span class="badge">示意图 · mock data</span></div>
+  <div class="final">
+    <div>
+      <div class="eyebrow">Fail safe</div>
+      <h1 class="big">失败也不丢，<br><em>可以人工兜底。</em></h1>
+      <p class="lead">续跑失败会保留任务并给出原因；确认后不再自动重试，避免反复唤醒和费用。</p>
+      <div class="detail">
+        <div class="dtitle">恢复策略</div>
+        <p>· 失败任务保留在列表，不静默消失<br>· 明确提示“需要手动处理”<br>· 确认后才停止自动重试</p>
+      </div>
+    </div>
+    <div>
+      <div class="panel">
+        <div class="phead"><span class="picon"></span><span class="ptitle">计划任务</span><span class="pcount">2</span><span class="sp"></span><span class="toggle"></span><span class="gear">⚙</span></div>
+        <div class="pbody">
+          <div class="warn" style="margin:10px 0 2px"><div><b>上次自动重启 · 异常</b>1 条续跑失败：投递超时</div><span class="x">确认</span></div>
+          <div class="warn" style="margin:8px 0 4px"><div><b>自动续跑失败</b>请手动处理，确认后不再自动重试。</div><span class="x">确认</span></div>
+          <div class="task"><div class="tline"><span class="tag scan">发现</span><span class="tt">重启后验证导出逻辑</span></div><div class="sn">投递超时，任务仍保留。</div><div class="meta">2 分钟前 · 第 5 轮</div><div class="acts"><span class="primary">继续</span><span>详情</span><span>忽略</span></div></div>
+          <div class="mini">
+            <div class="row"><span>自动继续</span><span class="ok">开启</span></div>
+            <div class="row"><span>空闲阈值</span><span>1 分钟</span></div>
+            <div class="row"><span>费用提示</span><span class="ok">已确认</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span><b>兜底</b> · 失败可见 · 人工可控 · 不重复扣费</span><span>PlanBox · 0.9</span></div>
+</section>
+
+<script>
+  const n = Number(new URLSearchParams(location.search).get('slide') || '1');
+  document.querySelectorAll('[data-slide]').forEach((el) => {
+    el.classList.toggle('active', Number(el.dataset.slide) === n);
+  });
+</script>
+</body>
+</html>
