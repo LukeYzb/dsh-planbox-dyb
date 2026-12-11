@@ -143,6 +143,19 @@ function assistantEvent(text, time = Date.now()) {
   };
 }
 
+/** 带指定 seq 的用户消息，用于粘性发现的多次扫描场景。 */
+function seqUserEvent(text, seq, time = 0) {
+  return {
+    type: 'event',
+    event: {
+      type: 'user/message',
+      seq,
+      ...(time > 0 ? { time } : {}),
+      data: { source: { kind: 'user' }, content: [{ type: 'text', text }] },
+    },
+  };
+}
+
 function turnEndEvent(kind, extra = {}, time = Date.now()) {
   return {
     type: 'event',
@@ -722,6 +735,91 @@ test('short phrase 重启验证 triggers discovery', async () => {
   const scanned = await scanCandidates(ctx, store, { refresh: true, now: 10_000 });
   assert.equal(scanned.items.length, 1, '「重启验证」应命中默认触发词');
   assert.equal(scanned.items[0].source, 'scan');
+});
+
+test('a discovered restart requirement survives continued conversation across a restart', async () => {
+  const sessions = [
+    { sessionId: 'st1', updatedAt: 10_000, blank: false, running: false, projections: { values: { title: '粘性任务' } } },
+  ];
+  const events = { st1: [seqUserEvent('这个要等重启后继续。', 5, 1_000)] };
+  const { ctx } = fakeHost({ sessions, events });
+  const store = tempStore();
+  const first = await scanCandidates(ctx, store, { refresh: true, now: 10_000 });
+  assert.equal(first.items.length, 1);
+  assert.equal(first.items[0].source, 'scan');
+  assert.equal(first.items[0].userSeq, 5);
+
+  // 用户继续说话（不触发扫描），模拟重启后用新 store 重新读盘。
+  events.st1 = [seqUserEvent('这个要等重启后继续。', 5, 1_000), seqUserEvent('先做点别的', 6, 3_000)];
+  sessions[0].updatedAt = 20_000;
+  const store2 = createStore({ dataDir: store.dataDir });
+  const second = await scanCandidates(ctx, store2, { refresh: true, now: 20_000 });
+  assert.equal(second.items.length, 1, '对话继续不应让已发现的重启任务消失');
+  assert.equal(second.items[0].source, 'scan');
+  assert.equal(second.items[0].userSeq, 5);
+});
+
+test('a newer restart requirement replaces the older sticky one', async () => {
+  const sessions = [
+    { sessionId: 'st2', updatedAt: 10_000, blank: false, running: false, projections: { values: { title: '粘性任务' } } },
+  ];
+  const events = { st2: [seqUserEvent('第一版要求：重启后继续对账。', 5, 1_000)] };
+  const { ctx } = fakeHost({ sessions, events });
+  const store = tempStore();
+  const first = await scanCandidates(ctx, store, { refresh: true, now: 10_000 });
+  assert.equal(first.items[0].userSeq, 5);
+
+  events.st2 = [
+    seqUserEvent('第一版要求：重启后继续对账。', 5, 1_000),
+    seqUserEvent('新要求：重启后继续跑导出逻辑。', 8, 5_000),
+  ];
+  sessions[0].updatedAt = 30_000;
+  const second = await scanCandidates(ctx, store, { refresh: true, now: 30_000 });
+  assert.equal(second.items.length, 1);
+  assert.equal(second.items[0].userSeq, 8, '新要求应替换旧要求');
+  assert.match(second.items[0].snippet ?? '', /导出逻辑/);
+});
+
+test('a consumed sticky requirement stays hidden and a later trigger surfaces again', async () => {
+  const sessions = [
+    { sessionId: 'st3', updatedAt: 10_000, blank: false, running: false, projections: { values: { title: '粘性任务' } } },
+  ];
+  const events = { st3: [seqUserEvent('这个要等重启后继续。', 5, 1_000)] };
+  const { ctx } = fakeHost({ sessions, events });
+  const store = tempStore();
+  await scanCandidates(ctx, store, { refresh: true, now: 10_000 });
+  store.markScanPending('st3', 5);
+  const pendingScan = await scanCandidates(ctx, store, { refresh: true, now: 20_000 });
+  assert.equal(pendingScan.items.length, 0, '投递挂起中不再显示');
+  store.settleScanPending('st3', true);
+  const consumedScan = await scanCandidates(ctx, store, { refresh: true, now: 30_000 });
+  assert.equal(consumedScan.items.length, 0, '已消费的同一句消息不再产出');
+
+  events.st3 = [
+    seqUserEvent('这个要等重启后继续。', 5, 1_000),
+    seqUserEvent('又一个新的重启后继续要求。', 10, 9_000),
+  ];
+  sessions[0].updatedAt = 40_000;
+  const next = await scanCandidates(ctx, store, { refresh: true, now: 40_000 });
+  assert.equal(next.items.length, 1);
+  assert.equal(next.items[0].userSeq, 10, '新的重启要求应重新出现');
+});
+
+test('ignoring hides the sticky requirement and undo restores it', async () => {
+  const sessions = [
+    { sessionId: 'st4', updatedAt: 10_000, blank: false, running: false, projections: { values: { title: '粘性任务' } } },
+  ];
+  const events = { st4: [seqUserEvent('这个要等重启后继续。', 5, 1_000)] };
+  const { ctx } = fakeHost({ sessions, events });
+  const store = tempStore();
+  await scanCandidates(ctx, store, { refresh: true, now: 10_000 });
+  store.dismiss('st4', Date.now());
+  const hidden = await scanCandidates(ctx, store, { refresh: true, now: 20_000 });
+  assert.equal(hidden.items.length, 0, '忽略后不再显示');
+  store.undismiss('st4');
+  const restored = await scanCandidates(ctx, store, { refresh: true, now: 30_000 });
+  assert.equal(restored.items.length, 1, '撤回忽略后恢复显示');
+  assert.equal(restored.items[0].userSeq, 5);
 });
 
 test('assistant tail hint survives a trailing turn/end', async () => {

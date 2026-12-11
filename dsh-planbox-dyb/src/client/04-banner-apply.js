@@ -98,24 +98,25 @@
 
 			// 宿主要求重启（desktopBridge 已写入）时，由页面把桥调起来——面板关着也生效。
 			React.useEffect(() => {
-				if (auto?.bridgeReady !== true || auto?.desktop !== true) return undefined;
-				if (bridgeFired()) return undefined;
+				if (auto?.bridgeReady !== true || auto?.desktop !== true) {
+					clearBridgeHandled();
+					return undefined;
+				}
+				const bridgeAt = Number(auto?.bridgeAt ?? 0) || 0;
+				if (bridgeAt <= 0 || bridgeAlreadyHandled(bridgeAt)) return undefined;
 				const restart = desktopRestartBridge();
 				if (restart === null) return undefined;
-				markBridgeFired();
-				const bridgeAt = Number(auto?.bridgeAt ?? 0) || 0;
+				markBridgeHandled(bridgeAt);
 				try {
 					restart();
 					// 立即回写 ack：宿主据此取消看门狗，不再把“页面定时器被节流”误判成失败。
-					if (bridgeAt > 0) {
-						void request(`${API}/bridge-ack`, {
-							method: "POST",
-							headers: { "content-type": "application/json" },
-							body: JSON.stringify({ bridgeAt }),
-						}).catch(() => {});
-					}
+					void request(`${API}/bridge-ack`, {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify({ bridgeAt }),
+					}).catch(() => {});
 				} catch {
-					unmarkBridgeFired();
+					clearBridgeHandled();
 				}
 				return undefined;
 			}, [auto?.bridgeReady, auto?.desktop, auto?.bridgeAt]);
@@ -291,6 +292,7 @@
 				isStaleBoot,
 				bootStartedAt,
 				resumeButtonLabel,
+				bridgeGate: { bridgeAlreadyHandled, markBridgeHandled, clearBridgeHandled },
 			},
 		};
 	},

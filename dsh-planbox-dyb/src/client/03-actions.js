@@ -1,15 +1,15 @@
 // 片段：03-actions（由 scripts/build-client.mjs 拼接为 client.js，勿直接改产物）
-		// 桥只允许触发一次：侧栏入口与 overlay sentinel 可能同时挂载。
-		// 用 globalThis 属性而不是顶层 let：client-modules 在同一 realm 重复求值会抛重复声明。
-		const BRIDGE_FIRED_KEY = "dsh-planbox-dyb:bridgeFired";
-		function bridgeFired() {
-			return globalThis[BRIDGE_FIRED_KEY] === true;
+		// 桥按 bridgeAt 去重：同一宿主重启请求只触发一次；bridgeAt 变化（新的重启请求）再触发。
+		// 不用布尔标志：一次失败不能把整页的重启能力永久锁死；宿主清桥（bridgeReady=false）时复位。
+		const BRIDGE_HANDLED_KEY = "dsh-planbox-dyb:bridgeHandledAt";
+		function bridgeAlreadyHandled(bridgeAt) {
+			return Number(globalThis[BRIDGE_HANDLED_KEY] ?? 0) === Number(bridgeAt) && Number(bridgeAt) > 0;
 		}
-		function markBridgeFired() {
-			globalThis[BRIDGE_FIRED_KEY] = true;
+		function markBridgeHandled(bridgeAt) {
+			globalThis[BRIDGE_HANDLED_KEY] = Number(bridgeAt) || 0;
 		}
-		function unmarkBridgeFired() {
-			globalThis[BRIDGE_FIRED_KEY] = false;
+		function clearBridgeHandled() {
+			globalThis[BRIDGE_HANDLED_KEY] = 0;
 		}
 		function AutoResumeAction(props) {
 			const t = React.useMemo(() => translator(props.t), [props.t]);
@@ -220,23 +220,24 @@
 
 			// 侧栏入口常驻，接住 Desktop 重启桥不再依赖 shell.overlay 是否挂载。
 			React.useEffect(() => {
-				if (auto?.bridgeReady !== true || auto?.desktop !== true) return undefined;
-				if (bridgeFired()) return undefined;
+				if (auto?.bridgeReady !== true || auto?.desktop !== true) {
+					clearBridgeHandled();
+					return undefined;
+				}
+				const bridgeAt = Number(auto?.bridgeAt ?? 0) || 0;
+				if (bridgeAt <= 0 || bridgeAlreadyHandled(bridgeAt)) return undefined;
 				const restart = desktopRestartBridge();
 				if (restart === null) return undefined;
-				markBridgeFired();
-				const bridgeAt = Number(auto?.bridgeAt ?? 0) || 0;
+				markBridgeHandled(bridgeAt);
 				try {
 					restart();
-					if (bridgeAt > 0) {
-						void request(`${API}/bridge-ack`, {
-							method: "POST",
-							headers: { "content-type": "application/json" },
-							body: JSON.stringify({ bridgeAt }),
-						}).catch(() => {});
-					}
+					void request(`${API}/bridge-ack`, {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify({ bridgeAt }),
+					}).catch(() => {});
 				} catch {
-					unmarkBridgeFired();
+					clearBridgeHandled();
 				}
 				return undefined;
 			}, [auto?.bridgeReady, auto?.desktop, auto?.bridgeAt]);

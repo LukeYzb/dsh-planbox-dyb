@@ -555,6 +555,8 @@ export async function scanCandidates(ctx, store, options = {}) {
   const epoch = store.scanEpoch ?? 0;
   const controller = withTimeout(options.signal, 20_000);
   const persisted = store.scanSessions();
+  const sticky = typeof store.scanSticky === 'function' ? store.scanSticky() : {};
+  const stickyUpdates = new Map();
   const nextSessions = { ...persisted };
   const liveSessionIds = new Set();
   const items = [];
@@ -595,7 +597,7 @@ export async function scanCandidates(ctx, store, options = {}) {
           cached.updatedAt === updatedAt &&
           now - cached.at <= SCAN_PERSIST_TTL_MS
         ) {
-          settled[index] = cached.item;
+          settled[index] = cached.item ?? sticky[summary.sessionId]?.item ?? null;
           continue;
         }
         try {
@@ -621,12 +623,27 @@ export async function scanCandidates(ctx, store, options = {}) {
               assistantSince: Number(options.assistantSince ?? bootStartedAt(PROCESS_BOOT_ID)),
             },
           );
-          // 用户刚发了一句后续（例如「没有重启，界面最小化了」）不应把已经命中的任务抹掉。
-          // 在短窗口内保留上一份候选，等显式忽略/续跑/超时再清。
-          const prior = cached?.item;
-          const keep =
-            item ??
-            (prior && !excluded && now - Number(prior.updatedAt ?? 0) <= 2 * 60_000 ? prior : null);
+          // 粘性发现：新的重启要求覆盖旧的；没有新要求时，对话继续不应让已发现的重启任务消失。
+          // 排除词只阻止“新触发”，不撤销已经存在的粘性要求。
+          let keep = item;
+          if (item !== null && item.source === 'scan') {
+            stickyUpdates.set(summary.sessionId, item);
+          } else if (item === null) {
+            const stickyItem = sticky[summary.sessionId]?.item;
+            if (stickyItem && stickyItem.source === 'scan') keep = stickyItem;
+          }
+          // 中断项仍沿用 2 分钟 prior 保底：异常窗口内的瞬时抖动不把中断项抹掉。
+          if (keep === null) {
+            const prior = cached?.item;
+            if (
+              prior &&
+              prior.source === 'abnormal' &&
+              !excluded &&
+              now - Number(prior.updatedAt ?? 0) <= 2 * 60_000
+            ) {
+              keep = prior;
+            }
+          }
           settled[index] = keep;
           if (updatedAt > 0) {
             nextSessions[summary.sessionId] = { updatedAt, at: now, item: keep ?? null };
@@ -689,6 +706,18 @@ export async function scanCandidates(ctx, store, options = {}) {
             )
           : nextSessions;
         store.saveScanSessions(pruned);
+        const mergedSticky = { ...sticky };
+        for (const [sessionId, item] of stickyUpdates) {
+          mergedSticky[sessionId] = { item, at: now };
+        }
+        const prunedSticky = listedOk
+          ? Object.fromEntries(
+              Object.entries(mergedSticky).filter(([sessionId]) => liveSessionIds.has(sessionId)),
+            )
+          : mergedSticky;
+        if (typeof store.saveScanSticky === 'function') {
+          store.saveScanSticky(prunedSticky);
+        }
       } catch {
         /* 缓存写入失败不影响本次结果 */
       }
@@ -2840,7 +2869,6 @@ function json(status, payload) {
  * @returns {() => void} 释放函数。
  */
 let bridgePingLoggedAt = 0;
-let routeProbeLoggedAt = 0;
 
 /** 写操作只接受回环来源：浏览器页面带 loopback Origin/Host，宿主内部调用两者为空。 */
 function loopbackGuard(request) {
@@ -3006,10 +3034,6 @@ export function registerRoutes(ctx, store, connection) {
       requestBody: 'buffered',
       fetch: async (request) => {
         try {
-          if (Date.now() - (routeProbeLoggedAt ?? 0) > 10_000) {
-            routeProbeLoggedAt = Date.now();
-            plog(store, 'probe GET /pending');
-          }
           const refreshing = new URL(request.url).searchParams.get('refresh') === '1';
           const pending = await collectPending(ctx, store, { refresh: refreshing });
           const auto = readAutoRun(store);
@@ -3073,10 +3097,6 @@ export function registerRoutes(ctx, store, connection) {
       requestBody: 'buffered',
       fetch: async () => {
         try {
-          if (Date.now() - (routeProbeLoggedAt ?? 0) > 10_000) {
-            routeProbeLoggedAt = Date.now();
-            plog(store, 'probe GET /state');
-          }
           const auto = readAutoRun(store);
           const config = store.config();
           return json(200, {
@@ -3136,12 +3156,7 @@ export function registerRoutes(ctx, store, connection) {
       methods: ['POST'],
       requestBody: 'buffered',
       fetch: async (request) => {
-        if (!loopbackGuard(request)) {
-          const headers = request?.headers;
-          const get = typeof headers?.get === 'function' ? (key) => headers.get(key) : null;
-          plog(store, `bridge-ping rejected origin=${get ? get('origin') : '?'} host=${get ? get('host') : '?'}`);
-          return json(403, { ok: false, message: '只允许本机回环来源 / loopback origin required' });
-        }
+        if (!loopbackGuard(request)) return json(403, { ok: false, message: '只允许本机回环来源 / loopback origin required' });
         try {
           const body = await request.json().catch(() => ({}));
           const now = Date.now();
@@ -4060,4 +4075,3 @@ export function apply(ctx) {
 }
 
 // HMR: 本目录已加入 hmr.root，保存后自动热重载。
-
