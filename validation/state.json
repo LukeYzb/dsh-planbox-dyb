@@ -7,7 +7,6 @@
   "blockers": [
     "B2 真实 install_bundle 热重载待隔离宿主实测",
     "Windows 最新 HEAD 端到端仍待完成",
-    "发布门 B6：awesome-dsh-plugin PR #22216 已合并（2026-12-10T16:27:46Z）",
     "B5 公开历史 PII 仍待最终 filter-repo/fresh clone",
     "专家团对 F1-F4/发布清单复评"
   ],
@@ -36,9 +35,10 @@
     "当前树 PII 清理；session transcript 移出仓库",
     "0.8.7→0.9.0 包级升级隔离验证",
     "macOS 重启已加载 b2606b6，286 项测试通过",
-    "自动重启延后自锁修复：真实扫描→倒计时→空闲→wake→重启→resumed=1"
+    "自动重启延后自锁修复：真实扫描→倒计时→空闲→wake→重启→resumed=1",
+    "B6 发布：npm 0.9.0 已发布，awesome-dsh-plugin PR #22216 已合并；dshmarket 目录重建/npm 页面 0.9.1/About 字段转为发布后同步项"
   ],
-  "headCommit": "1c6e0a1",
+  "headCommit": "7793f06",
   "updatedAt": "2026-12-10T14:40:00+08:00",
   "p1": [
     "mac: 租约心跳回收",
@@ -46,6 +46,9 @@
     "mac: 行容器/焦点结构性 a11y",
     "win: 删除 Validation Runner 计划任务与残留进程",
     "host: localhost Origin 白名单（DSH 宿主层）",
-    "release: 市场兼容性徽标/外链真机验证"
+    "release: 市场兼容性徽标/外链真机验证",
+    "release: dshmarket 目录仍列 0.8.7，等平台重建",
+    "release: npm 页面需 0.9.1 才能刷新",
+    "release: GitHub/CodeArts About 中英文案待人工粘贴"
   ]
 }

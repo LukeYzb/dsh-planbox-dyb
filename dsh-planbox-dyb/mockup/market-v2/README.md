@@ -29,11 +29,12 @@ for view in normal success failure; do
 done
 ```
 
-## 市场落地（未做）
+## 市场落地（已完成）
 
-这 6 张目前只在 `mockup/`，不随 npm 包发布。正式上线前仍需：
+这 6 张已复制到 `dsh-planbox-dyb/assets/screenshots/` 并更新 `screenshots.json`：
 
-1. 复制到 `assets/screenshots/`；
-2. 更新 `screenshots.json` 的 state / 尺寸 / 字节 / uiCommit；
-3. 在市场预览确认横版裁切；
-4. 随下个版本发布。
+- `10-normal.zh/en.png`
+- `11-success.zh/en.png`
+- `12-failure.zh/en.png`
+
+`market/LukeYzb__dsh-planbox-dyb.yml` 的截图引用已指向这些文件；`mockup/` 只保留生成源。

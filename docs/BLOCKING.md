@@ -1,7 +1,7 @@
 # 阻断 / 一般 / 建议问题清单（2026-12-10）
 
-> 基线：`main` @ `bd07bba`，发布候选 0.9.0；测试 **295 项**（宿主 213 = 212 通过 + 1 跳过、客户端 43、生命周期 37 + 2）。
-> 结论：**仍不能发布 npm + dshmarket。**
+> 基线：`main` @ `7793f06`；npm **0.9.0 已发布**，测试 **296 项**（宿主 214 = 212 通过 + 2 跳过、客户端 43、生命周期 37 + 2）。
+> 结论：**npm 0.9.0 已发布；市场目录重建与仓库 About 仍待同步，B2/Windows/B5/专家复评仍待关闭。**
 
 ## 一、发布阻断（P0）
 
@@ -11,10 +11,7 @@
 
 ### B-WIN. Windows 当前 HEAD 端到端
 Windows Desktop UI、独立 Web、B2、console 仍是 needs-human。
-**判据**：Windows 重新 clone 后按 HEAD 跑 295 项 + UI/Web 证据。
-
-### B6. 发布元数据
-npm 0.9.0 未发布；market 0.9.0 条目已临时移除，发布后回填真实 `publishTimestamp`；raw 外链/市场 PR 未完成。
+**判据**：Windows 重新 clone 后按 HEAD 跑 296 项 + UI/Web 证据。
 
 ### B-PII. 公开历史 PII
 当前树已清理，但旧提交历史仍含 PII；公开前必须 filter-repo/fresh clone，所有设备重新 clone。
@@ -52,6 +49,7 @@ F1–F4、scan 全文匹配、延后自锁、apply-profile、market 索引变更
 - `mac-r3-p1-a11y-structure`：行容器嵌套按钮/焦点回收；
 - `win-r3-remove-validation-runner`：Win 删除 Validation Runner 计划任务与残留进程；
 - host：`localhost` Origin 白名单不对称（DSH 宿主层，不是插件）；
+- release：dshmarket 目录仍列 0.8.7，等平台重建；npm 页面需 0.9.1 刷新；GitHub/CodeArts About 待人工粘贴。
 - release：市场兼容性徽标/外链真机验证。
 
 ## 五、建议

@@ -69,8 +69,8 @@
         "证据写入 validation/evidence/round-4/mac.md"
       ],
       "depends_on": [],
-      "status": "needs-human",
-      "note": "c13f383：bridge-ping hasBridge=true PASS；evil Origin 403 PASS；dsh-app 被宿主外层先拦（插件层已放行）；active-write 与角标 5s 用户确认通过（2026-12-11）；0.2.2-rc.x N/A；发布门 B6 = awesome PR #22216 已合并（2026-12-10）"
+      "status": "passed",
+      "note": "桥链路实机 PASS；回环 403 PASS；active-write/角标 5s 用户确认通过；0.2.2-rc.x N/A"
     },
     {
       "id": "win-r3-tests",
@@ -297,8 +297,8 @@
         "PR 引用发布 commit，market 条目与 release commit 对应"
       ],
       "depends_on": [],
-      "status": "pending",
-      "note": "发布后回填动作，不是 TRAE 宝开发任务：npm 未发 0.9.0 前 market/index.json 的 publishTimestamp 只能是预写值；发布后回填真实时间、3 个外链 200、PR 引用发布 commit。"
+      "status": "done",
+      "note": "npm 0.9.0 已发布；awesome-dsh-plugin PR #22216 已合并；目录重建/npm 页面刷新/About 字段转发布后同步"
     },
     {
       "id": "mac-r3-p1-lease-heartbeat",
