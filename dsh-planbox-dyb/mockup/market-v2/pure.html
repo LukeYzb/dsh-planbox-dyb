@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=1600, initial-scale=1" />
+<title>PlanBox pure screenshots</title>
+<style>
+  :root{--bg:#141416;--panel:#1e1e1f;--line:rgba(255,255,255,.12);--text:#e8eaed;--muted:#b6bac0;--dim:#8b8f95;--blue:#3964FE;--red:#ff9a9d;--green:#8fd18f}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",sans-serif}
+  body{width:1600px;height:900px;display:grid;place-items:center;overflow:hidden}
+  .panel{position:relative;width:820px;max-height:860px;background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.5);font-size:16px}
+  .head{display:flex;align-items:center;gap:10px;padding:16px 20px;border-bottom:1px solid rgba(255,255,255,.08)}
+  .head .icon{width:18px;height:18px;border-radius:50%;border:1.5px solid #9aa0a6}
+  .head .title{font-weight:650;font-size:17px}.head .count{color:var(--dim);font-size:13px}
+  .head .spacer{flex:1}
+  .switch{width:36px;height:20px;border-radius:999px;background:rgba(128,128,128,.35);position:relative}
+  .switch:after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#fff}
+  .switch.on{background:var(--blue)}.switch.on:after{transform:translateX(16px)}
+  .iconbtn{color:#9aa0a6;font-size:15px}
+  .body{padding:10px 20px 16px;max-height:760px;overflow:hidden}
+  .group{color:var(--dim);font-size:12.5px;margin:12px 0 4px}
+  .row{padding:12px 0;border-bottom:1px solid rgba(255,255,255,.07)}
+  .row:last-child{border-bottom:0}
+  .tag{font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(128,128,128,.18);color:#b6bac0}
+  .tag.int{color:#ff9a9d;background:rgba(255,90,90,.14)}
+  .tag.scan{color:#9fb8ff;background:rgba(76,125,255,.16)}
+  .rtitle{font-size:16px;font-weight:600;margin-left:8px}
+  .snippet{color:#aab2be;font-size:13.5px;line-height:1.6;margin-top:5px}
+  .meta{color:var(--dim);font-size:12px;margin-top:5px}
+  .actions{display:flex;gap:4px;margin-top:8px}
+  .actions span{font-size:12.5px;color:#aab2be;padding:5px 9px;border-radius:7px;background:rgba(255,255,255,.03)}
+  .actions .primary{color:#bcd0ff;background:rgba(76,125,255,.18)}
+  .detail{margin-top:10px;padding:12px 14px;border-radius:10px;background:rgba(255,255,255,.04);font-size:13px;line-height:1.75;color:#b6bac0;white-space:pre-wrap}
+  .banner{margin:12px 20px 0;padding:10px 12px;border-radius:9px;font-size:13px;display:flex;gap:8px;align-items:center}
+  .banner.good{background:rgba(80,200,120,.12);color:#c9d3ce}
+  .banner.bad{background:rgba(255,90,90,.14);color:#ffd0d2}
+  .banner .grow{flex:1}
+  .banner button{border:0;background:transparent;color:inherit;font:inherit;font-size:12px}
+  .overlay{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.45)}
+  .card{width:520px;padding:20px;border-radius:14px;background:#1e1e1f;border:1px solid var(--line);display:grid;gap:12px}
+  .card .ctitle{font-size:17px;font-weight:650}
+  .card .ctext{font-size:14px;line-height:1.7;color:#c0c5cc}
+  .card .cactions{display:flex;justify-content:flex-end;gap:10px;margin-top:4px}
+  .btn{height:34px;padding:0 16px;border-radius:8px;border:1px solid rgba(128,128,128,.4);background:transparent;color:inherit;font:inherit;font-size:13px}
+  .btn.primary{border:0;background:var(--blue);color:#fff;font-weight:600}
+  .settings{padding:16px 20px;display:grid;gap:14px}
+  .field{display:grid;gap:6px}.field label{font-size:14px;font-weight:600}
+  .field textarea{width:100%;height:190px;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.04);color:#e8eaed;font:12px/1.7 ui-monospace,Menlo,monospace;resize:none}
+  .hint{font-size:12px;color:var(--dim)}.sactions{display:flex;justify-content:flex-end;gap:10px;margin-top:6px}
+  .foot{display:flex;justify-content:space-between;padding:12px 20px;border-top:1px solid rgba(255,255,255,.08);color:var(--dim);font-size:12px}
+  .hidden{display:none!important}
+  .view{display:none}.view.active{display:block}
+</style>
+</head>
+<body>
+<section class="view" data-view="overview">
+  <div class="panel">
+    <div class="head"><span class="icon"></span><span class="title">计划任务</span><span class="count">4</span><span class="spacer"></span><span class="switch"></span><span class="iconbtn">⚙</span><span class="iconbtn">⟳</span><span class="iconbtn">✕</span></div>
+    <div class="body">
+      <div class="group">支付重构</div>
+      <div class="row"><span class="tag scan">发现</span><span class="rtitle">补齐退款回调幂等</span><div class="snippet">先把退款回调的幂等键补上，再跑一遍对账；上次失败在重试环节。</div><div class="meta">3 分钟前 · 第 12 轮 · #348</div><div class="actions"><span class="primary">建议</span><span>详情</span><span>忽略</span></div></div>
+      <div class="row"><span class="tag">手动</span><span class="rtitle">迁移接口文档到新目录</span><div class="snippet">把 docs/api 下的旧文档迁到 docs/http，并补一份索引。</div><div class="meta">18 分钟前 · 第 9 轮 · #271</div><div class="actions"><span class="primary">建议</span><span>详情</span><span>忽略</span></div></div>
+      <div class="row"><span class="tag int">中断</span><span class="rtitle">登录失败重试策略</span><div class="snippet">异常中断：tool timeout，重试策略还没落盘。</div><div class="meta">1 小时前 · 第 7 轮 · #204</div><div class="actions"><span class="primary">继续</span><span>详情</span><span>忽略</span></div></div>
+      <div class="row"><span class="tag scan">发现</span><span class="rtitle">导出 CSV 空行</span><div class="snippet">等待重启后验证：空行过滤是否导致表头错位。</div><div class="meta">2 小时前 · 第 5 轮 · #156</div><div class="actions"><span class="primary">继续</span><span>详情</span><span>忽略</span></div></div>
+    </div>
+    <div class="foot"><span>共 4 项</span><span>撤回忽略 · 全部忽略 · 中断恢复 (1)</span></div>
+  </div>
+</section>
+
+<section class="view" data-view="detail">
+  <div class="panel">
+    <div class="head"><span class="icon"></span><span class="title">计划任务</span><span class="count">5</span><span class="spacer"></span><span class="switch"></span><span class="iconbtn">⚙</span><span class="iconbtn">⟳</span><span class="iconbtn">✕</span></div>
+    <div class="body">
+      <div class="group">支付重构</div>
+      <div class="row"><span class="tag scan">发现</span><span class="rtitle">补齐退款回调幂等</span><div class="snippet">先把退款回调的幂等键补上，再跑一遍对账；上次失败在重试环节。</div><div class="meta">3 分钟前 · 第 12 轮 · #348</div><div class="actions"><span class="primary">建议</span><span>详情</span><span>忽略</span></div>
+        <div class="detail">先把退款回调的幂等键补上，再跑一遍对账；上次失败在重试环节。
+
+1. 补幂等键
+2. 重跑对账
+
+涉及文件：
+server/refund.ts
+验证：npm test
+上次失败：node broken.mjs
+
+12-05 01:42</div>
+      </div>
+      <div class="row"><span class="tag">手动</span><span class="rtitle">迁移接口文档到新目录</span><div class="snippet">把 docs/api 下的旧文档迁到 docs/http，并补一份索引。</div><div class="meta">18 分钟前 · 第 9 轮 · #271</div><div class="actions"><span class="primary">建议</span><span>详情</span><span>忽略</span></div></div>
+      <div class="row"><span class="tag int">中断</span><span class="rtitle">登录失败重试策略</span><div class="snippet">异常中断：tool timeout，重试策略还没落盘。</div><div class="meta">1 小时前 · 第 7 轮 · #204</div><div class="actions"><span class="primary">继续</span><span>详情</span><span>忽略</span></div></div>
+    </div>
+    <div class="foot"><span>共 5 项</span><span>撤回忽略 · 全部忽略 · 中断恢复 (1)</span></div>
+  </div>
+</section>
+
+<section class="view" data-view="confirm">
+  <div class="panel">
+    <div class="head"><span class="icon"></span><span class="title">计划任务</span><span class="count">5</span><span class="spacer"></span><span class="switch on"></span><span class="iconbtn">⚙</span><span class="iconbtn">⟳</span><span class="iconbtn">✕</span></div>
+    <div class="body">
+      <div class="group">支付重构</div>
+      <div class="row"><span class="tag scan">发现</span><span class="rtitle">补齐退款回调幂等</span><div class="snippet">先把退款回调的幂等键补上，再跑一遍对账；上次失败在重试环节。</div><div class="meta">3 分钟前 · 第 12 轮 · #348</div><div class="actions"><span class="primary">建议</span><span>详情</span><span>忽略</span></div></div>
+      <div class="row"><span class="tag">手动</span><span class="rtitle">迁移接口文档到新目录</span><div class="snippet">把 docs/api 下的旧文档迁到 docs/http，并补一份索引。</div><div class="meta">18 分钟前 · 第 9 轮 · #271</div><div class="actions"><span class="primary">建议</span><span>详情</span><span>忽略</span></div></div>
+      <div class="row"><span class="tag int">中断</span><span class="rtitle">登录失败重试策略</span><div class="snippet">异常中断：tool timeout，重试策略还没落盘。</div><div class="meta">1 小时前 · 第 7 轮 · #204</div><div class="actions"><span class="primary">继续</span><span>详情</span><span>忽略</span></div></div>
+    </div>
+    <div class="foot"><span>共 5 项</span><span>撤回忽略 · 全部忽略 · 中断恢复 (1)</span></div>
+    <div class="overlay"><div class="card"><div class="ctitle">开启自动继续？</div><div class="ctext">开启后会唤醒会话，可能产生模型调用和费用；DSH 空闲超过 1 分钟会自动重启并续跑。</div><div class="cactions"><button class="btn">取消</button><button class="btn primary">开启</button></div></div></div>
+  </div>
+</section>
+
+<section class="view" data-view="success">
+  <div class="panel">
+    <div class="head"><span class="icon"></span><span class="title">计划任务</span><span class="count">4</span><span class="spacer"></span><span class="switch on"></span><span class="iconbtn">⚙</span><span class="iconbtn">⟳</span><span class="iconbtn">✕</span></div>
+    <div class="banner good"><span class="grow">上次自动重启：12-05 02:02，已完成，续跑 2 条</span><button>确认</button></div>
+    <div class="body">
+      <div class="group">支付重构</div>
+      <div class="row"><span class="tag scan">发现</span><span class="rtitle">补齐退款回调幂等</span><div class="snippet">先把退款回调的幂等键补上，再跑一遍对账；上次失败在重试环节。</div><div class="meta">3 分钟前 · 第 12 轮 · #348</div><div class="actions"><span class="primary">建议</span><span>详情</span><span>忽略</span></div></div>
+      <div class="row"><span class="tag">手动</span><span class="rtitle">迁移接口文档到新目录</span><div class="snippet">把 docs/api 下的旧文档迁到 docs/http，并补一份索引。</div><div class="meta">18 分钟前 · 第 9 轮 · #271</div><div class="actions"><span class="primary">建议</span><span>详情</span><span>忽略</span></div></div>
+      <div class="row"><span class="tag int">中断</span><span class="rtitle">登录失败重试策略</span><div class="snippet">异常中断：tool timeout，重试策略还没落盘。</div><div class="meta">1 小时前 · 第 7 轮 · #204</div><div class="actions"><span class="primary">继续</span><span>详情</span><span>忽略</span></div></div>
+    </div>
+    <div class="foot"><span>共 4 项</span><span>撤回忽略 · 全部忽略 · 中断恢复 (1)</span></div>
+  </div>
+</section>
+
+<section class="view" data-view="failure">
+  <div class="panel">
+    <div class="head"><span class="icon"></span><span class="title">计划任务</span><span class="count">2</span><span class="spacer"></span><span class="switch on"></span><span class="iconbtn">⚙</span><span class="iconbtn">⟳</span><span class="iconbtn">✕</span></div>
+    <div class="banner bad"><span class="grow">上次自动重启：12-05 02:02，异常：1 条续跑失败</span><button>确认</button></div>
+    <div class="body">
+      <div class="row"><span class="tag scan">发现</span><span class="rtitle">重启后验证导出逻辑</span><div class="snippet">投递超时，任务仍保留。</div><div class="meta">2 分钟前 · 第 5 轮</div><div class="actions"><span class="primary">继续</span><span>详情</span><span>忽略</span></div></div>
+      <div class="row"><span class="tag int">中断</span><span class="rtitle">登录失败重试策略</span><div class="snippet">异常中断：tool timeout，重试策略还没落盘。</div><div class="meta">1 小时前 · 第 7 轮 · #204</div><div class="actions"><span class="primary">继续</span><span>详情</span><span>忽略</span></div></div>
+      <div class="banner bad" style="margin:12px 0 0"><span class="grow">自动续跑失败：投递超时。请手动处理，确认后不再自动重试。</span><button>确认</button></div>
+    </div>
+    <div class="foot"><span>共 2 项</span><span>撤回忽略 · 全部忽略 · 中断恢复 (2)</span></div>
+  </div>
+</section>
+
+<section class="view" data-view="settings">
+  <div class="panel">
+    <div class="head"><span class="icon"></span><span class="title">计划任务 · 设置</span><span class="spacer"></span><span class="iconbtn">✕</span></div>
+    <div class="settings">
+      <div class="field"><label>纳入词</label><textarea>重启后继续
+重启：需要验证
+需要完成后重启</textarea><div class="hint">每行一个正则；命中任一即登记「发现」；留空 = 不启用。</div></div>
+      <div class="field"><label>排除词</label><textarea>不需要重启
+不用继续
+no need to restart</textarea><div class="hint">每行一个正则；命中任一则不登记；留空 = 不排除。</div></div>
+      <div class="sactions"><button class="btn">返回</button><button class="btn">恢复默认</button><button class="btn primary">保存</button></div>
+    </div>
+  </div>
+</section>
+
+<script>
+  const v = new URLSearchParams(location.search).get('view') || 'overview';
+  document.querySelectorAll('[data-view]').forEach(el => el.classList.toggle('active', el.dataset.view === v));
+</script>
+</body>
+</html>

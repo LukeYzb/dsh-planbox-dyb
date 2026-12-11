@@ -40,3 +40,9 @@ done
 - 英文版
 - 真实截图替换示意图
 - 选择最终 3–5 张再更新 `screenshots.json` / `market/`
+
+## 纯页面截图版（无宣传语）
+
+- `pure.html`：`?view=overview|detail|confirm|success|failure|settings`
+- `pure/*.png`：1600×900 画布内的纯面板截图，无标题/品牌语/角标
+- 生成命令把 `slides.html?slide=` 换成 `pure.html?view=`，输出到 `pure/`
