@@ -2,9 +2,7 @@
 
 [English](#english) | 中文
 
-DSH 计划任务收件箱。
-
-重启 DSH 前没做完的活，用「计划任务」接住。重启后你在侧栏面板里审核，再决定继续或忽略。
+别让“要重启才生效”的步骤被忘在旧会话里。DSH 计划任务收件箱：重启前没做完的活，用「计划任务」接住；重启后你在侧栏面板里审核，再决定继续或忽略。
 
 **默认不会自动续跑，也不会在启动时发消息；面板标题右侧的「自动继续」开关打开后，才会在空闲时自动重启并在重启后续跑待续任务。**
 
@@ -68,7 +66,7 @@ dsh plugin --profile web add dsh-planbox-dyb
 
 ## English
 
-PlanBox is a plan-task inbox for DeepSeek Harness (DSH). It catches unfinished work before a restart, lets you review it in the sidebar after the restart, and lets you decide whether to continue or dismiss it.
+Don't let restart-required steps sit forgotten in an old session. PlanBox is a plan-task inbox for DeepSeek Harness (DSH): it catches unfinished work before a restart, pins it to its session turn, lets you review it in the sidebar after the restart, and lets you decide whether to continue or dismiss it.
 
 **By default it never resumes automatically and never sends a message on startup; the “Auto-continue” switch at the right of the panel title enables idle auto-restart and post-restart resume.**
 
