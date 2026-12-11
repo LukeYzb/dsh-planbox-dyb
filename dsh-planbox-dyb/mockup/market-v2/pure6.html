@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=1600, initial-scale=1" />
+<title>PlanBox pure 6</title>
+<style>
+  :root{--bg:#141416;--panel:#1e1e1f;--line:rgba(255,255,255,.12);--text:#e8eaed;--muted:#b6bac0;--dim:#8b8f95;--blue:#3964FE;--red:#ff9a9d}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",sans-serif}
+  body{width:1600px;height:900px;display:grid;place-items:center;overflow:hidden}
+  .panel{width:900px;background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.5);font-size:16px}
+  .head{display:flex;align-items:center;gap:10px;padding:16px 20px;border-bottom:1px solid rgba(255,255,255,.08)}
+  .head .icon{width:18px;height:18px;border-radius:50%;border:1.5px solid #9aa0a6}
+  .head .title{font-weight:650;font-size:18px}.head .count{color:var(--dim);font-size:14px}
+  .head .spacer{flex:1}
+  .switch{width:38px;height:21px;border-radius:999px;background:rgba(128,128,128,.35);position:relative}
+  .switch:after{content:"";position:absolute;top:3px;left:3px;width:15px;height:15px;border-radius:50%;background:#fff}
+  .switch.on{background:var(--blue)}.switch.on:after{transform:translateX(17px)}
+  .iconbtn{color:#9aa0a6;font-size:16px}
+  .body{padding:10px 20px 8px}
+  .group{color:var(--dim);font-size:13px;margin:10px 0 2px}
+  .row{padding:13px 0;border-bottom:1px solid rgba(255,255,255,.07)}
+  .row:last-child{border-bottom:0}
+  .tag{font-size:11.5px;padding:2px 9px;border-radius:999px;background:rgba(128,128,128,.18);color:#b6bac0}
+  .tag.int{color:#ff9a9d;background:rgba(255,90,90,.14)}
+  .tag.scan{color:#9fb8ff;background:rgba(76,125,255,.16)}
+  .rtitle{font-size:16px;font-weight:600;margin-left:8px}
+  .snippet{color:#aab2be;font-size:13.5px;line-height:1.6;margin-top:5px}
+  .meta{color:var(--dim);font-size:12px;margin-top:5px}
+  .actions{display:flex;gap:4px;margin-top:8px}
+  .actions span{font-size:12.5px;color:#aab2be;padding:4px 9px;border-radius:6px;background:rgba(255,255,255,.03)}
+  .actions .primary{color:#bcd0ff;background:rgba(76,125,255,.18)}
+  .banner{margin:12px 20px 0;padding:11px 13px;border-radius:9px;font-size:13px;display:flex;gap:8px;align-items:center;line-height:1.5}
+  .banner.good{background:rgba(80,200,120,.13);color:#d4e7db}
+  .banner.bad{background:rgba(255,90,90,.14);color:#ffd0d2}
+  .banner .grow{flex:1}
+  .banner button{border:0;background:transparent;color:inherit;font:inherit;font-size:12px;opacity:.9;padding:4px 7px;border-radius:6px;white-space:nowrap}
+  .banner .mini{font-size:12px;color:inherit;opacity:.9}
+  .foot{display:flex;align-items:center;gap:8px;padding:12px 20px;border-top:1px solid rgba(255,255,255,.08)}
+  .foot .left{color:var(--dim);font-size:12px;flex:1}
+  .btn{height:30px;padding:0 13px;border-radius:8px;border:1px solid rgba(128,128,128,.4);background:transparent;color:#d7dbe2;font:inherit;font-size:12.5px;white-space:nowrap}
+  .btn.primary{border:0;background:var(--blue);color:#fff;font-weight:600}
+  .view{display:none}.view.active{display:block}
+</style>
+</head>
+<body>
+<section class="view" data-view="normal">
+  <div class="panel">
+    <div class="head"><span class="icon"></span><span class="title" data-zh="计划任务" data-en="Plan tasks">计划任务</span><span class="count">3</span><span class="spacer"></span><span class="switch"></span><span class="iconbtn">⚙</span><span class="iconbtn">⟳</span><span class="iconbtn">✕</span></div>
+    <div class="body">
+      <div class="group" data-zh="支付重构" data-en="Payments refactor">支付重构</div>
+      <div class="row"><span class="tag scan" data-zh="发现" data-en="Found">发现</span><span class="rtitle" data-zh="补齐退款回调幂等" data-en="Add idempotency to refund callback">补齐退款回调幂等</span><div class="snippet" data-zh="先把退款回调的幂等键补上，再跑一遍对账；上次失败在重试环节。" data-en="Add the idempotency key to the refund callback, then rerun reconciliation; it last failed during retry.">先把退款回调的幂等键补上，再跑一遍对账；上次失败在重试环节。</div><div class="meta" data-zh="3 分钟前 · 第 12 轮 · #348" data-en="3 min ago · turn 12 · #348">3 分钟前 · 第 12 轮 · #348</div><div class="actions"><span class="primary" data-zh="建议" data-en="Suggest">建议</span><span data-zh="详情" data-en="Details">详情</span><span data-zh="忽略" data-en="Ignore">忽略</span></div></div>
+      <div class="row"><span class="tag" data-zh="手动" data-en="Manual">手动</span><span class="rtitle" data-zh="迁移接口文档到新目录" data-en="Move API docs to the new directory">迁移接口文档到新目录</span><div class="snippet" data-zh="把 docs/api 下的旧文档迁到 docs/http，并补一份索引。" data-en="Move old docs under docs/api to docs/http and add an index.">把 docs/api 下的旧文档迁到 docs/http，并补一份索引。</div><div class="meta" data-zh="18 分钟前 · 第 9 轮 · #271" data-en="18 min ago · turn 9 · #271">18 分钟前 · 第 9 轮 · #271</div><div class="actions"><span class="primary" data-zh="建议" data-en="Suggest">建议</span><span data-zh="详情" data-en="Details">详情</span><span data-zh="忽略" data-en="Ignore">忽略</span></div></div>
+      <div class="row"><span class="tag int" data-zh="中断" data-en="Interrupted">中断</span><span class="rtitle" data-zh="登录失败重试策略" data-en="Login retry policy">登录失败重试策略</span><div class="snippet" data-zh="异常中断：tool timeout，重试策略还没落盘。" data-en="Interrupted: tool timeout; the retry policy was not persisted.">异常中断：tool timeout，重试策略还没落盘。</div><div class="meta" data-zh="1 小时前 · 第 7 轮 · #204" data-en="1 hour ago · turn 7 · #204">1 小时前 · 第 7 轮 · #204</div><div class="actions"><span class="primary" data-zh="继续" data-en="Resume">继续</span><span data-zh="详情" data-en="Details">详情</span><span data-zh="忽略" data-en="Ignore">忽略</span></div></div>
+    </div>
+    <div class="foot"><span class="left" data-zh="共 3 项" data-en="3 items">共 3 项</span><button class="btn" data-zh="撤回忽略" data-en="Undo ignore">撤回忽略</button><button class="btn" data-zh="全部忽略" data-en="Ignore all">全部忽略</button><button class="btn primary" data-zh="中断恢复 (1)" data-en="Restore interrupted (1)">中断恢复 (1)</button></div>
+  </div>
+</section>
+
+<section class="view" data-view="success">
+  <div class="panel">
+    <div class="head"><span class="icon"></span><span class="title" data-zh="计划任务" data-en="Plan tasks">计划任务</span><span class="count">1</span><span class="spacer"></span><span class="switch on"></span><span class="iconbtn">⚙</span><span class="iconbtn">⟳</span><span class="iconbtn">✕</span></div>
+    <div class="banner good"><span class="grow" data-zh="上次自动重启：12-10 16:26，已完成，续跑 1 条" data-en="Last auto-restart: 12-10 16:26, completed, 1 task resumed">上次自动重启：12-10 16:26，已完成，续跑 1 条</span><button class="mini" data-zh="确认" data-en="OK">确认</button></div>
+    <div class="body">
+      <div class="group" data-zh="插件开发 - 判断继续" data-en="Plugin dev - resume">插件开发 - 判断继续</div>
+      <div class="row"><span class="tag" data-zh="手动" data-en="Manual">手动</span><span class="rtitle" data-zh="记录 PR 待合并" data-en="Record PR pending merge">记录 PR 待合并</span><div class="snippet" data-zh="`main@e39b5a5` 已同步 CodeArts / GitHub；剩余两件非阻断观察项。" data-en="`main@e39b5a5` synced to CodeArts / GitHub; two non-blocking observations remain.">`main@e39b5a5` 已同步 CodeArts / GitHub；剩余两件非阻断观察项。</div><div class="meta" data-zh="第 396 轮 · #33186 · 4 小时前" data-en="turn 396 · #33186 · 4 hours ago">第 396 轮 · #33186 · 4 小时前</div><div class="actions"><span class="primary" data-zh="建议" data-en="Suggest">建议</span><span data-zh="详情" data-en="Details">详情</span><span data-zh="忽略" data-en="Ignore">忽略</span></div></div>
+    </div>
+    <div class="foot"><span class="left" data-zh="共 1 项" data-en="1 item">共 1 项</span><button class="btn" data-zh="撤回忽略" data-en="Undo ignore">撤回忽略</button><button class="btn" data-zh="全部忽略" data-en="Ignore all">全部忽略</button><button class="btn primary" data-zh="中断恢复" data-en="Restore interrupted">中断恢复</button></div>
+  </div>
+</section>
+
+<section class="view" data-view="failure">
+  <div class="panel">
+    <div class="head"><span class="icon"></span><span class="title" data-zh="计划任务" data-en="Plan tasks">计划任务</span><span class="count">1</span><span class="spacer"></span><span class="switch on"></span><span class="iconbtn">⚙</span><span class="iconbtn">⟳</span><span class="iconbtn">✕</span></div>
+    <div class="banner bad"><span class="grow" data-zh="上次自动重启：12-10 16:26，异常：1 条续跑失败" data-en="Last auto-restart: 12-10 16:26, failed: 1 resume error">上次自动重启：12-10 16:26，异常：1 条续跑失败</span><button class="mini" data-zh="确认" data-en="OK">确认</button></div>
+    <div class="banner bad" style="margin-top:8px"><span class="grow" data-zh="自动续跑失败：投递超时。请手动处理，确认后不再自动重试。" data-en="Auto-resume failed: delivery timeout. Handle it manually; after confirm it will not retry.">自动续跑失败：投递超时。请手动处理，确认后不再自动重试。</span><button class="mini" data-zh="确认" data-en="OK">确认</button></div>
+    <div class="body">
+      <div class="row"><span class="tag scan" data-zh="发现" data-en="Found">发现</span><span class="rtitle" data-zh="重启后验证导出逻辑" data-en="Verify export logic after restart">重启后验证导出逻辑</span><div class="snippet" data-zh="投递超时，任务仍保留。" data-en="Delivery timed out; the task is kept.">投递超时，任务仍保留。</div><div class="meta" data-zh="第 5 轮 · #156 · 2 分钟前" data-en="turn 5 · #156 · 2 min ago">第 5 轮 · #156 · 2 分钟前</div><div class="actions"><span class="primary" data-zh="继续" data-en="Resume">继续</span><span data-zh="详情" data-en="Details">详情</span><span data-zh="忽略" data-en="Ignore">忽略</span></div></div>
+    </div>
+    <div class="foot"><span class="left" data-zh="共 1 项" data-en="1 item">共 1 项</span><button class="btn" data-zh="撤回忽略" data-en="Undo ignore">撤回忽略</button><button class="btn" data-zh="全部忽略" data-en="Ignore all">全部忽略</button><button class="btn primary" data-zh="中断恢复" data-en="Restore interrupted">中断恢复</button></div>
+  </div>
+</section>
+
+<script>
+  const p = new URLSearchParams(location.search);
+  const view = p.get('view') || 'normal';
+  const lang = p.get('lang') === 'en' ? 'en' : 'zh';
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-view]').forEach(el => el.classList.toggle('active', el.dataset.view === view));
+  document.querySelectorAll('[data-zh]').forEach(el => {
+    const key = lang === 'en' ? 'en' : 'zh';
+    el.textContent = el.dataset[key] ?? el.textContent;
+  });
+</script>
+</body>
+</html>
