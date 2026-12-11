@@ -4,8 +4,9 @@ url: https://github.com/LukeYzb/dsh-planbox-dyb
 name: LukeYzb/dsh-planbox-dyb
 category: workflow
 description:
-  en: "Plan-task inbox for DSH: register work before a restart, then review, fill a suggestion, resume or dismiss it after. Auto-continue is off by default; when enabled it restarts after idle, resumes pending tasks and may incur model costs. Injects a policy system prompt into all sessions by default (disable with injectPolicy:false)."
-  zh: 'DSH 计划任务收件箱：重启前登记，重启后审核、填建议、恢复或忽略。自动继续默认关闭；开启后会空闲重启、重启后续跑，并可能产生模型调用费用。默认向所有会话注入 policy 提示（可在 config.json 设 injectPolicy:false 关闭）。'
+  en: "PlanBox is a plan-task inbox for DSH: it scans trigger phrases and interrupted turns, and supports manual additions from a session. Click a task to jump to its session turn and keep it pinned; interrupted tasks restore in one click, others show a snapshot and a review suggestion before continuing. Auto-continue is off by default; when enabled it restarts DSH after idle and resumes pending tasks. Desktop auto-restart requires a DSH Desktop build with restartHarness; older builds fall back to manual restart plus post-restart auto-resume."
+  zh: 'PlanBox 是 DSH 的计划任务收件箱：按触发词扫描并收录“重启后继续”与意外中断的任务，也可在会话中手动加入；点击任务跳转到对应会话轮次并保持置顶；中断任务可一键恢复，其他任务可先看快照、审核建议后继续。自动继续默认关闭；开启后空闲自动重启并续跑待续任务。Desktop 自动重启需要带 restartHarness 的 DSH Desktop；旧版本自动降级为手动重启后自动续跑。'
+# 已合并：awesome-dsh-plugin PR #22216（2026-12-10T16:27:46Z）
 # 图标与截图（示意图/模拟数据）；公开仓库推送后启用
 icon: https://raw.githubusercontent.com/LukeYzb/dsh-planbox-dyb/main/dsh-planbox-dyb/assets/icon-180.png
 screenshots:
