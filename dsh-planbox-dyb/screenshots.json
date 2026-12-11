@@ -1,89 +1,62 @@
 {
   "version": 2,
-  "uiCommit": "f25fa84",
+  "uiCommit": "4d498c8",
   "zh": [
     {
-      "file": "assets/screenshots/01-overview.zh.png",
-      "state": "overview",
+      "file": "assets/screenshots/10-normal.zh.png",
+      "state": "normal",
       "lang": "zh",
-      "width": 920,
-      "height": 1480,
-      "uiCommit": "f25fa84",
-      "bytes": 169963
+      "width": 2400,
+      "height": 1350,
+      "uiCommit": "4d498c8",
+      "bytes": 123985
     },
     {
-      "file": "assets/screenshots/02-fee-confirm.zh.png",
-      "state": "confirm",
+      "file": "assets/screenshots/11-success.zh.png",
+      "state": "success",
       "lang": "zh",
-      "width": 920,
-      "height": 1480,
-      "uiCommit": "f25fa84",
-      "bytes": 169428
+      "width": 2400,
+      "height": 1350,
+      "uiCommit": "4d498c8",
+      "bytes": 81881
     },
     {
-      "file": "assets/screenshots/03-restart-status.zh.png",
-      "state": "status",
-      "lang": "zh",
-      "width": 920,
-      "height": 1580,
-      "uiCommit": "f25fa84",
-      "bytes": 182990
-    },
-    {
-      "file": "assets/screenshots/04-work-info.zh.png",
-      "state": "work-info",
-      "lang": "zh",
-      "width": 920,
-      "height": 1840,
-      "uiCommit": "f25fa84",
-      "bytes": 198445
-    },
-    {
-      "file": "assets/screenshots/05-settings.zh.png",
-      "state": "settings",
-      "lang": "zh",
-      "width": 920,
-      "height": 1320,
-      "uiCommit": "f25fa84",
-      "bytes": 211019
-    },
-    {
-      "file": "assets/screenshots/06-failure.zh.png",
+      "file": "assets/screenshots/12-failure.zh.png",
       "state": "failure",
       "lang": "zh",
-      "width": 920,
-      "height": 2000,
-      "uiCommit": "f25fa84",
-      "bytes": 226620
+      "width": 2400,
+      "height": 1350,
+      "uiCommit": "4d498c8",
+      "bytes": 84886
     }
   ],
   "en": [
     {
-      "file": "assets/screenshots/01-overview.en.png",
-      "state": "overview",
+      "file": "assets/screenshots/10-normal.en.png",
+      "state": "normal",
       "lang": "en",
-      "width": 920,
-      "height": 1520,
-      "uiCommit": "f25fa84",
-      "bytes": 153615
+      "width": 2400,
+      "height": 1350,
+      "uiCommit": "4d498c8",
+      "bytes": 118921
     },
     {
-      "file": "assets/screenshots/04-work-info.en.png",
-      "state": "work-info",
+      "file": "assets/screenshots/11-success.en.png",
+      "state": "success",
       "lang": "en",
-      "width": 920,
-      "height": 1880,
-      "uiCommit": "f25fa84",
-      "bytes": 175961
+      "width": 2400,
+      "height": 1350,
+      "uiCommit": "4d498c8",
+      "bytes": 79932
     },
     {
-      "file": "assets/screenshots/05-settings.en.png",
-      "state": "settings",
+      "file": "assets/screenshots/12-failure.en.png",
+      "state": "failure",
       "lang": "en",
-      "width": 920,
-      "height": 1360,
-      "uiCommit": "f25fa84",
-      "bytes": 217524
+      "width": 2400,
+      "height": 1350,
+      "uiCommit": "4d498c8",
+      "bytes": 79711
     }
   ]
 }
