@@ -168,6 +168,22 @@ test('client module declares the expected injection points', () => {
   assert.equal(typeof module.apply, 'function');
 });
 
+test('bridge gate dedupes per bridgeAt and resets when the host clears the bridge', () => {
+  const { module } = loadClientModule();
+  const gate = module.__test?.bridgeGate;
+  assert.ok(gate, 'bridgeGate exposed for tests');
+  gate.clearBridgeHandled();
+  assert.equal(gate.bridgeAlreadyHandled(111), false);
+  gate.markBridgeHandled(111);
+  assert.equal(gate.bridgeAlreadyHandled(111), true, '同一 bridgeAt 只触发一次');
+  assert.equal(gate.bridgeAlreadyHandled(222), false, '新的 bridgeAt 应可再次触发');
+  gate.markBridgeHandled(222);
+  assert.equal(gate.bridgeAlreadyHandled(222), true);
+  gate.clearBridgeHandled();
+  assert.equal(gate.bridgeAlreadyHandled(222), false, '宿主清桥后复位');
+  assert.equal(gate.bridgeAlreadyHandled(0), false, 'bridgeAt 为 0 永不视为已处理');
+});
+
 test('tagFor shows only manual registration as 手动', () => {
   const { module } = loadClientModule();
   const tagFor = module.__test?.tagFor;
