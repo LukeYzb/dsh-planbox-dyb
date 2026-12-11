@@ -5,7 +5,7 @@
 **npm latest 已发布 `0.9.0`（2026-12-10T09:01:06Z，registry.npmjs.org）。Windows Desktop 0.15.0 三连桥重启 PASS；Mac Desktop 0.2.3-alpha.3 桥链路 PASS；`active write handle` 实机与角标 5 秒实机仍待补观察（有单测覆盖）。** 仓库只保留 `main` 一条长期分支；历史在 `archive/*` tag。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`（GitHub）、`keywords`、`engines` 已补齐；
-- registry 上 `latest = 0.8.7`，tarball 11 个文件、313.2 kB，含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json` / `market/index.json` / `screenshots.json` / `assets/screenshots/`；
+- registry 上 `latest = 0.9.0`，tarball 38 个文件（1.8 MB packed / 2.2 MB unpacked），含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json` / `market/index.json` / `market/dshmarket-index.json` / `screenshots.json` / `assets/screenshots/`；
 - 0.8.7 在 Windows 上测试 **55 + 18** 全过；0.8.6 发布版为 55 + 18；0.8.4 发布版为 52 + 18；0.8.3 发布版为 47 + 13；
 - 干净 Web profile 用 tarball 安装、`--dump-config`、宿主模块 import、卸载均验证通过；
 - 本机隔离 `DSH_HOME` 的空 profile 从 npm registry 安装 `0.8.7`，`--dump-config` 能看到 `planbox-dyb`，并确认截图资源随包安装；

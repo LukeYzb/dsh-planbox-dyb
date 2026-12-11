@@ -1,6 +1,6 @@
 # 发布到 dsh-market（及官方 Discover）
 
-本文是操作手册。当前 `main` 已合入 `0.9.0` 发布候选（未发布）；Windows 已在当前 HEAD（`1c6e0a1`，271 项）复验，macOS 的验证停在 `659aff5`/`b757c83`，**合并后 HEAD 未在 macOS 复验**。发布前必须先清 PII、修 market 索引、完成 B2/Windows 证据；当前不满足发布条件。
+本文是操作手册。`0.9.0` 已发布（npm latest `2026-12-10T09:01:06Z`）；**dsh-market 条目 PR #22216 已于 2026-12-10T16:27:46Z 合并且无需再提**。Windows Desktop 0.15.0 三连桥重启 PASS，Mac Desktop 0.2.3-alpha.3 桥链路 PASS；`active write handle` 实机与角标 5 秒实机仍待补观察（非阻断）。
 
 ## 0. 先决条件
 
@@ -60,7 +60,7 @@ PR 合并后，`awesome-dsh-plugin.com` 与 dsh-market 通常一天内自动收�
 https://cdn.jsdelivr.net/npm/dsh-planbox-dyb@0.9.0/market/index.json
 ```
 
-> 该 URL 在 0.9.0 发布后可用；当前 npm latest 仍是 0.8.7。
+> 该 URL 已可用（2026-12-10 实测 200，`market/index.json` 与 `market/dshmarket-index.json` 均可访问）。
 
 用户操作：开启实验性 **Custom plugin indexes** → **Plugins → Discover → Index sources** → 粘贴上面的 URL。dshmarket 用户则用 `market/dshmarket-index.json` 的自托管 URL。
 
