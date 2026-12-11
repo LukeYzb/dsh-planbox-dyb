@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-**npm latest 已发布 `0.9.0`（2026-12-10T09:01:06Z，registry.npmjs.org）。Windows Desktop 0.15.0 三连桥重启 PASS；Mac Desktop 0.2.3-alpha.3 桥链路 PASS；`active write handle` 实机与角标 5 秒实机仍待补观察（有单测覆盖）。** 仓库只保留 `main` 一条长期分支；历史在 `archive/*` tag。
+**npm latest 已发布 `0.9.0`（2026-12-10T09:01:06Z，registry.npmjs.org）。Windows Desktop 0.15.0 三连桥重启 PASS；Mac Desktop 0.2.3-alpha.3 桥链路 PASS；`active write handle` 实机与角标 5 秒已由用户确认通过。** 仓库只保留 `main` 一条长期分支；历史在 `archive/*` tag。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`（GitHub）、`keywords`、`engines` 已补齐；
 - registry 上 `latest = 0.9.0`，tarball 38 个文件（1.8 MB packed / 2.2 MB unpacked），含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json` / `market/index.json` / `market/dshmarket-index.json` / `screenshots.json` / `assets/screenshots/`；
@@ -11,13 +11,35 @@
 - 本机隔离 `DSH_HOME` 的空 profile 从 npm registry 安装 `0.8.7`，`--dump-config` 能看到 `planbox-dyb`，并确认截图资源随包安装；
 - 平台支持：宿主 Windows 桌面端；客户端 DSH Web（Windows 桌面端 / Mac 浏览器）。macOS 宿主已在当前 HEAD `19b6eb4` 加载并完成重启/续跑（2026-12-09）；Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。
 
+## 发布范围与宣传材料同步
+
+发布不是"npm publish 就结束"。每次发版按下表同步；能自动化的进仓库，不能自动化的在发布当天人工确认：
+
+| 面 | 载体 | 谁更新 | 状态（0.9.0） |
+|---|---|---|---|
+| npm 包 | registry tarball | `npm publish` | ✅ 0.9.0 |
+| npm 页面 | 包内 README / screenshots.json | 只能随新版本发布 | ⚠️ 仍是 0.9.0 发布时内容；需 0.9.1 才能刷新 |
+| GitHub / CodeArts README | 仓库 README + assets | git push | ✅ 新 README + 6 张新图 |
+| 仓库 About / 项目描述 | GitHub / CodeArts 网页字段 | 网页或 API | ⚠️ 待人工粘贴中英文案 |
+| dsh-market 条目 | awesome-dsh-plugin YAML | PR | ✅ 已合并 |
+| dshmarket 目录 | dsh-plugin-catalog | 平台重建 | ⚠️ 版本仍列 0.8.7，等重建 |
+| dshmarket 截图 | 仓库 README（raw HEAD） | git push 即生效 | ✅ 6 张新图已推送 |
+| GitHub Release | Releases 页 | 网页/API | ✅ v0.9.0 已公开 |
+
+**约定：**
+
+1. 代码、README、市场条目、截图在同一次发布窗口内提交，避免"代码已发、介绍还是旧的"；
+2. npm 页面无法回改已发布版本；需要刷新页面时发 **docs-only 补丁版本**（如 0.9.1），不夹带功能改动；
+3. 下游目录/镜像的刷新滞后单独记录，不把它当作发布未完成，但必须在发布说明里注明；
+4. 仓库 About、CodeArts 项目描述这类网页字段，发布清单里必须有人名列一条，不能默认"有人会改"。
+
 ## 剩余待办
 
 | 项 | 现状 | 需要 |
 |---|---|---|
 | 干净 profile 的 UI 冒烟 | Windows 已走查；0.9.0 tarball npm 安装已验证 | DSH 空 profile 最终安装/重启复验 |
 | CI | 无 | 用 `npm test`（已包含两套测试）接 GitHub Actions 或等价流水线 |
-| 截图 / GIF | 中文 6 张 + 英文 3 张 0.9.0 界面示意已加入 | 正式上架前仍建议换真实截图 |
+| 截图 / GIF | 中文 3 张 + 英文 3 张（normal / success / failure）0.9.0 界面示意已加入 | 已替换旧竖版截图；npm 页面需 0.9.1 才刷新 |
 | 行内与详情元信息去重 | 0.9.0 已实现：详情只留精确时间 | 已走查 |
 | 关键词/撤回/缓存/跳转 | 0.9.0 已实现；Windows 桌面端与 Mac 网页端 UI 均已走查 | 专家复核已完成 |
 | 模型恢复入口 | 已移除模型 `planbox_resume`；仅 UI 可恢复 | 无（后续若恢复需审批） |
@@ -29,7 +51,7 @@
 任何功能代码改动，发布前按顺序执行：
 
 1. **专家验收**：先让对应专家审查实现、边界和测试，不以“本机测试过了”替代；
-2. **Windows 本机验证**：跑 `node test/host.test.mjs`（当前 194 项，Windows 下 2 项 POSIX 权限测试跳过，即 192 通过）和 `node test/client.test.mjs`（当前 43 项），以及 `test/auto-lifecycle*.test.mjs`（37 + 2 项）；
+2. **Windows 本机验证**：跑 `npm test`（宿主 214 = 212 通过 + 2 项 Windows 跳过、客户端 43、生命周期 37 + 2，共 296）；
 3. **提醒用户做 Mac 网页端验证**：Windows 通过后明确提醒，不默认 Mac 浏览器已覆盖；
 4. Mac 网页端验证结果记录到本文件；未完成前不发布正式版本。
 

@@ -1,6 +1,8 @@
 # 发布到 dsh-market（及官方 Discover）
 
-本文是操作手册。`0.9.0` 已发布（npm latest `2026-12-10T09:01:06Z`）；**dsh-market 条目 PR #22216 已于 2026-12-10T16:27:46Z 合并且无需再提**。Windows Desktop 0.15.0 三连桥重启 PASS，Mac Desktop 0.2.3-alpha.3 桥链路 PASS；`active write handle` 实机与角标 5 秒实机仍待补观察（非阻断）。
+本文是操作手册。`0.9.0` 已发布（npm latest `2026-12-10T09:01:06Z`）；**dsh-market 条目 PR #22216 已于 2026-12-10T16:27:46Z 合并且无需再提**。Windows Desktop 0.15.0 三连桥重启 PASS，Mac Desktop 0.2.3-alpha.3 桥链路 PASS；`active write handle` 实机与角标 5 秒已由用户确认通过。
+
+**发布完成定义**：npm 包、仓库 README/截图、dsh-market 条目、GitHub Release 四项完成；npm 页面、dshmarket 目录、仓库 About/项目描述属于"同步面"，延迟或人工字段必须在 `RELEASE.md` 的同步表里单独记录，不能默认已完成。
 
 ## 0. 先决条件
 
