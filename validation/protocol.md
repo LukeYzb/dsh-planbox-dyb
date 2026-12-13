@@ -68,7 +68,8 @@ node validation\scripts\validate-device.mjs --device win --no-push
   - 内容字面值：旧 QQ 号/旧路径前缀→`[redacted]`、旧主机名→`[host]`、旧英文名/旧中文名→`yuzhibindyb`、旧公司邮箱→`yuzhibindyb@users.noreply.github.com`（字面值本身不写入仓库，清洗明细见 `validation/evidence/round-4/history-rewrite-2026-12-13.md`）；
   - 元数据：作者/提交者姓名与邮箱、注释标签 tagger 全部替换为 `yuzhibindyb <yuzhibindyb@users.noreply.github.com>`（391 个 QQ 邮箱、187 个公司域邮箱清除）；
   - 验证：`git log --all -S` 对全部字面值为 0，元数据无残留，提交数 578 不变，tip 树差异仅 LICENSE/NOTICE/ORIGIN.md/RELEASE.md/market/index.json/package.json 各 1 行。
-- 新 SHA：main `2aabbf1`、0.9.0 `3d32449`、0.9.1 `0eadb0c`、v0.8.6 `7ab53ee`、v0.8.7 `8d153a8`、v0.9.0 `2d76f6b`；旧 SHA（`dd778e6`、`c95e6c1`、`033474b`、`31ea638`、`491e21a` 等）在 CodeArts 全部失效。
+- 新 SHA：main 重写基线 `2aabbf1`、0.9.0 `3d32449`、0.9.2 `8fb4f72`（原 0.9.1 功能分支，已删除并改版）、v0.8.6 `7ab53ee`、v0.8.7 `8d153a8`、v0.9.0 `2d76f6b`、v0.9.1 `640264a`（docs-only 标签，指向 `f55677a`）；旧 SHA（`dd778e6`、`c95e6c1`、`033474b`、`31ea638`、`491e21a` 等）在 CodeArts 全部失效。
+- 第二遍重写（同日）：清理证据文档旧版本自伤与 v0.9.1 标签树残留字面量；重写基线未变，main 后续提交按新历史重链。
 - **GitHub 公开镜像（LukeYzb/dsh-planbox-dyb）尚未重写**：B-PII 在 GitHub 侧仍存在，待凭证同步强推后关闭。
 - **各设备请重新 clone，不要 pull**。备份：`E:\AI\planbox-backup-20261213-141544.bundle` 与原始镜像 `E:\AI\planbox-mirror-20261213-141544`。
 

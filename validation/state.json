@@ -1,7 +1,7 @@
 {
   "version": 1,
   "round": 4,
-  "baseCommit": "c13f383",
+  "baseCommit": "36b155e",
   "status": "in_progress",
   "stop": false,
   "blockers": [
@@ -14,7 +14,7 @@
   "featureFreeze": true,
   "releaseTarget": "npm+dshmarket",
   "resolved": [
-    "mac r4：c13f383 桥探测/回环 PASS；active-write 与角标 5s 用户确认通过（2026-12-11）；0.2.2 降级 N/A",
+    "mac r4：36b155e（重写后，原 c13f383）桥探测/回环 PASS；active-write 与角标 5s 用户确认通过（2026-12-11）；0.2.2 降级 N/A",
     "dsh-market 条目 PR #22216 已合并（2026-12-10T16:27:46Z）",
     "npm 0.9.0 / Discover 索引 / dshmarket 索引 jsDelivr 均 200（2026-12-11 核验）",
     "npm 0.9.0 已发布（2026-12-10T09:01:06Z）；market publishTimestamp 已回填 1796893266",
