@@ -33,3 +33,23 @@
 ## 待办
 
 - GitHub（LukeYzb/dsh-planbox-dyb）需凭证同步强推；npm 0.9.0 gitHead `5c58b67` 属旧史，待 GitHub 同步后以新 SHA 说明。
+
+## 第二遍重写（2026-12-13 21:27，CodeArts）
+
+原因：第一遍之后新增的证据文档把脱敏字面量写回了仓库——`docs/WIN-MANUAL-CHECKLIST.md`、
+`validation/evidence/round-4/history-rewrite-2026-12-13.md`、`validation/protocol.md` 三个文件的旧版本
+含旧 QQ 号等字面量（由 `9273e20`、`222186f` 引入）；`v0.9.1` 标签（指向 `002cb48`）的树同样含两处。
+
+做法：全新镜像 `pb-rewrite2-20261213.git`（588 提交）执行 `git filter-repo`，
+替换文件 `E:\AI\pb-redact2-20261213.txt`（7 行字面量 + 名字/邮箱回调，与第一遍一致）。
+
+结果：
+
+- main `efd1541`（原 `5f7a8d3`）；`9273e20` 之后的中间提交全部重排；
+- v0.9.1 标签 `640264a`（指向 `f55677a`，原 `9d18398` → `002cb48`）；
+- 0.9.0 `3d32449`、0.9.2 `8fb4f72`、v0.8.6/v0.8.7/v0.9.0 与 archive/* 不变；
+- 提交数不变（588）；全 refs 字面量复查 0 命中；工作仓库 reset 至新 main，`git status` 干净。
+- filter-repo 会同步翻译提交消息里引用的旧 SHA（例如 `222186f` → `ffa628b`），消息语义不变。
+
+备份：`E:\AI\planbox-backup2-20261213.bundle`（第二遍前）；第一遍前原始 bundle 仍在
+`E:\AI\planbox-backup-20261213-141544.bundle`。GitHub 仍待凭证强推。
