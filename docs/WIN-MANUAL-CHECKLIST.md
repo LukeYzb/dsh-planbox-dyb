@@ -2,7 +2,7 @@
 
 > 背景：以下 5 项无法由会话自动完成（需要 npm/GitHub 凭证或真实 GUI 操作）。
 > 每完成一项，请在会话里说一句（例如「npm 已发布」），我会立刻核验并关闭对应台账。
-> 生成时间：2026-12-13 · 基线：main `5fe26bb`（已与 CodeArts 同步）。
+> 生成时间：2026-12-13 · 基线：main `6ba29f9`（历史重写后，已与 CodeArts 同步）。
 
 ---
 
@@ -25,7 +25,7 @@ npm publish      # 发布 0.9.1
 
 ## 2. GitHub 镜像重写同步（关闭「PII 公开暴露」）
 
-已备料：CodeArts 历史已重写（main `5fe26bb`、0.9.0、0.9.2、全部 tags），只差强推到公开 GitHub。
+已备料：CodeArts 历史已重写（main `6ba29f9`、0.9.0、0.9.2、全部 tags 含 docs-only `v0.9.1`），只差强推到公开 GitHub。
 
 ```powershell
 cd E:\AI\插件开发-判断继续
