@@ -53,6 +53,7 @@ fs.copyFileSync(profileManifestPath, backupPath);
 const linkPath = path.join(profileDir, 'node_modules', PACKAGE_NAME);
 fs.mkdirSync(path.join(profileDir, 'node_modules'), { recursive: true });
 let previousLink = null;
+let linkSpec = null;
 try {
   const stats = fs.lstatSync(linkPath);
   if (stats.isSymbolicLink()) {
@@ -75,7 +76,7 @@ try {
 try {
   fs.symlinkSync(sourceDir, linkPath, process.platform === 'win32' ? 'junction' : 'dir');
 
-  const linkSpec = `link:${sourceDir.replace(/\\/g, '/')}`;
+  linkSpec = `link:${sourceDir.replace(/\\/g, '/')}`;
   manifest.dependencies = manifest.dependencies ?? {};
   manifest.dependencies[PACKAGE_NAME] = linkSpec;
 

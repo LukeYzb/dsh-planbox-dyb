@@ -14,6 +14,14 @@
 - `node --check index.js client.js` 通过（随 npm test 前置检查执行）。
 - pretest 重建 client.js 与 src/client/* 一致，diff 仅版本行。
 
+### install-target.ps1 隔离安装（2026-12-13，通过，并修复一个脚本 bug）
+
+- 在临时 profile（%TEMP%\pbwin-profile，DSH_HOME 隔离）执行 `install-target.ps1 -ProfileName test -ProfileDir <temp>`：
+  - 首跑失败：`apply-profile.mjs:105` `ReferenceError: linkSpec is not defined` —— `linkSpec` 声明在 try 块内（const 块级作用域）却在块外引用；安装实际已写入（link+manifest），脚本却在收尾日志处崩溃并误报失败。
+  - 修复：`apply-profile.mjs` 把 `linkSpec` 提为外层 `let` 声明、块内赋值。重跑 exit 0。
+- 校验：junction 建链成功；安装目录 index.js/client.js 与 HEAD **sha256 完全一致**（index.js 513CF129…、client.js BA2D5EF5…）；profile manifest 依赖写入 `link:E:/AI/插件开发-判断继续/dsh-planbox-dyb` 且 bundles 加入 planbox。
+- icacls 未单独记录（junction 目标即工作树，权限由源目录决定）。
+
 ## 二、B2 热重载隔离 · 实机一轮（2026-12-13）
 
 操作序列（plugin_manager）：
@@ -36,7 +44,7 @@
 
 ## 三、待执行（需人工/择时）
 
-- [ ] install-target.ps1 安装核对（sha256 / icacls）——未执行。
+- [x] install-target.ps1 安装核对（sha256 / link）——2026-12-13 隔离执行通过（修复 linkSpec 作用域 bug 后）。
 - [ ] UI 冒烟（面板/开关/设置正则/取消倒计时/旧标签提示）——需 GUI 人工。
 - [ ] 自动链路真实触发（本机 autoResume 未开启，tick 恒为 `{"action":"disabled"}`）——需开启开关走真实扫描→空闲→倒计时→自动重启。
 - [ ] B2 第二轮 remove+install（会再次引发两次 shell 自动重启，建议用户择时或由隔离 web 宿主补）。
