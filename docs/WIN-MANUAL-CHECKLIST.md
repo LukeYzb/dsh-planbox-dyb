@@ -18,7 +18,7 @@ npm publish      # 发布 0.9.1
 
 发布后核验（我代做）：`npm view dsh-planbox-dyb version` 应显示 `0.9.1`。
 
-> 附：npm 元数据里 maintainers 仍显示旧邮箱 `[redacted]@qq.com`，这是**账号级信息**，
+> 附：npm 元数据里 maintainers 仍显示旧的 QQ 邮箱（账号级信息，字面值不写入本仓库），
 > 发布新版本不会清除。如需处理，请在 npmjs.com → 账号设置里改邮箱。
 
 ---

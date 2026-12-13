@@ -13,10 +13,10 @@
 - 工具：git-filter-repo 2.47.0（捆绑 python 的 Scripts 下）；git 2.56.1。
 - 镜像：`E:\AI\pb-rewrite-20261213.git`（live 工作仓库与运行中的 DSH 零接触）。
 - 替换文件：UTF-8 无 BOM（byte[0]=49 已验），内容字面值规则：
-  - `[redacted]`→`[redacted]`；`[redacted]`→`[redacted]`；`[host]`→`[host]`；
-  - `yuzhibindyb`→`yuzhibindyb`；`yuzhibindyb`→`yuzhibindyb`；
-  - `yuzhibindyb@users.noreply.github.com`→`yuzhibindyb@users.noreply.github.com`。
-- 元数据回调：name/email callback 将 `yuzhibindyb`、`yuzhibin`（精确匹配）、`yuzhibindyb`、`yuzhibindyb` 与两个泄露邮箱全部映射为 `yuzhibindyb <yuzhibindyb@users.noreply.github.com>`（含注释标签 tagger）。
+  - 旧 QQ 号→`[redacted]`；旧路径前缀→`[redacted]`；旧主机名→`[host]`；
+  - 旧英文名→`yuzhibindyb`；旧中文名→`yuzhibindyb`；
+  - 旧公司邮箱→`yuzhibindyb@users.noreply.github.com`。
+- 元数据回调：name/email callback 将三种旧姓名变体（精确匹配）与两个泄露邮箱全部映射为 `yuzhibindyb <yuzhibindyb@users.noreply.github.com>`（含注释标签 tagger）。
 
 ## 验证（全部通过）
 
