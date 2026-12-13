@@ -1,4 +1,4 @@
-# round 4 专家复评（B-REVIEW）— review-expert @ dd778e6
+# round 4 专家复评（B-REVIEW）— review-expert @ dd778e6（历史重写后等价 `2aabbf1`）
 
 日期：2026-12-13
 结论：**有条件通过**。代码本体无必须修复的 P0 安全/正确性缺陷；发布仍被代码之外的流程性阻塞项卡住。
@@ -42,7 +42,7 @@
 | B-WIN | 不通过（三项 E2E 未执行） |
 | B-REVIEW | 有条件通过（本报告） |
 | npm 发布物 | 有条件通过（代码零差异；market 索引仅 0.8.7+旧 9 图，需 docs-only 0.9.1 刷新） |
-| 0.9.1 双重定义 | 不通过（033474b 功能分支未并入 main，与 RELEASE.md:33 docs-only 冲突） |
+| 0.9.1 双重定义 | 不通过（033474b 功能分支未并入 main，与 RELEASE.md:33 docs-only 冲突；该分支已改版为 0.9.2） |
 
 ## 评审范围声明
 
