@@ -23,7 +23,7 @@
 ## 发布后同步项
 
 - [ ] dshmarket 目录仍列 0.8.7，等平台重建
-- [ ] npm 页面仍是 0.9.0 发布时内容，需 0.9.1 docs-only 刷新
+- [ ] npm 页面仍是 0.9.0 发布时内容，需 docs-only 0.9.1 刷新（功能分支已重编号 0.9.2，见 origin/0.9.2）
 - [ ] GitHub / CodeArts About 中英文案待人工粘贴
 
 ## Windows 复验清单（待执行）

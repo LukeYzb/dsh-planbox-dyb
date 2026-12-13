@@ -49,7 +49,7 @@ F1–F4、scan 全文匹配、延后自锁、apply-profile、market 索引变更
 - `mac-r3-p1-a11y-structure`：行容器嵌套按钮/焦点回收；
 - `win-r3-remove-validation-runner`：Win 删除 Validation Runner 计划任务与残留进程；
 - host：`localhost` Origin 白名单不对称（DSH 宿主层，不是插件）；
-- release：dshmarket 目录仍列 0.8.7，等平台重建；npm 页面需 0.9.1 刷新；GitHub/CodeArts About 待人工粘贴。
+- release：dshmarket 目录仍列 0.8.7，等平台重建；npm 页面需 docs-only 0.9.1 刷新（功能改动已改走 0.9.2 分支）；GitHub/CodeArts About 待人工粘贴。
 - release：市场兼容性徽标/外链真机验证。
 
 ## 五、建议
