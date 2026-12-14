@@ -1,6 +1,6 @@
 # 0.9.0 发布后剩余任务
 
-> 基线：`main` 最新提交（重写后 `2aabbf1`，原 `7793f06`）；测试 **296 项**（214 / 43 / 37 + 2），npm latest 已 0.9.0。
+> 基线：`main` 最新提交（重写后 `1d83fc1`）；测试 **304 项**（221 / 44 / 37 + 2），npm latest 已 0.9.0。
 > 七人终审后的状态：代码侧必修项已清，剩余为发布动作、P1 加固与实机证据。
 
 ## 已完成（勿再重复）
@@ -29,8 +29,8 @@
 ## Windows 复验清单（执行中，证据 round-4/win.md）
 
 - [x] 环境：Windows 10 + DSH Desktop 0.15.0（profile `desktop`）；commit 记录 `e594101`。
-- [x] 同步：HEAD 与仓库一致（main `e594101`，本地=origin）。
-- [x] 测试：`npm test` **296 项**全绿（宿主 214=212+2 跳过、客户端 43、生命周期 37+2）；`node --check` 通过。
+- [x] 同步：HEAD 与仓库一致（main `1d83fc1`，本地=origin）。
+- [x] 测试：`npm test` **304 项**全绿（宿主 221=219+2 跳过、客户端 44、生命周期 37+2）；`node --check` 通过。
 - [x] 安装/升级：`install-target.ps1` 隔离执行通过（junction + sha256 与 HEAD 一致）；修复了 `apply-profile.mjs` 的 `linkSpec` 作用域 bug（见 win.md）。
 - [ ] UI 冒烟：打开面板、开关确认/取消、设置正则 textarea 保存与非法正则提示、取消倒计时、旧标签页提示「切回 DSH 窗口」。
 - [ ] 自动链路：开启开关 → 空闲 → 1 分钟倒计时 → 自动重启 → boot 续跑 `resumed=1`；再验一次「取消」压住该批。

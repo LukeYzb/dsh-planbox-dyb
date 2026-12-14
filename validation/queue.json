@@ -59,7 +59,7 @@
       "owner": "mac",
       "kind": "manual+automated",
       "checklist": [
-        "重新 clone 后 npm test：296 项（宿主 214 = 212 通过 + 2 跳过、客户端 43、生命周期 37 + 2）",
+        "重新 clone 后 npm test：304 项（宿主 221 = 219 通过 + 2 跳过、客户端 44、生命周期 37 + 2）",
         "Desktop ≥ 0.2.3-alpha.3：确认 preload 有 restartHarness，倒计时→写桥→ack→重启→续跑 — PASS（实机）",
         "Desktop 0.2.2-rc.x：确认 bridge-ping hasBridge=false，90 秒内收到「请手动重启」会话消息 + 面板提示，restartItems 保留，手动重启后 boot 续跑一次",
         "active write handle：忙会话上触发续跑，确认退避重试、不丢 restartItems、status=retry",
