@@ -2830,7 +2830,7 @@ export async function deferFromSession(ctx, store, sessionId, overrides = {}, op
 
   return deferTask(store, {
     sessionId: target,
-    title: title === '' ? '计划任务' : title,
+    title: title === '' ? '计划箱' : title,
     prompt: prompt === '' ? '继续完成此前未完成的任务。' : prompt,
     note: overrides.note,
     origin: overrides.origin,

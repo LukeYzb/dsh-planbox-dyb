@@ -18,8 +18,8 @@ window.__ModuleLoader__.load({
 		const CLIENT_VERSION = "0.9.1";
 
 		const FALLBACK = {
-			open: "计划任务",
-			title: "计划任务",
+			open: "计划箱",
+			title: "计划箱",
 			close: "关闭",
 			refresh: "重新扫描",
 			settings: "设置",
@@ -54,7 +54,7 @@ window.__ModuleLoader__.load({
 			saved: "已保存",
 			resetKeywords: "恢复默认",
 			back: "返回",
-			empty: "没有发现计划任务。在会话里说“重启后继续”，或点回答下方的「加入计划任务」登记。",
+			empty: "没有发现计划任务。在会话里说“重启后继续”，或点回答下方的「加入计划箱」登记。",
 			hint: "扫描会话中…",
 			queueTag: "手动",
 			scanTag: "发现",
@@ -107,9 +107,9 @@ window.__ModuleLoader__.load({
 			scanFailed: "扫描失败：{message}",
 			loadFailed: "读取计划任务失败：{message}",
 			badge: "{n} 个计划任务",
-			addPending: "加入计划任务",
+			addPending: "加入计划箱",
 			adding: "正在加入…",
-			added: "已加入计划任务",
+			added: "已加入计划箱",
 			addFailed: "加入失败，重试",
 			justNow: "刚刚",
 			minutesAgo: "{n} 分钟前",
@@ -126,8 +126,8 @@ window.__ModuleLoader__.load({
 		const ZH = { ...FALLBACK };
 
 		const EN = {
-			open: "Plan tasks",
-			title: "Plan tasks",
+			open: "PlanBox",
+			title: "PlanBox",
 			close: "Close",
 			refresh: "Rescan",
 			settings: "Settings",
@@ -163,7 +163,7 @@ window.__ModuleLoader__.load({
 			resetKeywords: "Reset defaults",
 			back: "Back",
 			empty:
-				"No pending tasks found. Say “continue after restart” in a session, or use “Add plan task” under a reply.",
+				"No pending tasks found. Say “continue after restart” in a session, or use “Add to PlanBox” under a reply.",
 			hint: "Scanning sessions…",
 			queueTag: "Manual",
 			scanTag: "Found",
@@ -216,9 +216,9 @@ window.__ModuleLoader__.load({
 			scanFailed: "Scan failed: {message}",
 			loadFailed: "Could not read pending tasks: {message}",
 			badge: "{n} plan task(s)",
-			addPending: "Add plan task",
+			addPending: "Add to PlanBox",
 			adding: "Adding…",
-			added: "Added to pending",
+			added: "Added to PlanBox",
 			addFailed: "Add failed, retry",
 			justNow: "just now",
 			minutesAgo: "{n} min ago",

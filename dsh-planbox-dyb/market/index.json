@@ -1,7 +1,7 @@
 {
   "format": 1,
   "title": {
-    "zh": "PlanBox 计划任务",
+    "zh": "PlanBox 计划箱",
     "en": "PlanBox"
   },
   "description": {
@@ -12,7 +12,7 @@
     {
       "name": "dsh-planbox-dyb",
       "title": {
-        "zh": "PlanBox：计划任务收件箱",
+        "zh": "PlanBox：计划箱",
         "en": "PlanBox — plan-task inbox"
       },
       "description": {
