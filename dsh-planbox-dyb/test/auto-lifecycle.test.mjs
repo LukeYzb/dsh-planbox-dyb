@@ -15,7 +15,6 @@ import {
   autoResumeOnBoot,
   autoRestartTick,
   cancelCountdownForActivity,
-  resetRestartBudget,
   createStore,
   filterUnchangedAnchors,
   pendingFingerprint,
@@ -519,14 +518,15 @@ test('auto restart uses a one-shot budget per user message', async () => {
   assert.equal(first.action, 'countdown');
   assert.equal(readAuto(store).restartBudgetUsed, true, '起倒计时即占用本轮额度');
 
-  // 倒计时被新轮次撤掉：本轮额度不退款，等用户再说一句。
+  // 倒计时被用户叫停：本轮额度不退款，restartItems 保留，等下一次新的真人发言再判断。
   assert.equal(cancelCountdownForActivity(store), true);
   const blocked = await autoRestartTick({}, store, options);
   assert.equal(blocked.action, 'user-limit');
-
-  assert.equal(resetRestartBudget(store), true);
-  const again = await autoRestartTick({}, store, options);
-  assert.equal(again.action, 'countdown', '用户继续对话后额度刷新');
+  const afterCancel = readAuto(store);
+  assert.ok(
+    Array.isArray(afterCancel.restartItems) && afterCancel.restartItems.length > 0,
+    '叫停不应清掉 restartItems',
+  );
 });
 
 test('a newer real user message refreshes the budget without session events', async () => {

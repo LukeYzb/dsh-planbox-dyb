@@ -18,7 +18,6 @@ import {
   clearRestartWindow,
   setClearLogger,
   appendPluginLog,
-  resetRestartBudget,
   autoResumeOnBoot,
   autoRestartTick,
   userSpokeSince,
@@ -3684,16 +3683,23 @@ test('appendPluginLog writes diagnostics into the data dir', () => {
   assert.match(text, /unit-test line/);
 });
 
-test('user message clears stale restart items when countdown is gone', () => {
+test('cancelling a countdown keeps restart items for the next real turn', () => {
   const store = tempStore();
   fs.writeFileSync(
     path.join(store.dataDir, 'auto-run.json'),
-    JSON.stringify({ restartAt: 0, restartItems: [{ sessionId: 'a' }], restartBudgetUsed: false }),
+    JSON.stringify({
+      restartAt: Date.now() + 60_000,
+      desktopBridge: 0,
+      requestedFingerprint: 'fp',
+      restartItems: [{ sessionId: 'a' }],
+      restartBudgetUsed: true,
+    }),
   );
-  resetRestartBudget(store);
+  assert.equal(cancelCountdownForActivity(store), true);
   const state = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
-  assert.deepEqual(state.restartItems, [], '用户发言后不应残留待续项');
-  assert.equal(state.restartAt, 0);
+  assert.equal(state.restartAt, 0, '叫停应清掉倒计时');
+  assert.deepEqual(state.restartItems, [{ sessionId: 'a' }], '叫停应保留待续项');
+  assert.equal(state.restartBudgetUsed, true, '叫停不应退款额度');
 });
 
 test('model queue items stay out of the automatic path', async () => {

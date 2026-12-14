@@ -124,14 +124,18 @@ export function setClearLogger(fn) {
   clearLogger = typeof fn === 'function' ? fn : null;
 }
 
-export function clearRestartWindow(store, state, reason = '') {
+export function clearRestartWindow(store, state, reason = '', options = {}) {
   const restartAt = Number(state?.restartAt ?? 0);
   const requested = typeof state?.requestedFingerprint === 'string' ? state.requestedFingerprint : '';
   const bridge = Number(state?.desktopBridge ?? 0);
   const items = Array.isArray(state?.restartItems) ? state.restartItems.length : 0;
   if (restartAt === 0 && requested === '' && bridge === 0 && items === 0) return;
-  // 取消/失败时一并清掉本轮捕获的待续项，避免下次重启误续跑。
-  updateState(store, { restartAt: 0, requestedFingerprint: '', desktopBridge: 0, restartItems: [] });
+  // 取消/失败时一并清掉本轮捕获的待续项，避免下次重启误续跑；
+  // 但「用户叫停 / 额度已用」这类「等下一轮真人发言」的场景要保留 restartItems。
+  const keepItems = options.keepItems === true;
+  const patch = { restartAt: 0, requestedFingerprint: '', desktopBridge: 0 };
+  if (!keepItems) patch.restartItems = [];
+  updateState(store, patch);
   if (typeof clearLogger === 'function') {
     try {
       clearLogger(reason || 'unknown');
@@ -139,19 +143,6 @@ export function clearRestartWindow(store, state, reason = '') {
       /* 日志失败不影响清理 */
     }
   }
-}
-
-export function resetRestartBudget(store) {
-  const state = readAutoRun(store);
-  const patch = {};
-  if (state.restartBudgetUsed === true) patch.restartBudgetUsed = false;
-  // 用户继续对话即视为放弃这一批：倒计时已不在时，残留的待续项一并清掉。
-  if (Number(state.restartAt ?? 0) === 0 && Array.isArray(state.restartItems) && state.restartItems.length > 0) {
-    patch.restartItems = [];
-  }
-  if (Object.keys(patch).length === 0) return false;
-  updateState(store, patch);
-  return patch.restartBudgetUsed === false;
 }
 
 export function restorePendingRestart(store, hooks = {}) {

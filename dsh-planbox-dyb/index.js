@@ -126,7 +126,6 @@ import {
   clearRestartWindow,
   disposeAutoRestartState,
   pushAutoRestart,
-  resetRestartBudget,
   restorePendingRestart,
   restartRuntime,
   scheduleBridgeWatchdog,
@@ -140,7 +139,6 @@ export {
   clearRestartWindow,
   disposeAutoRestartState,
   pushAutoRestart,
-  resetRestartBudget,
   restorePendingRestart,
   restartRuntime,
   scheduleBridgeWatchdog,
@@ -1311,7 +1309,10 @@ export function clearStaleBridge(store) {
 export function cancelCountdownForActivity(store) {
   const state = readAutoRun(store);
   if (Number(state.restartAt ?? 0) === 0 && Number(state.desktopBridge ?? 0) === 0) return false;
-  clearRestartWindow(store, state, 'user-activity');
+  // 用户叫停：只清倒计时窗口（restartAt/desktopBridge/requestedFingerprint），
+  // 保留 restartItems 与 restartBudgetUsed，等下一次新的真人发言再重新判断，
+  // 避免「取消 → 立即重起倒计时」。
+  updateState(store, { restartAt: 0, requestedFingerprint: '', desktopBridge: 0 });
   return true;
 }
 
@@ -2067,7 +2068,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     // 真实用户发言由 session/event 的 user/message 分支立即撤销。
     const noticeAt = Number(restartRuntime.countdownNoticeAt ?? 0) || 0;
     const recentNotice = noticeAt > 0 && now - noticeAt < 2 * 60_000;
-    if (!recentNotice) clearRestartWindow(store, state, 'busy');
+    if (!recentNotice) clearRestartWindow(store, state, 'busy', { keepItems: true });
     return { action: 'busy' };
   }
 
@@ -2188,7 +2189,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
       writeAutoRun(store, state);
       plog(store, `检测到新一轮真人发言（seq=${maxUserSeq}），重置重启额度`);
     } else {
-      clearRestartWindow(store, readAutoRun(store), 'user-limit');
+      clearRestartWindow(store, readAutoRun(store), 'user-limit', { keepItems: true });
       return { action: 'user-limit' };
     }
   }
@@ -2347,7 +2348,7 @@ function scheduleRestartDeadline(ctx, store, options, deadline) {
     );
     plog(store, `到点复核：${spoke ? '用户已继续发言，撤销' : '无新发言，执行'}（armed seq=${armedSeq}）`);
     if (spoke) {
-      clearRestartWindow(store, readAutoRun(store), 'user-spoke');
+      clearRestartWindow(store, readAutoRun(store), 'user-spoke', { keepItems: true });
       console.log('[planbox-dyb] 用户在倒计时期间继续发言，撤销这次自动重启');
       return;
     }
@@ -3858,9 +3859,6 @@ export function apply(ctx) {
               if (store.scanHint) delete store.scanHint[sessionId];
               if (cancelCountdownForActivity(store)) {
                 console.log('[planbox-dyb] 用户继续对话，撤掉倒计时');
-              }
-              if (resetRestartBudget(store)) {
-                console.log('[planbox-dyb] 用户继续对话，重置重启额度');
               }
             }
             return;
