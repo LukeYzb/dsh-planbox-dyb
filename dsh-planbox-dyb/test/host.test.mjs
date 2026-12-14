@@ -5106,10 +5106,10 @@ test('regex defaults cover common restart wording and skip questions/negations',
   const hit = (text) =>
     regexListMatches(text, DEFAULT_CONFIG.keywords) &&
     !regexListMatches(text, DEFAULT_CONFIG.excludeKeywords);
-  for (const text of ['重启：需要', '重启：需要验证', '重启后验证', '重启验证', '必须改完后重启', '需要重启', '记得完成后重启', 'restart needed', 'needs a restart', 'continue after restart']) {
+  for (const text of ['重启：需要', '重启：需要验证', '重启后验证', '重启验证', '必须改完后重启', '需要重启', '需重启', '记得完成后重启', 'restart needed', 'needs a restart', 'continue after restart']) {
     assert.equal(hit(text), true, text);
   }
-  for (const text of ['重启：需要多久', '不需要重启', '重启不是必须的', '暂时不用重启', 'restart not needed', 'without restart']) {
+  for (const text of ['重启：需要多久', '不需要重启', '无需重启', '重启不是必须的', '暂时不用重启', 'restart not needed', 'without restart']) {
     assert.equal(hit(text), false, text);
   }
 });

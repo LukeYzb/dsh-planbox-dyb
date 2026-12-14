@@ -28,8 +28,8 @@ export const DEFAULT_KEYWORDS = Object.freeze([
   '重启[：:]\\s*需要(?:\\s*(?:验证|继续|复验|检查|测试|核对)|[。.!！?？\\s]|$)',
   // 状态行简写：「重启：是（…）」（允许 markdown 的 ** 包裹）。
   '重启[\\s*]*[：:]\\s*是(?=[（(。.，,、\\s]|$)',
-  // 「必须改完后重启 / 记得完成后重启 / 需要重启」。
-  '(?:(?:需要|必须|记得|别忘了)[^。；\n]{0,10}(?:重启|重新启动))',
+  // 「必须改完后重启 / 记得完成后重启 / 需（要）重启」。
+  '(?:(?:需|必须|记得|别忘了)[^。；\n]{0,10}(?:重启|重新启动))',
   '(?:resume|continue) after restart',
   // 英文常见说法：restart needed / restart required / needs a restart。
   '(?:(?:restart|relaunch)[^\n.]{0,20}(?:needed|required)|needs? (?:a )?restart)',
