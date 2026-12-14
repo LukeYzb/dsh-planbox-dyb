@@ -46,7 +46,6 @@ import {
   detectResumePlugins,
   filterUnchangedAnchors,
   hasRunningSession,
-  idleState,
   isAutoPrompt,
   isRealUserMessage,
   markAutoMessage,
@@ -2842,17 +2841,6 @@ test('boot auto-resume stays off when the switch is off', async () => {
     resume: async () => ({ resumed: 1, failed: 0 }),
   });
   assert.equal(result.skipped, 'disabled');
-});
-
-test('idleState requires no running session and enough quiet time', () => {
-  const now = 10_000_000;
-  assert.equal(idleState({ items: [{ running: true, updatedAt: 1 }] }, now, 10).idle, false);
-  const recent = idleState({ items: [{ running: false, updatedAt: now - 60_000 }] }, now, 10);
-  assert.equal(recent.idle, false);
-  assert.equal(recent.reason, 'recent');
-  assert.equal(recent.latest, now - 60_000, '应暴露最近活动时间用于挂 idle 重试');
-  assert.equal(idleState({ items: [{ running: false, updatedAt: now - 20 * 60_000 }] }, now, 10).idle, true);
-  assert.equal(idleState({ items: [] }, now, 10).idle, true);
 });
 
 test('hasRunningSession only reports running sessions', () => {

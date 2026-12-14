@@ -1832,23 +1832,6 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
 }
 
 /**
- * 会话是否空闲：没有运行中的会话，且最近活动已超过 idleMinutes。
- * @param {{ items?: object[] }} listed - 会话列表。
- * @param {number} now - 当前时间。
- * @param {number} idleMinutes - 空闲分钟数。
- * @returns {{ idle: boolean, reason: string }} 判定结果。
- */
-export function idleState(listed, now, idleMinutes) {
-  const items = Array.isArray(listed?.items) ? listed.items : [];
-  const latest = items.reduce((max, summary) => Math.max(max, Number(summary?.updatedAt ?? 0)), 0);
-  if (items.some((summary) => summary?.running === true)) return { idle: false, reason: 'running', latest };
-  if (latest > 0 && now - latest < Math.max(0, idleMinutes) * 60_000) {
-    return { idle: false, reason: 'recent', latest };
-  }
-  return { idle: true, reason: 'idle', latest };
-}
-
-/**
  * 是否还有会话正在运行。
  * 自动重启不再用「空闲 N 分钟」做门槛：只要求在真人回合结束后、没有会话仍在运行时，
  * 才允许为待续任务倒计时重启。
