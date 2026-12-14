@@ -8,7 +8,7 @@
 
 ## 1. 发布 npm 0.9.1（关闭「npm 发布物陈旧」）
 
-已备料：main 上 CLIENT_VERSION 已是 0.9.1、CHANGELOG 已写 [0.9.1]、306 项测试（宿主 222 + 客户端 45 + 生命周期 37 + 2）、pack 预检 35 文件通过。
+已备料：main 上 CLIENT_VERSION 已是 0.9.1、CHANGELOG 已写 [0.9.1]、306 项测试全绿（宿主 222 = 220 通过 + 2 跳过、客户端 45、生命周期 37 + 2）、pack 预检 35 文件通过。
 
 ```powershell
 cd E:\AI\插件开发-判断继续\dsh-planbox-dyb

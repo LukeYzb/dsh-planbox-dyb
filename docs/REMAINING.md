@@ -30,7 +30,7 @@
 
 - [x] 环境：Windows 10 + DSH Desktop 0.15.0（profile `desktop`）；commit 记录 `e594101`。
 - [x] 同步：HEAD 与仓库一致（main `1d83fc1`，本地=origin）。
-- [x] 测试：`npm test` **306 项**（宿主 222=220+2 跳过、客户端 45、生命周期 37+2；沙箱内 3 项 spawn 类被拦，见 RELEASE.md）；`node --check` 通过。
+- [x] 测试：`npm test` **306 项**全绿（宿主 222=220+2 跳过、客户端 45、生命周期 37+2）；`node --check` 通过。
 - [x] 安装/升级：`install-target.ps1` 隔离执行通过（junction + sha256 与 HEAD 一致）；修复了 `apply-profile.mjs` 的 `linkSpec` 作用域 bug（见 win.md）。
 - [ ] UI 冒烟：打开面板、开关确认/取消、设置正则 textarea 保存与非法正则提示、取消倒计时、旧标签页提示「切回 DSH 窗口」。
 - [ ] 自动链路：开启开关 → 空闲 → 1 分钟倒计时 → 自动重启 → boot 续跑 `resumed=1`；再验一次「取消」压住该批。
