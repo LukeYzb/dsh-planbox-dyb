@@ -1225,6 +1225,10 @@ window.__ModuleLoader__.load({
 		/** 桌面版提供的受控重启桥；Web / CLI 下不存在，返回 null。 */
 		function Panel(props) {
 			const { t, items, loading, busy, busyAction, error, result, notice, missingIds, pinnedId, jumpingId, undoCount, auto, autoFailures, onToggleAutoResume, onAckAuto, onAckAutoBanner, onRestartNow, onRestartCancel, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll, onUndo } = props;
+			// 翻译函数由 slot 宿主每次渲染传入新引用：让回调依赖稳定，避免 React #185。
+			// 渲染层继续直接用 t；异步回调（openSettings/saveSettings）改走 tRef 读最新翻译。
+			const tRef = React.useRef(t);
+			tRef.current = t;
 			const [confirmAuto, setConfirmAuto] = React.useState(false);
 			const [confirmResume, setConfirmResume] = React.useState(false);
 			const [clock, setClock] = React.useState(() => Date.now());
@@ -1304,11 +1308,11 @@ window.__ModuleLoader__.load({
 					});
 					setSettingsLoaded(true);
 				} catch (cause) {
-					setSettingsError(t("settingsLoadFailed", { message: String(cause?.message ?? cause) }));
+					setSettingsError(tRef.current("settingsLoadFailed", { message: String(cause?.message ?? cause) }));
 				} finally {
 					setSettingsBusy(false);
 				}
-			}, [t]);
+			}, []);
 
 			const saveSettings = React.useCallback(async () => {
 				if (settingsBusy || !settingsLoaded) return;
@@ -1320,12 +1324,12 @@ window.__ModuleLoader__.load({
 						try {
 							new RegExp(pattern);
 						} catch {
-							setSettingsError(t("invalidRegex", { pattern }));
+							setSettingsError(tRef.current("invalidRegex", { pattern }));
 							setSettingsBusy(false);
 							return;
 						}
 						if (!isSafeRegexSource(pattern)) {
-							setSettingsError(t("unsafeRegex", { pattern }));
+							setSettingsError(tRef.current("unsafeRegex", { pattern }));
 							setSettingsBusy(false);
 							return;
 						}
@@ -1347,11 +1351,11 @@ window.__ModuleLoader__.load({
 					settingsSavedTimer.current = window.setTimeout(() => setSettingsSaved(false), 2000);
 					onRefresh();
 				} catch (cause) {
-					setSettingsError(t("settingsSaveFailed", { message: String(cause?.message ?? cause) }));
+					setSettingsError(tRef.current("settingsSaveFailed", { message: String(cause?.message ?? cause) }));
 				} finally {
 					setSettingsBusy(false);
 				}
-			}, [onRefresh, settingsBusy, settingsDraft.excludeKeywords, settingsDraft.keywords, settingsLoaded, t]);
+			}, [onRefresh, settingsBusy, settingsDraft.excludeKeywords, settingsDraft.keywords, settingsLoaded]);
 
 			React.useEffect(() => {
 				const onKeyDown = (event) => {
