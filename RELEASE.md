@@ -12,13 +12,15 @@
 - 本机隔离 `DSH_HOME` 的空 profile 从 npm registry 安装 `0.8.7`，`--dump-config` 能看到 `planbox-dyb`，并确认截图资源随包安装；
 - 平台支持：宿主 Windows 桌面端；客户端 DSH Web（Windows 桌面端 / Mac 浏览器）。macOS 宿主已在当前代码 `36b155e` 加载并完成重启/续跑（2026-12-10）；Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。
 
-## 0.9.1 功能分支（未发布）
+## 0.9.1（已发布 2026-12-14T10:01:40Z）
 
 - 功能改动在分支 `0.9.1`（原 `0.9.2` 更名，包版本随之回到 0.9.1）：粘性发现语义、按 bridgeAt 桥去重、移除诊断探针；
 - 测试 306 项本机复跑全绿（宿主 222 = 220 通过 + 2 项 Windows 跳过、客户端 45、生命周期 37 + 2）；
-- npm latest 仍为 0.9.0；0.9.1 发布时一并刷新 npm 页面（README / screenshots 引用随新 tarball 发布）；
+- npm `latest` 已更新为 **0.9.1**（2026-12-14T10:01:40.169Z），`gitHead=0ca4ae6`，tarball 35 个文件 / 653.5 kB / `shasum 4e97742c…`；npm 页面 README 与截图随新 tarball 刷新；
 - 端到端实测（2026-12-14 09:49–09:50 UTC）：真人回合结束触发 → 60 秒倒计时 → 到点复核无新发言 → 写桌面桥 → 页面 `restartHarness` → 进程 code 0 退出 → 桌面重新拉起 → `boot-resume resumed=1` → 本会话被续跑（证据 `docs/evidence/2026-12-14-auto-restart-e2e/`）；
-- Windows 5 项手动验证已通过（见 `validation/state.json`，2026-12-14）；剩余 `npm login` + `npm publish`，以及发布后同步（npm 页面、dshmarket 目录重建、仓库 About 文案）。
+- Windows 5 项手动验证已通过（见 `validation/state.json`，2026-12-14）；
+- `market/index.json` 已回填 0.9.1 条目（`publishTimestamp=1797242500`）；`v0.9.1` 标签指向发布提交 `0ca4ae6`；GitHub Release 见 `docs/release-notes/0.9.1.md`；
+- 发布后同步项（dshmarket 目录重建、仓库 About 文案、npm 页面人工确认）单独跟踪，不影响本次发布完成判定。
 
 ## 发布范围与宣传材料同步
 

@@ -4,10 +4,7 @@
   "baseCommit": "36b155e",
   "status": "in_progress",
   "stop": false,
-  "blockers": [
-    "B5 公开历史 PII：CodeArts 已全量重写（main 2aabbf1）；GitHub 镜像与 npm gitHead 待同步后关闭",
-    "npm 0.9.0 发布物陈旧：market 索引仅 0.8.7 + 旧 9 图，待功能版 0.9.1（分支）发布刷新"
-  ],
+  "blockers": [],
   "baselineCommit": "499ee76",
   "featureFreeze": true,
   "releaseTarget": "npm+dshmarket",
@@ -38,10 +35,15 @@
     "专家复评（B-REVIEW）：2026-12-13 review-expert 逐行复评 dd778e6（重写后 2aabbf1），代码无 P0、安全面核实通过，有条件通过，证据见 round-4/review.md",
     "0.9.1 语义（2026-12-14 修订）：撤销 docs-only 方案——功能分支更名为 0.9.1（origin/0.9.1，304 项测试通过），main 版本回到 0.9.0；功能版 0.9.1 发布时一并刷新 npm 页面",
     "B2 Windows 实机第二轮（2026-12-14）：用户手动验证通过并关闭（remove+install 无残留监听）",
-    "Windows 5 项手动验证（2026-12-14）：双实例 B1 / 热重载 B2 / Desktop UI / Web 隔离 / console-hm 均通过；删除 Validation Runner 计划任务完成"
+    "Windows 5 项手动验证（2026-12-14）：双实例 B1 / 热重载 B2 / Desktop UI / Web 隔离 / console-hm 均通过；删除 Validation Runner 计划任务完成",
+    "306 项测试本机复跑全绿（2026-12-14，宿主 222 = 220 通过 + 2 项 Windows 跳过、客户端 45、生命周期 37 + 2）",
+    "0.9.1 端到端实机（2026-12-14）：回合结束 → 60 秒倒计时 → 到点复核 → 桌面桥 → code 0 退出 → 桌面拉起 → boot 续跑 resumed=1；证据 docs/evidence/2026-12-14-auto-restart-e2e",
+    "0.9.1 取消语义实机（2026-12-14）：倒计时中真人发言，到点前 22 秒由 api-session/status 兜底撤销，restartItems 保留、额度不退还；证据 docs/evidence/2026-12-14-cancel-keeps-items",
+    "npm 0.9.1 已发布（2026-12-14T10:01:40.169Z，latest=0.9.1，gitHead=0ca4ae6，35 文件 / 653.5 kB）；market publishTimestamp 已回填 1797242500",
+    "B5 公开历史 PII（GitHub 镜像 + npm gitHead）：镜像 refs 全部指向重写后历史，npm gitHead 已随 0.9.1 指向 0ca4ae6，关闭"
   ],
-  "headCommit": "a41937f",
-  "updatedAt": "2026-12-14T14:05:00+08:00",
+  "headCommit": "0ca4ae6",
+  "updatedAt": "2026-12-14T18:05:00+08:00",
   "p1": [
     "mac: 租约心跳回收",
     "mac: shouldCloseStaleTab 死策略",

@@ -1,6 +1,6 @@
 # 发布到 dsh-market（及官方 Discover）
 
-本文是操作手册。`0.9.0` 已发布（npm latest `2026-12-10T09:01:06Z`）；**dsh-market 条目 PR #22216 已于 2026-12-10T16:27:46Z 合并且无需再提**。Windows Desktop 0.15.0 三连桥重启 PASS，Mac Desktop 0.2.3-alpha.3 桥链路 PASS；`active write handle` 实机与角标 5 秒已由用户确认通过。
+本文是操作手册。`0.9.1` 已发布（npm latest `2026-12-14T10:01:40Z`，`gitHead=0ca4ae6`）；**dsh-market 条目 PR #22216 已于 2026-12-10T16:27:46Z 合并且无需再提**。Windows Desktop 0.15.0 三连桥重启 PASS，Mac Desktop 0.2.3-alpha.3 桥链路 PASS；`active write handle` 实机与角标 5 秒已由用户确认通过。
 
 **发布完成定义**：npm 包、仓库 README/截图、dsh-market 条目、GitHub Release 四项完成；npm 页面、dshmarket 目录、仓库 About/项目描述属于"同步面"，延迟或人工字段必须在 `RELEASE.md` 的同步表里单独记录，不能默认已完成。
 
@@ -8,7 +8,7 @@
 
 | 项 | 状态 | 说明 |
 |---|---|---|
-| npm 包 | ✅ 已发布 `0.9.0`（latest，2026-12-10T09:01:06Z） | 再发新版需要 `npm login` |
+| npm 包 | ✅ 已发布 `0.9.1`（latest，2026-12-14T10:01:40Z） | 再发新版需要 **granular access token**（read and write）；classic token 现在会被 403 拒绝 |
 | `engines.dsh` | ✅ 已声明 `>=0.2.2-rc.1 <0.3.0` | 市场卡片据此显示兼容性 |
 | Desktop 自动重启 | ⚠️ 需 DSH Desktop ≥ `0.2.3-alpha.3`（preload `restartHarness`） | `0.2.2-rc.x` 只支持「手动重启 + 重启后自动续跑」 |
 | 平台适配 | ✅ 无需额外处理 | 见文末「平台兼容」 |
@@ -18,10 +18,12 @@
 
 ```bash
 cd dsh-planbox-dyb
-npm login
-npm publish --access public
-npm view dsh-planbox-dyb version   # 发布后应为 0.9.0
+npm publish --registry https://registry.npmjs.org --access public
+npm view dsh-planbox-dyb version --registry https://registry.npmjs.org   # 发布后应为最新版
 ```
+
+> 注意：本机用户级 `~/.npmrc` 的默认 registry 是 npmmirror，发布必须显式带 `--registry https://registry.npmjs.org`。
+> npm 现在拒绝用 classic token（`npm login` 会话 token 也一样）发布；需要在 https://www.npmjs.com/settings/<user>/tokens 创建 **Granular Access Token**（Read and write + 包范围），写进 `~/.npmrc` 的 `//registry.npmjs.org/:_authToken`。
 
 ## 2. 进 dsh-market（社区目录）
 
@@ -56,13 +58,13 @@ PR 合并后，`awesome-dsh-plugin.com` 与 dsh-market 通常一天内自动收�
 `market/index.json` 是**官方 Discover format-1**，不是 dshmarket 的自定义目录源。dshmarket 用单独的 `market/dshmarket-index.json`（每项含 `name/url/category`，已用 dshmarket 1.86.1 `loadExtra` 验证 `status:"ok", count:1`）。
 不要把 `market/index.json` 加进 dshmarket 的「自定义目录源」，两者格式不同。
 
-`market/index.json` 已随包发布，可直接用 jsDelivr 的地址当索引源：
+`market/index.json` 已随包发布。**推荐用 GitHub 端这份**（永远包含最新版本条目）：
 
 ```
-https://cdn.jsdelivr.net/npm/dsh-planbox-dyb@0.9.0/market/index.json
+https://cdn.jsdelivr.net/gh/LukeYzb/dsh-planbox-dyb@main/dsh-planbox-dyb/market/index.json
 ```
 
-> 该 URL 已可用（2026-12-10 实测 200，`market/index.json` 与 `market/dshmarket-index.json` 均可访问）。
+包的副本 `https://cdn.jsdelivr.net/npm/dsh-planbox-dyb@<version>/market/index.json` 也能用，但它是发布那一刻打包的，永远会漏掉自己这一版，只在核对历史版本时用。
 
 用户操作：开启实验性 **Custom plugin indexes** → **Plugins → Discover → Index sources** → 粘贴上面的 URL。dshmarket 用户则用 `market/dshmarket-index.json` 的自托管 URL。
 
@@ -91,7 +93,7 @@ console.log('ok');
 
 ```bash
 npm view dsh-planbox-dyb version dist.unpackedSize
-dsh plugin --profile web add dsh-planbox-dyb@0.9.0   # 空 profile 冒烟
+dsh plugin --profile web add dsh-planbox-dyb@0.9.1   # 空 profile 冒烟
 dsh --profile web --dump-config | grep planbox-dyb
 ```
 
