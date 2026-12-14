@@ -106,7 +106,9 @@
         "旧实例触发 tick，抓 tick {\"action\":\"not-owner\"} 日志",
         "确认旧实例不写 bridge/不续跑"
       ],
-      "status": "needs-human"
+      "status": "done",
+      "closedAt": "2026-12-14",
+      "closedBy": "win"
     },
     {
       "id": "win-r3-b2-hot-reload",
@@ -118,7 +120,9 @@
         "检查两套监听/重复巡检/旧日志残留",
         "记录 generation 与日志"
       ],
-      "status": "needs-human"
+      "status": "done",
+      "closedAt": "2026-12-14",
+      "closedBy": "win"
     },
     {
       "id": "win-r3-desktop-ui",
@@ -130,7 +134,9 @@
         "旧标签页/旧窗口退役",
         "倒计时取消+到点重启"
       ],
-      "status": "needs-human"
+      "status": "done",
+      "closedAt": "2026-12-14",
+      "closedBy": "win"
     },
     {
       "id": "win-r3-web-isolated",
@@ -142,7 +148,9 @@
         "确认不与 Desktop 共享 session",
         "面板/设置/倒计时/旧标签页"
       ],
-      "status": "needs-human"
+      "status": "done",
+      "closedAt": "2026-12-14",
+      "closedBy": "win"
     },
     {
       "id": "win-r3-console-hm",
@@ -154,7 +162,9 @@
         "切换前确认 8899 释放；切换后归属新 PID",
         "手机重连实测"
       ],
-      "status": "needs-human"
+      "status": "done",
+      "closedAt": "2026-12-14",
+      "closedBy": "win"
     },
     {
       "id": "trae-r3-b1-owner-gate",
@@ -340,11 +350,13 @@
       "device": "win",
       "mode": "desktop",
       "kind": "manual",
-      "status": "pending",
+      "status": "done",
       "checklist": [
         "删除计划任务 DSH PlanBox Validation Runner",
         "结束 run-win-loop/watchdog 残留进程"
-      ]
+      ],
+      "closedAt": "2026-12-14",
+      "closedBy": "win"
     }
   ],
   "statusNote": "任务状态以 validation/results/<device>.json 为准；本文件的 status 仅作历史批注。"
