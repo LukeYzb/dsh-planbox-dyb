@@ -25,14 +25,14 @@ npm publish      # 发布 0.9.1
 
 ## 2. GitHub 镜像重写同步（关闭「PII 公开暴露」）
 
-已备料：CodeArts 历史已重写（main `6ba29f9`、0.9.0、0.9.2、全部 tags 含 docs-only `v0.9.1`），只差强推到公开 GitHub。
+已备料：CodeArts 历史已重写（main `6ba29f9`、0.9.0、功能分支 `0.9.1`（原 `0.9.2` 更名）、全部 tags），只差强推到公开 GitHub。
 
 ```powershell
 cd E:\AI\插件开发-判断继续
 git remote add github https://github.com/LukeYzb/dsh-planbox-dyb.git   # 若已加过可跳过
-git push --force github main 0.9.0 0.9.2
+git push --force github main 0.9.0 0.9.1
 git push --force github --tags
-git push github --delete 0.9.1       # 删除旧 0.9.1 分支（已被 0.9.2 取代）
+git push github --delete 0.9.2       # 删除旧 0.9.2 分支（已更名 0.9.1）
 ```
 
 推送后核验（我代做）：GitHub API 头提交应变为重写后的 SHA，且全库搜不到旧邮箱/QQ 号。

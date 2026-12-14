@@ -3,11 +3,6 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化：
 开发中的改动记在 `-dev` 下，两台设备以版本号判断对方装的是哪一份。
 
-## [0.9.1] — docs-only 补丁（未发布，发布后回填时间戳）
-
-- 版本号 0.9.0 → 0.9.1，仅刷新 npm 页面展示层（README / screenshots.json / market 索引随新 tarball 发布），不含功能改动；
-- 功能改动走 `0.9.2` 分支（origin/0.9.2）。
-
 ## [0.9.0] — 已发布（2026-12-10T09:01:06Z，registry.npmjs.org）
 
 ### 发布记录（2026-12-10）

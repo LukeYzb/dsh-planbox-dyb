@@ -12,13 +12,12 @@
 - 本机隔离 `DSH_HOME` 的空 profile 从 npm registry 安装 `0.8.7`，`--dump-config` 能看到 `planbox-dyb`，并确认截图资源随包安装；
 - 平台支持：宿主 Windows 桌面端；客户端 DSH Web（Windows 桌面端 / Mac 浏览器）。macOS 宿主已在当前代码 `36b155e` 加载并完成重启/续跑（2026-12-10）；Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。
 
-## 0.9.1 发布备料（docs-only，待用户 npm publish）
+## 0.9.1 功能分支（未发布）
 
-- `package.json` version 与 `CLIENT_VERSION`（`src/client/01-helpers.js`）已同步为 `0.9.1`；`client.js` 由 pretest 重建，版本行一致；
-- `CHANGELOG.md` 已新增 `[0.9.1]` 节（docs-only：刷新 npm 页面 README / 截图引用，无功能改动）；
-- 测试 296 项全绿（宿主 214 = 212 通过 + 2 跳过、客户端 43、生命周期 37 + 2）；`npm pack` 35 文件 / 657,107 B；
-- 注释标签 `v0.9.1` 已推送 CodeArts；**发布动作（npm login + npm publish）留给用户**；
-- 已知残留（账号级，重发布不消除）：npm maintainers 邮箱 `1355958493@qq.com`，需用户在 npmjs.com 账号设置里修改。
+- 功能改动在分支 `0.9.1`（原 `0.9.2` 更名，包版本随之回到 0.9.1）：粘性发现语义、按 bridgeAt 桥去重、移除诊断探针；
+- 测试 301 项全绿（宿主 218 = 216 通过 + 2 跳过、客户端 44、生命周期 37 + 2）；
+- npm latest 仍为 0.9.0；0.9.1 发布时一并刷新 npm 页面（README / screenshots 引用随新 tarball 发布）；
+- 发布动作（npm login + npm publish）与实机复验待 Windows 清单走完后再执行。
 
 ## 发布范围与宣传材料同步
 
@@ -38,7 +37,7 @@
 **约定：**
 
 1. 代码、README、市场条目、截图在同一次发布窗口内提交，避免"代码已发、介绍还是旧的"；
-2. npm 页面无法回改已发布版本；需要刷新页面时发 **docs-only 补丁版本**（如 0.9.1），不夹带功能改动；
+2. npm 页面无法回改已发布版本；README / 截图改动必须随下一次版本发布，不再单独发 docs-only 补丁；
 3. 下游目录/镜像的刷新滞后单独记录，不把它当作发布未完成，但必须在发布说明里注明；
 4. 仓库 About、CodeArts 项目描述这类网页字段，发布清单里必须有人名列一条，不能默认"有人会改"。
 
