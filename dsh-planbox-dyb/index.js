@@ -3812,6 +3812,17 @@ export function apply(ctx) {
           if (running !== true) {
             // 本轮结束：先让状态落盘，再在 2/12/22 秒各扫一次。
             statusBurst.fire();
+            // 兜底：session/event 的 user/message 事件在某些宿主不稳定（热重载后不投递），
+            // 这里用 events() 直接核对「倒计时 armed seq 之后是否又有真人发言」，
+            // 有就立即撤掉倒计时，避免用户「停」了却要等到点复核才撤。
+            void (async () => {
+              const state = readAutoRun(store);
+              if (Number(state.restartAt ?? 0) <= 0) return;
+              const spoke = await userSpokeSince(ctx, state).catch(() => false);
+              if (spoke && cancelCountdownForActivity(store)) {
+                console.log('[planbox-dyb] running=false 兜底检测到用户已发言，撤掉倒计时');
+              }
+            })();
             return;
           }
           // 不在 running=true 时撤倒计时：插件自己的「重启中」提示也会开一个回合，
