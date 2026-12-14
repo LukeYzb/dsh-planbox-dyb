@@ -1155,7 +1155,7 @@ const inFlight =
   globalThis[IN_FLIGHT_KEY] !== null && typeof globalThis[IN_FLIGHT_KEY] === 'object'
     ? globalThis[IN_FLIGHT_KEY]
     : (globalThis[IN_FLIGHT_KEY] = {});
-for (const key of ['autoBoot', 'tick', 'idleRetryTimer']) {
+for (const key of ['autoBoot', 'tick']) {
   if (!Object.hasOwn(inFlight, key)) inFlight[key] = null;
 }
 if (typeof inFlight.restart !== 'boolean') inFlight.restart = false;
@@ -1192,13 +1192,6 @@ export function raceWithTimeout(promise, ms, fallback = null) {
   return Promise.race([promise, guard]).finally(() => {
     if (timer !== null) clearTimeout(timer);
   });
-}
-
-function clearIdleRetry() {
-  if (inFlight.idleRetryTimer !== null) {
-    clearTimeout(inFlight.idleRetryTimer);
-    inFlight.idleRetryTimer = null;
-  }
 }
 
 /**
@@ -1856,6 +1849,18 @@ export function idleState(listed, now, idleMinutes) {
 }
 
 /**
+ * 是否还有会话正在运行。
+ * 自动重启不再用「空闲 N 分钟」做门槛：只要求在真人回合结束后、没有会话仍在运行时，
+ * 才允许为待续任务倒计时重启。
+ * @param {{ items?: object[] }} listed - 会话列表。
+ * @returns {boolean} 是否有 running 会话。
+ */
+export function hasRunningSession(listed) {
+  const items = Array.isArray(listed?.items) ? listed.items : [];
+  return items.some((summary) => summary?.running === true);
+}
+
+/**
  * 默认重启器：拉起 detached 脚本，由它在旧进程退出后重新执行 dsh。
  * 必须等到 `spawn` 事件再返回成功：spawn 的失败是异步 error 事件，
  * 若此时已经 exit(0)，就再没人把 DSH 拉起来了。
@@ -2009,7 +2014,6 @@ export async function autoRestartTick(ctx, store, options = {}) {
 }
 
 async function autoRestartTickInner(ctx, store, options = {}) {
-  clearIdleRetry();
   const config = store.config();
   if (config.autoResume !== true) {
     clearRestartState(store);
@@ -2074,25 +2078,13 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     }
   }
   // 有会话在跑（新轮次开始）就不能重启：把已经挂起的倒计时撤掉，等重新空闲再计时。
-  const idle = idleState(listed, now, config.idleMinutes);
-  if (idle.idle !== true) {
+  // 不再按「空闲 N 分钟」判 busy：真人回合结束后，只要没有会话仍在运行，就允许为待续任务倒计时。
+  if (hasRunningSession(listed)) {
     // 倒计时横幅本身会开一个回合；紧随横幅的 busy 不能清掉倒计时。
     // 真实用户发言由 session/event 的 user/message 分支立即撤销。
     const noticeAt = Number(restartRuntime.countdownNoticeAt ?? 0) || 0;
     const recentNotice = noticeAt > 0 && now - noticeAt < 2 * 60_000;
     if (!recentNotice) clearRestartWindow(store, state, 'busy');
-    // turn/end 后的巡检常常来得太早：此时 updatedAt 还落在 idleMinutes 内，
-    // 如果只返回 busy，之后没有任何事件会再触发，任务会永远停在「发现」。
-    // 仅在真实巡检（未注入固定 listed/now）时挂一个到空闲阈值的重试。
-    if (idle.reason === 'recent' && options.listed === undefined && options.now === undefined) {
-      clearIdleRetry();
-      const delay = Math.max(250, Number(idle.latest ?? 0) + Math.max(0, config.idleMinutes) * 60_000 - now + 250);
-      inFlight.idleRetryTimer = setTimeout(() => {
-        inFlight.idleRetryTimer = null;
-        void autoRestartTick(ctx, store);
-      }, delay);
-      inFlight.idleRetryTimer.unref?.();
-    }
     return { action: 'busy' };
   }
 
@@ -4071,7 +4063,6 @@ export function apply(ctx) {
       quickTick.cancel();
       if (bootTimer !== null) clearTimeout(bootTimer);
       if (bootRetryTimer !== null) clearTimeout(bootRetryTimer);
-      clearIdleRetry();
       disposeAutoRestartState();
     };
   }, 'planbox: auto-restart');

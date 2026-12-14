@@ -45,6 +45,7 @@ import {
   desktopHostDetected,
   detectResumePlugins,
   filterUnchangedAnchors,
+  hasRunningSession,
   idleState,
   isAutoPrompt,
   isRealUserMessage,
@@ -2852,6 +2853,42 @@ test('idleState requires no running session and enough quiet time', () => {
   assert.equal(recent.latest, now - 60_000, '应暴露最近活动时间用于挂 idle 重试');
   assert.equal(idleState({ items: [{ running: false, updatedAt: now - 20 * 60_000 }] }, now, 10).idle, true);
   assert.equal(idleState({ items: [] }, now, 10).idle, true);
+});
+
+test('hasRunningSession only reports running sessions', () => {
+  assert.equal(hasRunningSession({ items: [{ running: true }] }), true);
+  assert.equal(hasRunningSession({ items: [{ running: false }] }), false);
+  assert.equal(hasRunningSession({ items: [] }), false);
+  assert.equal(hasRunningSession(undefined), false);
+});
+
+test('tick arms a countdown right after a real turn even when sessions are very recent', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const now = 10_000_000;
+  const items = [{ id: 'scan:rt', source: 'scan', sessionId: 'rt', updatedAt: now, userSeq: 7 }];
+  const result = await autoRestartTick({}, store, {
+    now,
+    listed: { items: [{ sessionId: 'rt', running: false, updatedAt: now }] },
+    pending: { items },
+    resumable: items,
+    exit: () => {},
+  });
+  assert.equal(result.action, 'countdown', '不应再按 idleMinutes 挡，最近活动即可倒计时');
+});
+
+test('tick still defers while a session is running', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [{ id: 'scan:run', source: 'scan', sessionId: 'run', updatedAt: 1, userSeq: 5 }];
+  const result = await autoRestartTick({}, store, {
+    now: 10_000_000,
+    listed: { items: [{ sessionId: 'run', running: true, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    exit: () => {},
+  });
+  assert.equal(result.action, 'busy');
 });
 
 test('auto restart prefers supervisor and fires once per fingerprint', async () => {

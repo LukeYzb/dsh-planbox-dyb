@@ -806,7 +806,7 @@ test('the settings view asks for include and exclude regex lists', () => {
 test('EN dictionary covers the settings placeholders without Chinese text', () => {
   const { module } = loadClientModule();
   const EN = module.__test.EN;
-  for (const key of ['defaultPrefix', 'defaultKeywords', 'defaultExclude', 'resumeAllCount', 'autoResumeConfirmIdle', 'fillCopied']) {
+  for (const key of ['defaultPrefix', 'defaultKeywords', 'defaultExclude', 'resumeAllCount', 'fillCopied']) {
     assert.equal(typeof EN?.[key], 'string', key);
     assert.equal(/[\u4e00-\u9fff]/.test(EN[key]), false, `${key} 不能含中文`);
   }

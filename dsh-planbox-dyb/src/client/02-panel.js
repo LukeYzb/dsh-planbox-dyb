@@ -379,15 +379,8 @@
 										className: "dpb-confirm-card",
 										onClick: (event) => event.stopPropagation(),
 									},
-									h("div", { className: "dpb-confirm-title" }, t("autoResumeConfirmTitle")),
-									h(
-										"div",
-										null,
-										// idleMinutes=0 表示空闲即重启，不能被 || / ?? 兜底成 1 分钟。
-										Number.isFinite(Number(auto?.idleMinutes)) && Number(auto.idleMinutes) > 0
-											? t("autoResumeConfirm", { minutes: Number(auto.idleMinutes) })
-											: t("autoResumeConfirmIdle"),
-									),
+								h("div", { className: "dpb-confirm-title" }, t("autoResumeConfirmTitle")),
+								h("div", null, t("autoResumeConfirm")),
 									h(
 										"div",
 										{ className: "dpb-confirm-actions" },
@@ -520,4 +513,3 @@
 				),
 			);
 		}
-

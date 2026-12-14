@@ -4,7 +4,7 @@
 
 别让“要重启才生效”的步骤被忘在旧会话里。DSH 计划任务收件箱：重启前没做完的活，用「计划任务」接住；重启后你在侧栏面板里审核，再决定继续或忽略。
 
-**默认不会自动续跑，也不会在启动时发消息；面板标题右侧的「自动继续」开关打开后，才会在空闲时自动重启并在重启后续跑待续任务。**
+**默认不会自动续跑，也不会在启动时发消息；面板标题右侧的「自动继续」开关打开后，才会在真人回合结束后、没有会话运行时自动重启并续跑待续任务。**
 
 **平台**：宿主 Windows 桌面端（DSH Desktop 0.15.0 三连自动重启通过）；客户端为 DSH Web（Windows 桌面端 / Mac 浏览器）。macOS 宿主已在 DSH Desktop 0.2.3-alpha.3 验证自动重启桥链路（`c13f383`）；Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。
 
@@ -61,14 +61,14 @@ dsh plugin --profile web add dsh-planbox-dyb
 ## 注意
 
 - 只支持 DSH Web；headless 没有面板。
-- 默认不自动续跑；开启「自动继续」后才会自动重启/续跑。不跟踪任务是否完成，进度需要你自己看会话。
+- 默认不自动续跑；开启「自动继续」后，真人回合结束且无会话运行时才会自动重启/续跑。不跟踪任务是否完成，进度需要你自己看会话。
 - 可以和自动续跑插件共存；已被自动续跑的会话会从「中断」消失，「中断恢复」投递前也会复核，不会重复发。
 
 ## English
 
 Don't let restart-required steps sit forgotten in an old session. PlanBox is a plan-task inbox for DeepSeek Harness (DSH): it catches unfinished work before a restart, pins it to its session turn, lets you review it in the sidebar after the restart, and lets you decide whether to continue or dismiss it.
 
-**By default it never resumes automatically and never sends a message on startup; the “Auto-continue” switch at the right of the panel title enables idle auto-restart and post-restart resume.**
+**By default it never resumes automatically and never sends a message on startup; the “Auto-continue” switch at the right of the panel title restarts DSH and resumes pending tasks after a real turn ends while no session is running.**
 
 ### Install
 
@@ -110,7 +110,7 @@ Tasks from the same session are grouped by turn, oldest to newest. Manual tasks,
 
 - DSH Web only; no panel in headless mode.
 - Windows desktop host is verified; the Mac Web client is verified by the user. macOS hosts are not verified for this version; Linux and iPadOS are not claimed as verified.
-- Automatic resume is off by default; turn on “Auto-continue” to enable idle auto-restart and post-restart resume. No task-completion tracking; review progress in the session.
+- Automatic resume is off by default; turn on “Auto-continue” to restart DSH and resume pending tasks after a real turn ends while no session is running. No task-completion tracking; review progress in the session.
 - Coexists with auto-resume plugins; sessions already resumed automatically are skipped before delivery.
 
 ## 安全与隐私
@@ -118,5 +118,5 @@ Tasks from the same session are grouped by turn, oldest to newest. Manual tasks,
 - 默认向**所有会话**注入 `planbox-dyb:policy` 系统提示，用于约定登记/重启语义；
 - 不需要时可在 `~/.dsh/planbox/config.json` 写入 `"injectPolicy": false`，**重启 DSH 后生效**；
 - 数据仅落本地 `~/.dsh/planbox`（可用 `DSH_PLANBOX_DIR` 覆盖），目录 0700、文件 0600，不访问外部网络；
-- 自动继续默认关闭；开启前会确认可能产生模型调用费用；开启后只要有「发现 / 中断」任务且空闲，就会起 60 秒倒计时并自动重启续跑；每轮用户发言最多一次，你继续对话会刷新额度；插件代发的消息带不可见标记，不会被当作用户发言；
+- 自动继续默认关闭；开启前会确认可能产生模型调用费用；开启后真人回合结束、且无会话运行时，只要有「发现 / 中断」任务就会起 60 秒倒计时并自动重启续跑；每轮用户发言最多一次，你继续对话会刷新额度；插件代发的消息带不可见标记，不会被当作用户发言；
 - 模型登记工具已移除：自动发现只靠扫描「发现 / 中断」，手动登记走面板「加入计划任务」。

@@ -35,10 +35,10 @@ window.__ModuleLoader__.load({
 			autoRestartLabel: "自动重启",
 			autoRestartDecrease: "减少自动重启次数",
 			autoRestartIncrease: "增加自动重启次数",
-			autoResumeHint: "打开后：DSH 空闲时自动重启，重启后自动续跑待续任务",
+			autoResumeHint: "打开后：真人回合结束后，若有待续任务则自动重启并续跑",
 			autoResumeConfirmTitle: "开启自动继续？",
 			autoResumeConfirm:
-				"开启后会唤醒会话，可能产生模型调用和费用；DSH 空闲超过 {minutes} 分钟后会自动重启并续跑。",
+				"开启后会唤醒会话，可能产生模型调用和费用；真人回合结束后，若有待续任务则自动重启并续跑。",
 			autoResumeConfirmOk: "开启",
 			autoResumeConfirmCancel: "取消",
 			autoRestarting: "已请求重启，正在重启…",
@@ -71,7 +71,6 @@ window.__ModuleLoader__.load({
 			resumeConfirmText: "将向 {n} 个中断会话投递“继续”，可能产生模型调用费用。",
 			resumeConfirmCancel: "取消",
 			resumeConfirmOk: "全部恢复",
-			autoResumeConfirmIdle: "开启后，DSH 一空闲就会自动重启并续跑待续任务，可能产生模型调用费用。确认开启？",
 			fillCopied: "已复制续跑建议，粘贴到输入框即可",
 			defaultPrefix: "默认：{value}",
 			defaultKeywords: "留空 = 不启用「发现」",
@@ -144,10 +143,10 @@ window.__ModuleLoader__.load({
 			autoRestartLabel: "Auto-restart",
 			autoRestartDecrease: "Decrease auto-restart limit",
 			autoRestartIncrease: "Increase auto-restart limit",
-			autoResumeHint: "When on: restart DSH after it has been idle, then resume pending tasks automatically.",
+			autoResumeHint: "When on: after a real turn ends, if there are pending tasks, DSH restarts and resumes them.",
 			autoResumeConfirmTitle: "Turn on auto-continue?",
 			autoResumeConfirm:
-				"This wakes sessions and may incur model calls and cost. DSH restarts automatically after {minutes} idle minutes and then resumes pending tasks.",
+				"This wakes sessions and may incur model calls and cost. After a real turn ends, if there are pending tasks, DSH restarts and resumes them.",
 			autoResumeConfirmOk: "Turn on",
 			autoResumeConfirmCancel: "Cancel",
 			autoRestarting: "Restart requested; restarting…",
@@ -181,7 +180,6 @@ window.__ModuleLoader__.load({
 			resumeConfirmText: "This will resume {n} interrupted sessions and may incur model calls and cost.",
 			resumeConfirmCancel: "Cancel",
 			resumeConfirmOk: "Resume all",
-			autoResumeConfirmIdle: "Once enabled, DSH restarts as soon as it is idle, resumes pending tasks and may incur model costs. Enable now?",
 			fillCopied: "Suggestion copied — paste it into the composer",
 			defaultPrefix: "Defaults: {value}",
 			defaultKeywords: "Empty = no “Found” tasks",
@@ -1605,15 +1603,8 @@ window.__ModuleLoader__.load({
 										className: "dpb-confirm-card",
 										onClick: (event) => event.stopPropagation(),
 									},
-									h("div", { className: "dpb-confirm-title" }, t("autoResumeConfirmTitle")),
-									h(
-										"div",
-										null,
-										// idleMinutes=0 表示空闲即重启，不能被 || / ?? 兜底成 1 分钟。
-										Number.isFinite(Number(auto?.idleMinutes)) && Number(auto.idleMinutes) > 0
-											? t("autoResumeConfirm", { minutes: Number(auto.idleMinutes) })
-											: t("autoResumeConfirmIdle"),
-									),
+								h("div", { className: "dpb-confirm-title" }, t("autoResumeConfirmTitle")),
+								h("div", null, t("autoResumeConfirm")),
 									h(
 										"div",
 										{ className: "dpb-confirm-actions" },
@@ -1746,7 +1737,6 @@ window.__ModuleLoader__.load({
 				),
 			);
 		}
-
 		// 桥按 bridgeAt 去重：同一宿主重启请求只触发一次；bridgeAt 变化（新的重启请求）再触发。
 		// 不用布尔标志：一次失败不能把整页的重启能力永久锁死；宿主清桥（bridgeReady=false）时复位。
 		const BRIDGE_HANDLED_KEY = "dsh-planbox-dyb:bridgeHandledAt";
@@ -1771,7 +1761,6 @@ window.__ModuleLoader__.load({
 			const [autoFailures, setAutoFailures] = React.useState({});
 			const [auto, setAuto] = React.useState({
 				autoResume: false,
-				idleMinutes: 0,
 				supervisor: false,
 				pendingRestart: false,
 				restartBlocked: false,
@@ -1908,7 +1897,6 @@ window.__ModuleLoader__.load({
 						hostDesktopHint = data.desktop === true;
 						setAuto({
 							autoResume: data.autoResume === true,
-				idleMinutes: Number.isFinite(Number(data.idleMinutes)) ? Number(data.idleMinutes) : 0,
 							supervisor: data.supervisor === true,
 							desktop: data.desktop === true,
 							bridgeReady: data.bridgeReady === true,

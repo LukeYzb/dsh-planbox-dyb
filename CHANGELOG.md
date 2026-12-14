@@ -22,6 +22,18 @@
 
 - 移除 `probe GET /state`、`probe GET /pending` 与 `bridge-ping rejected` 诊断日志。
 
+### 自动重启触发语义（2026-12-14）
+
+- 移除「空闲 N 分钟自动重启」：不再按 `idleMinutes` 判空闲；
+- 改为「真人回合结束后，只要没有会话仍在运行，就为待续任务倒计时重启」；
+- 删除 `idleRetryTimer` 的 1 分钟后自续链与 UI 的 `idleMinutes` 控件；
+- 保留 running 检查，避免打断还在跑的会话；`idleMinutes` 字段保留以兼容旧配置。
+
+### 助手复述不覆盖用户发现项（2026-12-14）
+
+- 发现项增加 `triggerSource`（user / assistant）；
+- 助手复述触发词不再覆盖用户已登记的发现项，避免 snippet 被助手文本顶掉。
+
 ## [0.9.0] — 已发布（2026-12-10T09:01:06Z，registry.npmjs.org）
 
 ### 发布记录（2026-12-10）
