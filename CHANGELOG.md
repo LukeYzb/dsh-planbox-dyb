@@ -34,6 +34,29 @@
 - 发现项增加 `triggerSource`（user / assistant）；
 - 助手复述触发词不再覆盖用户已登记的发现项，避免 snippet 被助手文本顶掉。
 
+### 计划箱 / PlanBox 命名（2026-12-14）
+
+- 功能名改为中文「计划箱」、英文 `PlanBox`（面板标题、侧栏入口、按钮、工具描述、README/USAGE、市场索引）；说明性句子里的「任务」保持原样；
+- 数据目录 `~/.dsh/planbox`、路由 `/api/planbox/*` 与工具名不变，旧数据直接兼容。
+
+### 触发词补「需」（2026-12-14）
+
+- 默认关键词新增 `(?:(?:需|必须|记得|别忘了)[^。；\n]{0,10}(?:重启|重新启动))`，覆盖「需重启」「需重启一下」；
+- 去掉「…后」强约束：`需要/必须/记得/别忘了` 后 10 字内出现「重启/重新启动」即命中；
+- 旧默认关键词组自动迁移到新默认，用户自定义词不被覆盖。
+
+### 真人取消保留待续项（2026-12-14）
+
+- 真人发言/会话开始运行只撤倒计时窗口（`restartAt`、`requestedFingerprint`、`desktopBridge`），保留 `restartItems` 与每轮一次的额度，取消后不会立刻重起倒计时；
+- 删除 `resetRestartBudget`；`clearRestartWindow` 增加 `keepItems` 选项，`busy` / `user-spoke` / `user-limit` / `disabled` 走保留分支；
+- `api-session/status` 的 `running=false` 兜底：最新真人 seq 晚于占用额度时的 seq 就撤倒计时（实测完整启动后 `session/event` 的 `user/message` 只投递一次，60 秒倒计时中发「停」，回合结束后由兜底在到点前 22 秒撤销）；
+- `hasRunningSession` 取代 `idleState`：不再按 `idleMinutes` 判忙，改为「有会话在跑就撤倒计时、等回合结束」；删除 `idleRetryTimer` / `clearIdleRetry`。
+
+### 客户端稳定性（2026-12-14）
+
+- 修复周期性 `React #185`（`Maximum update depth exceeded`）：slot 宿主每次渲染传入新的 `t` 引用，导致 `Panel` / `AutoResumeAction` 的回调身份漂移；异步回调改读 `tRef`，依赖不再包含 `t`；
+- 修复「自动继续」开关关了又开：切换期间占住 busy、作废在途 `load`、禁用开关与确认按钮，避免连点误弹确认框和旧轮询把开关翻回；宿主 `/config` 在开关翻转时写一行审计（`自动继续开关：开 → 关`）。
+
 ## [0.9.0] — 已发布（2026-12-10T09:01:06Z，registry.npmjs.org）
 
 ### 发布记录（2026-12-10）
