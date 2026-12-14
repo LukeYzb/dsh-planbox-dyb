@@ -14,7 +14,7 @@ window.__ModuleLoader__.load({
 
 		const NS = "planbox";
 		const API = "/api/planbox";
-		const CLIENT_VERSION = "0.9.2";
+		const CLIENT_VERSION = "0.9.1";
 
 		const FALLBACK = {
 			open: "计划任务",
@@ -1761,6 +1761,11 @@ window.__ModuleLoader__.load({
 		}
 		function AutoResumeAction(props) {
 			const t = React.useMemo(() => translator(props.t), [props.t]);
+			// slot 宿主每次渲染可能传入新的 t 函数引用，导致下面的 load 随渲染漂移，
+			// useEffect([load]) 反复清理重跑 → setLoading 触发重渲染 → 又得到新 t，形成
+			// React #185（Maximum update depth exceeded）。用 ref 读最新翻译，让 load 身份稳定。
+			const tRef = React.useRef(t);
+			tRef.current = t;
 			const [open, setOpen] = React.useState(panelState.open);
 			const [items, setItems] = React.useState([]);
 			const [autoFailures, setAutoFailures] = React.useState({});
@@ -1928,17 +1933,17 @@ window.__ModuleLoader__.load({
 							),
 						);
 						setUndoCount(Number(data.undoCount) || 0);
-						setError(data.scanError ? t("scanFailed", { message: data.scanError }) : null);
-					} catch (cause) {
-						if (seq === loadSeq.current && !muted.current) {
-							setError(t("loadFailed", { message: String(cause?.message ?? cause) }));
-						}
-					} finally {
-						setLoading(false);
+					setError(data.scanError ? tRef.current("scanFailed", { message: data.scanError }) : null);
+				} catch (cause) {
+					if (seq === loadSeq.current && !muted.current) {
+						setError(tRef.current("loadFailed", { message: String(cause?.message ?? cause) }));
 					}
-				},
-				[t],
-			);
+				} finally {
+					setLoading(false);
+				}
+			},
+			[],
+		);
 
 			React.useEffect(() => {
 				muted.current = false;

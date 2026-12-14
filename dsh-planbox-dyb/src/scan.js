@@ -367,6 +367,7 @@ export function detectCandidate(summary, tail, turn, options) {
       // 命中的真实用户消息 seq：续跑消费后据此跳过同一句话。
       userSeq: Number(tail.lastRealUserSeq ?? 0) || 0,
       cwd: typeof summary.cwd === 'string' ? summary.cwd : undefined,
+      triggerSource: 'user',
     };
   }
 
@@ -421,6 +422,7 @@ export function detectCandidate(summary, tail, turn, options) {
       running: false,
       userSeq: Number(tail.lastRealUserSeq ?? 0) || 0,
       cwd: typeof summary.cwd === 'string' ? summary.cwd : undefined,
+      triggerSource: 'assistant',
     };
   }
 

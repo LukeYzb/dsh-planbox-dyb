@@ -625,9 +625,18 @@ export async function scanCandidates(ctx, store, options = {}) {
           );
           // 粘性发现：新的重启要求覆盖旧的；没有新要求时，对话继续不应让已发现的重启任务消失。
           // 排除词只阻止“新触发”，不撤销已经存在的粘性要求。
+          // 助手复述触发词不算新要求：不覆盖用户已登记的发现项，避免 snippet 被助手文本顶掉。
           let keep = item;
           if (item !== null && item.source === 'scan') {
-            stickyUpdates.set(summary.sessionId, item);
+            const existing = sticky[summary.sessionId]?.item;
+            const isUserTrigger = item.triggerSource === 'user';
+            const existingIsUser = existing?.triggerSource === 'user';
+            if (isUserTrigger || !existingIsUser) {
+              stickyUpdates.set(summary.sessionId, item);
+            } else {
+              // 助手触发，且已有用户触发项：保留用户项，不覆盖。
+              keep = existing;
+            }
           } else if (item === null) {
             const stickyItem = sticky[summary.sessionId]?.item;
             if (stickyItem && stickyItem.source === 'scan') keep = stickyItem;

@@ -780,6 +780,29 @@ test('a newer restart requirement replaces the older sticky one', async () => {
   assert.match(second.items[0].snippet ?? '', /导出逻辑/);
 });
 
+test('an assistant restating a trigger does not overwrite the user-registered sticky item', async () => {
+  const sessions = [
+    { sessionId: 'st5', updatedAt: 10_000, blank: false, running: false, projections: { values: { title: '粘性任务' } } },
+  ];
+  const events = { st5: [seqUserEvent('这个要等重启后继续。', 5, 1_000)] };
+  const { ctx } = fakeHost({ sessions, events });
+  const store = tempStore();
+  await scanCandidates(ctx, store, { refresh: true, now: 10_000, assistantSince: 0 });
+
+  // 用户继续说了句不触发的，随后助手复述触发词（在解释规则/复述任务时常见）。
+  events.st5 = [
+    seqUserEvent('这个要等重启后继续。', 5, 1_000),
+    seqUserEvent('先做点别的', 6, 3_000),
+    assistantEvent('你上一条说了「这个要等重启后继续」，等重启后继续处理。', 5_000),
+  ];
+  sessions[0].updatedAt = 30_000;
+  const second = await scanCandidates(ctx, store, { refresh: true, now: 30_000, assistantSince: 0 });
+  assert.equal(second.items.length, 1, '助手复述不应清空发现项');
+  assert.equal(second.items[0].triggerSource, 'user', '应保留用户触发项，而非助手触发项');
+  assert.equal(second.items[0].userSeq, 5);
+  assert.match(second.items[0].snippet ?? '', /等重启后继续/, 'snippet 应仍是用户文本');
+});
+
 test('a consumed sticky requirement stays hidden and a later trigger surfaces again', async () => {
   const sessions = [
     { sessionId: 'st3', updatedAt: 10_000, blank: false, running: false, projections: { values: { title: '粘性任务' } } },
