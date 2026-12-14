@@ -7,7 +7,7 @@
   "blockers": [
     "B5 公开历史 PII：CodeArts 已全量重写（main 2aabbf1）；GitHub 镜像与 npm gitHead 待同步后关闭",
     "B2 热重载：代码层防护经复评确认；Windows 实机 remove+install 一轮完成（install 热装、无残留监听，证据 round-4/win.md）；第二轮留用户择时",
-    "Windows 最新 HEAD 端到端：npm test 304 全绿 + install-target 隔离安装已验（并修复 apply-profile.mjs linkSpec 作用域 bug）；UI 冒烟/自动链路已人工验证（见 round-4/win.md）",
+    "Windows 最新 HEAD 端到端：npm test 304 全绿 + install-target 隔离安装已验（并修复 apply-profile.mjs linkSpec 作用域 bug）；UI 冒烟/自动链路仍待人工（见 round-4/win.md）",
     "npm 0.9.0 发布物陈旧：market 索引仅 0.8.7 + 旧 9 图，待功能版 0.9.1（分支）发布刷新"
   ],
   "baselineCommit": "499ee76",
