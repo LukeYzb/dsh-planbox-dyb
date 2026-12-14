@@ -1,6 +1,6 @@
-# 0.9.0 剩余任务（发布前）
+# 0.9.0 发布后剩余任务
 
-> 基线：`main` 最新提交（当前 `64535be`）；测试 **295 项**（213 / 43 / 37 + 2），npm latest 仍 0.8.7。
+> 基线：`main` 最新提交（重写后 `2aabbf1`，原 `7793f06`）；测试 **296 项**（214 / 43 / 37 + 2），npm latest 已 0.9.0。
 > 七人终审后的状态：代码侧必修项已清，剩余为发布动作、P1 加固与实机证据。
 
 ## 已完成（勿再重复）
@@ -12,24 +12,30 @@
 - 脱敏补 `dsh-auth-*` Cookie 与 `user:pass@`；
 - 证据包 SHA256 改为可校验格式（`relaunch.tail.log` 缺失已注明）。
 
-## P0 发布动作（暂停，解禁后按序）
+## 发布动作（已完成 / 待同步）
 
-- [ ] `npm publish 0.9.0`
-- [ ] 推送公开 GitHub（仓库与 9 张截图仍旧；远端 0.9.0 分支需删除）
-- [ ] 用 npm 真实时间回填 `market/index.json` 的 `publishTimestamp`
-- [ ] 市场 PR（icon + 6 张截图已启用）
-- [ ] 打 `v0.9.0` tag
+- [x] `npm publish 0.9.0`（2026-12-10T09:01:06Z，latest=0.9.0）
+- [x] 推送公开 GitHub / 仓库 README 与 6 张新截图（旧竖版截图已删除）
+- [x] 用 npm 真实时间回填 `market/index.json` 的 `publishTimestamp`（0.9.0 = 1796893266）
+- [x] 市场 PR `awesome-dsh-plugin#22216` 已合并
+- [x] 打 `v0.9.0` tag / GitHub Release 已公开
 
-## Windows 复验清单（待执行）
+## 发布后同步项
 
-- 环境：Windows 10/11 + DSH Desktop（profile `desktop`）；记录 DSH 版本与仓库 commit。
-- 同步：`git pull`，确认 `HEAD` 与仓库一致。
-- 测试：`cd dsh-planbox-dyb && npm test`，预期 **295 项**（宿主 213 = 211 通过 + 2 跳过（Windows）、客户端 43、生命周期 37 + 2）；`node --check index.js client.js` 通过。
-- 安装/升级：用 `install-target.ps1`（支持 `DSH_HOME`），核对安装目录 `index.js` / `client.js` / `scripts` 与 HEAD 的 sha256 一致；记录 `icacls %USERPROFILE%\.dsh\planbox` 输出。
-- UI 冒烟：打开面板、开关确认/取消、设置正则 textarea 保存与非法正则提示、取消倒计时、旧标签页提示「切回 DSH 窗口」。
-- 自动链路：开启开关 → 空闲 → 1 分钟倒计时 → 自动重启 → boot 续跑 `resumed=1`；再验一次「取消」压住该批。
-- 手动重启：Windows 无 `SIGUSR2`，不会发「重启中」提示，属已知差异。
-- 证据回填：把 commit、测试数、截图/日志路径写入 `RELEASE.md` 或 `docs/REMAINING.md`。
+- [ ] dshmarket 目录仍列 0.8.7，等平台重建
+- [ ] npm 页面仍是 0.9.0 发布时内容，随功能版 0.9.1 发布一并刷新（分支 `0.9.1`，原 `0.9.2` 更名）
+- [ ] GitHub / CodeArts About 中英文案待人工粘贴
+
+## Windows 复验清单（执行中，证据 round-4/win.md）
+
+- [x] 环境：Windows 10 + DSH Desktop 0.15.0（profile `desktop`）；commit 记录 `e594101`。
+- [x] 同步：HEAD 与仓库一致（main `e594101`，本地=origin）。
+- [x] 测试：`npm test` **296 项**全绿（宿主 214=212+2 跳过、客户端 43、生命周期 37+2）；`node --check` 通过。
+- [x] 安装/升级：`install-target.ps1` 隔离执行通过（junction + sha256 与 HEAD 一致）；修复了 `apply-profile.mjs` 的 `linkSpec` 作用域 bug（见 win.md）。
+- [ ] UI 冒烟：打开面板、开关确认/取消、设置正则 textarea 保存与非法正则提示、取消倒计时、旧标签页提示「切回 DSH 窗口」。
+- [ ] 自动链路：开启开关 → 空闲 → 1 分钟倒计时 → 自动重启 → boot 续跑 `resumed=1`；再验一次「取消」压住该批。
+- [ ] 手动重启：Windows 无 `SIGUSR2`，不会发「重启中」提示，属已知差异。
+- [ ] 证据回填：把 commit、测试数、截图/日志路径写入 `RELEASE.md` 或 `docs/REMAINING.md`。
 
 ## P1 收尾
 

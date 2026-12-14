@@ -5,11 +5,19 @@
 **npm latest 已发布 `0.9.0`（2026-12-10T09:01:06Z，registry.npmjs.org）。Windows Desktop 0.15.0 三连桥重启 PASS；Mac Desktop 0.2.3-alpha.3 桥链路 PASS；`active write handle` 实机与角标 5 秒已由用户确认通过。** 仓库只保留 `main` 一条长期分支；历史在 `archive/*` tag。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`（GitHub）、`keywords`、`engines` 已补齐；
-- registry 上 `latest = 0.9.0`，tarball 38 个文件（1.8 MB packed / 2.2 MB unpacked），含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json` / `market/index.json` / `market/dshmarket-index.json` / `screenshots.json` / `assets/screenshots/`；
+- registry 上 `latest = 0.9.0`，tarball 38 个文件（1.8 MB packed / 2.2 MB unpacked）
+- 当前仓库（0.9.1 candidate，删除旧竖版截图后）`npm pack`：**35 文件 / 657,107 B packed / 1,064,116 B unpacked**；38 文件是 0.9.0 已发布 tarball 的历史口径，含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json` / `market/index.json` / `market/dshmarket-index.json` / `screenshots.json` / `assets/screenshots/`；
 - 0.8.7 在 Windows 上测试 **55 + 18** 全过；0.8.6 发布版为 55 + 18；0.8.4 发布版为 52 + 18；0.8.3 发布版为 47 + 13；
 - 干净 Web profile 用 tarball 安装、`--dump-config`、宿主模块 import、卸载均验证通过；
 - 本机隔离 `DSH_HOME` 的空 profile 从 npm registry 安装 `0.8.7`，`--dump-config` 能看到 `planbox-dyb`，并确认截图资源随包安装；
-- 平台支持：宿主 Windows 桌面端；客户端 DSH Web（Windows 桌面端 / Mac 浏览器）。macOS 宿主已在当前 HEAD `19b6eb4` 加载并完成重启/续跑（2026-12-09）；Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。
+- 平台支持：宿主 Windows 桌面端；客户端 DSH Web（Windows 桌面端 / Mac 浏览器）。macOS 宿主已在当前代码 `36b155e` 加载并完成重启/续跑（2026-12-10）；Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。
+
+## 0.9.1 功能分支（未发布）
+
+- 功能改动在分支 `0.9.1`（原 `0.9.2` 更名，包版本随之回到 0.9.1）：粘性发现语义、按 bridgeAt 桥去重、移除诊断探针；
+- 测试 301 项全绿（宿主 218 = 216 通过 + 2 跳过、客户端 44、生命周期 37 + 2）；
+- npm latest 仍为 0.9.0；0.9.1 发布时一并刷新 npm 页面（README / screenshots 引用随新 tarball 发布）；
+- 发布动作（npm login + npm publish）与实机复验待 Windows 清单走完后再执行。
 
 ## 发布范围与宣传材料同步
 
@@ -29,7 +37,7 @@
 **约定：**
 
 1. 代码、README、市场条目、截图在同一次发布窗口内提交，避免"代码已发、介绍还是旧的"；
-2. npm 页面无法回改已发布版本；需要刷新页面时发 **docs-only 补丁版本**（如 0.9.1），不夹带功能改动；
+2. npm 页面无法回改已发布版本；README / 截图改动必须随下一次版本发布，不再单独发 docs-only 补丁；
 3. 下游目录/镜像的刷新滞后单独记录，不把它当作发布未完成，但必须在发布说明里注明；
 4. 仓库 About、CodeArts 项目描述这类网页字段，发布清单里必须有人名列一条，不能默认"有人会改"。
 
@@ -87,7 +95,7 @@
 
 ### 质量
 
-- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0 合并后：宿主 213 = 211 通过 + 2 跳过（Windows）、客户端 43、生命周期 37 + 2，共 295；0.8.7：55 + 18；0.8.5 同为 55 + 18）
+- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（0.9.0 合并后：宿主 214 = 212 通过 + 2 跳过（Windows）、客户端 43、生命周期 37 + 2，共 296；0.8.7：55 + 18；0.8.5 同为 55 + 18）
 - [x] macOS 上 0.7.0 同样 41 + 11 全过（DSH 0.2.2-rc.5 / Node 24.19.0，`node --check` 通过）
 - [ ] CI（GitHub Actions 或等价）跑两套测试
 - [x] 至少一张面板截图或 GIF（用于 README 和社区目录验证；当前中文 6 张 + 英文 3 张，含设置齿轮与撤回忽略）
@@ -155,7 +163,7 @@
 
 - 倒计时操作只在顶部 overlay；面板内仅显示剩余时间，避免重复按钮；
 - 浅色主题未实机验证（DSH 当前显式深色）；
-- macOS 宿主已在当前 HEAD `19b6eb4` 加载并完成重启/续跑（2026-12-09）；Linux / iOS 不作承诺；
+- macOS 宿主已在当前代码 `36b155e` 加载并完成重启/续跑（2026-12-10）；Linux / iOS 不作承诺；
 - 旧标签页关闭受浏览器 `window.close()` 限制，关不掉时显示「此标签页已失效」遮罩；
 - `relaunch.tail.log` 证据文件缺失（无法恢复）；
 - `package.json` 已有 `prepack`（`node scripts/build-client.mjs`），发布前仍建议跑一次 `npm test` 确认。
@@ -164,7 +172,7 @@
 - 功能：关键词模糊匹配与配置迁移、100 步持久化撤回栈、按会话持久化扫描缓存、`/locate` 跳转预检、缺失徽标、行内与详情元信息去重、重启后续识别；
 - 整合历史：0.9.0 曾由 `release/0.9.0` 合并 Windows 线与 `0.9.0-mac.1`–`.7`，现在统一收敛到 `main`；
 - Windows：宿主 185 通过 + 2 项 POSIX 测试跳过（共 187）、客户端 43 通过、生命周期 37 + 2 通过；`node --check` 通过；
-- Mac 网页端：用户确认 UI/功能通过；macOS 宿主已在当前 HEAD `19b6eb4` 加载并完成重启/续跑；
+- Mac 网页端：用户确认 UI/功能通过；macOS 宿主已在当前代码 `36b155e` 加载并完成重启/续跑；
 - 专家评审：首轮 5 位专家 NO-GO；已修复 `/locate` 未知状态、撤回空步、恢复 missing id、缓存刷新、权限与截图缺口；最终候选仍待 Mac UI 和发布前 delta 复核；
 - Windows UI 走查通过（2026-12-04）：设置保存、单条/全部忽略撤回、撤回中提示、缺失徽标、无成功提示；
 - 安全收口：模型不暴露 `planbox_resume`；启动/迁移时 best-effort 收紧目录与文件权限；旧配置迁移到 `version: 5`（按默认值集合识别，不需要升版号）；

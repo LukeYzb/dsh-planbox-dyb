@@ -61,12 +61,17 @@ node validation\scripts\validate-device.mjs --device win --no-push
 - TRAE 宝 在写 queue 任务或 evidence 时，如任务需要用户重启后才能验收，也请在任务/备注里写明。
 - win/mac 侧的自动重启仍按 planbox 的触发句约定走；本条约定的通知动作由 TRAE 宝 负责。
 
-## 历史重写（2026-12-08）
+## 历史重写（2026-12-13 完成）
 
-- 已用 git-filter-repo 清理历史：移除 `docs/evidence/2026-12-07-ui/`，并替换历史里的本机用户名/账号目录名（当前树不再出现这些字面值）；
-- 新的 main 头：`491e21a`；旧 SHA（含 `bb0590f`、`e013b4d`）全部失效；
-- **各设备请重新 clone，不要 pull**；旧 clone 会因历史分叉产生冲突；
-- 若 mac 在强推前推送过 `e013b4d` 相关提交，请对比本地后重新提交/推送。
+- 2026-12-08 的记录不实：`491e21a` 只是普通 state.json 提交，那次重写从未推送（产物遗留在旧机 `F:\AI\备份\planbox-rewrite-20261208.git`）。
+- 2026-12-13 用 git-filter-repo 对全史（578 提交、全部分支与标签）执行 PII 清洗并强推 CodeArts：
+  - 内容字面值：旧 QQ 号/旧路径前缀→`[redacted]`、旧主机名→`[host]`、旧英文名/旧中文名→`yuzhibindyb`、旧公司邮箱→`yuzhibindyb@users.noreply.github.com`（字面值本身不写入仓库，清洗明细见 `validation/evidence/round-4/history-rewrite-2026-12-13.md`）；
+  - 元数据：作者/提交者姓名与邮箱、注释标签 tagger 全部替换为 `yuzhibindyb <yuzhibindyb@users.noreply.github.com>`（391 个 QQ 邮箱、187 个公司域邮箱清除）；
+  - 验证：`git log --all -S` 对全部字面值为 0，元数据无残留，提交数 578 不变，tip 树差异仅 LICENSE/NOTICE/ORIGIN.md/RELEASE.md/market/index.json/package.json 各 1 行。
+- 新 SHA：main 重写基线 `2aabbf1`、0.9.0 `3d32449`、功能分支 0.9.1（原 0.9.2 `8fb4f72` 更名，最新 `3843b78`）、v0.8.6 `7ab53ee`、v0.8.7 `8d153a8`、v0.9.0 `2d76f6b`、v0.9.1 `640264a`（docs-only 标签，指向 `f55677a`）；旧 SHA（`dd778e6`、`c95e6c1`、`033474b`、`31ea638`、`491e21a` 等）在 CodeArts 全部失效。
+- 第二遍重写（同日）：清理证据文档旧版本自伤与 v0.9.1 标签树残留字面量；重写基线未变，main 后续提交按新历史重链。
+- **GitHub 公开镜像（LukeYzb/dsh-planbox-dyb）尚未重写**：B-PII 在 GitHub 侧仍存在，待凭证同步强推后关闭。
+- **各设备请重新 clone，不要 pull**。备份：`E:\AI\planbox-backup-20261213-141544.bundle` 与原始镜像 `E:\AI\planbox-mirror-20261213-141544`。
 
 ## 重启验证纪律（2026-12-10）
 
