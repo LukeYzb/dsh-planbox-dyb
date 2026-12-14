@@ -17,6 +17,7 @@
 - 功能改动在分支 `0.9.1`（原 `0.9.2` 更名，包版本随之回到 0.9.1）：粘性发现语义、按 bridgeAt 桥去重、移除诊断探针；
 - 测试 306 项本机复跑全绿（宿主 222 = 220 通过 + 2 项 Windows 跳过、客户端 45、生命周期 37 + 2）；
 - npm latest 仍为 0.9.0；0.9.1 发布时一并刷新 npm 页面（README / screenshots 引用随新 tarball 发布）；
+- 端到端实测（2026-12-14 09:49–09:50 UTC）：真人回合结束触发 → 60 秒倒计时 → 到点复核无新发言 → 写桌面桥 → 页面 `restartHarness` → 进程 code 0 退出 → 桌面重新拉起 → `boot-resume resumed=1` → 本会话被续跑（证据 `docs/evidence/2026-12-14-auto-restart-e2e/`）；
 - Windows 5 项手动验证已通过（见 `validation/state.json`，2026-12-14）；剩余 `npm login` + `npm publish`，以及发布后同步（npm 页面、dshmarket 目录重建、仓库 About 文案）。
 
 ## 发布范围与宣传材料同步

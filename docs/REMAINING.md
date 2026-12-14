@@ -32,10 +32,10 @@
 - [x] 同步：HEAD 与仓库一致（main `1d83fc1`，本地=origin）。
 - [x] 测试：`npm test` **306 项**全绿（宿主 222=220+2 跳过、客户端 45、生命周期 37+2）；`node --check` 通过。
 - [x] 安装/升级：`install-target.ps1` 隔离执行通过（junction + sha256 与 HEAD 一致）；修复了 `apply-profile.mjs` 的 `linkSpec` 作用域 bug（见 win.md）。
-- [ ] UI 冒烟：打开面板、开关确认/取消、设置正则 textarea 保存与非法正则提示、取消倒计时、旧标签页提示「切回 DSH 窗口」。
-- [ ] 自动链路：开启开关 → 空闲 → 1 分钟倒计时 → 自动重启 → boot 续跑 `resumed=1`；再验一次「取消」压住该批。
+- [x] UI 冒烟：打开面板、开关确认/取消、设置正则 textarea 保存与非法正则提示、取消倒计时、旧标签页提示「切回 DSH 窗口」（`validation/state.json` 的 Desktop UI 项）。
+- [x] 自动链路：回合结束 → 1 分钟倒计时 → 自动重启 → boot 续跑 `resumed=1`（`docs/evidence/2026-12-14-auto-restart-e2e/`）；「取消」压住该批（`docs/evidence/2026-12-14-cancel-keeps-items/`）。
 - [ ] 手动重启：Windows 无 `SIGUSR2`，不会发「重启中」提示，属已知差异。
-- [ ] 证据回填：把 commit、测试数、截图/日志路径写入 `RELEASE.md` 或 `docs/REMAINING.md`。
+- [x] 证据回填：commit、测试数、日志路径已写入 `RELEASE.md` 与 `docs/evidence/2026-12-14-*`。
 
 ## P1 收尾
 
