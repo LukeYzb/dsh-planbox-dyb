@@ -20,6 +20,8 @@
 - 端到端实测（2026-12-14 09:49–09:50 UTC）：真人回合结束触发 → 60 秒倒计时 → 到点复核无新发言 → 写桌面桥 → 页面 `restartHarness` → 进程 code 0 退出 → 桌面重新拉起 → `boot-resume resumed=1` → 本会话被续跑（证据 `docs/evidence/2026-12-14-auto-restart-e2e/`）；
 - Windows 5 项手动验证已通过（见 `validation/state.json`，2026-12-14）；
 - `market/index.json` 已回填 0.9.1 条目（`publishTimestamp=1797242500`）；`v0.9.1` 标签指向发布提交 `0ca4ae6`；GitHub Release 见 `docs/release-notes/0.9.1.md`；
+- GitHub Release `v0.9.1` 已发布（2026-12-14T10:10:03Z，https://github.com/LukeYzb/dsh-planbox-dyb/releases/tag/v0.9.1）；
+- dshmarket 条目描述已按 0.9.1 语义更新（不再写「空闲自动重启」），PR 材料：`dsh-planbox-dyb/market/LukeYzb__dsh-planbox-dyb.yml`；条目文件位于 `awesome-dsh-plugin/awesome-dsh-plugin` 的 `data/plugins/LukeYzb__dsh-planbox-dyb--dsh-planbox-dyb.yml`；
 - 发布后同步项（dshmarket 目录重建、仓库 About 文案、npm 页面人工确认）单独跟踪，不影响本次发布完成判定。
 
 ## 发布范围与宣传材料同步
