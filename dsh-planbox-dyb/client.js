@@ -481,6 +481,7 @@ window.__ModuleLoader__.load({
 			".dpb-dot{opacity:.6}",
 			".dpb-row-actions{flex:none;display:flex;align-items:center;gap:2px}",
 			".dpb-switch{display:inline-flex;align-items:center;height:20px;padding:0;border:0;background:transparent;cursor:pointer;flex:none}",
+			".dpb-switch[disabled]{cursor:default;opacity:.55}",
 			".dpb-switch-track{position:relative;width:30px;height:17px;border-radius:999px;background:var(--dsw-alias-border-l2,rgba(128,128,128,.35));transition:background-color 120ms ease}",
 			".dpb-switch[aria-checked=\"true\"] .dpb-switch-track{background:var(--dsw-alias-state-business-primary,#4c8bf5)}",
 			".dpb-switch-knob{position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:var(--dsw-alias-bg-layer-1,#fff);transition:transform 120ms ease}",
@@ -1515,7 +1516,9 @@ window.__ModuleLoader__.load({
 										"aria-checked": auto?.autoResume === true ? "true" : "false",
 										"aria-label": t("autoResume"),
 										title: t("autoResumeHint"),
+										disabled: busy,
 										onClick: () => {
+											if (busy) return;
 											if (auto?.autoResume === true) {
 												void onToggleAutoResume?.(false);
 												return;
@@ -1622,6 +1625,7 @@ window.__ModuleLoader__.load({
 											{
 												type: "button",
 												className: "dpb-primary dpb-mini",
+												disabled: busy,
 												onClick: () => {
 													setConfirmAuto(false);
 													void onToggleAutoResume?.(true);
@@ -2098,8 +2102,15 @@ window.__ModuleLoader__.load({
 
 			const toggleAutoResume = React.useCallback(
 				async (next) => {
+					// 切换在途时让位：5 秒轮询/其它 load 的旧响应会把开关翻回原状态（用户看到「关了又开」），
+					// 连点则会误弹「开启确认」框。
+					if (busyRef.current) return;
 					const previous = auto.autoResume;
+					busyRef.current = true;
+					loadSeq.current += 1;
+					setBusyAction("config");
 					setAuto((state) => ({ ...state, autoResume: next }));
+					let saved = false;
 					try {
 						const data = await request(`${API}/config`, {
 							method: "POST",
@@ -2107,14 +2118,18 @@ window.__ModuleLoader__.load({
 							body: JSON.stringify({ autoResume: next, costAck: next === true }),
 						});
 						setAuto((state) => ({ ...state, autoResume: data?.config?.autoResume === true }));
-						// 关闭后宿主会清掉倒计时；重新拉一次状态，避免面板继续显示旧倒计时。
-						await load(false);
+						saved = true;
 					} catch (cause) {
 						setAuto((state) => ({ ...state, autoResume: previous }));
-						setError(t("autoResumeFailed", { message: String(cause?.message ?? cause) }));
+						setError(tRef.current("autoResumeFailed", { message: String(cause?.message ?? cause) }));
+					} finally {
+						busyRef.current = false;
+						setBusyAction(null);
 					}
+					// 关闭后宿主会清掉倒计时；重新拉一次状态，避免面板继续显示旧倒计时。
+					if (saved) await load(false);
 				},
-				[auto.autoResume, load, t],
+				[auto.autoResume, load],
 			);
 
 			const restartNow = React.useCallback(async () => {

@@ -359,6 +359,20 @@ test('the header shows an auto-restart switch', () => {
   assert.equal(source.includes('dpb-help-btn'), false, '问号说明已移除');
 });
 
+test('the auto-continue switch ignores clicks and polls while a toggle is in flight', () => {
+  const source = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8');
+  // 旧轮询响应 / 连点会把开关翻回原状态（用户报的「关了又开」），切换必须独占 busy 并作废在途 load。
+  assert.match(source, /if \(busyRef\.current\) return;[\s\S]{0,160}?setBusyAction\("config"\)/);
+  assert.match(source, /loadSeq\.current \+= 1;[\s\S]{0,60}?setBusyAction\("config"\)/);
+  assert.match(source, /if \(saved\) await load\(false\);/, '保存成功后才刷新，失败不要覆盖错误提示');
+  assert.match(
+    source,
+    /"aria-checked": auto\?\.autoResume === true \? "true" : "false",[\s\S]{0,200}?disabled: busy,[\s\S]{0,120}?if \(busy\) return;/,
+    '开关在切换期间禁用且点击被挡住',
+  );
+  assert.match(source, /dpb-switch\[disabled\]/, '禁用态要有可见样式');
+});
+
 test('tail add shows a done state and countdown is message-only', () => {
   const source = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8');
   assert.match(source, /setState\("done"\)/, '加入成功要有 done 态');

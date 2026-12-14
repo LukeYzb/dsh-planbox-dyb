@@ -282,6 +282,36 @@ test('config routes read, save and return defaults', async () => {
   assert.deepEqual(store.config(), savedData.config);
 });
 
+test('a config save that flips autoResume appends an audit line', async () => {
+  const store = tempStore();
+  const routes = new Map();
+  registerRoutes({}, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  const handler = routes.get('/api/planbox/config');
+  const post = (body) =>
+    handler.fetch(
+      new Request('http://localhost/api/planbox/config', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    );
+  assert.equal((await post({ autoResume: true, costAck: true })).status, 200);
+  assert.equal((await post({ autoResume: false })).status, 200);
+  // 只改关键词不算翻转，不应留噪声。
+  assert.equal((await post({ keywords: ['重启后继续'] })).status, 200);
+  const text = fs.readFileSync(path.join(store.dataDir, 'plugin.log'), 'utf8');
+  assert.equal((text.match(/自动继续开关/g) ?? []).length, 2, '只记录真正的翻转');
+  assert.match(text, /自动继续开关：关 → 开/);
+  assert.match(text, /自动继续开关：开 → 关/);
+});
+
 test('a changed session updatedAt keeps the armed countdown', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });

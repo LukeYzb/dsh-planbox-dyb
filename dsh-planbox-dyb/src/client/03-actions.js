@@ -356,8 +356,15 @@
 
 			const toggleAutoResume = React.useCallback(
 				async (next) => {
+					// 切换在途时让位：5 秒轮询/其它 load 的旧响应会把开关翻回原状态（用户看到「关了又开」），
+					// 连点则会误弹「开启确认」框。
+					if (busyRef.current) return;
 					const previous = auto.autoResume;
+					busyRef.current = true;
+					loadSeq.current += 1;
+					setBusyAction("config");
 					setAuto((state) => ({ ...state, autoResume: next }));
+					let saved = false;
 					try {
 						const data = await request(`${API}/config`, {
 							method: "POST",
@@ -365,14 +372,18 @@
 							body: JSON.stringify({ autoResume: next, costAck: next === true }),
 						});
 						setAuto((state) => ({ ...state, autoResume: data?.config?.autoResume === true }));
-						// 关闭后宿主会清掉倒计时；重新拉一次状态，避免面板继续显示旧倒计时。
-						await load(false);
+						saved = true;
 					} catch (cause) {
 						setAuto((state) => ({ ...state, autoResume: previous }));
-						setError(t("autoResumeFailed", { message: String(cause?.message ?? cause) }));
+						setError(tRef.current("autoResumeFailed", { message: String(cause?.message ?? cause) }));
+					} finally {
+						busyRef.current = false;
+						setBusyAction(null);
 					}
+					// 关闭后宿主会清掉倒计时；重新拉一次状态，避免面板继续显示旧倒计时。
+					if (saved) await load(false);
 				},
-				[auto.autoResume, load, t],
+				[auto.autoResume, load],
 			);
 
 			const restartNow = React.useCallback(async () => {

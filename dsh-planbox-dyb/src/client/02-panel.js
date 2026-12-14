@@ -291,7 +291,9 @@
 										"aria-checked": auto?.autoResume === true ? "true" : "false",
 										"aria-label": t("autoResume"),
 										title: t("autoResumeHint"),
+										disabled: busy,
 										onClick: () => {
+											if (busy) return;
 											if (auto?.autoResume === true) {
 												void onToggleAutoResume?.(false);
 												return;
@@ -398,6 +400,7 @@
 											{
 												type: "button",
 												className: "dpb-primary dpb-mini",
+												disabled: busy,
 												onClick: () => {
 													setConfirmAuto(false);
 													void onToggleAutoResume?.(true);

@@ -2936,7 +2936,17 @@ export function registerRoutes(ctx, store, connection) {
             }
           }
           const config = store.saveConfig(patch);
-    if (patch.autoResume === false) clearRestartWindow(store, readAutoRun(store), 'disabled');
+          // 开关翻转留一行审计：同一秒内出现两次相反写入时能立刻看清是谁发的。
+          if (
+            patch.autoResume !== undefined &&
+            (previous.autoResume === true) !== (config.autoResume === true)
+          ) {
+            plog(
+              store,
+              `自动继续开关：${previous.autoResume === true ? '开' : '关'} → ${config.autoResume === true ? '开' : '关'}`,
+            );
+          }
+          if (patch.autoResume === false) clearRestartWindow(store, readAutoRun(store), 'disabled');
           releaseAckOnEnable(store, previous, patch);
           // 开关一打开就补一次巡检；关掉时也巡检一次以撤掉可能的倒计时。
           if (patch.autoResume !== undefined) {
