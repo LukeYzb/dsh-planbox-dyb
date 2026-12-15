@@ -103,6 +103,41 @@ Plugins waiting for services (1):
 
 ## 7. 桌面重启延后自锁（2026-12-15 15:58，Mac 实机复现，修复见 CHANGELOG）
 
-- 现象：到点后桥反复 桌面重启延后：仍有活动回合，插件一轮轮发「重启中 / restarting」；提示本身开回合，助手回复后回合刚结束又来一条提示，永远等不到空闲。用户手动清 estartAt/estartItems/desktopBridge 并标记消费后停下，进程 PID 未换。
-- 根因（代码已核）：指纹 pendingFingerprint 含会话 updatedAt，「重启中」提示开的回合就会让它漂移；延后期间（deferAt>0）每次 tick（回合结束三连扫）都重新走 performAutoRestart：先把 equestedFingerprint 改成漂移值（3 秒重试链判不等而中断），再以新指纹发提示（nnouncedRestarting 按指纹去重 → 当新批次）→ 新回合 → 再延后 → 自锁。
-- 修复：tick 见 deferAt>0 直接 deferred-busy；「重启中」去重键改为按重启轮次（restartItems+restartAt+restartBootId）；清窗口时清 deferAt；新增 2 条回归测试（总数 329）。
+- 现象：到点后桥反复 `桌面重启延后：仍有活动回合`，插件一轮轮发「重启中 / restarting」；提示本身开回合，助手回复后回合刚结束又来一条提示，永远等不到空闲。用户手动清 `restartAt` / `restartItems` / `desktopBridge` 并标记消费后停下，进程 PID 未换。
+- 根因（代码已核）：指纹 `pendingFingerprint` 含会话 `updatedAt`，「重启中」提示开的回合就会让它漂移；延后期间（`deferAt>0`）每次 tick（回合结束三连扫）都重新走 `performAutoRestart`：先把 `requestedFingerprint` 改成漂移值（3 秒重试链判不等而中断），再以新指纹发提示（`announcedRestarting` 按指纹去重 → 当新批次）→ 新回合 → 再延后 → 自锁。
+- 修复：tick 见 `deferAt>0` 直接 `deferred-busy`；「重启中」去重键改为按重启轮次（restartItems+restartAt+restartBootId）；清窗口时清 `deferAt`；新增 2 条回归测试（当时总数 329）。
+
+## 8. 自动重启端到端（2026-12-15 16:18–16:19，修复后，`c40aa4f`）
+
+用户消息引用了「重启：需要验证」（`triggerSource=user, userSeq=44659, turn=585`）后，流程自行完成：
+
+```
+08:18:13.925  running=false
+08:18:15.242  检测到新一轮真人发言（seq=44659），重置重启额度
+08:18:15.248  tick {"action":"countdown","restartAt":1797322755137,"seconds":60}
+08:18:20.404  倒计时进行中，指纹更新为 1-1darlux（窗口保留）
+08:19:15.204  到点复核：无新发言，执行（armed seq=44659）
+08:19:15.207  session status running=true            ← 「重启中」提示开回合
+08:19:16.034  桌面重启延后：仍有活动回合
+08:19:17.005  session status running=false
+08:19:18.324  tick {"action":"deferred-busy"}       ← 新守卫：不再重播报/不改指纹
+08:19:19.859  wake-window start
+08:19:20.364  tick {"action":"deferred-busy"}
+08:19:20.422  wake-window ok 562ms
+08:19:21.040  Harness process exited (code 0, signal null)
+08:19:21.117  launch requested (startup)
+08:19:26.048  持有实例租约 bootId=32976:1797322761187 pid=32976
+08:19:26.058  ready (apply generation 1)
+08:19:30–36    tick boot-in-flight ×4
+08:19:37.230  session status running=true            ← 续跑回合
+08:19:37.558  扫描：发现项 1 → 0
+08:19:38.775  tick {"action":"silence"}
+```
+
+`auto-run.json`：`restartAt=0`、`restartItems=[]`、`resumed=1`、`failed=0`、`deferAt=0`、`bridgeAck=1797322760422`。
+部署 `index.js` 哈希 `86D71459586A`（`c40aa4f`）。
+
+本轮同时验证了「安装目录内容已更新仍继续自动链路」：倒计时期间进程内是上一版 `index.js`（`6AE734BFC56A`，`cb0315b`），
+磁盘已是 `86D71459586A`（`c40aa4f`）—— `selfReplaced()` 为真但 tick 没有跳过，倒计时照常拉起并完成了重启。
+
+另：`08:14:51` 那次「续跑后助手触发被吞」的根因与修复（`c40aa4f` 的 `scanSettled`）见 CHANGELOG；本次重启后续跑回合开始前 `processed.json` 记录 `pendingAt=08:19:37.238, seq=44659`，即该修复要覆盖的同一场景。
