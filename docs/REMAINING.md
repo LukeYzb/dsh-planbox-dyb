@@ -37,10 +37,12 @@
 - [x] UI 冒烟：打开面板、开关确认/取消、设置正则 textarea 保存与非法正则提示、取消倒计时、旧标签页提示「切回 DSH 窗口」（`validation/state.json` 的 Desktop UI 项）。
 - [x] 自动链路：回合结束 → 1 分钟倒计时 → 自动重启 → boot 续跑 `resumed=1`（`docs/evidence/2026-12-14-auto-restart-e2e/`）；「取消」压住该批（`docs/evidence/2026-12-14-cancel-keeps-items/`）。
 
-### 0.9.2 复验（待做，`validation/state.json` 仍是 0.9.1 记录）
+### 0.9.2 复验（Windows + Mac 实机结果已回填，`validation/state.json` `headCommit=c40aa4f`）
 
-- [ ] 0.9.2 最终代码桌面桥 E2E（含取消一次）与多轮浸泡（≥5 轮、含/不含触发词）；
-- [ ] 正常顺序（`user/message` 先到）下角标 ≤1 秒；>3 秒长回合助手触发发现；
+- [x] 0.9.2 最终代码桌面桥 E2E（含取消一次）与多轮浸泡（5 条真人轮次 + 3 条提示 + 1 条续跑，回复全部正常显示）——证据 §1/§2/§5；
+- [ ] 正常顺序（`user/message` 先到）下角标 ≤1 秒 —— 该事件本窗口未投递，仅单测覆盖；
+- [x] >3 秒长回合助手触发发现 —— 证据 §3/§4；
+- [x] Mac 网页端验证：用户 2026-12-15 确认无误；
 - [x] 干净 profile 安装 0.9.2 包 + 3 次启动（独立 DSH_HOME、`--port 0`，无 import/启动错误）；「1 回合」在无 UI 的 headless profile 不可行（插件要求 connection/sessionController），记为未覆盖。证据 `docs/evidence/2026-12-15-0.9.2-release-gates/README.md`
 - [ ] 手动重启：Windows 无 `SIGUSR2`，不会发「重启中」提示，属已知差异。
 - [x] 证据回填：commit、测试数、日志路径已写入 `RELEASE.md` 与 `docs/evidence/2026-12-14-*`。
