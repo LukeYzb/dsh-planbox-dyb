@@ -567,6 +567,22 @@ export async function scanOnStatusIdle(ctx, store) {
   return await scanCandidates(ctx, store, { refresh: true, reuseSessions: true }).catch(() => null);
 }
 
+/**
+ * 新轮次开始（`api-session/status` running=true）时立刻后台扫一次。
+ * 真人消息此时已经落进会话；不依赖不可靠的 `user/message` 事件，也不用等回合结束或 10 秒刷新点，
+ * 角标才能在发出消息后 1 秒内出现。指定会话强制重读，避免 summary.updatedAt 尚未追平时复用旧结果。
+ * @param {object} ctx - 宿主上下文。
+ * @param {ReturnType<typeof createStore>} store - 持久存储。
+ * @param {string} [sessionId] - 刚开跑的会话。
+ * @returns {Promise<object|null>} 扫描结果（失败返回 null）。
+ */
+export async function scanOnStatusRunning(ctx, store, sessionId = '') {
+  const forced = typeof sessionId === 'string' && sessionId !== '' ? { forceSessions: [sessionId] } : {};
+  return await scanCandidates(ctx, store, { refresh: true, reuseSessions: true, ...forced }).catch(
+    () => null,
+  );
+}
+
 /** 单飞调度：同一代已有扫描在飞时复用同一个 Promise；跨代另起，旧结果只作废不缓存。 */
 function startScanTracked(ctx, store, options) {
   const epoch = store.scanEpoch ?? 0;
@@ -593,6 +609,11 @@ async function scanSessions(ctx, store, options = {}) {
   const controller = withTimeout(options.signal, 20_000);
   const persisted = store.scanSessions();
   const sticky = typeof store.scanSticky === 'function' ? store.scanSticky() : {};
+  // 指定会话强制重读：新轮次开始时就算 updatedAt 还没追平，也要立刻读到刚落进去的真人消息。
+  const forcedSessions =
+    options.forceSessions instanceof Set
+      ? options.forceSessions
+      : new Set(Array.isArray(options.forceSessions) ? options.forceSessions : []);
   const stickyUpdates = new Map();
   const nextSessions = { ...persisted };
   const liveSessionIds = new Set();
@@ -634,6 +655,7 @@ async function scanSessions(ctx, store, options = {}) {
         // 复用会让新发现晚一轮才被看到（角标显示慢）。
         // 口径类变化（关键词/排除词）走 invalidateScan() 整份作废，不依赖这里。
         if (
+          !forcedSessions.has(summary.sessionId) &&
           (options.reuseSessions === true || options.refresh !== true) &&
           updatedAt > 0 &&
           (now < updatedAt || now - updatedAt > RECENT_SESSION_MS) &&
@@ -3897,7 +3919,7 @@ export function apply(ctx) {
     statusBurst.fire();
     ctx.effect(
       () => {
-        const off = ctx.on('api-session/status', (_sessionId, running) => {
+        const off = ctx.on('api-session/status', (statusSessionId, running) => {
           console.log(`[planbox-dyb] session status running=${String(running)}`);
           if (running !== true) {
             // 本轮结束：先让状态落盘，再在 2/12/22 秒各扫一次。
@@ -3918,6 +3940,8 @@ export function apply(ctx) {
             })();
             return;
           }
+          // 新轮次开始：真人消息刚落进会话，立刻后台扫一次，角标不用等回合结束（target: 1 秒内）。
+          void scanOnStatusRunning(ctx, store, typeof statusSessionId === 'string' ? statusSessionId : '');
           // 不在 running=true 时撤倒计时：插件自己的「重启中」提示也会开一个回合，
           // 撤掉会把刚到点写入的桥清空，导致这次重启被取消。
           // 真实用户发言的撤销统一放到 session/event 的 user/message 分支。

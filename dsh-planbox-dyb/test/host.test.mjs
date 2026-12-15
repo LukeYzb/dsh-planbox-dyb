@@ -66,6 +66,7 @@ import {
   rewindRanges,
 scanCandidates,
 scanOnStatusIdle,
+scanOnStatusRunning,
   selfInstallMissing,
   selfFingerprint,
   selfReplaced,
@@ -763,6 +764,37 @@ test('status fallback scans right away without waiting for turn/end', async () =
   assert.ok(scanned, '状态回落要能直接拿到扫描结果');
   assert.equal(scanned.items.length, 1, '回落扫描要能发现新任务');
   assert.equal(store.scanCache?.value?.items?.length, 1, '扫描结果要写进缓存，角标才有东西读');
+});
+
+test('a new turn scans right away and force-reads that session', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'nr', updatedAt: 10_000, blank: false, running: true, projections: { values: { title: '新轮次' } } },
+    ],
+    events: { nr: [userEvent('等重启后继续')] },
+  });
+  let reads = 0;
+  const base = ctx.sessionController.events.bind(ctx.sessionController);
+  ctx.sessionController.events = async (request, controller) => {
+    reads += 1;
+    return base(request, controller);
+  };
+  const store = tempStore();
+  const scanned = await scanOnStatusRunning(ctx, store, 'nr');
+  assert.ok(scanned, 'running=true 也要能直接拿到扫描结果');
+  assert.equal(scanned.items.length, 1, '回合还在跑时也能发现这条新触发');
+  assert.equal(reads, 1);
+  assert.equal(store.scanCache?.value?.items?.length, 1, '结果要写进缓存，角标 1 秒内才能拿到');
+
+  // 会话没变（updatedAt 仍 10_000）且刚更新过：这里 forceSessions 保证再读一次。
+  reads = 0;
+  await scanCandidates(ctx, store, {
+    refresh: true,
+    reuseSessions: true,
+    now: 20_000,
+    forceSessions: ['nr'],
+  });
+  assert.equal(reads, 1, 'forceSessions 必须绕过逐会话缓存重读');
 });
 
 test('a scan started before an invalidation is not reused for the fresh request', async () => {
