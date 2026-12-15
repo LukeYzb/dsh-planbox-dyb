@@ -59,6 +59,7 @@
 						const data = await request(`${API}/state`);
 						if (!alive) return;
 						if (typeof data?.bootId === "string") announceBoot(data.bootId);
+						checkHotReload(data);
 						at = Number(data.restartAt) || 0;
 						hostDesktopHint = data.desktop === true;
 						setAuto({
@@ -200,6 +201,35 @@
 			}
 		}
 
+		// 宿主热重载后页面需要重载一次：热重载会打断会话实时更新（实测「回复完成但界面不显示」），
+		// 重载后从会话存储重放即可正常显示。用 sessionStorage 记住已处理过的热重载时刻，避免反复刷新。
+		const HOT_RELOAD_KEY = "dsh-planbox-dyb:seenHotReloadAt";
+		let hotReloadScheduled = false;
+		function checkHotReload(data) {
+			const at = Number(data?.hotReloadedAt ?? 0) || 0;
+			if (at <= 0 || hotReloadScheduled) return;
+			let seen = 0;
+			try {
+				seen = Number(window.sessionStorage?.getItem(HOT_RELOAD_KEY) ?? 0) || 0;
+			} catch {
+				/* sessionStorage 不可用时按未见过处理 */
+			}
+			if (at <= seen) return;
+			try {
+				window.sessionStorage?.setItem(HOT_RELOAD_KEY, String(at));
+			} catch {
+				/* 存不了就靠 hotReloadScheduled 防重入 */
+			}
+			hotReloadScheduled = true;
+			window.setTimeout(() => {
+				try {
+					window.location.reload();
+				} catch {
+					hotReloadScheduled = false;
+				}
+			}, 800);
+		}
+
 		function startBootPoll() {
 			stopBootPoll();
 			if (typeof window === "undefined" || typeof window.setInterval !== "function") return;
@@ -210,6 +240,7 @@
 					try {
 						const data = await request(`${API}/state`);
 						if (typeof data?.bootId === "string") announceBoot(data.bootId);
+						checkHotReload(data);
 					} catch {
 						/* 页面关闭/重启中忽略 */
 					}

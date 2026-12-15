@@ -377,6 +377,13 @@ test('the badge polls quickly without re-rendering when nothing changed', () => 
   assert.match(source, /badgeInFlight/, '徽标请求一次只允许一个在飞，避免堆积');
 });
 
+test('a host hot reload makes the page reload itself once', () => {
+  assert.match(source, /function checkHotReload\(data\)/);
+  assert.match(source, /dsh-planbox-dyb:seenHotReloadAt/, '用 sessionStorage 记住已处理的热重载，避免循环刷新');
+  assert.match(source, /hotReloadedAt/);
+  assert.match(source, /checkHotReload\(data\);/, '两处 /state 轮询都要检查');
+});
+
 test('the auto-continue switch ignores clicks and polls while a toggle is in flight', () => {
   const source = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8');
   // 旧轮询响应 / 连点会把开关翻回原状态（用户报的「关了又开」），切换必须独占 busy 并作废在途 load。
