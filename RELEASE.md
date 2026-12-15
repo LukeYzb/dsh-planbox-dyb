@@ -44,10 +44,10 @@
 | npm 页面 | 包内 README / screenshots.json | 只能随新版本发布 | ⚠️ 仍是 0.9.0 发布时内容；需 0.9.1 才能刷新 |
 | GitHub / CodeArts README | 仓库 README + assets | git push | ✅ 新 README + 6 张新图 |
 | 仓库 About / 项目描述 | GitHub / CodeArts 网页字段 | 网页或 API | ✅ 已粘贴（2026-12-15，用户确认） |
-| dsh-market 条目 | awesome-dsh-plugin YAML | PR | ✅ 已合并 |
-| dshmarket 目录 | dsh-plugin-catalog | 平台重建 | ⚠️ 版本仍列 0.8.7，等重建 |
-| dshmarket 截图 | 仓库 README（raw HEAD） | git push 即生效 | ✅ 6 张新图已推送 |
-| GitHub Release | Releases 页 | 网页/API | ✅ v0.9.0 已公开 |
+| dsh-market 条目 | awesome-dsh-plugin YAML | PR | ✅ 已合并（#22216 / #23007；0.9.2 无需再提） |
+| dshmarket 目录 | dsh-plugin-catalog | 平台重建 | ⏳ 2026-12-15 核验：dshmarket.com 页面 v0.9.1、`dsh-plugin-catalog` 版本列表至 0.9.0（目录每日 ≈07:30Z 重建；0.9.2 于 08:56Z 发布，下次重建应收录，无需操作） |
+| dshmarket 截图 | 仓库 README（raw HEAD） | git push 即生效 | ✅ 6 张 3200×1800 已推送 |
+| GitHub Release | Releases 页 | 网页/API | ✅ v0.9.2 已公开（2026-12-15） |
 
 **约定：**
 

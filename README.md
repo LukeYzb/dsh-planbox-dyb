@@ -4,14 +4,14 @@
 
 别让“要重启才生效”的步骤被忘在旧会话里。PlanBox 把重启/中断任务按会话 + 回合收进计划任务，重启后在侧栏面板审核、继续或忽略；扫描会话最后一轮命中触发词 + 异常中断检测。
 
-**状态：`0.9.0` 是 npm latest（2026-12-10 发布）。** 插件目录为 `dsh-planbox-dyb/`；最终从 `main` 打包发布。
+**状态：`0.9.2` 是 npm latest（2026-12-15 发布）；GitHub Release `v0.9.2` 已公开。** 插件目录为 `dsh-planbox-dyb/`；最终从 `main` 打包发布。
 
 **平台**：宿主 Windows 桌面端（DSH Desktop 0.15.0 三连自动重启通过）；客户端为 DSH Web（Windows 桌面端 / Mac 浏览器，Mac 网页端已确认）。macOS 宿主已在 DSH Desktop 0.2.3-alpha.3 验证自动重启桥链路（`c13f383`）；Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。**Desktop 自动重启需 DSH Desktop ≥ 0.2.3-alpha.3（`restartHarness`）；0.2.2-rc.x 降级为“手动重启 + 重启后自动续跑”。**
 
 ## 它做什么 / 不做什么
 
 - 做：重启前提醒、计划队列、异常中断检测、续跑建议、人工恢复/忽略；
-- 做（0.9.1，可关）：**自动继续**——真人回合结束后，若没有会话仍在运行、且有待续任务，则自动重启 DSH 并续跑；只处理系统发现的「重启 / 中断」项，**手动登记的任务不参与自动重启与自动续跑**；每轮用户发言最多自动重启一次，你继续对话会刷新这次额度；插件代发的消息带不可见标记，不会被当作用户发言；
+- 做（可关，0.9.1 起）：**自动继续**——真人回合结束后，若没有会话仍在运行、且有待续任务，则自动重启 DSH 并续跑；只处理系统发现的「重启 / 中断」项，**手动登记的任务不参与自动重启与自动续跑**；每轮用户发言最多自动重启一次，你继续对话会刷新这次额度；插件代发的消息带不可见标记，不会被当作用户发言；
 - 不做：任务状态跟踪、子代理/后台任务/goal 恢复、跨工具会话导入。
 
 **中断恢复**只对异常中断项发一句「继续」，投递成功后登记项删除、扫描/中断项写入忽略记录（会话更新前不再出现）；不跟踪任务是否完成，进度由用户自己审核。这是与自动续跑插件最大的区别。
@@ -29,7 +29,7 @@
 
 ![PlanBox 面板总览](dsh-planbox-dyb/assets/screenshots/10-normal.zh.png)
 
-*0.9.0 界面示意（模拟数据）。*
+*界面示意（模拟数据）。*
 
 ## 操作
 
@@ -39,13 +39,13 @@
 
 ![PlanBox 自动重启完成](dsh-planbox-dyb/assets/screenshots/11-success.zh.png)
 
-*0.9.0 界面示意（模拟数据）。*
+*界面示意（模拟数据）。*
 
 4. **使用建议**：点「建议」自动生成续跑建议并填入输入框，不发送；输入框已有内容时先确认是否追加。拿不到输入框接口时（当前 DSH 桌面端即如此）退化为复制到剪贴板，并给出「已复制」提示。
 
 ![PlanBox 续跑失败兜底](dsh-planbox-dyb/assets/screenshots/12-failure.zh.png)
 
-*0.9.0 界面示意（模拟数据）。*
+*界面示意（模拟数据）。*
 
 5. **中断恢复**：点「中断恢复」会给当前面板里**所有异常中断的任务**逐条发送一句「继续」；投递成功后登记项删除、扫描/中断项写入忽略记录，不跟踪完成状态。
 6. **忽略与撤回**：单条「忽略」或「全部忽略」都会进入撤回栈，不再弹全部忽略确认；点底部「撤回」恢复上一步，最多保留 100 步。发现项被忽略后隐藏，直到出现新的重启要求或你撤回忽略；中断项隐藏到该会话再次异常。
@@ -72,7 +72,7 @@
 
 | 分支 | 用途 | 当前版本 |
 |---|---|---|
-| `main` | **唯一长期分支**：开发、Windows 桌面端 + Mac 网页端验证与发布都在这条线上 | 0.9.0 候选 |
+| `main` | **唯一长期分支**：开发、Windows 桌面端 + Mac 网页端验证与发布都在这条线上 | 0.9.2（已发布） |
 
 - 功能改动走短命分支（如 `feat/<主题>`），测试通过后合回 `main`；
 - Windows 桌面端与 Mac 网页端的验证都直接在 `main` 上做，结果记录到 `RELEASE.md`；
@@ -113,7 +113,7 @@ https://github.com/LukeYzb/dsh-planbox-dyb.git
 
 Don't let restart-required steps sit forgotten in an old session. **PlanBox** turns unfinished work from before a restart into reviewable plan tasks pinned to their session turn. It combines keyword/assistant-tail scanning and interrupted-turn detection; after the restart you review the details, fill a continuation suggestion, resume, or dismiss from the sidebar.
 
-**Status:** `0.9.0` is published as npm latest (2026-12-10); GitHub Release `v0.9.0` is public.
+**Status:** `0.9.2` is published as npm latest (2026-12-15); GitHub Release `v0.9.2` is public.
 
 **Platform:** host on Windows desktop (DSH Desktop 0.15.0, three consecutive auto-restarts passed); client is DSH Web (Windows desktop / Mac browser, Mac browser confirmed). macOS hosts were verified on DSH Desktop 0.2.3-alpha.3 with the restart bridge chain (`c13f383`). Linux and iOS/iPadOS are not claimed as verified platforms.
 
@@ -127,14 +127,14 @@ Don't let restart-required steps sit forgotten in an old session. **PlanBox** tu
 
 ![Plan tasks overview](dsh-planbox-dyb/assets/screenshots/10-normal.en.png)
 
-*0.9.0 interface illustration (synthetic data).*
+*Interface illustration (synthetic data).*
 
 ![Auto-restart completed](dsh-planbox-dyb/assets/screenshots/11-success.en.png)
 
-*0.9.0 interface illustration (synthetic data).*
+*Interface illustration (synthetic data).*
 
 ![Resume failure fallback](dsh-planbox-dyb/assets/screenshots/12-failure.en.png)
 
-*0.9.0 interface illustration (synthetic data).*
+*Interface illustration (synthetic data).*
 
 The other documents in this repository are currently in Chinese.

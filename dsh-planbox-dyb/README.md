@@ -30,7 +30,7 @@ dsh plugin --profile web add dsh-planbox-dyb
 
 ## 界面示意
 
-以下为 0.9.0 模拟数据界面示意，不是实机会话截图。
+以下为模拟数据界面示意（2026-12-15 重渲），不是实机会话截图。
 
 ![面板总览](assets/screenshots/10-normal.zh.png)
 
@@ -90,7 +90,7 @@ Restart DSH and refresh the page.
 
 ### Interface illustration
 
-Synthetic data, not a real session capture.
+Synthetic data (re-rendered 2026-12-15), not a real session capture.
 
 ![Plan tasks overview](assets/screenshots/10-normal.en.png)
 
