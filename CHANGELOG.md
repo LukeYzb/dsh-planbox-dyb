@@ -5,12 +5,19 @@
 
 ## [0.9.2] — 开发中
 
+### 安装目录内容更新后仍能自动重启（2026-12-15 修复）
+
+- 现象：助手在回合里改了插件文件（本机是 junction 安装），上一轮回复末尾的约定触发句「重启：需要验证」被扫描到（`08:04:45 扫描：发现项 0 → 1`，`triggerSource=assistant`），0.55 秒后的 tick 却打出「安装目录内容已变（正在被替换），跳过本次巡检」→ 不起倒计时，只能手工重启（开倒车）。
+- 根因：`selfReplaced()` 守卫（2026-12-09 加入）拿当前 `index.js` 的 sha256 与 apply 时记录值比较，不一致就跳过全部 tick。自动重启的用途正是「改了东西 → 重启一次加载/验证」；就地更新（dev junction、npm 就地升级）时这个守卫正好把自动重启卡死。
+- 修复：`selfReplaced` 不再跳过 tick，只打一次 `安装目录内容已更新（新代码已落盘）：继续自动链路，重启后加载新代码`；目录缺失/半删除仍由 `selfInstallMissing` 挡住（apply 不挂事件、tick 返回 `self-missing`）；`autoRestartTick` 可注入 `selfFingerprint` 便于测试；重启加载新代码后 `SELF_FINGERPRINT` 自然重置。
+- 测试：新增 1 条（注入旧指纹 + 倒计时状态存在时 tick 仍返回 `countdown`）；总 **330** 项（宿主 242 = 240 通过 + 2 项 Windows 跳过、客户端 49、生命周期 37 + 2）。
+
 ### 桌面重启延后自锁（2026-12-15 修复）
 
 - 现象（Mac 实机 15:58）：到点后桥一直 `桌面重启延后：仍有活动回合`，插件一轮轮发「重启中 / restarting」——提示自己开一个回合，助手回复后回合刚结束又来一条新提示，永远等不到空闲（用户手动清 `restartAt` / `restartItems` / `desktopBridge` 并标记消费才停下，进程未换）。
 - 根因：指纹 `pendingFingerprint` 含会话 `updatedAt`；「重启中」提示开的回合就会让它漂移。延后期间（`deferAt>0`）每次 tick（回合结束的三连扫）都重新走 `performAutoRestart`：先把 `requestedFingerprint` 改成漂移后的值（3 秒重试链从此判不等而中断），再以新指纹发提示（`announcedRestarting` 按指纹去重 → 被当成新批次）→ 新回合 → 再延后 → 自锁。
 - 修复：tick 见到 `deferAt>0` 直接返回 `deferred-busy`（不改指纹、不重播报，由 3 秒重试接手）；「重启中」去重键改为「这一轮重启」（`restartItems` 的会话/回合/userSeq + `restartAt` + `restartBootId`），不再随 `updatedAt` 漂移；`clearRestartWindow` / `clearRestartState` 一并清 `deferAt`；挂倒计时时显式写 `deferAt: 0`。
-- 测试：新增 2 条（延后期间 tick 不发提示/不改指纹/不清窗口；撤销窗口清 `deferAt`）；总 **329** 项。
+- 测试：新增 2 条（延后期间 tick 不发提示/不改指纹/不清窗口；撤销窗口清 `deferAt`）；当时总 **329** 项（加上一条后 330）。
 
 ### 扫描降载与角标加速（2026-12-15）
 
@@ -41,7 +48,7 @@
 - 客户端保留 window 级 `error` / `unhandledrejection` 上报（同类 10 秒最多一条），写入 `plugin.log`（`界面脚本错误（…）：…`），监听随插件卸载清理。它会记录到宿主自身错误（2026-12-15 14:15:31 一条 ResizeObserver 噪声），**不能单凭它归因插件或宿主**，只用于辅助排查。
 
 - 复盘与经验：`docs/INCIDENT-2026-12-15-reply-not-displayed.md`（两类原因分开：开发环境热重载打断回合；插件在回合结束瞬间读会话——后者为推断。含 `hmr.root: []` 的处置、角标 1 秒实测 0.18 秒、验收口径与残留风险）。
-- 评审补强（2026-12-15，planbox专家团 7 人只读评审后）：延迟扫描带会话 `forceSessions`；`user/message` 立即强制重读；单飞按要求合并 + 等待后复查代际；`scanQuietUntil` 静默窗口；延迟扫描定时器按会话去重并随卸载取消；错误上报监听随卸载清理；新增行为测试（延迟扫描 600ms/强制重读/去重/卸载清理、单飞选项、apply 事件接线、`createBadgePoller`）。测试 **329** 项（宿主 241 = 239 通过 + 2 项 Windows 跳过的 POSIX 权限用例、客户端 49、生命周期 37 + 2）。未做的门禁：0.9.2 桌面桥端到端（含取消）、多轮浸泡、干净 profile 安装、正常顺序下角标复测、>3 秒长回合助手触发发现——见 `RELEASE.md`。
+- 评审补强（2026-12-15，planbox专家团 7 人只读评审后）：延迟扫描带会话 `forceSessions`；`user/message` 立即强制重读；单飞按要求合并 + 等待后复查代际；`scanQuietUntil` 静默窗口；延迟扫描定时器按会话去重并随卸载取消；错误上报监听随卸载清理；新增行为测试（延迟扫描 600ms/强制重读/去重/卸载清理、单飞选项、apply 事件接线、`createBadgePoller`）。测试 **330** 项（宿主 242 = 240 通过 + 2 项 Windows 跳过的 POSIX 权限用例、客户端 49、生命周期 37 + 2）。未做的门禁：0.9.2 桌面桥端到端（含取消）、多轮浸泡、干净 profile 安装、正常顺序下角标复测、>3 秒长回合助手触发发现——见 `RELEASE.md`。
 
 ## [0.9.1] — 已发布（2026-12-14T10:01:40Z，registry.npmjs.org）
 

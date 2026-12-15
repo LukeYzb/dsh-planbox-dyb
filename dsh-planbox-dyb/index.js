@@ -2102,9 +2102,16 @@ export async function autoRestartTick(ctx, store, options = {}) {
     if (!quiet) console.warn('[planbox-dyb] 自身安装目录已不存在，跳过本次巡检');
     return { action: 'self-missing' };
   }
-  if (selfReplaced()) {
-    if (!quiet) console.warn('[planbox-dyb] 安装目录内容已变（正在被替换），跳过本次巡检');
-    return { action: 'self-replaced' };
+  // 安装目录内容已更新（index.js 已是新版本：开发 junction 里刚保存、或 npm 就地升级）：
+  // 这正是「插件改了 → 重启一次加载新代码」的场景，tick 不能跳过——否则约定触发句
+  // （「重启：需要验证」）扫到了却不起倒计时，只能手工重启（2026-12-15 08:04 实测：发现项 0→1 后
+  // tick 被判 self-replaced 跳过）。目录缺失/半删除仍由 selfInstallMissing 挡住；这里用旧代码按
+  // 持久状态继续自动链路，重启即加载新代码。selfFingerprint 可注入，便于回归测试。
+  if (selfReplaced(options.selfFingerprint)) {
+    if (!selfReplaceNoticed) {
+      selfReplaceNoticed = true;
+      console.warn('[planbox-dyb] 安装目录内容已更新（新代码已落盘）：继续自动链路，重启后加载新代码');
+    }
   }
   if (!instanceLeaseOwner(store)) {
     // 保留 tick {"action":"not-owner"} 原文，ws 侧可直接按子串取证；实例标识附在行尾。
@@ -3923,6 +3930,8 @@ export function selfInstallMissing(dir = path.dirname(fileURLToPath(import.meta.
 
 /** 本模块加载时的安装指纹；apply 时记录，tick 时用来发现「目录还在但内容已被换」。 */
 let SELF_FINGERPRINT = '';
+/** 「内容已更新」的提示只打一次，避免每个 tick 刷屏。 */
+let selfReplaceNoticed = false;
 
 /** 安装目录里 index.js 的 sha256；读不到返回空串。 */
 export function selfFingerprint(dir = path.dirname(fileURLToPath(import.meta.url))) {

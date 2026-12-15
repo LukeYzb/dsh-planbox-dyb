@@ -6039,6 +6039,44 @@ test('安装目录内容被换掉时能识别为正在替换', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('a changed install directory no longer skips the auto-restart tick', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [
+    {
+      id: 'scan:r',
+      source: 'scan',
+      origin: 'scan',
+      sessionId: 's1',
+      updatedAt: 1,
+      anchor: { seq: 1, turn: 1 },
+      turn: 1,
+      userSeq: 2,
+    },
+  ];
+  const future = 10_000_060_000;
+  fs.writeFileSync(
+    path.join(store.dataDir, 'auto-run.json'),
+    JSON.stringify({
+      restartAt: future,
+      requestedFingerprint: pendingFingerprint(items),
+      restartItems: [{ sessionId: 's1', source: 'scan', userSeq: 2 }],
+      restartBudgetUsed: true,
+      restartBudgetUserSeq: 2,
+    }),
+    'utf8',
+  );
+  const result = await autoRestartTick({}, store, {
+    now: 10_000_000,
+    listed: { items: [{ sessionId: 's1', running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    exit: () => {},
+    selfFingerprint: 'not-the-loaded-build',
+  });
+  assert.equal(result.action, 'countdown', '安装目录内容变了也要继续自动链路（重启即加载新代码）');
+});
+
 test('writeJsonAtomic 每次写入前保留上一版 .bak', () => {
   const dir = makeTempDir('planbox-bak-');
   const file = path.join(dir, 'pending.json');
