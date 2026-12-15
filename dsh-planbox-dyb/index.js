@@ -813,6 +813,7 @@ async function scanSessions(ctx, store, options = {}) {
 
   const dismissedNow = store.dismissed();
   const consumedNow = typeof store.scanConsumed === 'function' ? store.scanConsumed() : {};
+  const settledNow = typeof store.scanSettled === 'function' ? store.scanSettled() : {};
   // 挂起超时：默认 120 分钟，可用 DSH_PLANBOX_PENDING_TTL_MINUTES 覆盖；
   // 超时后放回扫描，避免 turn/end 丢失时任务永久隐藏。
   const ttlRaw = Number(process.env.DSH_PLANBOX_PENDING_TTL_MINUTES ?? 120);
@@ -835,7 +836,15 @@ async function scanSessions(ctx, store, options = {}) {
         Number(consumedNow[item.sessionId] ?? 0),
         Number(pendingNow[item.sessionId] ?? 0),
       );
-      return Number(item.userSeq) > settled;
+      if (Number(item.userSeq) > settled) return true;
+      // 助手触发的 userSeq 停在最后一条真人消息上：续跑消费了这个 seq 之后，助手再写触发句
+      // （会话约定「重启：需要验证」）会与 consumed/pending 相等而被吞掉（2026-12-15 实测）。
+      // 用记账时间区分：记账（consumed/pending）之后才出现的助手触发算新要求。
+      if (item.triggerSource === 'assistant') {
+        const settledAt = Number(settledNow[item.sessionId]?.at ?? 0) || 0;
+        return settledAt > 0 && Number(item.updatedAt ?? 0) > settledAt;
+      }
+      return false;
     }
     return true;
   });

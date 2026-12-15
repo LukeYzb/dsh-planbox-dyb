@@ -15,7 +15,7 @@
 ## 0.9.2（开发中）
 
 - 面向 0.9.1 的「回合结束但界面迟迟不显示」修复：回合结束首扫延后 600ms 并强制重读刚结束的会话、不再在 `turn/end`/`assistant/message` 清缓存、静默窗口（`scanQuietUntil`）；扫描降载（`reuseSessions`）、单飞按要求合并 + 代际复查；`running=true` 与 `user/message` 立即强制重读；客户端 0.5 秒轻量徽标轮询 + 5 秒刷新（`createBadgePoller`）；关键词/排除词默认值与旧配置迁移；客户端脚本错误上报（监听随卸载清理）；`/pending` 轮询只读缓存不再触发扫描（详见 CHANGELOG `[0.9.2]`）；
-- 测试 **330 项**（宿主 242 = 240 通过 + 2 项 Windows 跳过的 POSIX 权限用例、客户端 49、生命周期 37 + 2）；
+- 测试 **331 项**（宿主 243 = 241 通过 + 2 项 Windows 跳过的 POSIX 权限用例、客户端 49、生命周期 37 + 2）；
 - 评审：planbox专家团 7 人只读评审（2026-12-15）结论为文档与验证门禁未闭环；已按评审补强代码/测试/文档，仍需做的验证见下；
 - 发布前门禁结果（2026-12-15 实机，`docs/evidence/2026-12-15-0.9.2-release-gates/README.md`）：① 桥 E2E 正向（含活动回合延后一次）与取消一次**通过**；② 浸泡 5 条真人轮次 + 3 条插件提示 + 1 条续跑，回复全部正常显示**通过**；③ 角标：`running=true` 强制重读 0.257 秒、助手触发经 600ms 延迟扫描 0.671 秒；`user/message` 事件在本窗口未投递，该路径仅单测覆盖（未实机覆盖）；④ 长回合助手触发发现**通过**（人工清粘性项后，`triggerSource=assistant`）；⑤ 干净 profile（独立 DSH_HOME + `--port 0`）tarball 安装 + 3 次启动**通过**（无 import/启动错误）；「1 回合」在无 UI 的 headless profile 不可行（插件要求 `connection`/`sessionController`，headless 模板没有）——记为未覆盖，非失败；⑥ 待做：`npm publish`、`market/index.json` 回填（真实 `publishTimestamp`）、`v0.9.2` 标签 + GitHub Release、`validation/state.json` 更新；
 - 已知残留（P2，可随后）：`/pending` 的 0.5 秒轮询在非静默期仍会触发过期缓存后台刷新（只影响扫描时机，不影响功能）；`/api/planbox/client-error` 无服务端限流/脱敏、`/config` 无 loopbackGuard（存量）；web profile 仍保留 `hmr.root`（本地开发切 web profile 仍会热重载，不影响发布物）。
@@ -72,7 +72,7 @@
 任何功能代码改动，发布前按顺序执行：
 
 1. **专家验收**：先让对应专家审查实现、边界和测试，不以“本机测试过了”替代；
-2. **Windows 本机验证**：跑 `npm test`（当前 HEAD：330 项 = 宿主 242（240 通过 + 2 项 Windows 跳过）+ 客户端 49 + 生命周期 37 + 2）；
+2. **Windows 本机验证**：跑 `npm test`（当前 HEAD：331 项 = 宿主 243（241 通过 + 2 项 Windows 跳过）+ 客户端 49 + 生命周期 37 + 2）；
 3. **提醒用户做 Mac 网页端验证**：Windows 通过后明确提醒，不默认 Mac 浏览器已覆盖；
 4. Mac 网页端验证结果记录到本文件；未完成前不发布正式版本。
 
@@ -108,7 +108,7 @@
 
 ### 质量
 
-- [x] 四套测试全过（当前 HEAD 0.9.2：330 项 = 宿主 242（240 通过 + 2 项 Windows 跳过的 POSIX 权限用例）+ 客户端 49 + 生命周期 37 + 2；0.9.1：306；0.8.7：55 + 18；0.8.5 同为 55 + 18）
+- [x] 四套测试全过（当前 HEAD 0.9.2：331 项 = 宿主 243（241 通过 + 2 项 Windows 跳过的 POSIX 权限用例）+ 客户端 49 + 生命周期 37 + 2；0.9.1：306；0.8.7：55 + 18；0.8.5 同为 55 + 18）
 - [x] macOS 上 0.7.0 同样 41 + 11 全过（DSH 0.2.2-rc.5 / Node 24.19.0，`node --check` 通过）
 - [ ] CI（GitHub Actions 或等价）跑两套测试
 - [x] 至少一张面板截图或 GIF（用于 README 和社区目录验证；当前中文 6 张 + 英文 3 张，含设置齿轮与撤回忽略）

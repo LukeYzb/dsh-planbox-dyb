@@ -868,6 +868,59 @@ test('a delayed turn-end scan finds an assistant trigger on a long turn without 
   assert.equal(scanned.items[0].triggerSource, 'assistant', '助手写在长回合结尾的触发句要被发现');
 });
 
+test('an assistant trigger after a resume is not swallowed by the consumed user seq', async () => {
+  const events = {
+    c: [userEvent('普通消息', { kind: 'user' }, 1_000), assistantEvent('下面开始。\n等重启后继续。')],
+  };
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'c', updatedAt: 0, blank: false, running: false, projections: { values: { title: 'C' } } },
+    ],
+    events,
+  });
+  const store = tempStore();
+  // 续跑过这一句真人消息（seq=1）：记账时间早于助手这条触发句所在的更新。
+  store.markScanPending('c', 1);
+  store.settleScanPending('c', true);
+  assert.equal(store.scanSettled().c.seq, 1);
+  const settledAt = store.scanSettled().c.at;
+  assert.ok(settledAt > 0);
+  ctx.sessionController.list = async () => ({
+    items: [
+      {
+        sessionId: 'c',
+        updatedAt: settledAt + 5_000,
+        blank: false,
+        running: false,
+        projections: { values: { title: 'C' } },
+      },
+    ],
+  });
+  const scanned = await scanCandidates(ctx, store, { refresh: true, reuseSessions: true });
+  assert.equal(scanned.items.length, 1, '续跑后助手写的触发句也要被扫到，否则「重启：需要验证」永远失效');
+  assert.equal(scanned.items[0].triggerSource, 'assistant');
+  assert.equal(scanned.items[0].userSeq, 1);
+
+  // 反过来：记账之前就存在的助手消息仍按已消费处理，避免续跑后重复登记。
+  const store2 = tempStore();
+  store2.markScanPending('c', 1);
+  store2.settleScanPending('c', true);
+  const settledAt2 = store2.scanSettled().c.at;
+  ctx.sessionController.list = async () => ({
+    items: [
+      {
+        sessionId: 'c',
+        updatedAt: settledAt2 - 5_000,
+        blank: false,
+        running: false,
+        projections: { values: { title: 'C' } },
+      },
+    ],
+  });
+  const hidden = await scanCandidates(ctx, store2, { refresh: true, reuseSessions: true });
+  assert.equal(hidden.items.length, 0, '记账之前就存在的助手消息仍按已消费处理');
+});
+
 test('the delayed turn-end scan waits 600ms, dedupes per session and force-reads it', async () => {
   const { ctx } = fakeHost({
     sessions: [

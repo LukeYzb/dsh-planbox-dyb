@@ -529,6 +529,19 @@ export function createStore(options = {}) {
       return result;
     },
 
+    /** 会话 id -> { seq, at }：已消费/挂起记账的水位与时间（区分「记账之后才出现的新要求」）。 */
+    scanSettled() {
+      const processed = readProcessed();
+      const result = {};
+      for (const [sessionId, entry] of Object.entries(processed.sessions)) {
+        const pendingAt = Number(entry.pendingAt) || 0;
+        const at = pendingAt > 0 ? pendingAt : Number(entry.consumedAt) || 0;
+        if (at <= 0) continue;
+        result[sessionId] = { seq: Number(entry.seq) || 0, at };
+      }
+      return result;
+    },
+
     /**
      * 记录某个会话已续跑到的用户消息 seq。
      * @param {string} sessionId - 会话 id。
