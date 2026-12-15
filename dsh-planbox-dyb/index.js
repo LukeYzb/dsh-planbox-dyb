@@ -3890,6 +3890,16 @@ export function apply(ctx) {
   const quickTick = createQuickTickScheduler((quiet) => runTickNow?.(quiet));
   // 路由（登记任务、改开关）通过它请求一次巡检，不再依赖周期轮询。
   store.scheduleTick = () => quickTick.schedule();
+  // 回合结束后的第一次扫描稍微延后：结束瞬间正是宿主把最后一条消息推给界面的时刻，
+  // 这时并发读会话（list/events）可能打断实时更新（实测「回复完成了但界面不显示，刷新后才出现」）。
+  // 500~600ms 后补扫；巡检（quickTick 1.2s / 三连扫 2s）会再接上。
+  const scanAfterTurnEnd = (delayMs = 600) => {
+    const timer = setTimeout(() => {
+      void scanOnStatusIdle(ctx, store);
+    }, delayMs);
+    timer.unref?.();
+    return timer;
+  };
   // 每个会话「这一回合是否有真人发言」：只有真人回合结束才巡检一次。
   const realTurns = new Set();
   // 插件在同一进程内被重载（安装新构建、热重载）时，内存里的倒计时会丢：
@@ -3926,8 +3936,8 @@ export function apply(ctx) {
           if (running !== true) {
             // 本轮结束：先让状态落盘，再在 2/12/22 秒各扫一次。
             statusBurst.fire();
-            // 不等 turn/end：状态一回落就立刻扫一次（与 turn/end 的扫描由单飞合并）。
-            void scanOnStatusIdle(ctx, store);
+            // 不等 turn/end，但也不在推送时刻抢存储：延后 600ms 补扫（与 turn/end 的延迟扫描合并）。
+            scanAfterTurnEnd();
             quickTick.schedule();
             // 兜底：session/event 的 user/message 事件在某些宿主不稳定（热重载后不投递），
             // 这里用 events() 直接核对「倒计时 armed seq 之后是否又有真人发言」，
@@ -4002,7 +4012,8 @@ export function apply(ctx) {
                   ...(store.scanHint ?? {}),
                   [sessionId]: { sessionId, text, at: Number(event.time) || Date.now() },
                 };
-                store.invalidateScan({ keepSessions: true });
+                // 不在这里清缓存：清空会让 0.5 秒徽标轮询立刻触发一次扫描，
+                // 正好落在回合结束、消息推送的时刻。下一次巡检扫描（≥1.2 秒后）会读到 hint。
               }
             }
             return;
@@ -4012,9 +4023,8 @@ export function apply(ctx) {
           if (sessionId !== '' && typeof store.settleScanPending === 'function') {
             store.settleScanPending(sessionId, event?.data?.reason?.kind === 'completed');
           }
-          // 会话刚完成：立刻刷新扫描缓存，面板/角标下一次读取就是最新结果。
-          store.invalidateScan({ keepSessions: true });
-          void scanCandidates(ctx, store, { refresh: true, reuseSessions: true }).catch(() => null);
+          // 会话刚完成：稍等片刻再扫（见 scanAfterTurnEnd），不在推送时刻抢会话存储。
+          scanAfterTurnEnd();
           // 只在本回合有真实用户发言时巡检一次；插件续跑回合不触发，避免自我循环。
           if (sessionId === '' || realTurns.delete(sessionId)) {
             quickTick.schedule();
