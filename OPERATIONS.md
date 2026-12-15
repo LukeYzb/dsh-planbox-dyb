@@ -221,7 +221,13 @@ icacls %USERPROFILE%\.dsh\planbox
 - 现象：代码已删的日志文案仍出现，或旧行为继续执行；
 - 更严重（2026-12-09 实测）：`set_plugin enabled=true` 热重载后 `session/event` 订阅会**整段失效**——连 `assistant/message`、`user/message` 都收不到，直到下一次完整启动才恢复；日志表现为「已挂 session/event 事件总线」之后长期零事件；
 - 结论：JS 改动必须**真实重启** DSH 才生效；只重装只能更新工具/路由声明，不能保证行为；
+- **2026-12-15 补记**：Desktop 开发 profile 的补丁层（`%APPDATA%\dsh-desktop\harness\profiles\desktop\cordis.patch.yml`）
+  曾把两个插件工作区写进 `hmr.root`，保存任何 ESM 文件都会在活动回合里重建插件（`apply generation 2/3/4`），
+  打断会话推送——回答不显示 / 先显示后消失 / 卡在「正在思考下一步」，偶尔 `client-modules: … import failed` 崩溃框。
+  现已把 `root` 改为 `[]`（保留 `hmr` 服务，配置层刷新与插件安装仍即时生效）；改插件代码改为重启生效。
+  改文件前先看这条：**别在活动会话里改插件文件**。全文见 `docs/INCIDENT-2026-12-15-reply-not-displayed.md`。
 - 巡检只在回合结束时触发：`turn/end` 立即补一次，`api-session/status` 的 `running=false` 再做 +2s / +12s / +22s 三连扫（quiet，空转不写日志）；不再保留常驻定时器，额度由「真人消息 seq 前进」刷新；
+- 回合结束后的**第一次扫描延后 600ms**，且不在 `turn/end`、`assistant/message` 时清扫描缓存（清了会让 0.5 秒徽标轮询立刻起扫，等于又把扫描拉回「推消息给界面」的时刻）；角标那条 0.5 秒轮询只读缓存、单飞；
 - 验收口径：看 `tick countdown`、`检测到新一轮真人发言`、`Harness process exited (code 0)`、`resumed`，不要以事件日志为准。
 
 ## 到点竞态与扫描口径
