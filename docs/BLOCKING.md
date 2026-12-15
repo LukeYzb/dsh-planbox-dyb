@@ -1,7 +1,7 @@
 # 阻断 / 一般 / 建议问题清单（2026-12-10）
 
 > 基线：0.9.2 已发布（npm latest 0.9.2，2026-12-15T08:56:33Z）；测试 **331 项**（宿主 243 = 241 通过 + 2 项 Windows 跳过的 POSIX 权限用例、客户端 49、生命周期 37 + 2）。
-> 结论：**npm 0.9.1 已发布；0.9.2 待做发布门禁（多轮浸泡、0.9.2 桥 E2E、干净 profile 安装）；市场目录重建与仓库 About 仍待同步；B2/Windows/B5 仍待关闭。**
+> 结论：**npm 0.9.2 已发布（2026-12-15）且发布前门禁已闭环；仓库 About 已粘贴（2026-12-15）；市场目录重建仍待平台侧同步；GitHub Release v0.9.2 待创建；B2/Windows/B5 仍待关闭。**
 
 ## 一、发布阻断（P0）
 
@@ -49,7 +49,7 @@ F1–F4、scan 全文匹配、延后自锁、apply-profile、market 索引变更
 - `mac-r3-p1-a11y-structure`：行容器嵌套按钮/焦点回收；
 - `win-r3-remove-validation-runner`：Win 删除 Validation Runner 计划任务与残留进程；
 - host：`localhost` Origin 白名单不对称（DSH 宿主层，不是插件）；
-- release：dshmarket 目录仍列 0.8.7，等平台重建；npm 页面随功能版 0.9.1 发布一并刷新（分支 `0.9.1`，原 `0.9.2` 更名）；GitHub/CodeArts About 待人工粘贴。
+- release：dshmarket 目录仍列 0.8.7，等平台重建；npm 页面已随 0.9.2 发布刷新；GitHub/CodeArts About 已粘贴（2026-12-15）。
 - release：市场兼容性徽标/外链真机验证。
 
 ## 五、建议

@@ -24,7 +24,7 @@
 
 - [ ] dshmarket 目录仍列 0.8.7，等平台重建
 - [x] npm 页面已随 0.9.1 发布刷新（2026-12-14T10:01:40Z）；0.9.2 发布后会再刷一次
-- [ ] GitHub / CodeArts About 中英文案待人工粘贴
+- [x] GitHub / CodeArts About 中英文案已粘贴（2026-12-15，用户确认）
 
 ## Windows 复验清单
 

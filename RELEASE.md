@@ -43,7 +43,7 @@
 | npm 包 | registry tarball | `npm publish` | ✅ 0.9.0 |
 | npm 页面 | 包内 README / screenshots.json | 只能随新版本发布 | ⚠️ 仍是 0.9.0 发布时内容；需 0.9.1 才能刷新 |
 | GitHub / CodeArts README | 仓库 README + assets | git push | ✅ 新 README + 6 张新图 |
-| 仓库 About / 项目描述 | GitHub / CodeArts 网页字段 | 网页或 API | ⚠️ 待人工粘贴中英文案 |
+| 仓库 About / 项目描述 | GitHub / CodeArts 网页字段 | 网页或 API | ✅ 已粘贴（2026-12-15，用户确认） |
 | dsh-market 条目 | awesome-dsh-plugin YAML | PR | ✅ 已合并 |
 | dshmarket 目录 | dsh-plugin-catalog | 平台重建 | ⚠️ 版本仍列 0.8.7，等重建 |
 | dshmarket 截图 | 仓库 README（raw HEAD） | git push 即生效 | ✅ 6 张新图已推送 |
