@@ -555,6 +555,18 @@ export async function scanCandidates(ctx, store, options = {}) {
   return await startScanTracked(ctx, store, { ...options, now });
 }
 
+/**
+ * 状态回落（回合结束）时立刻补一次扫描。
+ * 不依赖 `session/event` 的 `turn/end`（部分宿主上不投递）；单飞会与正在跑的扫描合并，
+ * 所以与 turn/end 同时触发也只扫一次，角标能尽快拿到新发现。
+ * @param {object} ctx - 宿主上下文。
+ * @param {ReturnType<typeof createStore>} store - 持久存储。
+ * @returns {Promise<object|null>} 扫描结果（失败返回 null）。
+ */
+export async function scanOnStatusIdle(ctx, store) {
+  return await scanCandidates(ctx, store, { refresh: true, reuseSessions: true }).catch(() => null);
+}
+
 /** 单飞调度：同一代已有扫描在飞时复用同一个 Promise；跨代另起，旧结果只作废不缓存。 */
 function startScanTracked(ctx, store, options) {
   const epoch = store.scanEpoch ?? 0;
@@ -3890,6 +3902,9 @@ export function apply(ctx) {
           if (running !== true) {
             // 本轮结束：先让状态落盘，再在 2/12/22 秒各扫一次。
             statusBurst.fire();
+            // 不等 turn/end：状态一回落就立刻扫一次（与 turn/end 的扫描由单飞合并）。
+            void scanOnStatusIdle(ctx, store);
+            quickTick.schedule();
             // 兜底：session/event 的 user/message 事件在某些宿主不稳定（热重载后不投递），
             // 这里用 events() 直接核对「倒计时 armed seq 之后是否又有真人发言」，
             // 有就立即撤掉倒计时，避免用户「停」了却要等到点复核才撤。

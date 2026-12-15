@@ -1991,14 +1991,38 @@ window.__ModuleLoader__.load({
 					if (document.visibilityState === "visible") void load(false);
 				};
 				document.addEventListener("visibilitychange", onVisible);
-				// 面板关着时徽标也要跟上新扫描结果；会话完成后宿主会立即预扫描，
-				// 这里 3 秒读一次缓存（只读，不触发扫描），让角标更跟手。
+				// 面板关着时徽标也要跟上新扫描结果；会话完成后宿主会立即预扫描。
+				// 徽标单独用 0.5 秒的轻量轮询：只比 id 集合，变了才走 load 更新状态，
+				// 避免每 0.5 秒重渲染一次；完整状态仍每 5 秒刷。
+				const badgeKey = (list) =>
+					(Array.isArray(list) ? list : []).map((item) => String(item?.id ?? "")).join("|");
+				// 一次只允许一个徽标请求在飞：缓存为空时宿主会等正在跑的扫描，
+				// 不设防会把请求堆到浏览器同源连接上限上，反过来卡住界面。
+				let badgeInFlight = false;
+				const fastBadge = async () => {
+					if (muted.current || badgeInFlight) return;
+					badgeInFlight = true;
+					try {
+						const data = await request(`${API}/pending`);
+						if (muted.current) return;
+						const next = Array.isArray(data.items) ? data.items : [];
+						if (badgeKey(next) !== badgeKey(itemsRef.current)) void load(false);
+					} catch {
+						/* 轮询失败下一次再试 */
+					} finally {
+						badgeInFlight = false;
+					}
+				};
 				const badgeTimer = window.setInterval(() => {
 					if (document.visibilityState === "visible") void load(false);
-				}, 3_000);
+				}, 5_000);
+				const fastBadgeTimer = window.setInterval(() => {
+					if (document.visibilityState === "visible") void fastBadge();
+				}, 500);
 				return () => {
 					muted.current = true;
 					window.clearInterval(badgeTimer);
+					window.clearInterval(fastBadgeTimer);
 					window.removeEventListener("dsh-planbox-dyb:changed", onChanged);
 					document.removeEventListener("visibilitychange", onVisible);
 				};

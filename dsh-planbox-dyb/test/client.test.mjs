@@ -368,6 +368,15 @@ test('the panel offers a reload button and reports script errors to the host', (
   assert.match(source, /addEventListener\("unhandledrejection"/);
 });
 
+test('the badge polls quickly without re-rendering when nothing changed', () => {
+  const source = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8');
+  assert.match(source, /const fastBadge = async \(\) =>/, '徽标要有独立轻量轮询');
+  assert.match(source, /fastBadgeTimer[\s\S]{0,120}?}, 500\);/, '徽标轮询 500ms，回合结束后 1 秒内能看到');
+  assert.match(source, /badgeKey\(next\) !== badgeKey\(itemsRef\.current\)/, '没变化时不更新状态，避免频繁重渲染');
+  assert.match(source, /}, 5_000\);/, '完整状态仍 5 秒刷一次');
+  assert.match(source, /badgeInFlight/, '徽标请求一次只允许一个在飞，避免堆积');
+});
+
 test('the auto-continue switch ignores clicks and polls while a toggle is in flight', () => {
   const source = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8');
   // 旧轮询响应 / 连点会把开关翻回原状态（用户报的「关了又开」），切换必须独占 busy 并作废在途 load。

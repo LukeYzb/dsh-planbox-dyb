@@ -64,7 +64,8 @@ import {
   sendPrompt,
   updateState,
   rewindRanges,
-  scanCandidates,
+scanCandidates,
+scanOnStatusIdle,
   selfInstallMissing,
   selfFingerprint,
   selfReplaced,
@@ -748,6 +749,20 @@ test('a refresh scan reuses unchanged sessions instead of re-reading every event
   const third = await scanCandidates(ctx, store, { refresh: true, reuseSessions: true, now: 30_000 });
   assert.equal(reads, 1, '只有 updatedAt 变化过的会话需要重读');
   assert.equal(third.items.length, 1);
+});
+
+test('status fallback scans right away without waiting for turn/end', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'sf', updatedAt: 10_000, blank: false, running: false, projections: { values: { title: '回落后立刻扫' } } },
+    ],
+    events: { sf: [userEvent('等重启后继续')] },
+  });
+  const store = tempStore();
+  const scanned = await scanOnStatusIdle(ctx, store);
+  assert.ok(scanned, '状态回落要能直接拿到扫描结果');
+  assert.equal(scanned.items.length, 1, '回落扫描要能发现新任务');
+  assert.equal(store.scanCache?.value?.items?.length, 1, '扫描结果要写进缓存，角标才有东西读');
 });
 
 test('a scan started before an invalidation is not reused for the fresh request', async () => {
