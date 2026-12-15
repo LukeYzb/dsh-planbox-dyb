@@ -6,7 +6,7 @@
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`（GitHub）、`keywords`、`engines` 已补齐；
 - registry 上 `latest = 0.9.1`（tarball 35 个文件 / 653.5 kB；0.9.0 的 38 文件 / 1.8 MB 已是历史口径）
-- 当前仓库（0.9.2 开发版）`npm pack --dry-run`：**35 文件 / 660,164 B packed / 1,090,777 B unpacked**；含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json` / `market/index.json` / `market/dshmarket-index.json` / `screenshots.json` / `assets/screenshots/`；
+- 当前仓库（0.9.2 开发版）`npm pack --dry-run`：**35 文件 / 1,065,985 B packed / 1,545,979 B unpacked**（2026-12-15 示意图重渲为 3200×1800 后；此前 660,164 / 1,090,777）；含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json` / `market/index.json` / `market/dshmarket-index.json` / `screenshots.json` / `assets/screenshots/`（`mockup/` 不进包）；
 - 0.8.7 在 Windows 上测试 **55 + 18** 全过；0.8.6 发布版为 55 + 18；0.8.4 发布版为 52 + 18；0.8.3 发布版为 47 + 13；
 - 干净 Web profile 用 tarball 安装、`--dump-config`、宿主模块 import、卸载均验证通过；
 - 本机隔离 `DSH_HOME` 的空 profile 从 npm registry 安装 `0.8.7`，`--dump-config` 能看到 `planbox-dyb`，并确认截图资源随包安装；
