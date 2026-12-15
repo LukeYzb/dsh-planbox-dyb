@@ -1955,10 +1955,10 @@ window.__ModuleLoader__.load({
 				};
 				document.addEventListener("visibilitychange", onVisible);
 				// 面板关着时徽标也要跟上新扫描结果；会话完成后宿主会立即预扫描，
-				// 这里 5 秒读一次缓存即可及时显示，不再每轮全量刷新。
+				// 这里 3 秒读一次缓存（只读，不触发扫描），让角标更跟手。
 				const badgeTimer = window.setInterval(() => {
 					if (document.visibilityState === "visible") void load(false);
-				}, 5_000);
+				}, 3_000);
 				return () => {
 					muted.current = true;
 					window.clearInterval(badgeTimer);

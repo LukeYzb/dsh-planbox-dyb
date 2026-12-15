@@ -187,6 +187,8 @@ const EVENT_PROBE = process.env.DSH_PLANBOX_EVENT_PROBE === '1';
 const SCAN_TTL_MS = 10_000;
 /** 按会话持久化缓存的复用窗口；会话 updatedAt 不变时直接复用，避免重启后重读全部会话。 */
 const SCAN_PERSIST_TTL_MS = 10 * 60 * 1000;
+/** 刚更新过的会话不复用缓存：回合结束时 summary.updatedAt 可能还没追平事件。 */
+const RECENT_SESSION_MS = 3_000;
 /** 单次扫描最多冷读多少个最近会话（按更新时间倒序）。 */
 const SCAN_MAX_SESSIONS = 80;
 /** 扫描时并发读取会话尾部的路数。 */
@@ -544,20 +546,29 @@ export async function scanCandidates(ctx, store, options = {}) {
   }
   // 同一时刻只跑一次全量扫描：回合结束时 turn/end、running=false 连扫与面板轮询会同时要刷新，
   // 并行多份全量扫描会把宿主事件循环压住（表现是回合结束但界面迟迟不显示新消息）。
-  if (store.scanRefresh !== null) {
+  // 只复用「同一代」的在飞扫描：invalidateScan 之后必须重新扫，否则回合结束的刷新会拿到失效前的
+  // 旧结果，新发现要再等一轮才出现——角标（徽标）显示慢就是这个原因。
+  if (store.scanRefresh !== null && (store.scanRefreshEpoch ?? -1) === (store.scanEpoch ?? 0)) {
     const shared = await store.scanRefresh.catch(() => null);
     if (shared) return shared;
   }
   return await startScanTracked(ctx, store, { ...options, now });
 }
 
-/** 单飞调度：已有扫描在飞时复用同一个 Promise，不再叠加新的全量扫描。 */
+/** 单飞调度：同一代已有扫描在飞时复用同一个 Promise；跨代另起，旧结果只作废不缓存。 */
 function startScanTracked(ctx, store, options) {
-  if (store.scanRefresh !== null) return store.scanRefresh;
+  const epoch = store.scanEpoch ?? 0;
+  if (store.scanRefresh !== null && (store.scanRefreshEpoch ?? -1) === epoch) {
+    return store.scanRefresh;
+  }
   const tracked = Promise.resolve(scanSessions(ctx, store, options)).catch(() => null);
   store.scanRefresh = tracked;
+  store.scanRefreshEpoch = epoch;
   tracked.finally(() => {
-    if (store.scanRefresh === tracked) store.scanRefresh = null;
+    if (store.scanRefresh === tracked) {
+      store.scanRefresh = null;
+      store.scanRefreshEpoch = null;
+    }
   });
   return tracked;
 }
@@ -607,10 +618,13 @@ async function scanSessions(ctx, store, options = {}) {
         // 会话没变（updatedAt 相同）就复用上次结果。默认的 refresh（面板「刷新」）仍整轮重读；
         // 回合结束连扫与后台扫描传 reuseSessions，只重读 updatedAt 变化过的会话——
         // 否则每次回合结束都要把几十个会话的 events 重读好几遍，宿主事件循环会被压住。
+        // 刚更新过的会话（3 秒内）一律重读：回合结束时 summary.updatedAt 可能还没追平事件，
+        // 复用会让新发现晚一轮才被看到（角标显示慢）。
         // 口径类变化（关键词/排除词）走 invalidateScan() 整份作废，不依赖这里。
         if (
           (options.reuseSessions === true || options.refresh !== true) &&
           updatedAt > 0 &&
+          (now < updatedAt || now - updatedAt > RECENT_SESSION_MS) &&
           cached &&
           cached.updatedAt === updatedAt &&
           now - cached.at <= SCAN_PERSIST_TTL_MS
@@ -723,6 +737,12 @@ async function scanSessions(ctx, store, options = {}) {
     ...(scanError === undefined ? {} : { scanError }),
   };
   if ((store.scanEpoch ?? 0) === epoch) {
+    // 发现项数量变化记一行：排查「角标慢」时能直接对上是哪次扫描、什么时候看到的。
+    const previousCount = Number.isFinite(store.lastScanCount) ? store.lastScanCount : null;
+    store.lastScanCount = value.items.length;
+    if (previousCount !== null && previousCount !== value.items.length) {
+      plog(store, `扫描：发现项 ${previousCount} → ${value.items.length}`);
+    }
     store.scanCache = { at: now, value };
     if (scanError === undefined) {
       try {

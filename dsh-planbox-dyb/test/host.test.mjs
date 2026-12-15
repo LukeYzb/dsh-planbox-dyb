@@ -637,6 +637,32 @@ test('a matching scan candidate survives a non-cancelling follow-up', async () =
   assert.equal(second.items[0].source, 'scan');
 });
 
+test('a just-finished session is re-read even when session reuse is allowed', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'r', updatedAt: 10_000, blank: false, running: false, projections: { values: { title: 'R' } } },
+    ],
+    events: { r: [userEvent('等重启后继续')] },
+  });
+  let reads = 0;
+  const base = ctx.sessionController.events.bind(ctx.sessionController);
+  ctx.sessionController.events = async (request, controller) => {
+    reads += 1;
+    return base(request, controller);
+  };
+  const store = tempStore();
+  await scanCandidates(ctx, store, { refresh: true, reuseSessions: true, now: 10_000 });
+  assert.equal(reads, 1);
+
+  reads = 0;
+  await scanCandidates(ctx, store, { refresh: true, reuseSessions: true, now: 11_000 });
+  assert.equal(reads, 1, '3 秒内更新过的会话不复用缓存，避免 updatedAt 还没追平时漏读');
+
+  reads = 0;
+  await scanCandidates(ctx, store, { refresh: true, reuseSessions: true, now: 20_000 });
+  assert.equal(reads, 0, '过 3 秒的未变化会话才复用');
+});
+
 test('a refresh scan reuses unchanged sessions instead of re-reading every event stream', async () => {
   const sessions = [
     { sessionId: 'a', updatedAt: 5_000, blank: false, running: false, projections: { values: { title: 'A' } } },
@@ -665,6 +691,35 @@ test('a refresh scan reuses unchanged sessions instead of re-reading every event
   const third = await scanCandidates(ctx, store, { refresh: true, reuseSessions: true, now: 30_000 });
   assert.equal(reads, 1, '只有 updatedAt 变化过的会话需要重读');
   assert.equal(third.items.length, 1);
+});
+
+test('a scan started before an invalidation is not reused for the fresh request', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'e', updatedAt: 5_000, blank: false, running: false, projections: { values: { title: 'E' } } },
+    ],
+    events: { e: [userEvent('等重启后继续')] },
+  });
+  let calls = 0;
+  let releaseFirst;
+  const firstGate = new Promise((resolve) => {
+    releaseFirst = resolve;
+  });
+  ctx.sessionController.events = async () => {
+    calls += 1;
+    if (calls === 1) await firstGate;
+    return { records: [userEvent('等重启后继续')], hasMore: false };
+  };
+  const store = tempStore();
+  const stale = scanCandidates(ctx, store, { refresh: true, reuseSessions: true, now: 10_000 });
+  store.invalidateScan({ keepSessions: true });
+  const fresh = scanCandidates(ctx, store, { refresh: true, reuseSessions: true, now: 10_100 });
+  releaseFirst();
+  const [staleResult, freshResult] = await Promise.all([stale, fresh]);
+  assert.equal(calls, 2, '失效后必须重新扫描，而不是复用失效前的在飞扫描');
+  assert.ok(staleResult && freshResult);
+  assert.ok(store.scanCache !== null, '新扫描的结果要写进缓存，角标才能马上拿到');
+  assert.equal(store.scanCache.value.items.length, 1);
 });
 
 test('concurrent refresh scans share one scan instead of stacking', async () => {

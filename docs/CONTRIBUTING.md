@@ -9,6 +9,6 @@
 
 ## 本地验证
 
-- `npm test`：310 项（宿主 226 = 224 通过 + 2 跳过、客户端 45、生命周期 37 + 2）；
+- `npm test`：312 项（宿主 228 = 226 通过 + 2 跳过、客户端 45、生命周期 37 + 2）；
 - `node --check dsh-planbox-dyb/index.js` 与 `dsh-planbox-dyb/client.js`；
 - 提交前保持 `git status` 干净。

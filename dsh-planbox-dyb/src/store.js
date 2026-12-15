@@ -312,7 +312,8 @@ export function createStore(options = {}) {
     invalidateScan(options = {}) {
       store.scanEpoch = (store.scanEpoch ?? 0) + 1;
       store.scanCache = null;
-      store.scanRefresh = null;
+      // 不在这里清 scanRefresh：在飞扫描交给 scanCandidates 的「按代复用」判断处理——
+      // 跨代不共享、也不缓存旧结果，避免失效后立刻起第二份扫描。
       if (options?.keepSessions === true) return;
       try {
         fs.rmSync(store.scanFile, { force: true });
