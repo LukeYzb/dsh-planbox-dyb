@@ -3141,7 +3141,6 @@ export function registerRoutes(ctx, store, connection) {
             undoCount: store.undoCount(),
             autoResume: config.autoResume === true,
             idleMinutes: config.idleMinutes,
-            hotReloadedAt: Number(store.hotReloadedAt ?? 0) || 0,
             supervisor: process.env.DSH_PLANBOX_SUPERVISOR === '1',
             desktop: desktopHostDetected(),
             pendingRestart: typeof auto.pendingFingerprint === 'string' && auto.pendingFingerprint !== '',
@@ -3203,7 +3202,6 @@ export function registerRoutes(ctx, store, connection) {
             idleMinutes: config.idleMinutes,
             desktop: desktopHostDetected(),
             supervisor: process.env.DSH_PLANBOX_SUPERVISOR === '1',
-            hotReloadedAt: Number(store.hotReloadedAt ?? 0) || 0,
             restartAt: Number(auto.restartAt ?? 0) || 0,
             pendingRestart: typeof auto.pendingFingerprint === 'string' && auto.pendingFingerprint !== '',
             bridgeReady: Number(auto.desktopBridge ?? 0) > 0,
@@ -4192,9 +4190,6 @@ export function apply(ctx) {
   plog(store, `ready (apply generation ${runtime.generation})`);
   if (runtime.generation > 1) {
     plog(store, '检测到热重载：session/event 可能整段失效，验收请用完整启动');
-    // 热重载会打断正在进行的会话实时更新（实测「回复完成了但界面不显示，刷新后才出现」）。
-    // 记下这一刻，页面下一次轮询会自己重载一次，从会话存储重放即可正常显示。
-    store.hotReloadedAt = Date.now();
   }
 }
 

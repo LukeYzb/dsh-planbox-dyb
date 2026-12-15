@@ -21,8 +21,6 @@ window.__ModuleLoader__.load({
 			title: "计划箱",
 			close: "关闭",
 			refresh: "重新扫描",
-			reloadUi: "重新载入界面",
-			reloadUiHint: "界面没更新时点这里（会刷新整个页面）",
 			settings: "设置",
 			settingsTitle: "关键词设置",
 			keywords: "纳入词",
@@ -131,8 +129,6 @@ window.__ModuleLoader__.load({
 			title: "PlanBox",
 			close: "Close",
 			refresh: "Rescan",
-			reloadUi: "Reload UI",
-			reloadUiHint: "Use this when the UI stops updating (reloads the whole page)",
 			settings: "Settings",
 			settingsTitle: "Keyword settings",
 			keywords: "Include words",
@@ -384,19 +380,6 @@ window.__ModuleLoader__.load({
 				strokeWidth: 1.5,
 				strokeLinecap: "round",
 			}),
-		);
-
-		const RELOAD_ICON = h(
-			"svg",
-			{ viewBox: "0 0 16 16", width: 13, height: 13, fill: "none", "aria-hidden": true },
-			h("path", {
-				d: "M12.7 8a4.7 4.7 0 1 1-1.6-3.5M12.7 2.6v2.7h-2.7",
-				stroke: "currentColor",
-				strokeWidth: 1.4,
-				strokeLinecap: "round",
-				strokeLinejoin: "round",
-			}),
-			h("circle", { cx: 8, cy: 8, r: 1.3, stroke: "currentColor", strokeWidth: 1.2 }),
 		);
 
 		const GEAR_ICON = h(
@@ -1582,25 +1565,6 @@ window.__ModuleLoader__.load({
 							{
 								type: "button",
 								className: "dpb-iconbtn",
-								title: t("reloadUiHint"),
-								"aria-label": t("reloadUi"),
-								onClick: () => {
-									// 会话视图掉流时的快速恢复：刷新页面即可从会话存储重放，
-									// 比退出重启 DSH 快得多。
-									try {
-										window.location.reload();
-									} catch {
-										/* 无 window 环境（测试）忽略 */
-									}
-								},
-							},
-							RELOAD_ICON,
-						),
-						h(
-							"button",
-							{
-								type: "button",
-								className: "dpb-iconbtn",
 								title: t("close"),
 								"aria-label": t("close"),
 								onClick: onClose,
@@ -2714,7 +2678,6 @@ window.__ModuleLoader__.load({
 						const data = await request(`${API}/state`);
 						if (!alive) return;
 						if (typeof data?.bootId === "string") announceBoot(data.bootId);
-						checkHotReload(data);
 						at = Number(data.restartAt) || 0;
 						hostDesktopHint = data.desktop === true;
 						setAuto({
@@ -2856,35 +2819,6 @@ window.__ModuleLoader__.load({
 			}
 		}
 
-		// 宿主热重载后页面需要重载一次：热重载会打断会话实时更新（实测「回复完成但界面不显示」），
-		// 重载后从会话存储重放即可正常显示。用 sessionStorage 记住已处理过的热重载时刻，避免反复刷新。
-		const HOT_RELOAD_KEY = "dsh-planbox-dyb:seenHotReloadAt";
-		let hotReloadScheduled = false;
-		function checkHotReload(data) {
-			const at = Number(data?.hotReloadedAt ?? 0) || 0;
-			if (at <= 0 || hotReloadScheduled) return;
-			let seen = 0;
-			try {
-				seen = Number(window.sessionStorage?.getItem(HOT_RELOAD_KEY) ?? 0) || 0;
-			} catch {
-				/* sessionStorage 不可用时按未见过处理 */
-			}
-			if (at <= seen) return;
-			try {
-				window.sessionStorage?.setItem(HOT_RELOAD_KEY, String(at));
-			} catch {
-				/* 存不了就靠 hotReloadScheduled 防重入 */
-			}
-			hotReloadScheduled = true;
-			window.setTimeout(() => {
-				try {
-					window.location.reload();
-				} catch {
-					hotReloadScheduled = false;
-				}
-			}, 800);
-		}
-
 		function startBootPoll() {
 			stopBootPoll();
 			if (typeof window === "undefined" || typeof window.setInterval !== "function") return;
@@ -2895,7 +2829,6 @@ window.__ModuleLoader__.load({
 					try {
 						const data = await request(`${API}/state`);
 						if (typeof data?.bootId === "string") announceBoot(data.bootId);
-						checkHotReload(data);
 					} catch {
 						/* 页面关闭/重启中忽略 */
 					}

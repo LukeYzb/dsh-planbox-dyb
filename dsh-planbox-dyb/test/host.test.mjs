@@ -339,22 +339,6 @@ test('a client script error is reported into plugin.log', async () => {
   assert.match(text, /界面脚本错误（error）：boom/);
 });
 
-test('the state route surfaces the hot-reload marker for the page', async () => {
-  const store = tempStore();
-  store.hotReloadedAt = 123456;
-  const routes = new Map();
-  registerRoutes({}, store, {
-    fetch: {
-      register(spec) {
-        routes.set(spec.path, spec);
-        return () => {};
-      },
-    },
-  });
-  const handler = routes.get('/api/planbox/state');
-  const data = await (await handler.fetch(new Request('http://localhost/api/planbox/state'))).json();
-  assert.equal(data.hotReloadedAt, 123456);
-});
 
 test('a changed session updatedAt keeps the armed countdown', async () => {
   const store = tempStore();
