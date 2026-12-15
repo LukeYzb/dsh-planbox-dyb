@@ -41,7 +41,7 @@
 
 - [ ] 0.9.2 最终代码桌面桥 E2E（含取消一次）与多轮浸泡（≥5 轮、含/不含触发词）；
 - [ ] 正常顺序（`user/message` 先到）下角标 ≤1 秒；>3 秒长回合助手触发发现；
-- [ ] 干净 profile 安装 0.9.2 包（3 次启动 + 1 回合，无 `client-modules import failed`）。
+- [x] 干净 profile 安装 0.9.2 包 + 3 次启动（独立 DSH_HOME、`--port 0`，无 import/启动错误）；「1 回合」在无 UI 的 headless profile 不可行（插件要求 connection/sessionController），记为未覆盖。证据 `docs/evidence/2026-12-15-0.9.2-release-gates/README.md`
 - [ ] 手动重启：Windows 无 `SIGUSR2`，不会发「重启中」提示，属已知差异。
 - [x] 证据回填：commit、测试数、日志路径已写入 `RELEASE.md` 与 `docs/evidence/2026-12-14-*`。
 
