@@ -2,20 +2,21 @@
 
 ## 当前状态
 
-**npm latest 为 `0.9.1`（2026-12-14T10:01:40Z，registry.npmjs.org）；仓库 `main` 是 0.9.2 开发版（未发布）。** 0.9.2 是 0.9.1 的修复版（见下方 0.9.2 小节）；发布前门禁已按实机结果走完（含 2026-12-15 Mac 网页端用户确认无误，见 0.9.2 小节的「发布前门禁结果」），剩余是发布动作（`npm publish`）与发布后回填。仓库只保留 `main` 一条长期分支；历史在 `archive/*` tag。
+**npm latest 为 `0.9.2`（2026-12-15T08:56:33Z，registry.npmjs.org，`gitHead=39b7831`）；0.9.2 已发布。** 0.9.2 是 0.9.1 的修复版（见下方 0.9.2 小节）；发布前门禁已按实机结果走完（含 2026-12-15 Mac 网页端用户确认无误）。`v0.9.2` 标签已推、`market/index.json` 已回填；剩余：GitHub Release `v0.9.2` 正文创建（需 GitHub token 或网页操作，正文用 `docs/release-notes/0.9.2.md`）。仓库只保留 `main` 一条长期分支；历史在 `archive/*` tag。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`（GitHub）、`keywords`、`engines` 已补齐；
-- registry 上 `latest = 0.9.1`（tarball 35 个文件 / 653.5 kB；0.9.0 的 38 文件 / 1.8 MB 已是历史口径）
+- registry 上 `latest = 0.9.2`（tarball 35 个文件 / 1,065,985 B packed / 1,545,979 B unpacked，`shasum 811c67cf…`；0.9.1 为 35 文件 / 653.5 kB）
 - 当前仓库（0.9.2 开发版）`npm pack --dry-run`：**35 文件 / 1,065,985 B packed / 1,545,979 B unpacked**（2026-12-15 示意图重渲为 3200×1800 后；此前 660,164 / 1,090,777）；含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json` / `market/index.json` / `market/dshmarket-index.json` / `screenshots.json` / `assets/screenshots/`（`mockup/` 不进包）；
 - 0.8.7 在 Windows 上测试 **55 + 18** 全过；0.8.6 发布版为 55 + 18；0.8.4 发布版为 52 + 18；0.8.3 发布版为 47 + 13；
 - 干净 Web profile 用 tarball 安装、`--dump-config`、宿主模块 import、卸载均验证通过；
 - 本机隔离 `DSH_HOME` 的空 profile 从 npm registry 安装 `0.8.7`，`--dump-config` 能看到 `planbox-dyb`，并确认截图资源随包安装；
 - 平台支持：宿主 Windows 桌面端；客户端 DSH Web（Windows 桌面端 / Mac 浏览器）。macOS 宿主已在当前代码 `36b155e` 加载并完成重启/续跑（2026-12-10）；Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。
 
-## 0.9.2（开发中）
+## 0.9.2（已发布 2026-12-15T08:56:33Z）
 
 - 面向 0.9.1 的「回合结束但界面迟迟不显示」修复：回合结束首扫延后 600ms 并强制重读刚结束的会话、不再在 `turn/end`/`assistant/message` 清缓存、静默窗口（`scanQuietUntil`）；扫描降载（`reuseSessions`）、单飞按要求合并 + 代际复查；`running=true` 与 `user/message` 立即强制重读；客户端 0.5 秒轻量徽标轮询 + 5 秒刷新（`createBadgePoller`）；关键词/排除词默认值与旧配置迁移；客户端脚本错误上报（监听随卸载清理）；`/pending` 轮询只读缓存不再触发扫描（详见 CHANGELOG `[0.9.2]`）；
 - 测试 **331 项**（宿主 243 = 241 通过 + 2 项 Windows 跳过的 POSIX 权限用例、客户端 49、生命周期 37 + 2）；
+- 发布（2026-12-15，本机直接 `npm publish --registry https://registry.npmjs.org --access public`）：`dsh-planbox-dyb@0.9.2`，`publishTimestamp=1797324993`，`gitHead=39b7831`，tarball 35 文件 / 1,065,985 B / `shasum 811c67cf1e23536125221c549252adac722ff191`，`latest=0.9.2`；标签 `v0.9.2` 已推（annotated，指向 `39b7831`）；`market/index.json` 已回填 0.9.2；GitHub Release 待创建；
 - 评审：planbox专家团 7 人只读评审（2026-12-15）结论为文档与验证门禁未闭环；已按评审补强代码/测试/文档，仍需做的验证见下；
 - 发布前门禁结果（2026-12-15 实机，`docs/evidence/2026-12-15-0.9.2-release-gates/README.md`）：① 桥 E2E 正向（含活动回合延后一次）与取消一次**通过**；② 浸泡 5 条真人轮次 + 3 条插件提示 + 1 条续跑，回复全部正常显示**通过**；③ 角标：`running=true` 强制重读 0.257 秒、助手触发经 600ms 延迟扫描 0.671 秒；`user/message` 事件在本窗口未投递，该路径仅单测覆盖（未实机覆盖）；④ 长回合助手触发发现**通过**（人工清粘性项后，`triggerSource=assistant`）；⑤ 干净 profile（独立 DSH_HOME + `--port 0`）tarball 安装 + 3 次启动**通过**（无 import/启动错误）；「1 回合」在无 UI 的 headless profile 不可行（插件要求 `connection`/`sessionController`，headless 模板没有）——记为未覆盖，非失败；⑥ **Mac 网页端验证：用户 2026-12-15 确认无误**；⑦ 待做：`npm publish`、`market/index.json` 回填（真实 `publishTimestamp`）、`v0.9.2` 标签 + GitHub Release、`validation/state.json` 更新；
 - 实机问题修复（2026-12-15）：Mac 复现的「桌面重启延后自锁」（`06c5dab`：延后期间 tick 返回 `deferred-busy`，提示去重按重启轮次）；「安装目录内容更新后 tick 被 self-replaced 跳过」（`cb0315b`：改为继续自动链路，目录缺失/半删除仍停手）；「续跑后助手触发被已消费 `userSeq` 吞掉」（`c40aa4f`：`scanSettled` 记账时间判定）；修复后自动重启端到端**通过**（证据 §7/§8）；
