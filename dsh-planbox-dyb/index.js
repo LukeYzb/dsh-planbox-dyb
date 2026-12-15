@@ -530,26 +530,42 @@ async function queueItemsWithDetails(ctx, store, options = {}) {
  */
 export async function scanCandidates(ctx, store, options = {}) {
   const now = typeof options.now === 'number' ? options.now : Date.now();
-  const keywordConfig = store.config();
-  if (!options.refresh && store.scanCache) {
-    if (now - store.scanCache.at < SCAN_TTL_MS) {
-      return store.scanCache.value;
-    }
+  const cached = store.scanCache;
+  if (!options.refresh && cached) {
+    if (now - cached.at < SCAN_TTL_MS) return cached.value;
     // 过期缓存先返回，后台更新；面板打开不再等整轮扫描。
-    if (store.scanRefresh === null) {
-      store.scanRefresh = scanCandidates(ctx, store, {
-        refresh: true,
-        background: true,
-        now: Date.now(),
-      })
-        .catch(() => null)
-        .finally(() => {
-          store.scanRefresh = null;
-        });
-    }
-    return store.scanCache.value;
+    startScanTracked(ctx, store, {
+      refresh: true,
+      background: true,
+      reuseSessions: true,
+      now: Date.now(),
+    });
+    return cached.value;
   }
+  // 同一时刻只跑一次全量扫描：回合结束时 turn/end、running=false 连扫与面板轮询会同时要刷新，
+  // 并行多份全量扫描会把宿主事件循环压住（表现是回合结束但界面迟迟不显示新消息）。
+  if (store.scanRefresh !== null) {
+    const shared = await store.scanRefresh.catch(() => null);
+    if (shared) return shared;
+  }
+  return await startScanTracked(ctx, store, { ...options, now });
+}
 
+/** 单飞调度：已有扫描在飞时复用同一个 Promise，不再叠加新的全量扫描。 */
+function startScanTracked(ctx, store, options) {
+  if (store.scanRefresh !== null) return store.scanRefresh;
+  const tracked = Promise.resolve(scanSessions(ctx, store, options)).catch(() => null);
+  store.scanRefresh = tracked;
+  tracked.finally(() => {
+    if (store.scanRefresh === tracked) store.scanRefresh = null;
+  });
+  return tracked;
+}
+
+/** 真正的扫描实现（由 scanCandidates 单飞调度）。 */
+async function scanSessions(ctx, store, options = {}) {
+  const now = typeof options.now === 'number' ? options.now : Date.now();
+  const keywordConfig = store.config();
   const epoch = store.scanEpoch ?? 0;
   const controller = withTimeout(options.signal, 20_000);
   const persisted = store.scanSessions();
@@ -588,8 +604,12 @@ export async function scanCandidates(ctx, store, options = {}) {
         const summary = ordered[index];
         const cached = persisted[summary.sessionId];
         const updatedAt = Number(summary.updatedAt ?? 0);
+        // 会话没变（updatedAt 相同）就复用上次结果。默认的 refresh（面板「刷新」）仍整轮重读；
+        // 回合结束连扫与后台扫描传 reuseSessions，只重读 updatedAt 变化过的会话——
+        // 否则每次回合结束都要把几十个会话的 events 重读好几遍，宿主事件循环会被压住。
+        // 口径类变化（关键词/排除词）走 invalidateScan() 整份作废，不依赖这里。
         if (
-          options.refresh !== true &&
+          (options.reuseSessions === true || options.refresh !== true) &&
           updatedAt > 0 &&
           cached &&
           cached.updatedAt === updatedAt &&
@@ -2077,7 +2097,8 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     // 巡检必须拿最新扫描：refresh:false 在缓存过期时会返回旧值，导致「刚说的话」晚一轮才被收。
     // 宿主 API 偶发不 resolve：硬超时后按空结果返回，避免把 in-flight 永久占住。
     : await raceWithTimeout(
-        collectPending(ctx, store, { refresh: true }).catch(() => null),
+        // reuseSessions：巡检只要最新判定，不必把每个会话的 events 全读一遍（只有变化过的会话重读）。
+        collectPending(ctx, store, { refresh: true, reuseSessions: true }).catch(() => null),
         20_000,
       );
   const allItems = Array.isArray(pending?.items) ? pending.items : [];
@@ -2936,6 +2957,10 @@ export function registerRoutes(ctx, store, connection) {
             }
           }
           const config = store.saveConfig(patch);
+          // 关键词/排除词改了：逐会话缓存里的判定是旧口径算的，必须整份作废。
+          if (Object.hasOwn(patch, 'keywords') || Object.hasOwn(patch, 'excludeKeywords')) {
+            store.invalidateScan();
+          }
           // 开关翻转留一行审计：同一秒内出现两次相反写入时能立刻看清是谁发的。
           if (
             patch.autoResume !== undefined &&
@@ -3875,7 +3900,7 @@ export function apply(ctx) {
             // 用户继续对话：刷新本轮的一次性重启额度，并记下这一回合有真人发言。
             if (isRealUserMessage(event)) {
               realTurns.add(sessionId);
-              store.invalidateScan();
+              store.invalidateScan({ keepSessions: true });
               console.log(`[planbox-dyb] 收到真人发言（${sessionId || '?'}）`);
               if (store.scanHint) delete store.scanHint[sessionId];
               if (cancelCountdownForActivity(store)) {
@@ -3893,7 +3918,7 @@ export function apply(ctx) {
                   ...(store.scanHint ?? {}),
                   [sessionId]: { sessionId, text, at: Number(event.time) || Date.now() },
                 };
-                store.invalidateScan();
+                store.invalidateScan({ keepSessions: true });
               }
             }
             return;
@@ -3904,8 +3929,8 @@ export function apply(ctx) {
             store.settleScanPending(sessionId, event?.data?.reason?.kind === 'completed');
           }
           // 会话刚完成：立刻刷新扫描缓存，面板/角标下一次读取就是最新结果。
-          store.invalidateScan();
-          void scanCandidates(ctx, store, { refresh: true }).catch(() => null);
+          store.invalidateScan({ keepSessions: true });
+          void scanCandidates(ctx, store, { refresh: true, reuseSessions: true }).catch(() => null);
           // 只在本回合有真实用户发言时巡检一次；插件续跑回合不触发，避免自我循环。
           if (sessionId === '' || realTurns.delete(sessionId)) {
             quickTick.schedule();

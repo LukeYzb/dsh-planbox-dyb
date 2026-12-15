@@ -303,11 +303,17 @@ export function createStore(options = {}) {
       return next;
     },
 
-    /** 配置或忽略记录变化后，强制下一次扫描重新读会话。 */
-    invalidateScan() {
+    /**
+     * 配置或忽略记录变化后，强制下一次扫描重新读会话。
+     * `keepSessions: true` 只丢内存结果：会话没变（updatedAt 相同）时逐会话缓存继续复用，
+     * 扫描只重读真正变化的会话——回合结束连扫时不再把每个会话的 events 全读一遍。
+     * 口径类改动（关键词/排除词）与忽略记录仍要连逐会话缓存一起作废（默认行为）。
+     */
+    invalidateScan(options = {}) {
       store.scanEpoch = (store.scanEpoch ?? 0) + 1;
       store.scanCache = null;
       store.scanRefresh = null;
+      if (options?.keepSessions === true) return;
       try {
         fs.rmSync(store.scanFile, { force: true });
       } catch {

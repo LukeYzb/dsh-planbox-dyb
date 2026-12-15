@@ -637,6 +637,119 @@ test('a matching scan candidate survives a non-cancelling follow-up', async () =
   assert.equal(second.items[0].source, 'scan');
 });
 
+test('a refresh scan reuses unchanged sessions instead of re-reading every event stream', async () => {
+  const sessions = [
+    { sessionId: 'a', updatedAt: 5_000, blank: false, running: false, projections: { values: { title: 'A' } } },
+    { sessionId: 'b', updatedAt: 5_000, blank: false, running: false, projections: { values: { title: 'B' } } },
+  ];
+  const { ctx } = fakeHost({
+    sessions,
+    events: { a: [userEvent('这个任务，等重启后继续')], b: [userEvent('随便聊聊')] },
+  });
+  let reads = 0;
+  const base = ctx.sessionController.events.bind(ctx.sessionController);
+  ctx.sessionController.events = async (request, controller) => {
+    reads += 1;
+    return base(request, controller);
+  };
+  const store = tempStore();
+  await scanCandidates(ctx, store, { refresh: true, reuseSessions: true, now: 10_000 });
+  assert.equal(reads, 2, '首轮每个会话读一次 events');
+
+  reads = 0;
+  const second = await scanCandidates(ctx, store, { refresh: true, reuseSessions: true, now: 12_000 });
+  assert.equal(reads, 0, '会话都没变时，刷新扫描不应重读 events');
+  assert.equal(second.items.length, 1);
+
+  sessions[0].updatedAt = 6_000;
+  const third = await scanCandidates(ctx, store, { refresh: true, reuseSessions: true, now: 30_000 });
+  assert.equal(reads, 1, '只有 updatedAt 变化过的会话需要重读');
+  assert.equal(third.items.length, 1);
+});
+
+test('concurrent refresh scans share one scan instead of stacking', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'one', updatedAt: 5_000, blank: false, running: false, projections: { values: { title: 'One' } } },
+    ],
+    events: { one: [userEvent('等重启后继续')] },
+  });
+  let calls = 0;
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  ctx.sessionController.events = async () => {
+    calls += 1;
+    await gate;
+    return { records: [userEvent('等重启后继续')], hasMore: false };
+  };
+  const store = tempStore();
+  const first = scanCandidates(ctx, store, { refresh: true, now: 10_000 });
+  const second = scanCandidates(ctx, store, { refresh: true, now: 10_050 });
+  release();
+  const [left, right] = await Promise.all([first, second]);
+  assert.equal(calls, 1, '并发的两次刷新只应触发一次扫描');
+  assert.deepEqual(
+    left.items.map((item) => item.id),
+    right.items.map((item) => item.id),
+  );
+});
+
+test('invalidateScan keeps per-session results for message churn but purges on wording changes', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'keep', updatedAt: 5_000, blank: false, running: false, projections: { values: { title: 'K' } } },
+    ],
+    events: { keep: [userEvent('等重启后继续')] },
+  });
+  let reads = 0;
+  const base = ctx.sessionController.events.bind(ctx.sessionController);
+  ctx.sessionController.events = async (request, controller) => {
+    reads += 1;
+    return base(request, controller);
+  };
+  const store = tempStore();
+  await scanCandidates(ctx, store, { refresh: true, now: 10_000 });
+  reads = 0;
+
+  store.invalidateScan({ keepSessions: true });
+  await scanCandidates(ctx, store, { refresh: true, reuseSessions: true, now: 11_000 });
+  assert.equal(reads, 0, '消息/回合触发只会丢内存结果，逐会话缓存仍可复用');
+
+  store.invalidateScan();
+  assert.equal(fs.existsSync(store.scanFile), false, '默认仍整份作废');
+  await scanCandidates(ctx, store, { refresh: true, reuseSessions: true, now: 12_000 });
+  assert.equal(reads, 1, '整份作废后需要重读 events');
+});
+
+test('changing keywords drops the per-session scan cache', async () => {
+  const store = tempStore();
+  const routes = new Map();
+  registerRoutes({}, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  const handler = routes.get('/api/planbox/config');
+  fs.writeFileSync(
+    store.scanFile,
+    JSON.stringify({ version: 1, sessions: { x: { updatedAt: 1, at: 1, item: null } } }),
+  );
+  const saved = await handler.fetch(
+    new Request('http://localhost/api/planbox/config', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ keywords: ['重启后继续'] }),
+    }),
+  );
+  assert.equal(saved.status, 200);
+  assert.equal(fs.existsSync(store.scanFile), false, '改关键词要整份作废逐会话缓存');
+});
+
 test('scan consumption only settles after a completed turn', async () => {
   const { ctx } = fakeHost({
     sessions: [

@@ -12,6 +12,12 @@
 - 本机隔离 `DSH_HOME` 的空 profile 从 npm registry 安装 `0.8.7`，`--dump-config` 能看到 `planbox-dyb`，并确认截图资源随包安装；
 - 平台支持：宿主 Windows 桌面端；客户端 DSH Web（Windows 桌面端 / Mac 浏览器）。macOS 宿主已在当前代码 `36b155e` 加载并完成重启/续跑（2026-12-10）；Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。
 
+## 0.9.2（开发中）
+
+- 面向 0.9.1 的「回合结束但界面迟迟不显示」修复：未变化的会话复用扫描结果（`reuseSessions`）、并发刷新单飞、消息/回合触发的缓存失效只丢内存结果；顺带补上改关键词后逐会话缓存不失效的缺口（详见 CHANGELOG `[0.9.2]`）；
+- 测试 310 项（宿主 226 = 224 通过 + 2 项 Windows 跳过、客户端 45、生命周期 37 + 2）；
+- 待办：Windows 实机复验（观察是否还出现回合不显示）→ `npm publish`（granular token）→ `market/index.json` 回填 0.9.2 与 `publishTimestamp` → `v0.9.2` 标签 + GitHub Release。
+
 ## 0.9.1（已发布 2026-12-14T10:01:40Z）
 
 - 功能改动在分支 `0.9.1`（原 `0.9.2` 更名，包版本随之回到 0.9.1）：粘性发现语义、按 bridgeAt 桥去重、移除诊断探针；
