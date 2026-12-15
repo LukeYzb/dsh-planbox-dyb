@@ -7,6 +7,8 @@
  *   3. 查看：模型可用 planbox_list 查看任务；登记与恢复都走侧栏 UI。
  *
  * 不依赖任何 DSH 内部包：只用 Node 内置模块，插件可以在没有 DSH 运行时时被直接 import 做单测。
+ * 0.9.2：安装目录内容更新（改插件 / 就地升级）后 tick 仍继续自动链路，重启即加载新代码；
+ * 只有目录缺失、或 package.json 在而 index.js 没写完（正在移除/半删除）才停手。
  */
 import fs from 'node:fs';
 import os from 'node:os';
