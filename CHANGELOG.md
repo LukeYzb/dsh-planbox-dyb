@@ -5,6 +5,13 @@
 
 ## [0.9.2] — 开发中
 
+### 桌面重启延后自锁（2026-12-15 修复）
+
+- 现象（Mac 实机 15:58）：到点后桥一直 `桌面重启延后：仍有活动回合`，插件一轮轮发「重启中 / restarting」——提示自己开一个回合，助手回复后回合刚结束又来一条新提示，永远等不到空闲（用户手动清 `restartAt` / `restartItems` / `desktopBridge` 并标记消费才停下，进程未换）。
+- 根因：指纹 `pendingFingerprint` 含会话 `updatedAt`；「重启中」提示开的回合就会让它漂移。延后期间（`deferAt>0`）每次 tick（回合结束的三连扫）都重新走 `performAutoRestart`：先把 `requestedFingerprint` 改成漂移后的值（3 秒重试链从此判不等而中断），再以新指纹发提示（`announcedRestarting` 按指纹去重 → 被当成新批次）→ 新回合 → 再延后 → 自锁。
+- 修复：tick 见到 `deferAt>0` 直接返回 `deferred-busy`（不改指纹、不重播报，由 3 秒重试接手）；「重启中」去重键改为「这一轮重启」（`restartItems` 的会话/回合/userSeq + `restartAt` + `restartBootId`），不再随 `updatedAt` 漂移；`clearRestartWindow` / `clearRestartState` 一并清 `deferAt`；挂倒计时时显式写 `deferAt: 0`。
+- 测试：新增 2 条（延后期间 tick 不发提示/不改指纹/不清窗口；撤销窗口清 `deferAt`）；总 **329** 项。
+
 ### 扫描降载与角标加速（2026-12-15）
 
 - 负载缺陷：回合结束时 `turn/end` 扫一次、`running=false` 再连扫三次，加上面板 5 秒轮询与后台刷新；每次扫描都把最多 80 个会话的 `events()` 重读一遍（`refresh: true` 绕过了逐会话缓存），一轮回合结束能触发数百次重读，正好压在「回复要推到界面」的时刻。
@@ -34,7 +41,7 @@
 - 客户端保留 window 级 `error` / `unhandledrejection` 上报（同类 10 秒最多一条），写入 `plugin.log`（`界面脚本错误（…）：…`），监听随插件卸载清理。它会记录到宿主自身错误（2026-12-15 14:15:31 一条 ResizeObserver 噪声），**不能单凭它归因插件或宿主**，只用于辅助排查。
 
 - 复盘与经验：`docs/INCIDENT-2026-12-15-reply-not-displayed.md`（两类原因分开：开发环境热重载打断回合；插件在回合结束瞬间读会话——后者为推断。含 `hmr.root: []` 的处置、角标 1 秒实测 0.18 秒、验收口径与残留风险）。
-- 评审补强（2026-12-15，planbox专家团 7 人只读评审后）：延迟扫描带会话 `forceSessions`；`user/message` 立即强制重读；单飞按要求合并 + 等待后复查代际；`scanQuietUntil` 静默窗口；延迟扫描定时器按会话去重并随卸载取消；错误上报监听随卸载清理；新增行为测试（延迟扫描 600ms/强制重读/去重/卸载清理、单飞选项、apply 事件接线、`createBadgePoller`）。测试 **327** 项（宿主 239 = 237 通过 + 2 项 Windows 跳过的 POSIX 权限用例、客户端 49、生命周期 37 + 2）。未做的门禁：0.9.2 桌面桥端到端（含取消）、多轮浸泡、干净 profile 安装、正常顺序下角标复测、>3 秒长回合助手触发发现——见 `RELEASE.md`。
+- 评审补强（2026-12-15，planbox专家团 7 人只读评审后）：延迟扫描带会话 `forceSessions`；`user/message` 立即强制重读；单飞按要求合并 + 等待后复查代际；`scanQuietUntil` 静默窗口；延迟扫描定时器按会话去重并随卸载取消；错误上报监听随卸载清理；新增行为测试（延迟扫描 600ms/强制重读/去重/卸载清理、单飞选项、apply 事件接线、`createBadgePoller`）。测试 **329** 项（宿主 241 = 239 通过 + 2 项 Windows 跳过的 POSIX 权限用例、客户端 49、生命周期 37 + 2）。未做的门禁：0.9.2 桌面桥端到端（含取消）、多轮浸泡、干净 profile 安装、正常顺序下角标复测、>3 秒长回合助手触发发现——见 `RELEASE.md`。
 
 ## [0.9.1] — 已发布（2026-12-14T10:01:40Z，registry.npmjs.org）
 

@@ -100,3 +100,9 @@ Plugins waiting for services (1):
 - 长回合助手触发发现 **通过**（人工清粘性项后）；
 - 浸泡 5 条真人轮次 **通过**（回复全部正常显示）；
 - 干净 profile 安装 + 3 次启动 **通过**；「1 回合」无 UI 不可执行（未覆盖，非失败）。
+
+## 7. 桌面重启延后自锁（2026-12-15 15:58，Mac 实机复现，修复见 CHANGELOG）
+
+- 现象：到点后桥反复 桌面重启延后：仍有活动回合，插件一轮轮发「重启中 / restarting」；提示本身开回合，助手回复后回合刚结束又来一条提示，永远等不到空闲。用户手动清 estartAt/estartItems/desktopBridge 并标记消费后停下，进程 PID 未换。
+- 根因（代码已核）：指纹 pendingFingerprint 含会话 updatedAt，「重启中」提示开的回合就会让它漂移；延后期间（deferAt>0）每次 tick（回合结束三连扫）都重新走 performAutoRestart：先把 equestedFingerprint 改成漂移值（3 秒重试链判不等而中断），再以新指纹发提示（nnouncedRestarting 按指纹去重 → 当新批次）→ 新回合 → 再延后 → 自锁。
+- 修复：tick 见 deferAt>0 直接 deferred-busy；「重启中」去重键改为按重启轮次（restartItems+restartAt+restartBootId）；清窗口时清 deferAt；新增 2 条回归测试（总数 329）。

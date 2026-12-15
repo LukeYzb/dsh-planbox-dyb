@@ -133,7 +133,7 @@ export function clearRestartWindow(store, state, reason = '', options = {}) {
   // 取消/失败时一并清掉本轮捕获的待续项，避免下次重启误续跑；
   // 但「用户叫停 / 额度已用」这类「等下一轮真人发言」的场景要保留 restartItems。
   const keepItems = options.keepItems === true;
-  const patch = { restartAt: 0, requestedFingerprint: '', desktopBridge: 0 };
+  const patch = { restartAt: 0, requestedFingerprint: '', desktopBridge: 0, deferAt: 0 };
   if (!keepItems) patch.restartItems = [];
   updateState(store, patch);
   if (typeof clearLogger === 'function') {

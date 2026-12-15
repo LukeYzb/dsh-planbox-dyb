@@ -3787,6 +3787,76 @@ test('a written desktopBridge is not re-armed by the next tick', async () => {
   assert.equal(state.restartAt, 0, '等页面调桥期间不能重新起倒计时');
 });
 
+test('a deferred desktop restart is not re-announced by ticks when the fingerprint drifts', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [
+    {
+      id: 'scan:x',
+      source: 'scan',
+      origin: 'scan',
+      sessionId: 's1',
+      updatedAt: 5,
+      anchor: { seq: 3, turn: 2 },
+      turn: 2,
+      userSeq: 7,
+    },
+  ];
+  const armedFp = pendingFingerprint(items);
+  const autoRun = path.join(store.dataDir, 'auto-run.json');
+  fs.writeFileSync(
+    autoRun,
+    JSON.stringify({
+      restartAt: 9_000,
+      requestedFingerprint: armedFp,
+      restartBootId: 'boot-x',
+      restartItems: [{ sessionId: 's1', source: 'scan', userSeq: 7 }],
+      restartBudgetUsed: true,
+      restartBudgetUserSeq: 7,
+      deferAt: 9_500,
+    }),
+    'utf8',
+  );
+  const prompts = [];
+  const ctx = {
+    get() {
+      return undefined;
+    },
+    sessionController: {
+      async prompt(request) {
+        prompts.push(request);
+        return { accepted: true };
+      },
+      async list() {
+        return { items: [{ sessionId: 's1', running: false, updatedAt: 999, blank: false }] };
+      },
+    },
+  };
+  // 「重启中」提示自己开了回合 → 会话 updatedAt 变了 → 指纹漂移。
+  const drifted = [{ ...items[0], updatedAt: 999 }];
+  const result = await autoRestartTick(ctx, store, {
+    now: 10_000_000,
+    listed: { items: [{ sessionId: 's1', running: false, updatedAt: 999, blank: false }] },
+    pending: { items: drifted },
+    resumable: drifted,
+    exit: () => {},
+  });
+  assert.equal(result.action, 'deferred-busy', '延后重试期间 tick 不插手');
+  assert.equal(prompts.length, 0, '延后期间不再发「重启中」（否则又开一个回合，永远等不到空闲）');
+  const state = JSON.parse(fs.readFileSync(autoRun, 'utf8'));
+  assert.equal(state.requestedFingerprint, armedFp, '不能把指纹改成漂移值，否则 3 秒重试链会断');
+  assert.equal(state.restartAt, 9_000, '倒计时窗口不能被 tick 清掉');
+});
+
+test('clearing a restart window also clears a pending defer marker', () => {
+  const store = tempStore();
+  const state = { restartAt: 9_000, requestedFingerprint: 'fp', restartItems: [], deferAt: 9_500 };
+  clearRestartWindow(store, state, 'test', { keepItems: true });
+  const written = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
+  assert.equal(written.restartAt, 0);
+  assert.equal(written.deferAt, 0, '撤销窗口后延后标记也要清掉，别挡住下一轮倒计时');
+});
+
 test('session activity cancels the countdown immediately', () => {
   const store = tempStore();
   const autoRun = path.join(store.dataDir, 'auto-run.json');

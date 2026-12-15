@@ -709,6 +709,7 @@ export function clearRestartState(store) {
     restartAt: 0,
     requestedFingerprint: '',
     pendingFingerprint: '',
+    deferAt: 0,
     restartBlocked: false,
   });
 }

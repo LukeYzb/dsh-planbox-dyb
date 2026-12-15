@@ -2284,6 +2284,11 @@ async function autoRestartTickInner(ctx, store, options = {}) {
   const fingerprint = pendingFingerprint(safe);
   // await 期间启动续跑/确认卡可能已写过状态；后续判定用最新快照。
   state = readAutoRun(store);
+  // 桌面版重启正在延后重试（deferAt>0）：交给 scheduleDesktopRestartRetry 的 3 秒重试，
+  // tick 不要执行、也不要重新播报。否则每次指纹漂移（会话 updatedAt 变化，包括「重启中」提示
+  // 自己开的那个回合）都会再走一遍 performAutoRestart、再发一条「重启中」，新提示又开一个回合 →
+  // busy → 再延后 → 再发……形成自锁（2026-12-15 Mac 实机，15:58 循环）。
+  if (Number(state.deferAt ?? 0) > 0) return { action: 'deferred-busy' };
   if (state.ackFingerprint === fingerprint) {
     clearRestartWindow(store, state, 'acknowledged');
     return { action: 'acknowledged' };
@@ -2380,6 +2385,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
         restartBootId: bootId,
         requestedFingerprint: fingerprint,
         desktopBridge: 0,
+        deferAt: 0,
         restartBlocked: false,
         restartItems: (Array.isArray(safe) ? safe : []).map((item) => ({
           sessionId: item.sessionId,
@@ -2799,8 +2805,16 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
   // 桌面版也先发「重启中」；随后等到空闲再写桥。
   // 不能每 3 秒重试都重发，按 fingerprint 去重。
   const isDesktop = desktopHostDetected();
+  // 「重启中」提示按**这一轮重启**去重，不按指纹：指纹带会话 updatedAt，提示自己开的回合就会让它漂移，
+  // 用指纹去重等于每次漂移都重发提示（见 tick 里的 deferred-busy 说明）。
+  const noticeBatch = announceItems
+    .map((item) => `${item?.sessionId ?? ''}#${String(item?.turn ?? item?.anchor?.turn ?? '')}#${Number(item?.userSeq ?? 0) || 0}`)
+    .sort()
+    .join('|');
   const noticeKey =
-    fingerprint || String(state.requestedFingerprint ?? '') || `at:${Number(state.restartAt ?? 0)}`;
+    noticeBatch !== ''
+      ? `${noticeBatch}@${Number(state.restartAt ?? 0)}@${String(state.restartBootId ?? state.bootId ?? '')}`
+      : fingerprint || String(state.requestedFingerprint ?? '') || `at:${Number(state.restartAt ?? 0)}`;
   if (!announcedRestarting.has(noticeKey)) {
     rememberBounded(announcedRestarting, noticeKey);
     await announceRestarting(
