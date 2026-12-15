@@ -1,13 +1,11 @@
 # PlanBox 市场介绍图（最终版）
 
-6 张 2400×1350 纯面板截图：三种状态 × 中英，均为示意 / mock 数据，不含真实会话内容。
+6 张 3200×1800 纯面板截图：三种状态 × 中英，均为示意 / mock 数据，不含真实会话内容。面板按 1600×900 画布放大 1.35 倍渲染。
 
 ## 文件
 
 - `pure6.html`：唯一生成源，`?view=normal|success|failure&lang=zh|en`
-- `pure6/normal-zh.png`、`pure6/normal-en.png`
-- `pure6/success-zh.png`、`pure6/success-en.png`
-- `pure6/failure-zh.png`、`pure6/failure-en.png`
+- 输出示例：`assets/screenshots/10-normal.zh.png`、`11-success.zh.png`、`12-failure.zh.png` 及对应 `.en.png`
 
 ## 三种状态
 
@@ -21,9 +19,14 @@
 CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 for view in normal success failure; do
   for lang in zh en; do
+    case "$view" in
+      normal) out="10-normal" ;;
+      success) out="11-success" ;;
+      failure) out="12-failure" ;;
+    esac
     "$CHROME" --headless=new --disable-gpu --hide-scrollbars \
-      --force-device-scale-factor=1.5 --window-size=1600,900 \
-      --screenshot="mockup/market-v2/pure6/${view}-${lang}.png" \
+      --force-device-scale-factor=2 --window-size=1600,900 \
+      --screenshot="assets/screenshots/${out}.png" \
       "file://$PWD/mockup/market-v2/pure6.html?view=${view}&lang=${lang}"
   done
 done

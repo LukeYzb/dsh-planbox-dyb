@@ -1,33 +1,33 @@
 {
   "version": 2,
-  "uiCommit": "4d498c8",
+  "uiCommit": "b79ad2f",
   "zh": [
     {
       "file": "assets/screenshots/10-normal.zh.png",
       "state": "normal",
       "lang": "zh",
-      "width": 2400,
-      "height": 1350,
-      "uiCommit": "4d498c8",
-      "bytes": 123985
+      "width": 3200,
+      "height": 1800,
+      "uiCommit": "b79ad2f",
+      "bytes": 223644
     },
     {
       "file": "assets/screenshots/11-success.zh.png",
       "state": "success",
       "lang": "zh",
-      "width": 2400,
-      "height": 1350,
-      "uiCommit": "4d498c8",
-      "bytes": 81881
+      "width": 3200,
+      "height": 1800,
+      "uiCommit": "b79ad2f",
+      "bytes": 146512
     },
     {
       "file": "assets/screenshots/12-failure.zh.png",
       "state": "failure",
       "lang": "zh",
-      "width": 2400,
-      "height": 1350,
-      "uiCommit": "4d498c8",
-      "bytes": 84886
+      "width": 3200,
+      "height": 1800,
+      "uiCommit": "b79ad2f",
+      "bytes": 151010
     }
   ],
   "en": [
@@ -35,28 +35,28 @@
       "file": "assets/screenshots/10-normal.en.png",
       "state": "normal",
       "lang": "en",
-      "width": 2400,
-      "height": 1350,
-      "uiCommit": "4d498c8",
-      "bytes": 118921
+      "width": 3200,
+      "height": 1800,
+      "uiCommit": "b79ad2f",
+      "bytes": 214770
     },
     {
       "file": "assets/screenshots/11-success.en.png",
       "state": "success",
       "lang": "en",
-      "width": 2400,
-      "height": 1350,
-      "uiCommit": "4d498c8",
-      "bytes": 79932
+      "width": 3200,
+      "height": 1800,
+      "uiCommit": "b79ad2f",
+      "bytes": 145057
     },
     {
       "file": "assets/screenshots/12-failure.en.png",
       "state": "failure",
       "lang": "en",
-      "width": 2400,
-      "height": 1350,
-      "uiCommit": "4d498c8",
-      "bytes": 79711
+      "width": 3200,
+      "height": 1800,
+      "uiCommit": "b79ad2f",
+      "bytes": 139803
     }
   ]
 }
