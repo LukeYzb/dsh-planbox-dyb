@@ -352,6 +352,38 @@ test('restartNoticeSeconds is clamped and defaults to 60', () => {
   assert.equal(normalizeConfig({ restartNoticeSeconds: 'abc' }).restartNoticeSeconds, 60);
 });
 
+test('default keyword regexes carry escaped newlines, not raw ones', () => {
+  for (const word of [...DEFAULT_CONFIG.keywords, ...DEFAULT_CONFIG.excludeKeywords]) {
+    assert.equal(/[\r\n]/.test(word), false, `默认词不应含真实换行：${JSON.stringify(word)}`);
+    assert.doesNotThrow(() => new RegExp(word), `默认词必须是合法正则：${word}`);
+  }
+});
+
+test('stored keywords with raw newlines are healed on read', () => {
+  const raw = '重启后?[^。；\n]{0,6}(?:继续|验证|复验|检查|测试|核对)';
+  const normalized = normalizeConfig({ keywords: [raw] });
+  assert.equal(normalized.keywords.length, 1, '真实换行不能让一条正则分裂成两条');
+  assert.equal(/[\r\n]/.test(normalized.keywords[0]), false);
+  assert.match(normalized.keywords[0], /\[\^。；\\n\]/, '换行还原成 \\n 两字符');
+  assert.doesNotThrow(() => new RegExp(normalized.keywords[0]));
+});
+
+test('legacy default exclusions migrate to the current defaults, not to an empty list', () => {
+  const store = tempStore();
+  fs.writeFileSync(
+    path.join(store.dataDir, 'config.json'),
+    JSON.stringify({
+      version: 1,
+      keywords: ['重启后继续'],
+      excludeKeywords: ['不重启', '不用重启', '无需重启', '不需要重启'],
+    }),
+  );
+  const config = store.config();
+  assert.deepEqual(config.excludeKeywords, [...DEFAULT_CONFIG.excludeKeywords]);
+  const written = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'config.json'), 'utf8'));
+  assert.equal(written.excludeKeywords.length, DEFAULT_CONFIG.excludeKeywords.length);
+});
+
 test('countdown length follows restartNoticeSeconds', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true, restartNoticeSeconds: 180 });

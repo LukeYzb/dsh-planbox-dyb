@@ -27,11 +27,11 @@ export const PREVIOUS_DEFAULT_KEYWORDS = Object.freeze([
 /** 历史上出现过的默认关键词数组；命中任一整套才迁移，避免覆盖自定义。 */
 export const PREVIOUS_DEFAULT_KEYWORD_SETS = Object.freeze([
   Object.freeze([
-    '重启后?[^。；\n]{0,6}(?:继续|验证|复验|检查|测试|核对)',
+    '重启后?[^。；\\n]{0,6}(?:继续|验证|复验|检查|测试|核对)',
     '重启[：:]\\s*需要(?:\\s*(?:验证|继续|复验|检查|测试|核对)|[。.!！?？\\s]|$)',
-    '(?:(?:需要|必须|记得|别忘了)[^。；\n]{0,10}后(?:重启|重新启动))',
+    '(?:(?:需要|必须|记得|别忘了)[^。；\\n]{0,10}后(?:重启|重新启动))',
     '(?:resume|continue) after restart',
-    '(?:(?:restart|relaunch)[^\n.]{0,20}(?:needed|required)|needs? (?:a )?restart)',
+    '(?:(?:restart|relaunch)[^\\n.]{0,20}(?:needed|required)|needs? (?:a )?restart)',
   ]),
   Object.freeze([
     '(?:重启后?.{0,8}(?:继续|验证|复验|检查|测试|核对)|必须.{0,10}后重启)',
@@ -103,7 +103,15 @@ export function normalizeConfig(input = {}) {
   const autoResume = input?.autoResume === true || (Number.isFinite(legacyLimit) && legacyLimit > 0);
   const splitWords = (value) => {
     const list = Array.isArray(value) ? value : String(value ?? '').split(/[\r\n]+/);
-    return [...new Set(list.map((word) => String(word ?? '').trim()).filter((word) => word !== ''))]
+    return [
+      ...new Set(
+        list
+          // 旧版默认词里 \n 曾被写成真实换行（单引号字符串），会被设置页拆成两行后保存失败。
+          // 读入时统一还原成 \n 两个字符：正则语义不变，文本框里也保持一行。
+          .map((word) => String(word ?? '').trim().replace(/\r?\n/g, '\\n'))
+          .filter((word) => word !== ''),
+      ),
+    ]
       .map((word) => word.slice(0, CONFIG_WORD_LIMIT))
       // 丢掉嵌套量词/反向引用这类可能卡住事件循环的写法。
       .filter((word) => isSafeRegexSource(word))
@@ -137,4 +145,3 @@ export function normalizeConfig(input = {}) {
     excludeKeywords,
   };
 }
-

@@ -788,6 +788,14 @@ test('keyword input helpers accept one regex per line', () => {
   assert.equal(joinKeywordLines(null), '');
 });
 
+test('keyword helpers keep a stored regex with raw newlines on one line', () => {
+  const { module } = loadClientModule();
+  const { joinKeywordLines } = module.__test;
+  const joined = joinKeywordLines(['重启后?[^。；\n]{0,6}(?:继续|验证)']);
+  assert.equal(joined.split('\n').length, 1, '真实换行要被还原成 \\n，不能把一条正则拆成两行');
+  assert.match(joined, /\[\^。；\\n\]/);
+});
+
 test('the settings view asks for include and exclude regex lists', () => {
   const module = loadForRender(source, [
     [

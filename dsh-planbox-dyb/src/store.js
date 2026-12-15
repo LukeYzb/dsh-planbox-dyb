@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto';
 import {
   CONFIG_VERSION,
   DEFAULT_CONFIG,
+  LEGACY_DEFAULT_KEYWORDS,
   LEGACY_DEFAULT_EXCLUDES,
   normalizeConfig,
 } from './config.js';
@@ -286,9 +287,15 @@ export function createStore(options = {}) {
         keywords = [...DEFAULT_CONFIG.keywords, ...custom];
       }
       const legacyExcludes = new Set(LEGACY_DEFAULT_EXCLUDES.map((word) => word.toLowerCase()));
-      const excludeKeywords = normalized.excludeKeywords.filter(
+      const filteredExcludes = normalized.excludeKeywords.filter(
         (word) => !legacyExcludes.has(word.toLowerCase()),
       );
+      // 旧配置里若只有旧版默认排除词，按「整份默认」迁到新默认词；
+      // 过滤成空会把「默认排除」变成「不排除」，设置页看起来就是排除词空了。
+      const excludeKeywords =
+        normalized.excludeKeywords.length > 0 && filteredExcludes.length === 0
+          ? [...DEFAULT_CONFIG.excludeKeywords]
+          : filteredExcludes;
       const migrated = normalizeConfig({ keywords, excludeKeywords });
       writeJsonAtomic(configFile, { version: CONFIG_VERSION, ...migrated });
       return migrated;

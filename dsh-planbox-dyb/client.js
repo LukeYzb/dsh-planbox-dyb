@@ -334,7 +334,8 @@ window.__ModuleLoader__.load({
 
 		function joinKeywordLines(value) {
 			return (Array.isArray(value) ? value : [])
-				.map((entry) => String(entry ?? "").trim())
+				// 旧数据里可能有真实换行（旧版默认词的 \n 写坏了）：还原成 \n 两字符，避免被文本框拆成两行。
+				.map((entry) => String(entry ?? "").trim().replace(/\r?\n/g, "\\n"))
 				.filter((entry) => entry !== "")
 				.join("\n");
 		}
