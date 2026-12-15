@@ -1,6 +1,6 @@
 # 0.9.0 发布后剩余任务
 
-> 基线：代码 0.9.2 开发中（在 0.9.1 已发布基础上修「回合结束不显示」、角标延迟与关键词设置）；测试 **322 项**（234 / 48 / 37 + 2），npm latest 已 0.9.1。
+> 基线：代码 0.9.2 开发中（在 0.9.1 已发布基础上修「回合结束不显示」、角标延迟与关键词设置）；测试 **326 项**（238 / 49 / 37 + 2），npm latest 已 0.9.1。
 > 七人终审后的状态：代码侧必修项已清，剩余为发布动作、P1 加固与实机证据。
 
 ## 已完成（勿再重复）
@@ -23,17 +23,25 @@
 ## 发布后同步项
 
 - [ ] dshmarket 目录仍列 0.8.7，等平台重建
-- [ ] npm 页面仍是 0.9.0 发布时内容，随功能版 0.9.1 发布一并刷新（分支 `0.9.1`，原 `0.9.2` 更名）
+- [x] npm 页面已随 0.9.1 发布刷新（2026-12-14T10:01:40Z）；0.9.2 发布后会再刷一次
 - [ ] GitHub / CodeArts About 中英文案待人工粘贴
 
-## Windows 复验清单（执行中，证据 round-4/win.md）
+## Windows 复验清单
+
+### 0.9.1 复验（已完成，历史）
 
 - [x] 环境：Windows 10 + DSH Desktop 0.15.0（profile `desktop`）；commit 记录 `e594101`。
 - [x] 同步：HEAD 与仓库一致（main `1d83fc1`，本地=origin）。
-- [x] 测试：`npm test` **322 项**全绿（宿主 234=232+2 跳过、客户端 48、生命周期 37+2）；`node --check` 通过。
-- [x] 安装/升级：`install-target.ps1` 隔离执行通过（junction + sha256 与 HEAD 一致）；修复了 `apply-profile.mjs` 的 `linkSpec` 作用域 bug（见 win.md）。
+- [x] 测试：0.9.1 基线 306 项（宿主 222=220+2 跳过、客户端 45、生命周期 37+2）；`node --check` 通过。
+- [x] 安装/升级：`install-target.ps1` 隔离执行通过（junction + sha256）；修复了 `apply-profile.mjs` 的 `linkSpec` 作用域 bug（见 win.md）。
 - [x] UI 冒烟：打开面板、开关确认/取消、设置正则 textarea 保存与非法正则提示、取消倒计时、旧标签页提示「切回 DSH 窗口」（`validation/state.json` 的 Desktop UI 项）。
 - [x] 自动链路：回合结束 → 1 分钟倒计时 → 自动重启 → boot 续跑 `resumed=1`（`docs/evidence/2026-12-14-auto-restart-e2e/`）；「取消」压住该批（`docs/evidence/2026-12-14-cancel-keeps-items/`）。
+
+### 0.9.2 复验（待做，`validation/state.json` 仍是 0.9.1 记录）
+
+- [ ] 0.9.2 最终代码桌面桥 E2E（含取消一次）与多轮浸泡（≥5 轮、含/不含触发词）；
+- [ ] 正常顺序（`user/message` 先到）下角标 ≤1 秒；>3 秒长回合助手触发发现；
+- [ ] 干净 profile 安装 0.9.2 包（3 次启动 + 1 回合，无 `client-modules import failed`）。
 - [ ] 手动重启：Windows 无 `SIGUSR2`，不会发「重启中」提示，属已知差异。
 - [x] 证据回填：commit、测试数、日志路径已写入 `RELEASE.md` 与 `docs/evidence/2026-12-14-*`。
 

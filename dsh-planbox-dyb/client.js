@@ -1758,6 +1758,26 @@ window.__ModuleLoader__.load({
 		function clearBridgeHandled() {
 			globalThis[BRIDGE_HANDLED_KEY] = 0;
 		}
+		/**
+		 * 徽标轮询调度：0.5 秒轻量读缓存 + 5 秒完整刷新，只在页面可见时触发。
+		 * 单独成函数便于做行为测试（组件里不直接写 setInterval）。
+		 * @param {{ fastBadge: () => unknown, load: (refresh: boolean) => unknown, visible: () => boolean, host?: { setInterval: Function, clearInterval: Function } }} options - 回调与定时器宿主。
+		 * @returns {{ stop: () => void }} 停止句柄。
+		 */
+		function createBadgePoller({ fastBadge, load, visible, host = window }) {
+			const fastId = host.setInterval(() => {
+				if (visible()) void fastBadge();
+			}, 500);
+			const fullId = host.setInterval(() => {
+				if (visible()) void load(false);
+			}, 5_000);
+			return {
+				stop() {
+					host.clearInterval(fastId);
+					host.clearInterval(fullId);
+				},
+			};
+		}
 		function AutoResumeAction(props) {
 			const t = React.useMemo(() => translator(props.t), [props.t]);
 			// slot 宿主每次渲染可能传入新的 t 函数引用，导致下面的 load 随渲染漂移，
@@ -1949,7 +1969,7 @@ window.__ModuleLoader__.load({
 					void load(false);
 				};
 				window.addEventListener("dsh-planbox-dyb:changed", onChanged);
-				// 不再周期轮询：打开面板、标签页切回、操作后事件驱动刷新。
+				// 打开面板、标签页切回、操作后事件驱动刷新；徽标另有下面的 0.5 秒/5 秒轮询。
 				// 浏览器标签页切回来时立即刷新，避免看到旧列表。
 				const onVisible = () => {
 					if (document.visibilityState === "visible") void load(false);
@@ -1977,16 +1997,14 @@ window.__ModuleLoader__.load({
 						badgeInFlight = false;
 					}
 				};
-				const badgeTimer = window.setInterval(() => {
-					if (document.visibilityState === "visible") void load(false);
-				}, 5_000);
-				const fastBadgeTimer = window.setInterval(() => {
-					if (document.visibilityState === "visible") void fastBadge();
-				}, 500);
+				const badgePoller = createBadgePoller({
+					fastBadge,
+					load,
+					visible: () => document.visibilityState === "visible",
+				});
 				return () => {
 					muted.current = true;
-					window.clearInterval(badgeTimer);
-					window.clearInterval(fastBadgeTimer);
+					badgePoller.stop();
 					window.removeEventListener("dsh-planbox-dyb:changed", onChanged);
 					document.removeEventListener("visibilitychange", onVisible);
 				};
@@ -2801,10 +2819,13 @@ window.__ModuleLoader__.load({
 			};
 			window.addEventListener("error", onError);
 			window.addEventListener("unhandledrejection", onRejection);
-			globalThis[KEY] = () => {
+			const cleanup = () => {
 				window.removeEventListener("error", onError);
 				window.removeEventListener("unhandledrejection", onRejection);
+				if (globalThis[KEY] === cleanup) globalThis[KEY] = undefined;
 			};
+			globalThis[KEY] = cleanup;
+			return cleanup;
 		}
 
 		function stopBootPoll() {
@@ -2851,7 +2872,7 @@ window.__ModuleLoader__.load({
 			}
 
 			startBootPoll();
-			installErrorReporter();
+			const disposeReporter = installErrorReporter();
 			let disposeBootPoll = null;
 			if (typeof ctx.effect === "function") {
 				disposeBootPoll = ctx.effect(() => () => stopBootPoll(), "planbox: boot poll");
@@ -2869,6 +2890,13 @@ window.__ModuleLoader__.load({
 						}
 					}
 					stopBootPoll();
+					if (typeof disposeReporter === "function") {
+						try {
+							disposeReporter();
+						} catch {
+							/* 宿主清理失败不阻塞新实例 */
+						}
+					}
 				},
 			};
 
@@ -2942,6 +2970,7 @@ window.__ModuleLoader__.load({
 			apply,
 			__test: {
 				AutoResumeAction,
+				createBadgePoller,
 				Row,
 				Panel,
 				groupSessions,

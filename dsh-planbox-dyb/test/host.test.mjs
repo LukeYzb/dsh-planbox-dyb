@@ -24,6 +24,7 @@ import {
   classifyAnchors,
   clearStaleBridge,
   createQuickTickScheduler,
+  createTurnEndScanner,
   createStatusBurst,
   rememberBounded,
   anyRunningSessions,
@@ -67,6 +68,7 @@ import {
 scanCandidates,
 scanOnStatusIdle,
 scanOnStatusRunning,
+scanSessionNow,
   selfInstallMissing,
   selfFingerprint,
   selfReplaced,
@@ -796,6 +798,245 @@ test('a new turn scans right away and force-reads that session', async () => {
     forceSessions: ['nr'],
   });
   assert.equal(reads, 1, 'forceSessions 必须绕过逐会话缓存重读');
+});
+
+test('a forced or full refresh is not swallowed by an in-flight incremental scan', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'f', updatedAt: 5_000, blank: false, running: false, projections: { values: { title: 'F' } } },
+    ],
+    events: { f: [userEvent('等重启后继续')] },
+  });
+  let calls = 0;
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  ctx.sessionController.events = async () => {
+    calls += 1;
+    await gate;
+    return { records: [userEvent('等重启后继续')], hasMore: false };
+  };
+  const store = tempStore();
+  const incremental = scanCandidates(ctx, store, { refresh: true, reuseSessions: true, now: 10_000 });
+  const forced = scanCandidates(ctx, store, {
+    refresh: true,
+    reuseSessions: true,
+    forceSessions: ['f'],
+    now: 10_050,
+  });
+  const full = scanCandidates(ctx, store, { refresh: true, now: 10_100 });
+  release();
+  const results = await Promise.all([incremental, forced, full]);
+  assert.equal(calls, 3, 'forceSessions 与全量刷新各自起扫，不能被在飞增量扫描吞掉');
+  assert.ok(results.every(Boolean));
+});
+
+test('the delayed turn-end scan waits 600ms, dedupes per session and force-reads it', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'te', updatedAt: 10_000, blank: false, running: false, projections: { values: { title: 'TE' } } },
+    ],
+    events: { te: [userEvent('等重启后继续')] },
+  });
+  let reads = 0;
+  const base = ctx.sessionController.events.bind(ctx.sessionController);
+  ctx.sessionController.events = async (request, controller) => {
+    reads += 1;
+    return base(request, controller);
+  };
+  const store = tempStore();
+  await scanCandidates(ctx, store, { refresh: true, reuseSessions: true, now: 10_000 });
+  assert.equal(reads, 1, '先把逐会话缓存烤进去');
+  reads = 0;
+
+  const timers = [];
+  const cleared = [];
+  const scanner = createTurnEndScanner({
+    ctx,
+    store,
+    timers: {
+      setTimeout(fn, ms) {
+        const timer = { fn, ms, unref() {} };
+        timers.push(timer);
+        return timer;
+      },
+      clearTimeout(timer) {
+        cleared.push(timer);
+      },
+    },
+  });
+  store.scanQuietUntil = 0;
+  scanner.schedule('te');
+  assert.equal(timers.length, 1);
+  assert.equal(timers[0].ms, 600, '回合结束首扫延后 600ms');
+  assert.equal(reads, 0, '延迟期间不能读会话');
+  assert.ok(store.scanQuietUntil > Date.now(), '同时置静默窗口，挡住 /pending 过期缓存的后台扫描');
+  scanner.schedule('te');
+  assert.equal(timers.length, 2);
+  assert.equal(cleared.length, 1, '同一会话重复调度先撤掉上一个定时器');
+  assert.equal(scanner.pendingCount(), 1);
+  scanner.schedule('other');
+  assert.equal(scanner.pendingCount(), 2);
+  scanner.cancelAll();
+  assert.equal(scanner.pendingCount(), 0);
+  assert.equal(cleared.length, 3);
+
+  const fired = [];
+  const liveScanner = createTurnEndScanner({
+    ctx,
+    store,
+    timers: {
+      setTimeout(fn) {
+        fired.push(fn);
+        return { unref() {} };
+      },
+      clearTimeout() {},
+    },
+  });
+  liveScanner.schedule('te');
+  fired[0]();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(reads, 1, '延迟扫描必须 forceSessions 强制重读刚结束的会话');
+  assert.ok(store.scanCache?.value?.items?.some((item) => item.sessionId === 'te'));
+});
+
+test('a stale cache poll waits for the post-turn quiet window before refreshing in the background', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'q', updatedAt: 5_000, blank: false, running: false, projections: { values: { title: 'Q' } } },
+    ],
+    events: { q: [userEvent('等重启后继续')] },
+  });
+  let reads = 0;
+  const base = ctx.sessionController.events.bind(ctx.sessionController);
+  ctx.sessionController.events = async (request, controller) => {
+    reads += 1;
+    return base(request, controller);
+  };
+  const store = tempStore();
+  await scanCandidates(ctx, store, { refresh: true, reuseSessions: true, now: 10_000 });
+  assert.equal(reads, 1);
+  reads = 0;
+  store.scanQuietUntil = Date.now() + 60_000;
+  const cached = await scanCandidates(ctx, store, {});
+  assert.ok(cached, '静默窗口内读到的是过期缓存，不启动新扫描');
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(reads, 0, '静默窗口内 /pending 的过期缓存读取不得启动后台扫描');
+  store.scanQuietUntil = 0;
+  await scanCandidates(ctx, store, {});
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(reads, 1, '窗口结束后才补后台刷新');
+});
+
+test('apply wires per-session forced scans, delayed turn-end scans and cleanup', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'planbox-scan-events-'));
+  const before = process.env.DSH_PLANBOX_DIR;
+  process.env.DSH_PLANBOX_DIR = dataDir;
+  try {
+    const handlers = [];
+    const disposers = [];
+    const sessions = [
+      {
+        sessionId: 'ev',
+        updatedAt: Date.now() - 60_000,
+        blank: false,
+        running: false,
+        projections: { values: { title: '事件接线' } },
+      },
+    ];
+    const records = [userEvent('等重启后继续')];
+    let reads = 0;
+    const ctx = {
+      get() {
+        return undefined;
+      },
+      connection: {
+        fetch: {
+          register() {
+            return () => {};
+          },
+        },
+      },
+      tools: {
+        register() {
+          return () => {};
+        },
+      },
+      on(event, handler) {
+        const entry = { event, handler, removed: false };
+        handlers.push(entry);
+        return () => {
+          entry.removed = true;
+        };
+      },
+      effect(fn) {
+        const dispose = fn();
+        if (typeof dispose === 'function') disposers.push(dispose);
+        return dispose;
+      },
+      logger: { warn() {}, info() {} },
+      sessionController: {
+        async list() {
+          return { items: sessions };
+        },
+        async events() {
+          reads += 1;
+          return { records, hasMore: false };
+        },
+        async search() {
+          return { items: [], hasMore: false };
+        },
+        async prompt() {
+          return { accepted: true };
+        },
+      },
+    };
+    const emit = (event, ...args) => {
+      for (const entry of handlers) {
+        if (entry.event !== event || entry.removed) continue;
+        entry.handler(...args);
+      }
+    };
+    apply(ctx);
+
+    reads = 0;
+    emit('session/event', { id: 'ev' }, {
+      type: 'user/message',
+      seq: 1,
+      data: { source: { kind: 'user' }, content: [{ type: 'text', text: '等重启后继续' }] },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(reads, 1, '真人发言一到就强制重读这个会话');
+
+    reads = 0;
+    emit('session/event', { id: 'ev' }, { type: 'turn/end', seq: 2, data: { turn: 1, reason: { kind: 'completed' } } });
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    assert.equal(reads, 0, '回合结束 600ms 内不读会话');
+    await new Promise((resolve) => setTimeout(resolve, 550));
+    assert.equal(reads, 1, '600ms 后强制重读刚结束的会话');
+
+    reads = 0;
+    emit('api-session/status', 'ev', true);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(reads, 1, 'running=true 立即强制重读');
+
+    for (const dispose of disposers) {
+      try {
+        dispose();
+      } catch {
+        /* 忽略清理异常 */
+      }
+    }
+    reads = 0;
+    emit('api-session/status', 'ev', false);
+    await new Promise((resolve) => setTimeout(resolve, 750));
+    assert.equal(reads, 0, '卸载后不再执行延迟扫描');
+  } finally {
+    if (before === undefined) delete process.env.DSH_PLANBOX_DIR;
+    else process.env.DSH_PLANBOX_DIR = before;
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
 });
 
 test('a scan started before an invalidation is not reused for the fresh request', async () => {

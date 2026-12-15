@@ -20,7 +20,7 @@ dsh plugin --profile web add dsh-planbox-dyb
 
 ## 操作
 
-1. **加入计划箱**：在任意一轮回答下方点「加入计划箱」，按你点的那一轮登记；模型需要重启时也会主动登记。
+1. **加入计划箱**：在任意一轮回答下方点「加入计划箱」，按你点的那一轮登记；模型在回复里写触发句（如「重启后继续」）时由扫描发现（模型登记工具已移除）。
 2. **打开面板**：重启 DSH 后，打开侧栏底部的「计划箱」。面板按会话分组，手动、发现、中断任务按回合从旧到新排列；最近点开过的会话排在最前。
 3. **查看详情**：点行内「详情」，详情会在当前行展开，不会跳走。行内显示「第 N 轮」锚点与相对时间，详情底部只显示精确时间；带结构化快照的任务还会显示下一步、涉及文件、验证命令和上次失败命令。点整行仍然跳转到对应会话。
 4. **使用建议**：点「建议」，插件会自动生成续跑建议并填入输入框，但不会发送。输入框已有内容时，会先确认是否从下一行追加；拿不到输入框接口时（当前 DSH 桌面端即如此），退化为复制到剪贴板并提示「已复制」。
@@ -80,7 +80,7 @@ Restart DSH and refresh the page.
 
 ### Use
 
-1. The model registers a task when a restart is needed, or you click **Add plan task** under any reply.
+1. A task is found when the last real user message or the assistant reply matches a trigger regex, or you click **Add plan task** under any reply (no model tool registers tasks).
 2. After restarting, open **Plan tasks** at the bottom of the sidebar (the badge shows the count).
 3. Click **Details** to expand the task in place: full brief, turn anchor, next steps, touched files and verification when a snapshot exists. Clicking the row itself still jumps to the session.
 4. Click **Fill** to put a continuation suggestion into the composer without sending it. If the composer already has content, PlanBox asks before appending. When the host does not expose the composer, the suggestion is copied to the clipboard and a copied notice is shown.
@@ -109,7 +109,7 @@ Tasks from the same session are grouped by turn, oldest to newest. Manual tasks,
 ### Notes
 
 - DSH Web only; no panel in headless mode.
-- Windows desktop host is verified; the Mac Web client is verified by the user. macOS hosts are not verified for this version; Linux and iPadOS are not claimed as verified.
+- Windows desktop host is verified; the Mac Web client is verified by the user. The macOS host auto-restart bridge chain was verified on DSH Desktop 0.2.3-alpha.3 (`c13f383`, 2026-12-10); the current 0.9.2 version has not been re-verified on macOS. Linux and iPadOS are not claimed as verified.
 - Automatic resume is off by default; turn on “Auto-continue” to restart DSH and resume pending tasks after a real turn ends while no session is running. No task-completion tracking; review progress in the session.
 - Coexists with auto-resume plugins; sessions already resumed automatically are skipped before delivery.
 

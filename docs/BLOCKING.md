@@ -1,7 +1,7 @@
 # 阻断 / 一般 / 建议问题清单（2026-12-10）
 
-> 基线：代码 0.9.2 开发中；npm **0.9.1 已发布**，测试 **322 项**（宿主 234 = 232 通过 + 2 跳过、客户端 48、生命周期 37 + 2）。
-> 结论：**npm 0.9.0 已发布；市场目录重建与仓库 About 仍待同步，B2/Windows/B5/专家复评仍待关闭。**
+> 基线：代码 0.9.2 开发中；npm **0.9.1 已发布**，测试 **326 项**（宿主 238 = 236 通过 + 2 项 Windows 跳过的 POSIX 权限用例、客户端 49、生命周期 37 + 2）。
+> 结论：**npm 0.9.1 已发布；0.9.2 待做发布门禁（多轮浸泡、0.9.2 桥 E2E、干净 profile 安装）；市场目录重建与仓库 About 仍待同步；B2/Windows/B5 仍待关闭。**
 
 ## 一、发布阻断（P0）
 
@@ -11,7 +11,7 @@
 
 ### B-WIN. Windows 当前 HEAD 端到端
 Windows Desktop UI、独立 Web、B2、console 仍是 needs-human。
-**判据**：Windows 重新 clone 后按 HEAD 跑 322 项 + UI/Web 证据。
+**判据**：Windows 重新 clone 后按 HEAD 跑 326 项 + UI/Web 证据。
 
 ### B-PII. 公开历史 PII
 当前树已清理，但旧提交历史仍含 PII；公开前必须 filter-repo/fresh clone，所有设备重新 clone。

@@ -527,7 +527,7 @@ async function queueItemsWithDetails(ctx, store, options = {}) {
  * 这是自动发现的唯一入口；模型登记工具已移除，登记只剩面板手动入口。
  * @param {object} ctx - 宿主上下文（需要 sessionController）。
  * @param {ReturnType<typeof createStore>} store - 持久存储。
- * @param {{ refresh?: boolean, signal?: AbortSignal, now?: number }} [options] - 扫描选项。
+ * @param {{ refresh?: boolean, reuseSessions?: boolean, forceSessions?: string[], signal?: AbortSignal, now?: number }} [options] - 扫描选项。
  * @returns {Promise<{ items: object[], scannedAt: number, scanError?: string }>} 扫描结果。
  */
 export async function scanCandidates(ctx, store, options = {}) {
@@ -535,67 +535,139 @@ export async function scanCandidates(ctx, store, options = {}) {
   const cached = store.scanCache;
   if (!options.refresh && cached) {
     if (now - cached.at < SCAN_TTL_MS) return cached.value;
-    // 过期缓存先返回，后台更新；面板打开不再等整轮扫描。
-    startScanTracked(ctx, store, {
-      refresh: true,
-      background: true,
-      reuseSessions: true,
-      now: Date.now(),
-    });
+    // 过期缓存先返回，后台更新；但回合刚结束的静默窗口内不补后台扫描——
+    // 那时宿主正把最后一条消息推给界面，读会话可能打断实时更新（见 docs/INCIDENT-2026-12-15…）。
+    if (Date.now() >= Number(store.scanQuietUntil ?? 0)) {
+      startScanTracked(ctx, store, {
+        refresh: true,
+        background: true,
+        reuseSessions: true,
+        now: Date.now(),
+      });
+    }
     return cached.value;
   }
   // 同一时刻只跑一次全量扫描：回合结束时 turn/end、running=false 连扫与面板轮询会同时要刷新，
   // 并行多份全量扫描会把宿主事件循环压住（表现是回合结束但界面迟迟不显示新消息）。
-  // 只复用「同一代」的在飞扫描：invalidateScan 之后必须重新扫，否则回合结束的刷新会拿到失效前的
-  // 旧结果，新发现要再等一轮才出现——角标（徽标）显示慢就是这个原因。
-  if (store.scanRefresh !== null && (store.scanRefreshEpoch ?? -1) === (store.scanEpoch ?? 0)) {
+  // 只复用「同一代」且在飞扫描覆盖本次要求的扫描：invalidateScan 之后必须重新扫，否则回合结束的刷新
+  // 会拿到失效前的旧结果；forceSessions / 全量刷新的要求也不能被在飞增量扫描吞掉，
+  // 否则新轮次角标会晚、面板「刷新」也不保证整轮重读。
+  const epochAtCall = store.scanEpoch ?? 0;
+  if (
+    store.scanRefresh !== null &&
+    (store.scanRefreshEpoch ?? -1) === epochAtCall &&
+    inFlightCovers(store, options)
+  ) {
     const shared = await store.scanRefresh.catch(() => null);
-    if (shared) return shared;
+    // 等待期间失效：这份结果已作废，按本次要求重新扫，别把旧结果当新鲜数据用。
+    if (shared && (store.scanEpoch ?? 0) === epochAtCall) return shared;
   }
   return await startScanTracked(ctx, store, { ...options, now });
 }
 
-/**
- * 状态回落（回合结束）时立刻补一次扫描。
- * 不依赖 `session/event` 的 `turn/end`（部分宿主上不投递）；单飞会与正在跑的扫描合并，
- * 所以与 turn/end 同时触发也只扫一次，角标能尽快拿到新发现。
- * @param {object} ctx - 宿主上下文。
- * @param {ReturnType<typeof createStore>} store - 持久存储。
- * @returns {Promise<object|null>} 扫描结果（失败返回 null）。
- */
-export async function scanOnStatusIdle(ctx, store) {
-  return await scanCandidates(ctx, store, { refresh: true, reuseSessions: true }).catch(() => null);
+/** 在飞扫描是否覆盖本次请求的要求（全量刷新、增量刷新、指定会话强制重读）。 */
+function inFlightCovers(store, options = {}) {
+  const running = store.scanRefreshOptions;
+  if (!running) return false;
+  const callerFull = options.refresh === true && options.reuseSessions !== true;
+  const runningFull = running.refresh === true && running.reuseSessions !== true;
+  if (callerFull) return runningFull;
+  if (options.refresh === true && running.refresh !== true) return false;
+  const forced = Array.isArray(options.forceSessions) ? options.forceSessions : [];
+  if (forced.length === 0 || runningFull) return true;
+  const covered = new Set(Array.isArray(running.forceSessions) ? running.forceSessions : []);
+  return forced.every((id) => covered.has(id));
 }
 
 /**
- * 新轮次开始（`api-session/status` running=true）时立刻后台扫一次。
- * 真人消息此时已经落进会话；不依赖不可靠的 `user/message` 事件，也不用等回合结束或 10 秒刷新点，
- * 角标才能在发出消息后 1 秒内出现。指定会话强制重读，避免 summary.updatedAt 尚未追平时复用旧结果。
+ * 状态回落（回合结束）后补一次扫描；给了 sessionId 时强制重读该会话
+ * （回合结束时 summary.updatedAt 可能还没追平最后一条消息，复用缓存会漏掉刚结束的这一轮）。
  * @param {object} ctx - 宿主上下文。
  * @param {ReturnType<typeof createStore>} store - 持久存储。
- * @param {string} [sessionId] - 刚开跑的会话。
+ * @param {string} [sessionId] - 刚结束的会话。
  * @returns {Promise<object|null>} 扫描结果（失败返回 null）。
  */
-export async function scanOnStatusRunning(ctx, store, sessionId = '') {
+export async function scanOnStatusIdle(ctx, store, sessionId = '') {
+  return await scanSessionNow(ctx, store, sessionId);
+}
+
+/**
+ * 立刻为某个会话做一次强制重读扫描（新轮次开始、真人发言到达、回合结束后的延迟扫描都用它）。
+ * 真人消息此刻已经落进会话；不依赖不可靠的 `user/message` 事件，也不用等 10 秒刷新点，
+ * 角标才能在发出消息后 1 秒内出现。
+ * @param {object} ctx - 宿主上下文。
+ * @param {ReturnType<typeof createStore>} store - 持久存储。
+ * @param {string} [sessionId] - 要强制重读的会话。
+ * @returns {Promise<object|null>} 扫描结果（失败返回 null）。
+ */
+export async function scanSessionNow(ctx, store, sessionId = '') {
   const forced = typeof sessionId === 'string' && sessionId !== '' ? { forceSessions: [sessionId] } : {};
   return await scanCandidates(ctx, store, { refresh: true, reuseSessions: true, ...forced }).catch(
     () => null,
   );
 }
 
-/** 单飞调度：同一代已有扫描在飞时复用同一个 Promise；跨代另起，旧结果只作废不缓存。 */
+/**
+ * 新轮次开始（`api-session/status` running=true）时立刻扫一次，强制重读该会话。
+ * @param {object} ctx - 宿主上下文。
+ * @param {ReturnType<typeof createStore>} store - 持久存储。
+ * @param {string} [sessionId] - 刚开跑的会话。
+ * @returns {Promise<object|null>} 扫描结果（失败返回 null）。
+ */
+export async function scanOnStatusRunning(ctx, store, sessionId = '') {
+  return await scanSessionNow(ctx, store, sessionId);
+}
+
+/**
+ * 回合结束后的延迟扫描器：同一会话只挂一个 600ms 定时器，卸载时统一取消。
+ * 结束瞬间正是宿主把最后一条消息推给界面的时刻，此时并发读会话可能打断实时更新（见复盘文档）；
+ * 也不能不带 forceSessions——回合结束时 summary.updatedAt 可能还没追平，
+ * 复用逐会话缓存会漏掉刚结束的这一轮（长回合、助手在结尾写触发句时最明显）。
+ * 同时设一个静默窗口（scanQuietUntil）：页面读到过期缓存时不要在窗口内顺手补后台扫描。
+ * @param {{ ctx: object, store: ReturnType<typeof createStore>, delayMs?: number, timers?: { setTimeout: (...args: any[]) => any, clearTimeout: (timer: any) => void } }} options
+ * @returns {{ schedule: (sessionId?: string) => unknown, cancelAll: () => void, pendingCount: () => number }}
+ */
+export function createTurnEndScanner({ ctx, store, delayMs = 600, timers = { setTimeout, clearTimeout } }) {
+  const pending = new Map();
+  const schedule = (sessionId = '') => {
+    const key = typeof sessionId === 'string' ? sessionId : '';
+    const previous = pending.get(key);
+    if (previous !== undefined) timers.clearTimeout(previous);
+    store.scanQuietUntil = Date.now() + delayMs + 100;
+    const timer = timers.setTimeout(() => {
+      pending.delete(key);
+      void scanOnStatusIdle(ctx, store, key);
+    }, delayMs);
+    timer?.unref?.();
+    pending.set(key, timer);
+    return timer;
+  };
+  const cancelAll = () => {
+    for (const timer of pending.values()) timers.clearTimeout(timer);
+    pending.clear();
+  };
+  return { schedule, cancelAll, pendingCount: () => pending.size };
+}
+
+/** 单飞调度：同一代且在飞扫描覆盖本次要求时复用同一个 Promise；跨代或要求更高时另起。 */
 function startScanTracked(ctx, store, options) {
   const epoch = store.scanEpoch ?? 0;
-  if (store.scanRefresh !== null && (store.scanRefreshEpoch ?? -1) === epoch) {
+  if (
+    store.scanRefresh !== null &&
+    (store.scanRefreshEpoch ?? -1) === epoch &&
+    inFlightCovers(store, options)
+  ) {
     return store.scanRefresh;
   }
   const tracked = Promise.resolve(scanSessions(ctx, store, options)).catch(() => null);
   store.scanRefresh = tracked;
   store.scanRefreshEpoch = epoch;
+  store.scanRefreshOptions = options;
   tracked.finally(() => {
     if (store.scanRefresh === tracked) {
       store.scanRefresh = null;
       store.scanRefreshEpoch = null;
+      store.scanRefreshOptions = null;
     }
   });
   return tracked;
@@ -3888,16 +3960,16 @@ export function apply(ctx) {
   const quickTick = createQuickTickScheduler((quiet) => runTickNow?.(quiet));
   // 路由（登记任务、改开关）通过它请求一次巡检，不再依赖周期轮询。
   store.scheduleTick = () => quickTick.schedule();
-  // 回合结束后的第一次扫描稍微延后：结束瞬间正是宿主把最后一条消息推给界面的时刻，
-  // 这时并发读会话（list/events）可能打断实时更新（实测「回复完成了但界面不显示，刷新后才出现」）。
-  // 500~600ms 后补扫；巡检（quickTick 1.2s / 三连扫 2s）会再接上。
-  const scanAfterTurnEnd = (delayMs = 600) => {
-    const timer = setTimeout(() => {
-      void scanOnStatusIdle(ctx, store);
-    }, delayMs);
-    timer.unref?.();
-    return timer;
-  };
+  // 回合结束后的第一次扫描延后 600ms（结束瞬间宿主正把最后一条消息推给界面）；
+  // 延迟扫描强制重读刚结束的会话，并按会话去重、随插件卸载取消。
+  const turnEndScan = createTurnEndScanner({ ctx, store });
+  if (typeof ctx.effect === 'function') {
+    try {
+      ctx.effect(() => () => turnEndScan.cancelAll(), 'planbox: delayed turn-end scans');
+    } catch {
+      /* 极端宿主没有 effect：unref 的定时器随进程退出回收 */
+    }
+  }
   // 每个会话「这一回合是否有真人发言」：只有真人回合结束才巡检一次。
   const realTurns = new Set();
   // 插件在同一进程内被重载（安装新构建、热重载）时，内存里的倒计时会丢：
@@ -3934,8 +4006,8 @@ export function apply(ctx) {
           if (running !== true) {
             // 本轮结束：先让状态落盘，再在 2/12/22 秒各扫一次。
             statusBurst.fire();
-            // 不等 turn/end，但也不在推送时刻抢存储：延后 600ms 补扫（与 turn/end 的延迟扫描合并）。
-            scanAfterTurnEnd();
+            // 不等 turn/end，但也不在推送时刻抢存储：延后 600ms 强制重读这个会话。
+            turnEndScan.schedule(typeof statusSessionId === 'string' ? statusSessionId : '');
             quickTick.schedule();
             // 兜底：session/event 的 user/message 事件在某些宿主不稳定（热重载后不投递），
             // 这里用 events() 直接核对「倒计时 armed seq 之后是否又有真人发言」，
@@ -3994,6 +4066,9 @@ export function apply(ctx) {
               realTurns.add(sessionId);
               store.invalidateScan({ keepSessions: true });
               console.log(`[planbox-dyb] 收到真人发言（${sessionId || '?'}）`);
+              // 失效会作废在飞的强制扫描（epoch 变了）：消息一到就为这个会话补一次强制重读，
+              // 角标不用等下一轮；running=true 的扫描仍作为 user/message 不投递时的兜底。
+              if (sessionId !== '') void scanSessionNow(ctx, store, sessionId);
               if (store.scanHint) delete store.scanHint[sessionId];
               if (cancelCountdownForActivity(store)) {
                 console.log('[planbox-dyb] 用户继续对话，撤掉倒计时');
@@ -4021,8 +4096,8 @@ export function apply(ctx) {
           if (sessionId !== '' && typeof store.settleScanPending === 'function') {
             store.settleScanPending(sessionId, event?.data?.reason?.kind === 'completed');
           }
-          // 会话刚完成：稍等片刻再扫（见 scanAfterTurnEnd），不在推送时刻抢会话存储。
-          scanAfterTurnEnd();
+          // 会话刚完成：稍等片刻再强制重读这个会话，不在推送时刻抢会话存储。
+          turnEndScan.schedule(sessionId);
           // 只在本回合有真实用户发言时巡检一次；插件续跑回合不触发，避免自我循环。
           if (sessionId === '' || realTurns.delete(sessionId)) {
             quickTick.schedule();

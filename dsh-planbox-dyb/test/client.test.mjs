@@ -368,10 +368,58 @@ test('the client reports script errors to the host', () => {
 test('the badge polls quickly without re-rendering when nothing changed', () => {
   const source = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8');
   assert.match(source, /const fastBadge = async \(\) =>/, '徽标要有独立轻量轮询');
-  assert.match(source, /fastBadgeTimer[\s\S]{0,120}?}, 500\);/, '徽标轮询 500ms，回合结束后 1 秒内能看到');
+  assert.match(source, /const fastId = host\.setInterval\([\s\S]{0,80}?\}, 500\);/, '徽标轮询 500ms，回合结束后 1 秒内能看到');
   assert.match(source, /badgeKey\(next\) !== badgeKey\(itemsRef\.current\)/, '没变化时不更新状态，避免频繁重渲染');
-  assert.match(source, /}, 5_000\);/, '完整状态仍 5 秒刷一次');
+  assert.match(source, /const fullId = host\.setInterval\([\s\S]{0,120}?\}, 5_000\);/, '完整状态仍 5 秒刷一次');
   assert.match(source, /badgeInFlight/, '徽标请求一次只允许一个在飞，避免堆积');
+  assert.match(source, /createBadgePoller\(\{/, '轮询调度抽成 createBadgePoller，便于行为测试');
+});
+
+test('the badge poller only fires while the page is visible and stops cleanly', () => {
+  const { module } = loadClientModule();
+  const poller = module.__test.createBadgePoller;
+  assert.equal(typeof poller, 'function', '__test 暴露 createBadgePoller');
+  const timers = [];
+  const cleared = [];
+  const host = {
+    setInterval(fn, ms) {
+      timers.push({ fn, ms });
+      return timers.length;
+    },
+    clearInterval(id) {
+      cleared.push(id);
+    },
+  };
+  let fast = 0;
+  let full = 0;
+  let visible = true;
+  const handle = poller({
+    fastBadge: () => {
+      fast += 1;
+    },
+    load: () => {
+      full += 1;
+    },
+    visible: () => visible,
+    host,
+  });
+  assert.deepEqual(
+    timers.map((timer) => timer.ms),
+    [500, 5_000],
+    '一次挂 0.5 秒徽标轮询 + 5 秒完整刷新',
+  );
+  timers[0].fn();
+  timers[1].fn();
+  assert.equal(fast, 1);
+  assert.equal(full, 1);
+  visible = false;
+  timers[0].fn();
+  timers[1].fn();
+  assert.equal(fast, 1, '页面不可见时徽标轮询不发请求');
+  assert.equal(full, 1, '页面不可见时完整刷新也不发请求');
+  visible = true;
+  handle.stop();
+  assert.deepEqual(cleared, [1, 2], 'stop 必须清掉两个定时器');
 });
 
 

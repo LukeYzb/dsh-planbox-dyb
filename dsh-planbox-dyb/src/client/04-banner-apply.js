@@ -182,10 +182,13 @@
 			};
 			window.addEventListener("error", onError);
 			window.addEventListener("unhandledrejection", onRejection);
-			globalThis[KEY] = () => {
+			const cleanup = () => {
 				window.removeEventListener("error", onError);
 				window.removeEventListener("unhandledrejection", onRejection);
+				if (globalThis[KEY] === cleanup) globalThis[KEY] = undefined;
 			};
+			globalThis[KEY] = cleanup;
+			return cleanup;
 		}
 
 		function stopBootPoll() {
@@ -232,7 +235,7 @@
 			}
 
 			startBootPoll();
-			installErrorReporter();
+			const disposeReporter = installErrorReporter();
 			let disposeBootPoll = null;
 			if (typeof ctx.effect === "function") {
 				disposeBootPoll = ctx.effect(() => () => stopBootPoll(), "planbox: boot poll");
@@ -250,6 +253,13 @@
 						}
 					}
 					stopBootPoll();
+					if (typeof disposeReporter === "function") {
+						try {
+							disposeReporter();
+						} catch {
+							/* 宿主清理失败不阻塞新实例 */
+						}
+					}
 				},
 			};
 
@@ -323,6 +333,7 @@
 			apply,
 			__test: {
 				AutoResumeAction,
+				createBadgePoller,
 				Row,
 				Panel,
 				groupSessions,

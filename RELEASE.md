@@ -2,11 +2,11 @@
 
 ## 当前状态
 
-**npm latest 已发布 `0.9.0`（2026-12-10T09:01:06Z，registry.npmjs.org）。Windows Desktop 0.15.0 三连桥重启 PASS；Mac Desktop 0.2.3-alpha.3 桥链路 PASS；`active write handle` 实机与角标 5 秒已由用户确认通过。** 仓库只保留 `main` 一条长期分支；历史在 `archive/*` tag。
+**npm latest 为 `0.9.1`（2026-12-14T10:01:40Z，registry.npmjs.org）；仓库 `main` 是 0.9.2 开发版（未发布）。** 0.9.2 是 0.9.1 的修复版（见下方 0.9.2 小节）；发布前还差：多轮浸泡复验、0.9.2 桌面桥 E2E（含一次取消）、干净 profile 安装短测、正常顺序下角标复测、`release-notes/0.9.2.md`。仓库只保留 `main` 一条长期分支；历史在 `archive/*` tag。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`（GitHub）、`keywords`、`engines` 已补齐；
-- registry 上 `latest = 0.9.0`，tarball 38 个文件（1.8 MB packed / 2.2 MB unpacked）
-- 当前仓库（0.9.1 candidate，删除旧竖版截图后）`npm pack`：**35 文件 / 657,107 B packed / 1,064,116 B unpacked**；38 文件是 0.9.0 已发布 tarball 的历史口径，含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json` / `market/index.json` / `market/dshmarket-index.json` / `screenshots.json` / `assets/screenshots/`；
+- registry 上 `latest = 0.9.1`（tarball 35 个文件 / 653.5 kB；0.9.0 的 38 文件 / 1.8 MB 已是历史口径）
+- 当前仓库（0.9.2 开发版）`npm pack --dry-run`：**35 文件 / 660,164 B packed / 1,090,777 B unpacked**；含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json` / `market/index.json` / `market/dshmarket-index.json` / `screenshots.json` / `assets/screenshots/`；
 - 0.8.7 在 Windows 上测试 **55 + 18** 全过；0.8.6 发布版为 55 + 18；0.8.4 发布版为 52 + 18；0.8.3 发布版为 47 + 13；
 - 干净 Web profile 用 tarball 安装、`--dump-config`、宿主模块 import、卸载均验证通过；
 - 本机隔离 `DSH_HOME` 的空 profile 从 npm registry 安装 `0.8.7`，`--dump-config` 能看到 `planbox-dyb`，并确认截图资源随包安装；
@@ -14,9 +14,11 @@
 
 ## 0.9.2（开发中）
 
-- 面向 0.9.1 的「回合结束但界面迟迟不显示」修复：未变化的会话复用扫描结果（`reuseSessions`）、并发刷新单飞、消息/回合触发的缓存失效只丢内存结果；顺带补上改关键词后逐会话缓存不失效的缺口（详见 CHANGELOG `[0.9.2]`）；
-- 测试 322 项（宿主 234 = 232 通过 + 2 项 Windows 跳过、客户端 48、生命周期 37 + 2）；
-- 待办：Windows 实机复验（观察是否还出现回合不显示）→ `npm publish`（granular token）→ `market/index.json` 回填 0.9.2 与 `publishTimestamp` → `v0.9.2` 标签 + GitHub Release。
+- 面向 0.9.1 的「回合结束但界面迟迟不显示」修复：回合结束首扫延后 600ms 并强制重读刚结束的会话、不再在 `turn/end`/`assistant/message` 清缓存、静默窗口（`scanQuietUntil`）；扫描降载（`reuseSessions`）、单飞按要求合并 + 代际复查；`running=true` 与 `user/message` 立即强制重读；客户端 0.5 秒轻量徽标轮询 + 5 秒刷新（`createBadgePoller`）；关键词/排除词默认值与旧配置迁移；客户端脚本错误上报（监听随卸载清理）；`/pending` 轮询只读缓存不再触发扫描（详见 CHANGELOG `[0.9.2]`）；
+- 测试 **326 项**（宿主 238 = 236 通过 + 2 项 Windows 跳过的 POSIX 权限用例、客户端 49、生命周期 37 + 2）；
+- 评审：planbox专家团 7 人只读评审（2026-12-15）结论为文档与验证门禁未闭环；已按评审补强代码/测试/文档，仍需做的验证见下；
+- 待办（发布前）：① 0.9.2 最终代码桌面桥 E2E：真人触发→倒计时→桥→`bridge-ack`→退出→新 bootId→续跑一次，再测一次取消；② 多轮浸泡 ≥5 轮（含/不含触发词、含倒计时）；③ 正常顺序下（`user/message` 先到）复测角标 ≤1 秒；④ >3 秒长回合里助手写在结尾的触发句能被发现（延迟扫描 forceSessions）；⑤ 干净 profile 安装 0.9.2 包，3 次启动 + 1 回合，确认无 `client-modules import failed`；⑥ `docs/release-notes/0.9.2.md`、`market/index.json` 回填（真实 `publishTimestamp`）、`v0.9.2` 标签 + GitHub Release、`validation/state.json` 更新；
+- 已知残留（P2，可随后）：`/pending` 的 0.5 秒轮询在非静默期仍会触发过期缓存后台刷新（只影响扫描时机，不影响功能）；`/api/planbox/client-error` 无服务端限流/脱敏、`/config` 无 loopbackGuard（存量）；web profile 仍保留 `hmr.root`（本地开发切 web profile 仍会热重载，不影响发布物）。
 
 ## 0.9.1（已发布 2026-12-14T10:01:40Z）
 
@@ -70,7 +72,7 @@
 任何功能代码改动，发布前按顺序执行：
 
 1. **专家验收**：先让对应专家审查实现、边界和测试，不以“本机测试过了”替代；
-2. **Windows 本机验证**：跑 `npm test`（宿主 222 = 220 通过 + 2 项 Windows 跳过、客户端 45、生命周期 37 + 2，共 306）；
+2. **Windows 本机验证**：跑 `npm test`（当前 HEAD：326 项 = 宿主 238（236 通过 + 2 项 Windows 跳过）+ 客户端 49 + 生命周期 37 + 2）；
 3. **提醒用户做 Mac 网页端验证**：Windows 通过后明确提醒，不默认 Mac 浏览器已覆盖；
 4. Mac 网页端验证结果记录到本文件；未完成前不发布正式版本。
 
@@ -106,7 +108,7 @@
 
 ### 质量
 
-- [x] `node test/host.test.mjs` 与 `node test/client.test.mjs` 全过（当前 HEAD：宿主 222 = 220 通过 + 2 跳过（Windows）、客户端 45、生命周期 37 + 2，共 306；0.8.7：55 + 18；0.8.5 同为 55 + 18）
+- [x] 四套测试全过（当前 HEAD 0.9.2：326 项 = 宿主 238（236 通过 + 2 项 Windows 跳过的 POSIX 权限用例）+ 客户端 49 + 生命周期 37 + 2；0.9.1：306；0.8.7：55 + 18；0.8.5 同为 55 + 18）
 - [x] macOS 上 0.7.0 同样 41 + 11 全过（DSH 0.2.2-rc.5 / Node 24.19.0，`node --check` 通过）
 - [ ] CI（GitHub Actions 或等价）跑两套测试
 - [x] 至少一张面板截图或 GIF（用于 README 和社区目录验证；当前中文 6 张 + 英文 3 张，含设置齿轮与撤回忽略）
