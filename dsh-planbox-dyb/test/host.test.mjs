@@ -832,6 +832,42 @@ test('a forced or full refresh is not swallowed by an in-flight incremental scan
   assert.ok(results.every(Boolean));
 });
 
+test('a delayed turn-end scan finds an assistant trigger on a long turn without updatedAt change', async () => {
+  const events = {
+    lt: [userEvent('帮我整理这个重构', { kind: 'user' }, 1_000)],
+  };
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'lt', updatedAt: 10_000, blank: false, running: false, projections: { values: { title: '长回合' } } },
+    ],
+    events,
+  });
+  let reads = 0;
+  const base = ctx.sessionController.events.bind(ctx.sessionController);
+  ctx.sessionController.events = async (request, controller) => {
+    reads += 1;
+    return base(request, controller);
+  };
+  const store = tempStore();
+  await scanCandidates(ctx, store, { refresh: true, reuseSessions: true, now: 10_000 });
+  assert.equal(reads, 1);
+  assert.equal(store.scanCache?.value?.items?.length ?? 0, 0, '这一轮还没有触发句');
+
+  // 长回合结尾助手写了触发句，但 summary.updatedAt 还没前进（回合结束瞬间常见）。
+  events.lt.push(assistantEvent('整理完了，改动清单在下面。\n等重启后继续。'));
+  reads = 0;
+  const reused = await scanCandidates(ctx, store, { refresh: true, reuseSessions: true, now: 20_000 });
+  assert.equal(reads, 0, 'updatedAt 未变时增量扫描会复用旧结果——这就是延迟扫描必须 forceSessions 的原因');
+  assert.equal(reused.items.length, 0);
+
+  // 回合结束后的延迟扫描带 forceSessions：强制重读该会话，能发现这条助手触发。
+  reads = 0;
+  const scanned = await scanOnStatusIdle(ctx, store, 'lt');
+  assert.equal(reads, 1, '延迟扫描必须强制重读该会话');
+  assert.equal(scanned.items.length, 1);
+  assert.equal(scanned.items[0].triggerSource, 'assistant', '助手写在长回合结尾的触发句要被发现');
+});
+
 test('the delayed turn-end scan waits 600ms, dedupes per session and force-reads it', async () => {
   const { ctx } = fakeHost({
     sessions: [
