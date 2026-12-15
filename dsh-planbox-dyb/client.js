@@ -21,6 +21,8 @@ window.__ModuleLoader__.load({
 			title: "计划箱",
 			close: "关闭",
 			refresh: "重新扫描",
+			reloadUi: "重新载入界面",
+			reloadUiHint: "界面没更新时点这里（会刷新整个页面）",
 			settings: "设置",
 			settingsTitle: "关键词设置",
 			keywords: "纳入词",
@@ -129,6 +131,8 @@ window.__ModuleLoader__.load({
 			title: "PlanBox",
 			close: "Close",
 			refresh: "Rescan",
+			reloadUi: "Reload UI",
+			reloadUiHint: "Use this when the UI stops updating (reloads the whole page)",
 			settings: "Settings",
 			settingsTitle: "Keyword settings",
 			keywords: "Include words",
@@ -380,6 +384,19 @@ window.__ModuleLoader__.load({
 				strokeWidth: 1.5,
 				strokeLinecap: "round",
 			}),
+		);
+
+		const RELOAD_ICON = h(
+			"svg",
+			{ viewBox: "0 0 16 16", width: 13, height: 13, fill: "none", "aria-hidden": true },
+			h("path", {
+				d: "M12.7 8a4.7 4.7 0 1 1-1.6-3.5M12.7 2.6v2.7h-2.7",
+				stroke: "currentColor",
+				strokeWidth: 1.4,
+				strokeLinecap: "round",
+				strokeLinejoin: "round",
+			}),
+			h("circle", { cx: 8, cy: 8, r: 1.3, stroke: "currentColor", strokeWidth: 1.2 }),
 		);
 
 		const GEAR_ICON = h(
@@ -1565,6 +1582,25 @@ window.__ModuleLoader__.load({
 							{
 								type: "button",
 								className: "dpb-iconbtn",
+								title: t("reloadUiHint"),
+								"aria-label": t("reloadUi"),
+								onClick: () => {
+									// 会话视图掉流时的快速恢复：刷新页面即可从会话存储重放，
+									// 比退出重启 DSH 快得多。
+									try {
+										window.location.reload();
+									} catch {
+										/* 无 window 环境（测试）忽略 */
+									}
+								},
+							},
+							RELOAD_ICON,
+						),
+						h(
+							"button",
+							{
+								type: "button",
+								className: "dpb-iconbtn",
 								title: t("close"),
 								"aria-label": t("close"),
 								onClick: onClose,
@@ -2730,6 +2766,59 @@ window.__ModuleLoader__.load({
 		const BOOT_POLL_KEY = Symbol.for("dsh-planbox-dyb:boot-poll");
 
 		// 页面级 boot 轮询必须是 window 单例：重复 apply 只能保留一份，旧的一份先停掉。
+		/**
+		 * 界面脚本报错上报：把 window 的 error / unhandledrejection 写进宿主 plugin.log。
+		 * 排查「回合结束但界面没更新」时，能立刻分清是插件脚本出错还是宿主自己的问题。
+		 * 同类 10 秒最多一条，避免刷爆日志。
+		 */
+		function installErrorReporter() {
+			if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
+			const KEY = Symbol.for("dsh-planbox-dyb:error-reporter");
+			const previous = globalThis[KEY];
+			if (typeof previous === "function") {
+				try {
+					previous();
+				} catch {
+					/* 旧实例清理失败不阻塞新实例 */
+				}
+			}
+			const sentAt = { error: 0, rejection: 0 };
+			const report = (kind, message, stack) => {
+				const now = Date.now();
+				if (now - (sentAt[kind] ?? 0) < 10_000) return;
+				sentAt[kind] = now;
+				void request(`${API}/client-error`, {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({
+						kind,
+						message: String(message ?? "").slice(0, 400),
+						stack: String(stack ?? "").slice(0, 1500),
+					}),
+				}).catch(() => {});
+			};
+			const onError = (event) => {
+				report(
+					"error",
+					event?.message ?? event?.error?.message ?? "unknown",
+					event?.error?.stack ?? `${event?.filename ?? ""}:${event?.lineno ?? ""}:${event?.colno ?? ""}`,
+				);
+			};
+			const onRejection = (event) => {
+				report(
+					"rejection",
+					event?.reason?.message ?? String(event?.reason ?? "unknown"),
+					event?.reason?.stack ?? "",
+				);
+			};
+			window.addEventListener("error", onError);
+			window.addEventListener("unhandledrejection", onRejection);
+			globalThis[KEY] = () => {
+				window.removeEventListener("error", onError);
+				window.removeEventListener("unhandledrejection", onRejection);
+			};
+		}
+
 		function stopBootPoll() {
 			const host = typeof window !== "undefined" ? window : globalThis;
 			const current = host[BOOT_POLL_KEY];
@@ -2774,6 +2863,7 @@ window.__ModuleLoader__.load({
 			}
 
 			startBootPoll();
+			installErrorReporter();
 			let disposeBootPoll = null;
 			if (typeof ctx.effect === "function") {
 				disposeBootPoll = ctx.effect(() => () => stopBootPoll(), "planbox: boot poll");

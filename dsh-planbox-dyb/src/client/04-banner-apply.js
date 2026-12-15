@@ -135,6 +135,59 @@
 		const BOOT_POLL_KEY = Symbol.for("dsh-planbox-dyb:boot-poll");
 
 		// 页面级 boot 轮询必须是 window 单例：重复 apply 只能保留一份，旧的一份先停掉。
+		/**
+		 * 界面脚本报错上报：把 window 的 error / unhandledrejection 写进宿主 plugin.log。
+		 * 排查「回合结束但界面没更新」时，能立刻分清是插件脚本出错还是宿主自己的问题。
+		 * 同类 10 秒最多一条，避免刷爆日志。
+		 */
+		function installErrorReporter() {
+			if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
+			const KEY = Symbol.for("dsh-planbox-dyb:error-reporter");
+			const previous = globalThis[KEY];
+			if (typeof previous === "function") {
+				try {
+					previous();
+				} catch {
+					/* 旧实例清理失败不阻塞新实例 */
+				}
+			}
+			const sentAt = { error: 0, rejection: 0 };
+			const report = (kind, message, stack) => {
+				const now = Date.now();
+				if (now - (sentAt[kind] ?? 0) < 10_000) return;
+				sentAt[kind] = now;
+				void request(`${API}/client-error`, {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({
+						kind,
+						message: String(message ?? "").slice(0, 400),
+						stack: String(stack ?? "").slice(0, 1500),
+					}),
+				}).catch(() => {});
+			};
+			const onError = (event) => {
+				report(
+					"error",
+					event?.message ?? event?.error?.message ?? "unknown",
+					event?.error?.stack ?? `${event?.filename ?? ""}:${event?.lineno ?? ""}:${event?.colno ?? ""}`,
+				);
+			};
+			const onRejection = (event) => {
+				report(
+					"rejection",
+					event?.reason?.message ?? String(event?.reason ?? "unknown"),
+					event?.reason?.stack ?? "",
+				);
+			};
+			window.addEventListener("error", onError);
+			window.addEventListener("unhandledrejection", onRejection);
+			globalThis[KEY] = () => {
+				window.removeEventListener("error", onError);
+				window.removeEventListener("unhandledrejection", onRejection);
+			};
+		}
+
 		function stopBootPoll() {
 			const host = typeof window !== "undefined" ? window : globalThis;
 			const current = host[BOOT_POLL_KEY];
@@ -179,6 +232,7 @@
 			}
 
 			startBootPoll();
+			installErrorReporter();
 			let disposeBootPoll = null;
 			if (typeof ctx.effect === "function") {
 				disposeBootPoll = ctx.effect(() => () => stopBootPoll(), "planbox: boot poll");
@@ -297,4 +351,3 @@
 		};
 	},
 });
-

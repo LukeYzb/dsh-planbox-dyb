@@ -3007,6 +3007,29 @@ export function registerRoutes(ctx, store, connection) {
 
   disposers.push(
     connection.fetch.register({
+      path: '/api/planbox/client-error',
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        if (!loopbackGuard(request)) {
+          return json(403, { ok: false, message: '只允许本机回环来源 / loopback origin required' });
+        }
+        try {
+          const body = await request.json().catch(() => ({}));
+          const kind = String(body?.kind ?? 'error').slice(0, 16);
+          const message = String(body?.message ?? '').slice(0, 300);
+          const stack = String(body?.stack ?? '').replace(/\s+/g, ' ').slice(0, 600);
+          plog(store, `界面脚本错误（${kind}）：${message}${stack === '' ? '' : ` | ${stack}`}`);
+          return json(200, { ok: true });
+        } catch (error) {
+          return json(400, { ok: false, message: String(error?.message ?? error) });
+        }
+      },
+    }),
+  );
+
+  disposers.push(
+    connection.fetch.register({
       path: '/api/planbox/locate',
       methods: ['GET'],
       requestBody: 'buffered',

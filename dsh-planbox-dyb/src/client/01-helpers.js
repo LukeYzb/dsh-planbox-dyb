@@ -22,6 +22,8 @@ window.__ModuleLoader__.load({
 			title: "计划箱",
 			close: "关闭",
 			refresh: "重新扫描",
+			reloadUi: "重新载入界面",
+			reloadUiHint: "界面没更新时点这里（会刷新整个页面）",
 			settings: "设置",
 			settingsTitle: "关键词设置",
 			keywords: "纳入词",
@@ -130,6 +132,8 @@ window.__ModuleLoader__.load({
 			title: "PlanBox",
 			close: "Close",
 			refresh: "Rescan",
+			reloadUi: "Reload UI",
+			reloadUiHint: "Use this when the UI stops updating (reloads the whole page)",
 			settings: "Settings",
 			settingsTitle: "Keyword settings",
 			keywords: "Include words",
@@ -381,6 +385,19 @@ window.__ModuleLoader__.load({
 				strokeWidth: 1.5,
 				strokeLinecap: "round",
 			}),
+		);
+
+		const RELOAD_ICON = h(
+			"svg",
+			{ viewBox: "0 0 16 16", width: 13, height: 13, fill: "none", "aria-hidden": true },
+			h("path", {
+				d: "M12.7 8a4.7 4.7 0 1 1-1.6-3.5M12.7 2.6v2.7h-2.7",
+				stroke: "currentColor",
+				strokeWidth: 1.4,
+				strokeLinecap: "round",
+				strokeLinejoin: "round",
+			}),
+			h("circle", { cx: 8, cy: 8, r: 1.3, stroke: "currentColor", strokeWidth: 1.2 }),
 		);
 
 		const GEAR_ICON = h(

@@ -312,6 +312,31 @@ test('a config save that flips autoResume appends an audit line', async () => {
   assert.match(text, /自动继续开关：开 → 关/);
 });
 
+test('a client script error is reported into plugin.log', async () => {
+  const store = tempStore();
+  const routes = new Map();
+  registerRoutes({}, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  const handler = routes.get('/api/planbox/client-error');
+  assert.ok(handler, 'client-error route registered');
+  const res = await handler.fetch(
+    new Request('http://localhost/api/planbox/client-error', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ kind: 'error', message: 'boom', stack: 'at foo (x.js:1:2)' }),
+    }),
+  );
+  assert.equal(res.status, 200);
+  const text = fs.readFileSync(path.join(store.dataDir, 'plugin.log'), 'utf8');
+  assert.match(text, /界面脚本错误（error）：boom/);
+});
+
 test('a changed session updatedAt keeps the armed countdown', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });

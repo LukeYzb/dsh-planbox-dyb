@@ -359,6 +359,15 @@ test('the header shows an auto-restart switch', () => {
   assert.equal(source.includes('dpb-help-btn'), false, '问号说明已移除');
 });
 
+test('the panel offers a reload button and reports script errors to the host', () => {
+  assert.match(source, /reloadUi: "重新载入界面"/);
+  assert.match(source, /"aria-label": t\("reloadUi"\)/);
+  assert.match(source, /window\.location\.reload\(\)/, '重新载入按钮要真的刷新页面');
+  assert.match(source, /installErrorReporter\(\)/, 'apply 里要装错误上报');
+  assert.match(source, /\/client-error`/, '错误要 POST 到宿主路由');
+  assert.match(source, /addEventListener\("unhandledrejection"/);
+});
+
 test('the auto-continue switch ignores clicks and polls while a toggle is in flight', () => {
   const source = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8');
   // 旧轮询响应 / 连点会把开关翻回原状态（用户报的「关了又开」），切换必须独占 busy 并作废在途 load。

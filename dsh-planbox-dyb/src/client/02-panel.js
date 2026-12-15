@@ -339,6 +339,25 @@
 							{
 								type: "button",
 								className: "dpb-iconbtn",
+								title: t("reloadUiHint"),
+								"aria-label": t("reloadUi"),
+								onClick: () => {
+									// 会话视图掉流时的快速恢复：刷新页面即可从会话存储重放，
+									// 比退出重启 DSH 快得多。
+									try {
+										window.location.reload();
+									} catch {
+										/* 无 window 环境（测试）忽略 */
+									}
+								},
+							},
+							RELOAD_ICON,
+						),
+						h(
+							"button",
+							{
+								type: "button",
+								className: "dpb-iconbtn",
 								title: t("close"),
 								"aria-label": t("close"),
 								onClick: onClose,

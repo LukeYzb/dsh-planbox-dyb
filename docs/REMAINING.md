@@ -1,6 +1,6 @@
 # 0.9.0 发布后剩余任务
 
-> 基线：代码 0.9.2 开发中（在 0.9.1 已发布基础上修「回合结束不显示」、角标延迟与关键词设置）；测试 **316 项**（231 / 46 / 37 + 2），npm latest 已 0.9.1。
+> 基线：代码 0.9.2 开发中（在 0.9.1 已发布基础上修「回合结束不显示」、角标延迟与关键词设置）；测试 **318 项**（232 / 47 / 37 + 2），npm latest 已 0.9.1。
 > 七人终审后的状态：代码侧必修项已清，剩余为发布动作、P1 加固与实机证据。
 
 ## 已完成（勿再重复）
@@ -30,7 +30,7 @@
 
 - [x] 环境：Windows 10 + DSH Desktop 0.15.0（profile `desktop`）；commit 记录 `e594101`。
 - [x] 同步：HEAD 与仓库一致（main `1d83fc1`，本地=origin）。
-- [x] 测试：`npm test` **316 项**全绿（宿主 231=229+2 跳过、客户端 46、生命周期 37+2）；`node --check` 通过。
+- [x] 测试：`npm test` **318 项**全绿（宿主 232=230+2 跳过、客户端 47、生命周期 37+2）；`node --check` 通过。
 - [x] 安装/升级：`install-target.ps1` 隔离执行通过（junction + sha256 与 HEAD 一致）；修复了 `apply-profile.mjs` 的 `linkSpec` 作用域 bug（见 win.md）。
 - [x] UI 冒烟：打开面板、开关确认/取消、设置正则 textarea 保存与非法正则提示、取消倒计时、旧标签页提示「切回 DSH 窗口」（`validation/state.json` 的 Desktop UI 项）。
 - [x] 自动链路：回合结束 → 1 分钟倒计时 → 自动重启 → boot 续跑 `resumed=1`（`docs/evidence/2026-12-14-auto-restart-e2e/`）；「取消」压住该批（`docs/evidence/2026-12-14-cancel-keeps-items/`）。
