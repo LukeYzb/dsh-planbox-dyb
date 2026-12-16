@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import test from 'node:test';
+import test, { afterEach } from 'node:test';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { createLineScrubber, scrubSecrets } from '../scripts/redact.mjs';
@@ -46,6 +46,7 @@ import {
   deferFromSession,
   desktopHostDetected,
   detectResumePlugins,
+  disposeAutoRestartState,
   filterUnchangedAnchors,
   hasRunningSession,
   isAutoPrompt,
@@ -94,6 +95,14 @@ for (const key of [
 ]) {
   delete process.env[key];
 }
+// 测试进程永远不能真正拉起 relaunch 脚本：否则到点定时器会把测试运行器当作
+// DSH 宿主反复重启（2026-12-16 事故）。这层保护在 spawnRelaunchScript 内也有。
+process.env.DSH_PLANBOX_DISABLE_RELAUNCH = '1';
+
+afterEach(() => {
+  // 防止一个用例留下的 60 秒倒计时在后面的用例里到点触发副作用。
+  disposeAutoRestartState();
+});
 
 async function waitFor(predicate, timeoutMs = 2_000) {
   const deadline = Date.now() + timeoutMs;
@@ -5398,6 +5407,25 @@ test('automatic restart happens at most once per process', async () => {
   const second = await autoRestartTick({}, store, base);
   assert.ok(!String(second.action).startsWith('restart'), '同一进程第二次不能再重启');
   assert.deepEqual(exits, [0], '只能真正退出一次');
+});
+
+test('test processes never spawn the real relauncher', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [{ id: 'scan:nospawn', source: 'scan', sessionId: 'nospawn', updatedAt: 1, anchor: { seq: 1 } }];
+  const exits = [];
+  const result = await autoRestartTick({}, store, {
+    now: 10_000_000,
+    bootId: 'boot-nospawn',
+    listed: { items: [{ running: false, updatedAt: 1 }] },
+    pending: { items },
+    resumable: items,
+    noticeMs: 0,
+    exit: (code) => exits.push(code),
+  });
+  assert.equal(process.env.DSH_PLANBOX_DISABLE_RELAUNCH, '1');
+  assert.notEqual(result.action, 'restart-builtin');
+  assert.deepEqual(exits, [], '测试进程不能真的退出并拉起测试运行器');
 });
 
 test('historical assistant messages older than the process start are ignored', async () => {

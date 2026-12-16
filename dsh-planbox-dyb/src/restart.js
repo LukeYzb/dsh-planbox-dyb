@@ -49,6 +49,10 @@ export function disposeAutoRestartState() {
     clearTimeout(restartRuntime.watchdogTimer);
     restartRuntime.watchdogTimer = null;
   }
+  if (restartRuntime.deferTimer !== null) {
+    clearTimeout(restartRuntime.deferTimer);
+    restartRuntime.deferTimer = null;
+  }
 }
 
 export function scheduleBridgeWatchdog(store, bridgeAt, options = {}) {

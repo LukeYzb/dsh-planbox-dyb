@@ -2,13 +2,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import test from 'node:test';
+import test, { afterEach } from 'node:test';
 
 // 在 DSH 里跑测试时会继承 Desktop 的环境变量，会让宿主判定把用例带偏，先清干净。
 process.env.DSH_PLANBOX_WAKE_WINDOW = '0';
 for (const key of ['DSH_DESKTOP_PROFILE', 'DSH_INSTALL_DIR', 'DSH_NODE_EXECUTABLE']) {
   delete process.env[key];
 }
+// 生命周期测试同样禁止真实 relaunch，避免测试运行器被当成 DSH 重启目标。
+process.env.DSH_PLANBOX_DISABLE_RELAUNCH = '1';
 
 import {
   AUTO_MESSAGE_MARKER,
@@ -16,6 +18,7 @@ import {
   autoRestartTick,
   cancelCountdownForActivity,
   createStore,
+  disposeAutoRestartState,
   filterUnchangedAnchors,
   pendingFingerprint,
   releaseAckOnEnable,
@@ -25,6 +28,10 @@ import {
 // auto-run.json 是自动继续的唯一持久状态；测试直接读文件核对，避免依赖内部函数。
 const AUTO_RUN_FILE = 'auto-run.json';
 const AUTO_SILENCE_MS = 60 * 1000;
+
+afterEach(() => {
+  disposeAutoRestartState();
+});
 
 const TEST_TEMP_DIRS = [];
 process.on('exit', () => {

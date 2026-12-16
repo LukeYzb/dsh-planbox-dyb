@@ -2011,6 +2011,10 @@ export function hasRunningSession(listed) {
 async function spawnRelaunchScript() {
   // 桌面版的宿主由 Electron 主进程持有 IPC，裸拉起的进程接不上，直接放弃。
   if (desktopHostDetected()) return false;
+  // 测试/自动化进程绝不能让「内置重启器」真的去拉起 process.argv（测试运行器）：
+  // 否则一个超时定时器会让测试无限自我复制，并污染真实的 ~/.dsh/planbox。
+  // 显式设置 DSH_PLANBOX_ALLOW_REAL_RELAUNCH=1 可覆盖此保护（生产 CLI 不需要设置）。
+  if (realRelaunchSuppressed()) return false;
   const scriptPath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'scripts', 'planbox-relaunch.mjs');
   if (!fs.existsSync(scriptPath)) return false;
   let child;
@@ -2058,6 +2062,19 @@ async function spawnRelaunchScript() {
   }
   child.unref();
   return true;
+}
+
+/**
+ * 当前进程是否不允许真正拉起重启器。
+ * 默认允许生产 CLI；测试运行器、显式 kill switch、以及明显的 test/spec 入口一律拒绝。
+ * @returns {boolean} 是否抑制真实 relaunch
+ */
+function realRelaunchSuppressed() {
+  if (process.env.DSH_PLANBOX_ALLOW_REAL_RELAUNCH === '1') return false;
+  if (process.env.DSH_PLANBOX_DISABLE_RELAUNCH === '1') return true;
+  if (process.env.NODE_TEST_CONTEXT !== undefined) return true;
+  const entry = String(process.argv[1] ?? '').replace(/\\/g, '/');
+  return /(?:^|\/)(?:test|tests)\/[^/]+\.(?:test|spec)\.[cm]?[jt]s$/i.test(entry);
 }
 
 /**

@@ -46,6 +46,65 @@ function log(message) {
   }
 }
 
+// 同一时刻只允许一个内置重启器：并发实例会在旧进程退出后同时拉起多个宿主。
+// 锁文件放数据目录；持有者 PID 已不存在或锁过旧时自动回收，避免崩溃后永久卡住。
+const lockFile = path.join(dataDir, 'relaunch.lock');
+let lockOwned = false;
+
+function acquireLock() {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const fd = fs.openSync(lockFile, 'wx', 0o600);
+      fs.writeFileSync(fd, JSON.stringify({ pid: process.pid, at: Date.now() }), 'utf8');
+      fs.closeSync(fd);
+      lockOwned = true;
+      return true;
+    } catch (error) {
+      if (error?.code !== 'EEXIST') {
+        // 数据目录不可写时不把重启卡死；仍然继续，但记录原因。
+        log(`无法获取 relaunch 锁：${error?.message ?? error}`);
+        return true;
+      }
+      let holder = null;
+      try {
+        holder = JSON.parse(fs.readFileSync(lockFile, 'utf8'));
+      } catch {
+        /* 锁文件损坏按过期处理 */
+      }
+      const holderPid = Number(holder?.pid ?? 0) || 0;
+      const holderAt = Number(holder?.at ?? 0) || 0;
+      const stale =
+        holderPid <= 0 ||
+        !alive(holderPid) ||
+        (holderAt > 0 && Date.now() - holderAt > 120_000);
+      if (stale) {
+        try {
+          fs.unlinkSync(lockFile);
+        } catch {
+          /* 已被别的实例清理 */
+        }
+        continue;
+      }
+      log(`另一个重启器正在运行（pid=${holderPid}），本次放弃`);
+      return false;
+    }
+  }
+  log('relaunch 锁竞争失败，放弃');
+  return false;
+}
+
+function releaseLock() {
+  if (!lockOwned) return;
+  lockOwned = false;
+  try {
+    fs.unlinkSync(lockFile);
+  } catch {
+    /* 已不存在 */
+  }
+}
+
+process.on('exit', releaseLock);
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** 进程是否还活着。 */
@@ -66,6 +125,7 @@ async function waitGone(pid, timeoutMs) {
 }
 
 async function main() {
+  if (!acquireLock()) process.exit(0);
   const pid = Number(process.env.PLANBOX_RELAUNCH_PID);
   const cwd = process.env.PLANBOX_RELAUNCH_CWD || process.cwd();
   let argv;
