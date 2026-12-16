@@ -2828,7 +2828,10 @@ window.__ModuleLoader__.load({
 					const text = args
 						.map((arg) => (typeof arg === "string" ? arg : arg instanceof Error ? arg.message : ""))
 						.join(" ");
-					if (/subscriber failed|Minified React error #185|Maximum update depth exceeded/i.test(text)) {
+					// 加上 [session-status]：阅读确认失败（Reading acknowledgement could not be confirmed、
+					// Reading state is unavailable 等）同样只在 console.error 里，不触发 window error。
+					// 绿点（completed-unread）不消失也可能来自这一类，而不是 React #185。
+					if (/subscriber failed|Minified React error #185|Maximum update depth exceeded|\[session-status\]|Reading acknowledgement|Reading state is unavailable/i.test(text)) {
 						const detail = args.find((arg) => arg instanceof Error);
 						report("error", text, detail?.stack ?? "");
 					}
