@@ -3101,7 +3101,7 @@ export function createChangeBroadcaster(options = {}) {
  * 帧格式：`data: {"type":"ready"|"changed"}\n\n`；每 15 秒一行 `: ping` 心跳。
  * @param {ReturnType<typeof createChangeBroadcaster>} broadcaster
  * @param {Request} request
- * @param {{ heartbeatMs?: number }} [options]
+ * @param {{ heartbeatMs?: number, onOpen?: () => void, onClose?: () => void }} [options]
  */
 export function createPlanboxStreamResponse(broadcaster, request, options = {}) {
   const encoder = new TextEncoder();
@@ -3142,6 +3142,11 @@ export function createPlanboxStreamResponse(broadcaster, request, options = {}) 
         } catch {
           /* 已关闭 */
         }
+        try {
+          options.onClose?.();
+        } catch {
+          /* 断开日志失败不影响清理 */
+        }
       }
       finishStream = finish;
       if (request?.signal?.aborted) {
@@ -3157,6 +3162,11 @@ export function createPlanboxStreamResponse(broadcaster, request, options = {}) 
         (topic) => write(`data: ${JSON.stringify({ type: topic })}\n\n`),
         () => finish(),
       );
+      try {
+        options.onOpen?.();
+      } catch {
+        /* 接入日志失败不影响推送 */
+      }
       heartbeat = setInterval(() => write(': ping\n\n'), heartbeatMs);
       heartbeat?.unref?.();
       write('data: {"type":"ready"}\n\n');
@@ -3213,7 +3223,12 @@ export function registerRoutes(ctx, store, connection) {
       path: '/api/planbox/stream',
       methods: ['GET'],
       requestBody: 'buffered',
-      fetch: async (request) => createPlanboxStreamResponse(changeBroadcaster, request),
+      fetch: async (request) => {
+        plog(store, '页面接入推送流（常驻轮询已取消）');
+        return createPlanboxStreamResponse(changeBroadcaster, request, {
+          onClose: () => plog(store, '推送流断开（页面关闭或重连）'),
+        });
+      },
     }),
   );
 

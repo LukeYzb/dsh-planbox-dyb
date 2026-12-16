@@ -6193,7 +6193,13 @@ test('a stream response sends ready and changed frames, and unsubscribes on disc
   const broadcaster = createChangeBroadcaster({ delayMs: 5 });
   const abort = new AbortController();
   const request = new Request('http://localhost/api/planbox/stream', { signal: abort.signal });
-  const response = createPlanboxStreamResponse(broadcaster, request, { heartbeatMs: 50 });
+  let closedCount = 0;
+  const response = createPlanboxStreamResponse(broadcaster, request, {
+    heartbeatMs: 50,
+    onClose: () => {
+      closedCount += 1;
+    },
+  });
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-type') ?? '', /^text\/event-stream/);
   assert.equal(broadcaster.size(), 1, '建立连接即登记订阅者');
@@ -6215,6 +6221,7 @@ test('a stream response sends ready and changed frames, and unsubscribes on disc
   abort.abort();
   await waitFor(() => broadcaster.size() === 0, 1_000);
   assert.equal(broadcaster.size(), 0, '客户端断开后取消订阅');
+  assert.equal(closedCount, 1, '断开回调只触发一次');
   await reader.cancel().catch(() => {});
 });
 
