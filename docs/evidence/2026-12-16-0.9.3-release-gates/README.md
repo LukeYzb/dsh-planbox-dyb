@@ -133,4 +133,7 @@ exit code 0、桌面拉起、新 bootId、boot 续跑 resumed=1、发现项 1→
 
 ## 10. Windows 341 项复跑
 
-- 2026-12-16 用户确认 Windows 端验证无误；修复（`96261df`，测试 relaunch 隔离 + 341 项）后的 Windows 测试结果以用户确认为准，待后续补命令输出。
+- 2026-12-16（Windows 10 Pro 22H2，DSH Desktop 0.15.1 / DSH 0.2.3-alpha.4，HEAD `01467fd`，含 `96261df` 修复）：
+  先 `node scripts/build-client.mjs`，再在 `DSH_PLANBOX_DISABLE_RELAUNCH=1` 下复跑全部测试——
+  宿主 252（**250 通过 + 2 项 POSIX 权限用例跳过**）、客户端 50、生命周期 37 + 2，**共 341 项全过**，退出码均为 0；
+  测试结束后无残留测试/重启器进程，工作区无新增改动（仅未跟踪 `mockup/`）。真实 `relaunch.log` 未被测试写入。
