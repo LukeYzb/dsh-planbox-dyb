@@ -3224,7 +3224,7 @@ export function registerRoutes(ctx, store, connection) {
       methods: ['GET'],
       requestBody: 'buffered',
       fetch: async (request) => {
-        plog(store, '页面接入推送流（常驻轮询已取消）');
+        plog(store, '页面接入推送流');
         return createPlanboxStreamResponse(changeBroadcaster, request, {
           onClose: () => plog(store, '推送流断开（页面关闭或重连）'),
         });

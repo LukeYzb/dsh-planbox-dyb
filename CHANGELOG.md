@@ -3,6 +3,17 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化：
 开发中的改动记在 `-dev` 下，两台设备以版本号判断对方装的是哪一份。
 
+## [0.9.3-dev] — 未发布
+
+### 去掉常驻轮询：宿主推送流 + 事件驱动刷新（2026-12-16）
+
+- 客户端删除 `createBadgePoller`（0.5 秒 `/pending` 徽标轮询 + 5 秒完整刷新）、`startBootPoll`（5 秒 `/state`）与 `RestartBanner` 的 5 秒 `pickup`。刷新只在这些时机各触发一次：宿主推送的 `ready`/`changed` 帧、`dsh-planbox-dyb:changed` 自身事件、`visibilitychange`（变可见）、`focus`、页面首次挂载。
+- 宿主新增 `GET /api/planbox/stream`：`connection.fetch.register` 返回流式 `Response`（实测 Desktop 渲染页逐块收到）；`createChangeBroadcaster` 60 ms 合并多次写入，`createPlanboxStreamResponse` 首帧 `ready`、15 秒 `: ping` 心跳、断开/取消/插件卸载清理；接入与断开写 `plugin.log`。`store.onChange` 覆盖所有改变页面内容的写入（登记队列 add/remove/restore、processed 记账/忽略、undo、config、扫描缓存写入/失效、`writeAutoRun`），统一转成 `changed` 帧。
+- 客户端常驻流断线重连：500 ms ×1.8 递增到 15 秒封顶，连接稳定 ≥5 秒才重置退避；`online`/`focus`/`visibilitychange` 立即重试；**不做轮询兜底**。保留非网络的本地定时器：Panel 倒计时 1 秒时钟（仅倒计时中）与 missing 徽标 60 秒清理。
+- 页面诊断（0.9.2 后陆续加入，`d3d4956`/`e5cc429`/`aef65f8`/`8a02dc5`）：`console.error` 捕获 `subscriber failed`、`React #185`、`[session-status]` 阅读确认失败；`window error`/`unhandledrejection`；页面 `fetch`/`XHR` 的 4xx/5xx URL+状态+短响应体（`kind=http`）；窗口 `focus`/`blur`/`visibilitychange`（`kind=focus`）；堆栈上限 8000。**#185 的自动 reload 已去掉**（0.9.2 决定不自动刷新页面）。
+- 实机验证（DSH Desktop 0.15.1 / DSH 0.2.3-alpha.4）：重启后日志出现 `页面接入推送流`，页面收到 `ready`；回合结束（`running=false`）与回合开始（`running=true`）后各约 1 秒内页面收到 `changed` 帧并触发刷新（日志里 `bridge-ping` 跟着出现，不再是每 ~30 秒固定节奏）。
+- 测试：新增 store 写入通知、广播合并/订阅者隔离、流帧/心跳/断开清理、`/stream` 路由真实写入→changed、客户端流解析/重连退避/停止清理；总 **336** 项（宿主 247 = 245 通过 + 2 项 Windows 跳过、客户端 50、生命周期 37 + 2）。
+
 ## [0.9.2] — 2026-12-15
 
 ### 示意图更新（2026-12-15）
