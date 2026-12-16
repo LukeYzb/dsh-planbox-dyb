@@ -118,3 +118,19 @@ exit code 0、桌面拉起、新 bootId、boot 续跑 resumed=1、发现项 1→
 页面刷新对应的推送流日志（`plugin.log`）：`08:30:40.974` 断开 → `.982` 接入 → `.992` 断开 → `08:30:41.494` 接入，重连成功。
 
 注：截至 `08:31Z` `config.autoResume` 仍为 `true`（端到端测试后尚未关闭），需用户手动关掉，避免后续回合再触发自动重启。
+
+## 9. Mac 网页端复核（2026-12-16，Mac Desktop 0.15.0 / DSH 0.2.3-alpha.3）
+
+- 启动：PID `89306`，bootId `89306:1797411447514`，16:57:27 启动；PlanBox `ready (apply generation 1)`，HEAD `96261df`（含测试 relaunch 修复）。
+- 页面接入：`08:57:31.888Z 页面接入推送流`（重启后 2 秒内）；`08:57:32.345Z bridge-ping visible=true hasBridge=true desktop=true`。
+- 刷新/轮询：重启后日志无 `/pending`、`probe GET` 轮询；页面刷新以推送流 `ready`/`changed` 驱动，符合 0.9.3 行为。
+- 开关状态：`autoResume=false`，tick 为 `{"action":"disabled"}`，不会触发自动重启。
+- **宿主页面错误（非 PlanBox 路由）**：
+  - `08:57:35.666Z`：`GET api/changes.summary?...` → HTTP 404（Mac 宿主 0.15.0 / DSH 0.2.3-alpha.3；Windows 验证环境为 0.15.1 / alpha.4）
+  - `08:58:48Z` 起：`[session-controller] subscriber failed: React error #185` 反复出现（已知 DSH 官方问题，0.9.3 只保留诊断，不再自动 reload）
+  - 本时段未出现 PlanBox `/api/planbox/*` 4xx/5xx。
+- 结论：**Mac 网页端 PlanBox 连接/推送流/0.9.3 客户端行为通过**；页面仍记录宿主侧 `changes.summary` 404 与 React #185，不能表述为“页面完全无错误”。视觉点击走查（面板、设置、忽略/撤回）未由自动化执行，需用户确认后补记。
+
+## 10. Windows 341 项复跑
+
+- 2026-12-16 用户确认 Windows 端验证无误；修复（`96261df`，测试 relaunch 隔离 + 341 项）后的 Windows 测试结果以用户确认为准，待后续补命令输出。
