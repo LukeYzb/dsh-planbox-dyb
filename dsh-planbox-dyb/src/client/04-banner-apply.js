@@ -204,8 +204,85 @@
 				originalConsoleError(...args);
 			};
 			console.error = onConsoleError;
+			// 宿主的 HTTP 500 在控制台只是一条浏览器自己的「Failed to load resource」，
+			// 不触发 window error、也不经过 console.error；包裹 fetch / XHR 记下失败的 URL 与状态码，
+			// 用来分辨是 /api/planbox/*（本插件）还是官方的会话/阅读接口。
+			const reportHttpFailure = (method, url, status, body) => {
+				try {
+					const target = String(url ?? "");
+					if (/\/api\/planbox\/client-error(?:[?#]|$)/.test(target)) return;
+					const now = Date.now();
+					if (now - (sentAt.http ?? 0) < 10_000) return;
+					sentAt.http = now;
+					void request(`${API}/client-error`, {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify({
+							kind: "http",
+							message: `HTTP ${status} ${method ?? "GET"} ${target}`.slice(0, 800),
+							stack: `body: ${String(body ?? "").slice(0, 800)}`,
+						}),
+					}).catch(() => {});
+				} catch {
+					/* 记录失败不影响原始请求 */
+				}
+			};
+			const originalFetch = typeof window.fetch === "function" ? window.fetch : undefined;
+			if (originalFetch !== undefined) {
+				window.fetch = (...args) => {
+					const result = originalFetch(...args);
+					try {
+						const first = args[0];
+						const method = args[1]?.method ?? first?.method ?? "GET";
+						const url = typeof first === "string" ? first : first?.url ?? String(first);
+						Promise.resolve(result).then(
+							(response) => {
+								if (!response || response.ok) return;
+								response
+									.clone()
+									.text()
+									.then(
+										(text) => reportHttpFailure(method, url, response.status, text),
+										() => reportHttpFailure(method, url, response.status, ""),
+									);
+							},
+							() => {},
+						);
+					} catch {
+						/* 观察失败不影响请求 */
+					}
+					return result;
+				};
+			}
+			const XHR = typeof XMLHttpRequest === "function" ? XMLHttpRequest : undefined;
+			const originalXhrOpen = XHR?.prototype?.open;
+			const originalXhrSend = XHR?.prototype?.send;
+			if (typeof originalXhrOpen === "function" && typeof originalXhrSend === "function") {
+				XHR.prototype.open = function (method, url, ...rest) {
+					this.__planboxRequest = { method, url };
+					return originalXhrOpen.call(this, method, url, ...rest);
+				};
+				XHR.prototype.send = function (...args) {
+					this.addEventListener("loadend", () => {
+						try {
+							if (this.status >= 400) {
+								const req = this.__planboxRequest;
+								reportHttpFailure(req?.method, req?.url ?? this.responseURL, this.status, this.responseText);
+							}
+						} catch {
+							/* 观察失败不影响请求 */
+						}
+					});
+					return originalXhrSend.apply(this, args);
+				};
+			}
 			const cleanup = () => {
 				console.error = originalConsoleError;
+				if (originalFetch !== undefined) window.fetch = originalFetch;
+				if (typeof originalXhrOpen === "function" && typeof originalXhrSend === "function") {
+					XHR.prototype.open = originalXhrOpen;
+					XHR.prototype.send = originalXhrSend;
+				}
 				window.removeEventListener("error", onError);
 				window.removeEventListener("unhandledrejection", onRejection);
 				if (globalThis[KEY] === cleanup) globalThis[KEY] = undefined;
