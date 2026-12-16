@@ -2913,6 +2913,35 @@ window.__ModuleLoader__.load({
 					return originalXhrSend.apply(this, args);
 				};
 			}
+			// 官方阅读确认/「正在看」判定都以「可见且聚焦」为前提
+			// （session-status 的 acknowledge 与 UiSessionStatus 的 viewing 都要求 document.hasFocus()）。
+			// 记下焦点/可见性变化，绿点卡住时对照时间线就能看出页面当时是否失焦
+			// （例如 DevTools 拿到焦点、切到别的窗口）。
+			let lastFocusLogAt = 0;
+			const logFocus = (reason) => {
+				try {
+					const now = Date.now();
+					if (now - lastFocusLogAt < 300) return;
+					lastFocusLogAt = now;
+					void request(`${API}/client-error`, {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify({
+							kind: "focus",
+							message: `${reason} focused=${document.hasFocus()} visible=${document.visibilityState}`,
+							stack: "",
+						}),
+					}).catch(() => {});
+				} catch {
+					/* 记录失败不影响焦点处理 */
+				}
+			};
+			const onFocus = () => logFocus("focus");
+			const onBlur = () => logFocus("blur");
+			const onVisibility = () => logFocus("visibility");
+			window.addEventListener("focus", onFocus);
+			window.addEventListener("blur", onBlur);
+			document.addEventListener("visibilitychange", onVisibility);
 			const cleanup = () => {
 				console.error = originalConsoleError;
 				if (originalFetch !== undefined) window.fetch = originalFetch;
@@ -2920,6 +2949,9 @@ window.__ModuleLoader__.load({
 					XHR.prototype.open = originalXhrOpen;
 					XHR.prototype.send = originalXhrSend;
 				}
+				window.removeEventListener("focus", onFocus);
+				window.removeEventListener("blur", onBlur);
+				document.removeEventListener("visibilitychange", onVisibility);
 				window.removeEventListener("error", onError);
 				window.removeEventListener("unhandledrejection", onRejection);
 				if (globalThis[KEY] === cleanup) globalThis[KEY] = undefined;
