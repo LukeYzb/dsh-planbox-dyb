@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({
 
 		const NS = "planbox";
 		const API = "/api/planbox";
-		const CLIENT_VERSION = "0.9.2";
+		const CLIENT_VERSION = "0.9.3";
 
 		const FALLBACK = {
 			open: "计划箱",
@@ -666,7 +666,7 @@ window.__ModuleLoader__.load({
 			if (typeof bootId !== "string" || bootId === "" || bootId === hostBootId) return;
 			const previousBootId = hostBootId;
 			hostBootId = bootId;
-			// 轮询自己发现新 bootId 时也要退役；否则只有收到别的标签页广播才会关。
+			// 重连/刷新自己发现新 bootId 时也要退役；否则只有收到别的标签页广播才会关。
 			if (isStaleBoot(previousBootId, bootId)) {
 				retireStaleTab();
 				return;

@@ -14,7 +14,7 @@ window.__ModuleLoader__.load({
 
 		const NS = "planbox";
 		const API = "/api/planbox";
-		const CLIENT_VERSION = "0.9.2";
+		const CLIENT_VERSION = "0.9.3";
 
 		const FALLBACK = {
 			open: "计划箱",
@@ -665,7 +665,7 @@ window.__ModuleLoader__.load({
 			if (typeof bootId !== "string" || bootId === "" || bootId === hostBootId) return;
 			const previousBootId = hostBootId;
 			hostBootId = bootId;
-			// 轮询自己发现新 bootId 时也要退役；否则只有收到别的标签页广播才会关。
+			// 重连/刷新自己发现新 bootId 时也要退役；否则只有收到别的标签页广播才会关。
 			if (isStaleBoot(previousBootId, bootId)) {
 				retireStaleTab();
 				return;
@@ -2102,7 +2102,7 @@ window.__ModuleLoader__.load({
 
 			const toggleAutoResume = React.useCallback(
 				async (next) => {
-					// 切换在途时让位：5 秒轮询/其它 load 的旧响应会把开关翻回原状态（用户看到「关了又开」），
+				// 切换在途时让位：在途 load 的旧响应会把开关翻回原状态（用户看到「关了又开」），
 					// 连点则会误弹「开启确认」框。
 					if (busyRef.current) return;
 					const previous = auto.autoResume;

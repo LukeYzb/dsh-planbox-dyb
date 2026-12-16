@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { escapeRegExp, keywordPatterns, summaryTitle, snippetAround, tailOf, turnOfItem, kindOf } from './src/summarize.js';
 export { escapeRegExp, keywordPatterns, summaryTitle, snippetAround, tailOf, turnOfItem, kindOf } from './src/summarize.js';
 export { isPlanBoxNotice } from './src/messages.js';
+import { scrubSecrets } from './scripts/redact.mjs';
 
 import {
   AUTO_MESSAGE_MARKER,
@@ -549,7 +550,7 @@ export async function scanCandidates(ctx, store, options = {}) {
     }
     return cached.value;
   }
-  // 同一时刻只跑一次全量扫描：回合结束时 turn/end、running=false 连扫与面板轮询会同时要刷新，
+  // 同一时刻只跑一次全量扫描：回合结束时 turn/end、running=false 连扫与面板刷新/推送会同时要刷新，
   // 并行多份全量扫描会把宿主事件循环压住（表现是回合结束但界面迟迟不显示新消息）。
   // 只复用「同一代」且在飞扫描覆盖本次要求的扫描：invalidateScan 之后必须重新扫，否则回合结束的刷新
   // 会拿到失效前的旧结果；forceSessions / 全量刷新的要求也不能被在飞增量扫描吞掉，
@@ -1396,7 +1397,7 @@ export function createQuickTickScheduler(run, delayMs = 1_200, maxRetries = 2, r
 
 /**
  * 回合结束后做一小串安静巡检：默认 +2s / +12s / +22s 各扫一次，
- * 比常驻 30 秒轮询更跟手，也不会一直空转。
+ * 由回合事件驱动，不挂常驻定时器、不空转。
  * @param {(quiet: boolean) => void} schedule - 请求一次巡检。
  * @param {{count?: number, gapMs?: number, firstMs?: number}} [options] - 参数（测试用）。
  * @returns {{ fire: () => void, dispose: () => void }} 触发器。
@@ -3206,6 +3207,19 @@ function loopbackGuard(request) {
 
 export function registerRoutes(ctx, store, connection) {
   const disposers = [];
+  // 客户端错误上报限流（P2）：10 秒窗口最多 30 条，超出丢弃（仍回 200，避免客户端反复重试）。
+  let clientErrorWindowAt = 0;
+  let clientErrorWindowCount = 0;
+  const allowClientError = () => {
+    const now = Date.now();
+    if (now - clientErrorWindowAt >= 10_000) {
+      clientErrorWindowAt = now;
+      clientErrorWindowCount = 0;
+    }
+    if (clientErrorWindowCount >= 30) return false;
+    clientErrorWindowCount += 1;
+    return true;
+  };
   // 写入钩子：任务/自动状态/配置一变化就经 store.onChange 通知页面（见 createChangeBroadcaster）。
   const changeBroadcaster = createChangeBroadcaster();
   const previousOnChange = store.onChange;
@@ -3245,6 +3259,9 @@ export function registerRoutes(ctx, store, connection) {
               config: store.config(),
               defaults: DEFAULT_CONFIG,
             });
+          }
+          if (!loopbackGuard(request)) {
+            return json(403, { ok: false, message: '只允许本机回环来源 / loopback origin required' });
           }
           const body = await request.json().catch(() => ({}));
           const previous = store.config();
@@ -3330,9 +3347,17 @@ export function registerRoutes(ctx, store, connection) {
         }
         try {
           const body = await request.json().catch(() => ({}));
-          const kind = String(body?.kind ?? 'error').slice(0, 16);
-          const message = String(body?.message ?? '').slice(0, 800);
-          const stack = String(body?.stack ?? '').replace(/\s+/g, ' ').slice(0, 8000);
+          const kind =
+            String(body?.kind ?? 'error')
+              .toLowerCase()
+              .replace(/[^a-z0-9_-]/g, '')
+              .slice(0, 16) || 'error';
+          // 脱敏 + 截断（P2）：诊断上报不能把凭据原文写进 plugin.log。
+          const message = scrubSecrets(String(body?.message ?? '')).slice(0, 800);
+          const stack = scrubSecrets(String(body?.stack ?? '')).replace(/\s+/g, ' ').slice(0, 8000);
+          if (!allowClientError()) {
+            return json(200, { ok: true, limited: true });
+          }
           plog(store, `界面脚本错误（${kind}）：${message}${stack === '' ? '' : ` | ${stack}`}`);
           return json(200, { ok: true });
         } catch (error) {
@@ -4297,7 +4322,7 @@ export function apply(ctx) {
                   ...(store.scanHint ?? {}),
                   [sessionId]: { sessionId, text, at: Number(event.time) || Date.now() },
                 };
-                // 不在这里清缓存：清空会让 0.5 秒徽标轮询立刻触发一次扫描，
+                // 不在这里清缓存：清空会让下一次 /pending（事件触发的刷新）立刻触发一次扫描，
                 // 正好落在回合结束、消息推送的时刻。下一次巡检扫描（≥1.2 秒后）会读到 hint。
               }
             }

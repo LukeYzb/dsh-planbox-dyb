@@ -5,12 +5,16 @@
 ## 分支同步
 
 ```bash
-# 唯一长期分支（开发/验证/发布同一条线）
+# 长期分支（验证/发布）
 git fetch origin
 git switch main
 git pull --ff-only
 
-# 功能改动：短命分支 -> 测试 -> 合回 main
+# 版本开发（如 0.9.3）：版本分支 -> 测试 -> 合并回 main
+git switch 0.9.3
+# ... 修改并跑 npm test ...
+
+# 小修：短命分支 -> 测试 -> 合回 main
 git switch -c feat/<主题>
 # ... 修改并跑 npm test ...
 git switch main
@@ -20,17 +24,17 @@ git push origin main
 
 ## 快照信息
 
-- 插件：`dsh-planbox-dyb` 0.9.0（`main`；npm latest 仍为 0.8.7；MIT）
-- 分支：只保留 `main`（开发/验证/发布同一条线）；旧分支已删除，历史在 `archive/*` tag
-- 验证环境：Windows 宿主 202 通过 + 2 项 POSIX 跳过（共 204）、客户端 43 通过、生命周期 37 + 2 通过；Mac 网页端由用户确认；macOS 宿主在 `659aff5` 验证过，合并后 HEAD 未复验
-- 测试：`npm test`（宿主 204 = 202 通过 + 2 跳过、客户端 43、生命周期 37 + 2，共 286）
+- 插件：`dsh-planbox-dyb` 0.9.3（`0.9.3` 分支开发中；npm latest 0.9.2；MIT）
+- 分支：`main`（长期/发布）+ `0.9.3`（当前开发线，完成后合并回 `main`）；旧分支已删除，历史在 `archive/*` tag
+- 验证环境：以 `RELEASE.md` 最近一次实机结果为准（Windows 桌面端 + Mac 网页端由用户验证）
+- 测试：`npm test`（宿主 251 = 249 通过 + 2 跳过、客户端 50、生命周期 37 + 2，共 340）
 - 干净 profile：0.8.7 npm 安装与截图资源已验证；0.9.0 发布后复验
 - 未包含：`node_modules`、`~/.dsh/profiles`、`~/.dsh/planbox` 数据、会话日志
 
 ## 仓库与分支
 
 - CodeArts（IPD 项目 `dsh-planbox-dyb`）：`git@github.com:LukeYzb/dsh-planbox-dyb.git`
-- 功能走短命 `feat/<主题>` 分支，测试通过后合回 `main`（0.9.0 分支已合并并删除）
+- 版本开发走版本分支（当前 `0.9.3`），测试通过后合并回 `main`；小修走短命 `feat/*` 分支（0.9.0 分支已合并并删除）
 - 普通使用/发布取 `main`；验证结果记录到 `RELEASE.md`
 
 ## 安装

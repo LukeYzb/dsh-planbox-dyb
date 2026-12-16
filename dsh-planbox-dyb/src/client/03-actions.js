@@ -355,7 +355,7 @@
 
 			const toggleAutoResume = React.useCallback(
 				async (next) => {
-					// 切换在途时让位：5 秒轮询/其它 load 的旧响应会把开关翻回原状态（用户看到「关了又开」），
+				// 切换在途时让位：在途 load 的旧响应会把开关翻回原状态（用户看到「关了又开」），
 					// 连点则会误弹「开启确认」框。
 					if (busyRef.current) return;
 					const previous = auto.autoResume;

@@ -6261,3 +6261,123 @@ test('the stream route pushes after real state writes and restores the hook on c
   store.saveConfig({ idleMinutes: 8 });
   await reader.cancel().catch(() => {});
 });
+
+test('scan cache writes notify the page only when their content changes', () => {
+  const store = tempStore();
+  let count = 0;
+  store.onChange = () => {
+    count += 1;
+  };
+  const sessions = { s1: { updatedAt: 1, at: 2, item: null } };
+  store.saveScanSessions(sessions);
+  assert.equal(count, 1, '首次写入要通知页面');
+  store.saveScanSessions(sessions);
+  assert.equal(count, 1, '内容没变不重复通知（也不让页面反复刷新）');
+  const sticky = { s1: { item: { id: 'scan:s1' }, at: 5 } };
+  store.saveScanSticky(sticky);
+  assert.equal(count, 2, 'sticky 首次写入要通知');
+  store.saveScanSticky(sticky);
+  assert.equal(count, 2, 'sticky 没变不重复通知');
+  store.saveScanSessions({ s1: { updatedAt: 1, at: 2, item: { id: 'scan:s1', updatedAt: 3 } } });
+  assert.equal(count, 3, '内容变了要通知');
+});
+
+test('client error reports are scrubbed before logging and rate-limited per window', async () => {
+  const store = tempStore();
+  const routes = new Map();
+  registerRoutes({}, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  const handler = routes.get('/api/planbox/client-error');
+  assert.ok(handler, 'client-error 路由已注册');
+  const post = (body) =>
+    handler.fetch(
+      new Request('http://localhost/api/planbox/client-error', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    );
+  const first = await post({
+    kind: 'error',
+    message: 'boom sk-abcdefgh12345678 ?token=zzzsecret',
+    stack: 'Authorization: Basic abcdefghijkl',
+  });
+  assert.equal(first.status, 200);
+  let limited = 0;
+  for (let i = 0; i < 40; i += 1) {
+    const data = await (await post({ kind: 'error', message: `flood ${i}`, stack: '' })).json();
+    if (data.limited === true) limited += 1;
+  }
+  assert.ok(limited >= 1, '超过窗口上限（30 条/10 秒）后返回 limited');
+  const log = fs.readFileSync(path.join(store.dataDir, 'plugin.log'), 'utf8');
+  assert.doesNotMatch(log, /sk-abcdefgh12345678/, 'sk- 密钥不能原文落盘');
+  assert.match(log, /sk-\*\*\*/, 'sk- 被替换为打码形式');
+  assert.doesNotMatch(log, /token=zzzsecret/, '查询串 token 不能原文落盘');
+});
+
+test('config POST rejects non-loopback origins', async () => {
+  const store = tempStore();
+  const routes = new Map();
+  registerRoutes({}, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  const handler = routes.get('/api/planbox/config');
+  const blocked = await handler.fetch(
+    new Request('http://localhost/api/planbox/config', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'https://evil.example' },
+      body: JSON.stringify({ idleMinutes: 4 }),
+    }),
+  );
+  assert.equal(blocked.status, 403, '非本机来源的配置写入被拒');
+  const allowed = await handler.fetch(
+    new Request('http://localhost/api/planbox/config', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ idleMinutes: 4 }),
+    }),
+  );
+  assert.equal(allowed.status, 200, '本机来源照常保存');
+  assert.equal(store.config().idleMinutes, 4);
+});
+
+test('disposing the routes ends open push streams', async () => {
+  const store = tempStore();
+  const routes = new Map();
+  const dispose = registerRoutes({}, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  const handler = routes.get('/api/planbox/stream');
+  const response = await handler.fetch(new Request('http://localhost/api/planbox/stream'));
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  while (!text.includes('"type":"ready"')) {
+    const { value, done } = await reader.read();
+    if (done) throw new Error('stream ended before ready');
+    text += decoder.decode(value, { stream: true });
+  }
+  dispose();
+  // 插件卸载/热重载时，已打开的推送流必须结束（否则页面会挂着一条永远等不到数据的连接）。
+  const end = await Promise.race([
+    reader.read().then((result) => result.done === true),
+    new Promise((resolve) => setTimeout(() => resolve(false), 1_000)),
+  ]);
+  assert.equal(end, true, 'dispose 后推送流结束');
+});

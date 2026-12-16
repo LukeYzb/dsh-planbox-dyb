@@ -371,10 +371,15 @@ export function createStore(options = {}) {
         .filter(([sessionId, entry]) => typeof sessionId === 'string' && entry && typeof entry === 'object')
         .sort((left, right) => Number(right[1].at ?? 0) - Number(left[1].at ?? 0))
         .slice(0, 200);
-      writeJsonAtomic(store.scanFile, {
+      const value = {
         version: 1,
         sessions: Object.fromEntries(entries),
-      });
+      };
+      const text = JSON.stringify(value);
+      writeJsonAtomic(store.scanFile, value);
+      // 内容没变就不再广播：扫描每轮都写缓存，但页面不必为「一样的发现项」重新拉取。
+      if (store.__scanSessionsText === text) return;
+      store.__scanSessionsText = text;
       changed();
     },
 
@@ -407,10 +412,14 @@ export function createStore(options = {}) {
         .filter(([sessionId, entry]) => typeof sessionId === 'string' && entry && typeof entry === 'object' && entry.item)
         .sort((left, right) => Number(right[1].at ?? 0) - Number(left[1].at ?? 0))
         .slice(0, 200);
-      writeJsonAtomic(scanStickyFile, {
+      const value = {
         version: 1,
         sessions: Object.fromEntries(entries),
-      });
+      };
+      const text = JSON.stringify(value);
+      writeJsonAtomic(scanStickyFile, value);
+      if (store.__scanStickyText === text) return;
+      store.__scanStickyText = text;
       changed();
     },
 

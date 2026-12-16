@@ -13,6 +13,7 @@
 - 页面诊断（0.9.2 后陆续加入，`d3d4956`/`e5cc429`/`aef65f8`/`8a02dc5`）：`console.error` 捕获 `subscriber failed`、`React #185`、`[session-status]` 阅读确认失败；`window error`/`unhandledrejection`；页面 `fetch`/`XHR` 的 4xx/5xx URL+状态+短响应体（`kind=http`）；窗口 `focus`/`blur`/`visibilitychange`（`kind=focus`）；堆栈上限 8000。**#185 的自动 reload 已去掉**（0.9.2 决定不自动刷新页面）。
 - 实机验证（DSH Desktop 0.15.1 / DSH 0.2.3-alpha.4）：重启后日志出现 `页面接入推送流`，页面收到 `ready`；回合结束（`running=false`）与回合开始（`running=true`）后各约 1 秒内页面收到 `changed` 帧并触发刷新（日志里 `bridge-ping` 跟着出现，不再是每 ~30 秒固定节奏）。
 - 测试：新增 store 写入通知、广播合并/订阅者隔离、流帧/心跳/断开清理、`/stream` 路由真实写入→changed、客户端流解析/重连退避/停止清理；总 **336** 项（宿主 247 = 245 通过 + 2 项 Windows 跳过、客户端 50、生命周期 37 + 2）。
+- 收尾（2026-12-16，在 `0.9.3` 开发分支）：版本号 → `0.9.3`（`package.json` 与 `CLIENT_VERSION`）；`/api/planbox/client-error` 服务端限流（30 条/10 秒，超出返回 `limited:true` 不落盘）并在落盘前用 `scrubSecrets` 脱敏消息与堆栈；`/api/planbox/config` 的 POST 增加 loopback 校验（非本机来源 403）；扫描缓存内容未变时不再广播 `changed`（`saveScanSessions`/`saveScanSticky` 做内容比较，页面不会为同样的发现项反复拉取）；插件卸载/热重载时结束已打开的推送流（补测试）；清理提到旧轮询的过时注释（`index.js`、客户端）。测试 **340** 项（宿主 251 = 249 通过 + 2 项 Windows 跳过、客户端 50、生命周期 37 + 2）。
 
 ## [0.9.2] — 2026-12-15
 
