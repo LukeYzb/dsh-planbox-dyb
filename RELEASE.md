@@ -20,7 +20,8 @@
 - 测试 **340** 项全过（宿主 251 = 249 通过 + 2 项 Windows 跳过、客户端 50、生命周期 37 + 2），2026-12-16 在 `d8ea726` 复跑；
 - 发布门禁（2026-12-16，Windows Desktop 0.15.1 / DSH 0.2.3-alpha.4）：`npm pack` 35 文件 / 1,073,620 B packed / 1,570,482 B unpacked；干净 profile（独立 `DSH_HOME`+数据目录，临时 `.credentials.yaml`，验证后删除）安装 tarball 后 3 次 `dsh web --port 0 --no-open` 启动通过（bootId `10532:1797403987902` / `28128:1797403992956` / `30324:1797403997890`，端口 58124/58129/58134，均 `ready (apply generation 1)`，无 import/启动错误）；运行中的桌面宿主（bootId `23924:1797393501950`，03:58:26Z 起未重启）日志确认 `03:58:28.581Z 页面接入推送流`、推送流断开/重连正常、无推送流报错与 403/429、`bridge-ping` 无周期；`#185` 仍会出现（今日 29 次，DSH 官方问题）；
 - 自动重启 E2E 复验（2026-12-16 16:27–16:29 本地 / 08:27–08:29Z，0.9.3）：用户触发句（seq=50121）→ `running=true` 后 181 ms 扫描 0→1 → 60 秒倒计时（restartAt=1797409731110）→ 到点复核 → 「重启中」提示回合 busy 延后 1 次 → tick deferred-busy → wake 543 ms → exit code 0 → 桌面拉起 → 新 `bootId=29944:1797409737350` → boot 续跑 `resumed=1`/`failed=0` → 发现项 1→0；无自循环；`auto-run.json` status=done、restartAt=0、desktopBridge=0；详见证据 §7；测试后 `config.autoResume` 仍为 true（需关闭）；
-- 未覆盖/待办：Mac 网页端 0.9.3 确认；0.9.3 手动 UI 走查（开关切换已通过：08:21:55Z `自动继续开关：关 → 开`；面板条目详情/忽略/撤回/设置保存/角标视觉时延待走查）；`user/message` 路径仅单测；headless「1 回合」不可行（未覆盖，非失败）；Linux/iOS 未验证；发布动作（CHANGELOG 定版、`docs/release-notes/0.9.3.md`、`v0.9.3` tag、`npm publish`、`market/index.json` 回填、GitHub Release、`validation/state.json`、dshmarket 同步）未做。
+- 手动 UI 走查（2026-12-16，用户确认无误）：面板条目详情、忽略+撤回、设置保存（正则）、角标视觉时延、刷新后 `[planbox-dyb] client v0.9.3`、无「上一代」提示（用户确认）；刷新页面推送流重连日志 08:30:40.974–08:30:41.494 正常；详见证据 §8；
+- 未覆盖/待办：Mac 网页端 0.9.3 确认；`config.autoResume` 测试后仍为 `true`（需用户关闭）；`user/message` 路径仅单测；headless「1 回合」不可行（未覆盖，非失败）；Linux/iOS 未验证；发布动作（CHANGELOG 定版、`docs/release-notes/0.9.3.md`、`v0.9.3` tag、`npm publish`、`market/index.json` 回填、GitHub Release、`validation/state.json`、dshmarket 同步）未做。
 
 ## 0.9.2（已发布 2026-12-15T08:56:33Z）
 
