@@ -1,6 +1,6 @@
 # 发布到 dsh-market（及官方 Discover）
 
-本文是操作手册。**`0.9.3` 已发布**（npm latest `2026-12-16T09:16:08Z`，`gitHead=d46cc89`，`v0.9.3` 标签已推；GitHub Release `v0.9.3` 待创建）；**dsh-market 条目无需再提**（PR #22216 于 2026-12-10、文案更新 PR #23007 于 2026-12-14T16:35Z 均已合并）。dshmarket / awesome-dsh-plugin 站点与 `dsh-plugin-catalog` 由平台每日重建（≈07:00–07:40 UTC）：条目不含版本号，无需 PR，平台重建时会从 npm 读取最新版本（0.9.3 于 2026-12-16 09:16Z 发布，下次重建应自动收录）。
+本文是操作手册。**`0.9.3` 已发布**（npm latest `2026-12-16T09:16:08Z`，`gitHead=d46cc89`，`v0.9.3` 标签已推，GitHub Release `v0.9.3` 已公开）；**dsh-market 条目无需再提**（PR #22216 于 2026-12-10、文案更新 PR #23007 于 2026-12-14T16:35Z 均已合并）。dshmarket / awesome-dsh-plugin 站点与 `dsh-plugin-catalog` 由平台每日重建（≈07:00–07:40 UTC）：条目不含版本号，无需 PR，平台重建时会从 npm 读取最新版本（0.9.3 于 2026-12-16 09:16Z 发布，下次重建应自动收录）。
 
 **发布完成定义**：npm 包、仓库 README/截图、dsh-market 条目、GitHub Release 四项完成；npm 页面、dshmarket 目录、仓库 About/项目描述属于"同步面"，延迟或人工字段必须在 `RELEASE.md` 的同步表里单独记录，不能默认已完成。
 

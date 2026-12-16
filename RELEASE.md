@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-**npm latest 为 `0.9.3`（2026-12-16T09:16:08Z，registry.npmjs.org，`gitHead=d46cc89`）；0.9.3 已发布。** 0.9.3 的主题是去掉常驻轮询（宿主推送流）并增强页面诊断捕获与 P2 加固（见下方 0.9.3 小节与 `docs/release-notes/0.9.3.md`）；发布前门禁（Windows/Mac 341 项测试、打包、干净 profile 3 次启动、推送流运行验证、自动重启 E2E、Windows 手动 UI 走查、Mac 网页端连接/推送流 + 视觉走查）已于 2026-12-16 全部完成（证据 `docs/evidence/2026-12-16-0.9.3-release-gates/`）。`v0.9.3` 标签已推、`market/index.json` 已回填；剩余：GitHub Release `v0.9.3` 正文创建（需 GitHub token 或网页操作，正文用 `docs/release-notes/0.9.3.md`）与 dshmarket 目录平台侧重建。仓库长期分支 `main`（含 `0.9.3` 版本分支）；历史在 `archive/*` tag。
+**npm latest 为 `0.9.3`（2026-12-16T09:16:08Z，registry.npmjs.org，`gitHead=d46cc89`）；0.9.3 已发布。** 0.9.3 的主题是去掉常驻轮询（宿主推送流）并增强页面诊断捕获与 P2 加固（见下方 0.9.3 小节与 `docs/release-notes/0.9.3.md`）；发布前门禁（Windows/Mac 341 项测试、打包、干净 profile 3 次启动、推送流运行验证、自动重启 E2E、Windows 手动 UI 走查、Mac 网页端连接/推送流 + 视觉走查）已于 2026-12-16 全部完成（证据 `docs/evidence/2026-12-16-0.9.3-release-gates/`）。`v0.9.3` 标签已推、`market/index.json` 已回填、GitHub Release `v0.9.3` 已发布（2026-12-16T09:19:59Z，https://github.com/LukeYzb/dsh-planbox-dyb/releases/tag/v0.9.3）；剩余 dshmarket 目录平台侧重建（平台每日重建，无需 PR）。仓库长期分支 `main`（含 `0.9.3` 版本分支）；历史在 `archive/*` tag。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`（GitHub）、`keywords`、`engines` 已补齐；
 - registry 上 `latest = 0.9.3`（tarball 35 个文件 / 1,074,714 B packed / 1,573,432 B unpacked，`shasum 61547a80…`；0.9.2 为 35 文件 / 1,065,985 B / 1,545,979 B）
@@ -22,9 +22,9 @@
 - 发布门禁（2026-12-16，Windows Desktop 0.15.1 / DSH 0.2.3-alpha.4）：`npm pack` 35 文件 / 1,073,620 B packed / 1,570,482 B unpacked；干净 profile（独立 `DSH_HOME`+数据目录，临时 `.credentials.yaml`，验证后删除）安装 tarball 后 3 次 `dsh web --port 0 --no-open` 启动通过（bootId `10532:1797403987902` / `28128:1797403992956` / `30324:1797403997890`，端口 58124/58129/58134，均 `ready (apply generation 1)`，无 import/启动错误）；运行中的桌面宿主（bootId `23924:1797393501950`，03:58:26Z 起未重启）日志确认 `03:58:28.581Z 页面接入推送流`、推送流断开/重连正常、无推送流报错与 403/429、`bridge-ping` 无周期；`#185` 仍会出现（今日 29 次，DSH 官方问题）；
 - 自动重启 E2E 复验（2026-12-16 16:27–16:29 本地 / 08:27–08:29Z，0.9.3）：用户触发句（seq=50121）→ `running=true` 后 181 ms 扫描 0→1 → 60 秒倒计时（restartAt=1797409731110）→ 到点复核 → 「重启中」提示回合 busy 延后 1 次 → tick deferred-busy → wake 543 ms → exit code 0 → 桌面拉起 → 新 `bootId=29944:1797409737350` → boot 续跑 `resumed=1`/`failed=0` → 发现项 1→0；无自循环；`auto-run.json` status=done、restartAt=0、desktopBridge=0；详见证据 §7；测试后 `config.autoResume` 仍为 true（需关闭）；
 - 手动 UI 走查（2026-12-16，用户确认无误）：面板条目详情、忽略+撤回、设置保存（正则）、角标视觉时延、刷新后 `[planbox-dyb] client v0.9.3`、无「上一代」提示（用户确认）；刷新页面推送流重连日志 08:30:40.974–08:30:41.494 正常；详见证据 §8；
-- 发布（2026-12-16，本机 `npm publish --registry https://registry.npmjs.org --access public`）：`dsh-planbox-dyb@0.9.3`，`publishTimestamp=1797412568`（`2026-12-16T09:16:08.110Z`），`gitHead=d46cc899210f08dd9baa23b6dc83c51570e87cfb`，tarball 35 文件 / 1,074,714 B packed / 1,573,432 B unpacked / `shasum 61547a804806e517146eba4986449b69b8a0f657`，`latest=0.9.3`；标签 `v0.9.3` 已推（annotated 对象 `5fcf81f`，指向 `d46cc89`），CodeArts 与 GitHub 两远端一致；`market/index.json` 已回填 0.9.3；发布后冒烟：独立 `DSH_HOME` 干净 profile 从 npm registry 安装 `dsh-planbox-dyb@0.9.3` 成功并启动一次（`ready (apply generation 1)`，已清理临时目录）；GitHub Release `v0.9.3` 待创建；
+- 发布（2026-12-16，本机 `npm publish --registry https://registry.npmjs.org --access public`）：`dsh-planbox-dyb@0.9.3`，`publishTimestamp=1797412568`（`2026-12-16T09:16:08.110Z`），`gitHead=d46cc899210f08dd9baa23b6dc83c51570e87cfb`，tarball 35 文件 / 1,074,714 B packed / 1,573,432 B unpacked / `shasum 61547a804806e517146eba4986449b69b8a0f657`，`latest=0.9.3`；标签 `v0.9.3` 已推（annotated 对象 `5fcf81f`，指向 `d46cc89`），CodeArts 与 GitHub 两远端一致；`market/index.json` 已回填 0.9.3；发布后冒烟：独立 `DSH_HOME` 干净 profile 从 npm registry 安装 `dsh-planbox-dyb@0.9.3` 成功并启动一次（`ready (apply generation 1)`，已清理临时目录）；GitHub Release `v0.9.3` 已由用户发布（2026-12-16T09:19:59Z，https://github.com/LukeYzb/dsh-planbox-dyb/releases/tag/v0.9.3）；
 - Mac 网页端复核（2026-12-16，Mac 0.15.0 / DSH 0.2.3-alpha.3，HEAD `96261df`）：页面接入推送流、bridge-ping、无轮询、`autoResume=false` 均通过；页面仍有宿主侧 `api/changes.summary` 404 与 React #185（非 PlanBox 路由）；**视觉点击走查（面板、设置、忽略/撤回）：用户 2026-12-16 确认无误**（证据 §9）。
-- 未覆盖/待办：GitHub Release `v0.9.3` 待创建（网页/需 token）；dshmarket 目录待平台每日重建（无需 PR，条目不含版本号）；`user/message` 路径仅单测；headless「1 回合」不可行（未覆盖，非失败）；Linux/iOS 未验证；`config.autoResume` 测试后曾为 `true`（2026-12-16 已由用户关闭）。
+- 未覆盖/待办：dshmarket 目录待平台每日重建（无需 PR，条目不含版本号）；`user/message` 路径仅单测；headless「1 回合」不可行（未覆盖，非失败）；Linux/iOS 未验证；`config.autoResume` 测试后曾为 `true`（2026-12-16 已由用户关闭）。
 
 ## 0.9.2（已发布 2026-12-15T08:56:33Z）
 
@@ -54,14 +54,14 @@
 
 | 面 | 载体 | 谁更新 | 状态（0.9.0） |
 |---|---|---|---|
-| npm 包 | registry tarball | `npm publish` | ✅ 0.9.0 |
-| npm 页面 | 包内 README / screenshots.json | 只能随新版本发布 | ⚠️ 仍是 0.9.0 发布时内容；需 0.9.1 才能刷新 |
+| npm 包 | registry tarball | `npm publish` | ✅ 0.9.3（2026-12-16） |
+| npm 页面 | 包内 README / screenshots.json | 只能随新版本发布 | ✅ 随 0.9.3 tarball 刷新（2026-12-16） |
 | GitHub / CodeArts README | 仓库 README + assets | git push | ✅ 新 README + 6 张新图 |
 | 仓库 About / 项目描述 | GitHub / CodeArts 网页字段 | 网页或 API | ✅ 已粘贴（2026-12-15，用户确认） |
-| dsh-market 条目 | awesome-dsh-plugin YAML | PR | ✅ 已合并（#22216 / #23007；0.9.2 无需再提） |
-| dshmarket 目录 | dsh-plugin-catalog | 平台重建 | ⏳ 2026-12-15 核验：dshmarket.com 页面 v0.9.1、`dsh-plugin-catalog` 版本列表至 0.9.0（目录每日 ≈07:30Z 重建；0.9.2 于 08:56Z 发布，下次重建应收录，无需操作） |
+| dsh-market 条目 | awesome-dsh-plugin YAML | PR | ✅ 已合并（#22216 / #23007；0.9.3 无需再提） |
+| dshmarket 目录 | dsh-plugin-catalog | 平台重建 | ⏳ 待平台每日重建收录 0.9.3（2026-12-16 发布；条目不含版本号，无需 PR） |
 | dshmarket 截图 | 仓库 README（raw HEAD） | git push 即生效 | ✅ 6 张 3200×1800 已推送 |
-| GitHub Release | Releases 页 | 网页/API | ✅ v0.9.2 已公开（2026-12-15） |
+| GitHub Release | Releases 页 | 网页/API | ✅ v0.9.3 已公开（2026-12-16，https://github.com/LukeYzb/dsh-planbox-dyb/releases/tag/v0.9.3） |
 
 **约定：**
 
