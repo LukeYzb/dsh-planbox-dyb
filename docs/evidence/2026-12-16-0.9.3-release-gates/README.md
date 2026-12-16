@@ -129,7 +129,7 @@ exit code 0、桌面拉起、新 bootId、boot 续跑 resumed=1、发现项 1→
   - `08:57:35.666Z`：`GET api/changes.summary?...` → HTTP 404（Mac 宿主 0.15.0 / DSH 0.2.3-alpha.3；Windows 验证环境为 0.15.1 / alpha.4）
   - `08:58:48Z` 起：`[session-controller] subscriber failed: React error #185` 反复出现（已知 DSH 官方问题，0.9.3 只保留诊断，不再自动 reload）
   - 本时段未出现 PlanBox `/api/planbox/*` 4xx/5xx。
-- 结论：**Mac 网页端 PlanBox 连接/推送流/0.9.3 客户端行为通过**；页面仍记录宿主侧 `changes.summary` 404 与 React #185，不能表述为“页面完全无错误”。视觉点击走查（面板、设置、忽略/撤回）未由自动化执行，需用户确认后补记。
+- 结论：**Mac 网页端 PlanBox 连接/推送流/0.9.3 客户端行为通过**；页面仍记录宿主侧 `changes.summary` 404 与 React #185，不能表述为“页面完全无错误”。视觉点击走查（面板、设置、忽略/撤回）：用户 2026-12-16 确认无误（Mac 视觉走查完成）。
 
 ## 10. Windows 341 项复跑
 
