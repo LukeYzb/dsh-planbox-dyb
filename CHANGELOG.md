@@ -3,7 +3,7 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化：
 开发中的改动记在 `-dev` 下，两台设备以版本号判断对方装的是哪一份。
 
-## [0.9.3] — 开发中
+## [0.9.3] — 2026-12-16
 
 ### 去掉常驻轮询：宿主推送流 + 事件驱动刷新（2026-12-16）
 
@@ -15,7 +15,8 @@
 - 测试：新增 store 写入通知、广播合并/订阅者隔离、流帧/心跳/断开清理、`/stream` 路由真实写入→changed、客户端流解析/重连退避/停止清理；总 **336** 项（宿主 247 = 245 通过 + 2 项 Windows 跳过、客户端 50、生命周期 37 + 2）。
 - 收尾（2026-12-16，在 `0.9.3` 开发分支）：版本号 → `0.9.3`（`package.json` 与 `CLIENT_VERSION`）；`/api/planbox/client-error` 服务端限流（30 条/10 秒，超出返回 `limited:true` 不落盘）并在落盘前用 `scrubSecrets` 脱敏消息与堆栈；`/api/planbox/config` 的 POST 增加 loopback 校验（非本机来源 403）；扫描缓存内容未变时不再广播 `changed`（`saveScanSessions`/`saveScanSticky` 做内容比较，页面不会为同样的发现项反复拉取）；插件卸载/热重载时结束已打开的推送流（补测试）；清理提到旧轮询的过时注释（`index.js`、客户端）。测试 **340** 项（宿主 251 = 249 通过 + 2 项 Windows 跳过、客户端 50、生命周期 37 + 2）。
 - **测试不得触发真实重启器（2026-12-16 修复）**：测试删除 Desktop 环境标记后，未注入 `spawnRelaunch` 的倒计时用例在 60 秒后到点，真实拉起 `planbox-relaunch.mjs`，并以其 `process.argv`（测试运行器）重新跑测试，形成自我复制循环、污染真实 `~/.dsh/planbox` 并拖垮 host；修复为 `spawnRelaunchScript` 在测试入口/显式禁止环境默认不启动，测试设置 `DSH_PLANBOX_DISABLE_RELAUNCH=1` 且每例后清理定时器，重启脚本增加 `relaunch.lock` 互斥；回归测试 1 条。本机 mac 测试 **341** 项（宿主 252 = 251 通过 + 1 跳过、客户端 50、生命周期 37 + 2），事故复盘 `docs/INCIDENT-2026-12-16-test-relaunch-loop.md`；Windows 已复跑 **341** 项通过（2026-12-16，HEAD `01467fd`：宿主 252 = 250 通过 + 2 跳过、客户端 50、生命周期 37 + 2）。
-- 发布门禁（2026-12-16，`d8ea726`，Windows Desktop 0.15.1 / DSH 0.2.3-alpha.4）：`npm pack` 35 文件 / 1,073,620 B packed / 1,570,482 B unpacked；干净 profile（独立 `DSH_HOME`）安装 tarball 后 3 次 `dsh web --port 0 --no-open` 启动通过；运行中的宿主日志确认推送流接入/断开正常、无推送流报错；测试 340 项复跑全过（修复前）；修复后本机 mac 341 项通过。证据：`docs/evidence/2026-12-16-0.9.3-release-gates/`。另复验自动重启 E2E 通过（2026-12-16 16:27–16:29 本地：seq=50121 → `running=true` 后 181 ms 扫描 0→1 → 倒计时 60 秒 → 延后 1 次 → tick deferred-busy → wake 543 ms → exit code 0 → 新 bootId 29944:1797409737350 → boot 续跑 resumed=1 failed=0 → 发现项 1→0，无自循环；证据 §7）；手动 UI 走查用户 2026-12-16 确认无误（面板条目详情、忽略+撤回、设置保存、角标视觉时延、刷新后 client v0.9.3、无「上一代」提示；证据 §8）。**仍未发布**；待 Mac 网页端确认与发布动作。
+- 发布门禁（2026-12-16，`d8ea726`，Windows Desktop 0.15.1 / DSH 0.2.3-alpha.4）：`npm pack` 35 文件 / 1,073,620 B packed / 1,570,482 B unpacked；干净 profile（独立 `DSH_HOME`）安装 tarball 后 3 次 `dsh web --port 0 --no-open` 启动通过；运行中的宿主日志确认推送流接入/断开正常、无推送流报错；测试 340 项复跑全过（修复前）；修复后本机 mac 341 项通过。证据：`docs/evidence/2026-12-16-0.9.3-release-gates/`。另复验自动重启 E2E 通过（2026-12-16 16:27–16:29 本地：seq=50121 → `running=true` 后 181 ms 扫描 0→1 → 倒计时 60 秒 → 延后 1 次 → tick deferred-busy → wake 543 ms → exit code 0 → 新 bootId 29944:1797409737350 → boot 续跑 resumed=1 failed=0 → 发现项 1→0，无自循环；证据 §7）；手动 UI 走查用户 2026-12-16 确认无误（面板条目详情、忽略+撤回、设置保存、角标视觉时延、刷新后 client v0.9.3、无「上一代」提示；证据 §8）；Mac 视觉走查确认无误（证据 §9）。**已发布**（见下）。
+- 发布（2026-12-16）：npm `dsh-planbox-dyb@0.9.3`（registry.npmjs.org，`2026-12-16T09:16:08.110Z`，`publishTimestamp=1797412568`，`gitHead=d46cc899210f08dd9baa23b6dc83c51570e87cfb`，35 文件 / 1,074,714 B packed / 1,573,432 B unpacked，`shasum 61547a80…`）；`latest=0.9.3`；`v0.9.3` tag 已推（CodeArts 与 GitHub 两远端一致）；`market/index.json` 已回填；GitHub Release `v0.9.3` 待创建。
 
 ## [0.9.2] — 2026-12-15
 

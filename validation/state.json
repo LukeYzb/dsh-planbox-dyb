@@ -56,10 +56,12 @@
     "0.9.3 自动重启 E2E 复验（2026-12-16 16:27–16:29 本地 / 08:27–08:29Z，证据 §7）：用户触发句 seq=50121 → running=true 后 181 ms 扫描 0→1（triggerSource=user）→ 60 秒倒计时（restartAt=1797409731110）→ 到点复核（armed seq=50121）→ 「重启中」提示回合 busy 延后 1 次 → tick deferred-busy → wake 543 ms → exit code 0（08:28:57.151Z）→ 桌面拉起（08:28:57.263Z）→ 新 bootId 29944:1797409737350（08:29:02.066Z）→ boot 续跑 resumed=1 failed=0 → 发现项 1→0；auto-run status=done、restartAt=0、desktopBridge=0；无自循环；测试后 config.autoResume 仍为 true（需用户关闭）；0.9.3 剩余待办：Mac 网页端确认、手动 UI 走查（面板条目/忽略/撤回/设置/角标视觉）、发布动作",
     "0.9.3 手动 UI 走查（2026-12-16，Windows 桌面端，用户确认无误；证据 §8）：面板条目详情、忽略+撤回、设置保存（正则）、角标视觉时延（扫描层 181 ms）、刷新后 [planbox-dyb] client v0.9.3、无「上一代」提示；刷新页面推送流重连 08:30:40.974→08:30:41.494 正常；截至 08:31Z config.autoResume 仍为 true，待用户关闭；0.9.3 剩余：Mac 网页端确认 + 发布动作（CHANGELOG 定版、release notes、v0.9.3 tag、npm publish、market/index.json、GitHub Release、dshmarket）",
     "0.9.3 测试 relaunch 循环修复（2026-12-16，96261df）：spawnRelaunchScript 测试入口/显式禁用保护、测试 afterEach 清理、relaunch.lock 互斥、回归用例；npm test 341（宿主 252=251+1 跳过、客户端 50、生命周期 37+2）与 npm run ci 通过，真实 relaunch.log 未被测试写入；Windows 用户确认无误；Mac web 复核 PlanBox 推送流/连接通过，宿主仍有 changes.summary 404 与 React #185",
-    "0.9.3 Windows 341 项复跑（2026-12-16，HEAD 01467fd，Windows 10 Pro 22H2 / Desktop 0.15.1 / DSH 0.2.3-alpha.4）：node scripts/build-client.mjs 后在 DSH_PLANBOX_DISABLE_RELAUNCH=1 下复跑全部测试——宿主 252（250 通过 + 2 项 POSIX 权限用例跳过）、客户端 50、生命周期 37+2，共 341 项全过（退出码 0）；无残留测试/重启器进程，工作区无新增改动（仅未跟踪 mockup/）；真实 relaunch.log 未被测试写入；证据 §10"
+    "0.9.3 Windows 341 项复跑（2026-12-16，HEAD 01467fd，Windows 10 Pro 22H2 / Desktop 0.15.1 / DSH 0.2.3-alpha.4）：node scripts/build-client.mjs 后在 DSH_PLANBOX_DISABLE_RELAUNCH=1 下复跑全部测试——宿主 252（250 通过 + 2 项 POSIX 权限用例跳过）、客户端 50、生命周期 37+2，共 341 项全过（退出码 0）；无残留测试/重启器进程，工作区无新增改动（仅未跟踪 mockup/）；真实 relaunch.log 未被测试写入；证据 §10",
+    "0.9.3 Mac 视觉走查确认（2026-12-16，用户确认无误）：Mac 网页端视觉点击走查（面板、设置、忽略/撤回）通过；证据 §9；config.autoResume 已由用户关闭",
+    "0.9.3 已发布（2026-12-16）：npm publish 成功（registry.npmjs.org，2026-12-16T09:16:08.110Z，publishTimestamp=1797412568，latest=0.9.3，gitHead=d46cc899210f08dd9baa23b6dc83c51570e87cfb，shasum=61547a804806e517146eba4986449b69b8a0f657，35 文件 / 1,074,714 B packed / 1,573,432 B unpacked）；标签 v0.9.3 已推（annotated 对象 5fcf81f → d46cc89），CodeArts 与 GitHub 两远端一致；market/index.json 已回填 0.9.3；docs/release-notes/0.9.3.md、RELEASE.md、CHANGELOG.md、PUBLISHING.md、README、HANDOFF 已更新；剩余：GitHub Release v0.9.3 待创建（网页/需 token，正文 docs/release-notes/0.9.3.md）、dshmarket 目录待平台每日重建（无需 PR）"
   ],
-  "headCommit": "01467fd",
-  "updatedAt": "2026-12-16T17:12:00+08:00",
+  "headCommit": "d46cc89",
+  "updatedAt": "2026-12-16T17:20:00+08:00",
   "p1": [
     "mac: 租约心跳回收",
     "mac: shouldCloseStaleTab 死策略",

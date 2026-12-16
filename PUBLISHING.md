@@ -1,6 +1,6 @@
 # 发布到 dsh-market（及官方 Discover）
 
-本文是操作手册。**`0.9.2` 已发布**（npm latest `2026-12-15T08:56:33Z`，`gitHead=39b7831`，GitHub Release `v0.9.2` 已公开）；**dsh-market 条目无需再提**（PR #22216 于 2026-12-10、文案更新 PR #23007 于 2026-12-14T16:35Z 均已合并）。dshmarket / awesome-dsh-plugin 站点与 `dsh-plugin-catalog` 由平台每日重建（≈07:00–07:40 UTC）：2026-12-15 07:39Z 构建的目录仍显示 `v0.9.1`、版本列表至 0.9.0——0.9.2 到 08:56Z 才发布，下次重建（2026-12-16 ≈07:30Z）应自动收录，无需操作。
+本文是操作手册。**`0.9.3` 已发布**（npm latest `2026-12-16T09:16:08Z`，`gitHead=d46cc89`，`v0.9.3` 标签已推；GitHub Release `v0.9.3` 待创建）；**dsh-market 条目无需再提**（PR #22216 于 2026-12-10、文案更新 PR #23007 于 2026-12-14T16:35Z 均已合并）。dshmarket / awesome-dsh-plugin 站点与 `dsh-plugin-catalog` 由平台每日重建（≈07:00–07:40 UTC）：条目不含版本号，无需 PR，平台重建时会从 npm 读取最新版本（0.9.3 于 2026-12-16 09:16Z 发布，下次重建应自动收录）。
 
 **发布完成定义**：npm 包、仓库 README/截图、dsh-market 条目、GitHub Release 四项完成；npm 页面、dshmarket 目录、仓库 About/项目描述属于"同步面"，延迟或人工字段必须在 `RELEASE.md` 的同步表里单独记录，不能默认已完成。
 
@@ -8,7 +8,7 @@
 
 | 项 | 状态 | 说明 |
 |---|---|---|
-| npm 包 | ✅ 已发布 `0.9.2`（latest，2026-12-15T08:56:33Z） | 再发新版需要 **granular access token**（read and write）；classic token 现在会被 403 拒绝 |
+| npm 包 | ✅ 已发布 `0.9.3`（latest，2026-12-16T09:16:08Z） | 再发新版需要 **granular access token**（read and write）；classic token 现在会被 403 拒绝 |
 | `engines.dsh` | ✅ 已声明 `>=0.2.2-rc.1 <0.3.0` | 市场卡片据此显示兼容性 |
 | Desktop 自动重启 | ⚠️ 需 DSH Desktop ≥ `0.2.3-alpha.3`（preload `restartHarness`） | `0.2.2-rc.x` 只支持「手动重启 + 重启后自动续跑」 |
 | 平台适配 | ✅ 无需额外处理 | 见文末「平台兼容」 |
@@ -37,7 +37,7 @@ dsh-market 自己不维护条目，目录来自 **awesome-dsh-plugin** 仓库（
 
 公开 GitHub 仓库已建立：`https://github.com/LukeYzb/dsh-planbox-dyb`。提交一个文件：
 
-上游实际文件：`data/plugins/LukeYzb__dsh-planbox-dyb--dsh-planbox-dyb.yml`（monorepo 子目录约定，已合并；模板：`market/LukeYzb__dsh-planbox-dyb.yml`）。**0.9.2 无需再提 PR**：条目里没有版本号，目录重建时从 npm 读取 latest；截图/图标走仓库 raw HEAD，重渲即生效。
+上游实际文件：`data/plugins/LukeYzb__dsh-planbox-dyb--dsh-planbox-dyb.yml`（monorepo 子目录约定，已合并；模板：`market/LukeYzb__dsh-planbox-dyb.yml`）。**0.9.3 无需再提 PR**：条目里没有版本号，目录重建时从 npm 读取 latest；截图/图标走仓库 raw HEAD，重渲即生效。
 
 ```yaml
 url: https://github.com/<owner>/<repo>
@@ -93,7 +93,7 @@ console.log('ok');
 
 ```bash
 npm view dsh-planbox-dyb version dist.unpackedSize
-dsh plugin --profile web add dsh-planbox-dyb@0.9.2   # 空 profile 冒烟
+dsh plugin --profile web add dsh-planbox-dyb@0.9.3   # 空 profile 冒烟
 dsh --profile web --dump-config | grep planbox-dyb
 ```
 
