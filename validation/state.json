@@ -51,10 +51,12 @@
     "0.9.2 已发布：npm publish 成功（registry.npmjs.org，2026-12-15T08:56:33.319Z，publishTimestamp=1797324993，latest=0.9.2，gitHead=39b7831，shasum=811c67cf1e23536125221c549252adac722ff191，35 文件 / 1,065,985 B / unpacked 1,545,979 B）；标签 v0.9.2 已推（annotated→39b7831）；market/index.json 回填 0.9.2；GitHub Release 待创建（本机无 GitHub API token）",
     "0.9.2 发布后同步：GitHub/CodeArts 仓库 About 中英文案已由用户粘贴（2026-12-15）；剩余 GitHub Release v0.9.2（用户网页创建或提供 token）与 dshmarket 平台侧重重建",
     "0.9.2 GitHub Release 已由用户发布（2026-12-15，https://github.com/LukeYzb/dsh-planbox-dyb/releases/tag/v0.9.2）：0.9.2 发布流程全部完成；剩余 dshmarket 目录平台侧重重建与既有 P2/未覆盖项（user/message 正常顺序实机路径仅单测）",
-    "dshmarket 发布核对（2026-12-15）：awesome-dsh-plugin 条目无需再提（PR #22216 于 2026-12-10、文案 PR #23007 于 2026-12-14T16:35:09Z 合并；条目不含版本号，dshmarket.com/awesome-dsh-plugin 页面显示 Verified npm package v0.9.1——平台每日 ≈07:30Z 重建，2026-12-15 07:39Z 构建早于 0.9.2 发布 08:56Z，dsh-plugin-catalog 版本列表至 0.9.0）；下次重建应收录 0.9.2，无需操作；已更新 README 截图说明（去掉 0.9.0 字样）、PUBLISHING.md 与 RELEASE 同步表；npm 包内 README 的说明仅随下次发版刷新"
+    "dshmarket 发布核对（2026-12-15）：awesome-dsh-plugin 条目无需再提（PR #22216 于 2026-12-10、文案 PR #23007 于 2026-12-14T16:35:09Z 合并；条目不含版本号，dshmarket.com/awesome-dsh-plugin 页面显示 Verified npm package v0.9.1——平台每日 ≈07:30Z 重建，2026-12-15 07:39Z 构建早于 0.9.2 发布 08:56Z，dsh-plugin-catalog 版本列表至 0.9.0）；下次重建应收录 0.9.2，无需操作；已更新 README 截图说明（去掉 0.9.0 字样）、PUBLISHING.md 与 RELEASE 同步表；npm 包内 README 的说明仅随下次发版刷新",
+    "0.9.3 门禁（2026-12-16，main=0.9.3=0953b87，未发布）：去掉常驻轮询改宿主推送流（/api/planbox/stream + 60ms 广播合并）+ 页面诊断捕获；P2 收尾（client-error 限流 30/10s + scrubSecrets 脱敏、/config POST loopback、扫描缓存未变不广播、dispose 结束推送流）；测试 340 项全过（宿主 251=249+2 跳过、客户端 50、生命周期 37+2）；npm pack 35 文件 / 1,073,620 B packed / 1,570,482 B unpacked；干净 profile（独立 DSH_HOME）安装 tarball + 3 次 dsh web --port 0 --no-open 启动通过（bootId 10532/28128/30324，端口 58124/58129/58134）；运行中宿主（bootId 23924）推送流接入/断开正常、无 stream 错误/403/429、bridge-ping 无周期（接入→刷新 100–1936 ms，中位 700 ms）；证据 docs/evidence/2026-12-16-0.9.3-release-gates/",
+    "0.9.3 自动重启 E2E 复验（2026-12-16 16:27–16:29 本地 / 08:27–08:29Z，证据 §7）：用户触发句 seq=50121 → running=true 后 181 ms 扫描 0→1（triggerSource=user）→ 60 秒倒计时（restartAt=1797409731110）→ 到点复核（armed seq=50121）→ 「重启中」提示回合 busy 延后 1 次 → tick deferred-busy → wake 543 ms → exit code 0（08:28:57.151Z）→ 桌面拉起（08:28:57.263Z）→ 新 bootId 29944:1797409737350（08:29:02.066Z）→ boot 续跑 resumed=1 failed=0 → 发现项 1→0；auto-run status=done、restartAt=0、desktopBridge=0；无自循环；测试后 config.autoResume 仍为 true（需用户关闭）；0.9.3 剩余待办：Mac 网页端确认、手动 UI 走查（面板条目/忽略/撤回/设置/角标视觉）、发布动作"
   ],
-  "headCommit": "39b7831",
-  "updatedAt": "2026-12-15T17:55:00+08:00",
+  "headCommit": "0953b87",
+  "updatedAt": "2026-12-16T16:36:00+08:00",
   "p1": [
     "mac: 租约心跳回收",
     "mac: shouldCloseStaleTab 死策略",

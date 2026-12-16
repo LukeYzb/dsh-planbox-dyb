@@ -50,15 +50,57 @@ profile `desktop`（插件经 junction 指向仓库）。本次运行代码为 `
 ## 5. 未覆盖 / 待办
 
 - **Mac 网页端**：0.9.3 尚未请用户确认（0.9.2 已确认）；
-- **手动 UI 走查（0.9.3）**：面板打开/计数、开关语义、角标 ≤1 秒时延、桌面桥 E2E——本次沿用 0.9.2 的实机结果，
-  未在 0.9.3 上重跑（`autoResume` 当前为关闭；本窗口只验证了推送流接入/断开与页面报错日志）；
-- `user/message` 先到路径仍只有单测覆盖；
+- **手动 UI 走查（0.9.3）**：开关切换已验证（`08:21:55Z 自动继续开关：关 → 开`，经面板确认）；面板条目详情、忽略/撤回、设置保存、角标视觉时延（扫描层 181 ms 见 §7，页面渲染时延）未单独走查；
+- `user/message` 先到路径仍只有单测覆盖（本次窗口 `收到真人发言` 仅 1 次；本次触发检测走 `running=true` 即扫，见 §7）；
 - headless 无法跑「1 回合」（插件必需 `connection`/`sessionController`，headless 模板没有）——未覆盖，非失败；
-- 自动重启 E2E：0.9.3 未重跑（0.9.2 已通过；0.9.3 对 `writeAutoRun` 仅新增 `onChange` 广播钩子）；
-- Linux / iOS 未实机验证；浅色主题未覆盖。
+- Linux / iOS 未实机验证；浅色主题未覆盖；
+- 自动重启 E2E：已在 0.9.3 复验通过，见 §7；测试后 `config.autoResume` 仍为 `true`，需用户关闭（避免后续自动重启）。
 
 ## 6. 发布动作（未做，待确认后执行）
 
 CHANGELOG 把 `[0.9.3-dev]` 定版为 `[0.9.3]`（日期）；补 `RELEASE.md` 0.9.3 小节结果；写 `docs/release-notes/0.9.3.md`；
 `git tag v0.9.3` 并推两远端；`npm publish --registry https://registry.npmjs.org --access public`；
 `market/index.json` 回填真实 `publishTimestamp`；GitHub Release；`validation/state.json`；dshmarket 目录重建/文案同步。
+
+## 7. 0.9.3 自动重启端到端复验（2026-12-16 16:27–16:29 本地 / 08:27–08:29Z，DSH Desktop 0.15.1 / 0.2.3-alpha.4）
+
+环境：宿主 `bootId=34664:1797408934546`（08:15:39Z 启动；用户先在面板打开「自动继续」：08:21:55Z 日志
+`自动继续开关：关 → 开`）。用户发送触发句（`重启：需要验证`，seq=50121）后的完整链路（`harness.log`，UTC）：
+
+```
+08:27:35.347  session status running=true
+08:27:35.528  扫描：发现项 0 → 1                      ← running=true 后 181 ms 扫描命中（triggerSource=user, userSeq=50121, anchor turn 643）
+08:27:49.804  session status running=false
+08:27:53.890  tick {"action":"countdown","restartAt":1797409731110,"seconds":60}
+08:27:53.892  session status running=true              ← 「将在 1 分钟后自动重启」提示回合
+08:28:00.498  session status running=false
+08:28:01.818  倒计时进行中，指纹更新为 1-1sh2c32（窗口保留）
+08:28:01.820  tick {"action":"countdown","restartAt":1797409731110,"seconds":50}
+08:28:51.161  到点复核：无新发言，执行（armed seq=50121）
+08:28:51.163  session status running=true              ← 「重启中」提示回合
+08:28:51.995  桌面重启延后：仍有活动回合
+08:28:53.393  session status running=false
+08:28:54.705  tick {"action":"deferred-busy"}          ← 不再重播报/不改指纹
+08:28:55.838  wake-window start
+08:28:56.383  wake-window ok 543ms
+08:28:57.151  Harness process exited (code 0, signal null)
+08:28:57.263  desktop: launch requested (startup)
+08:29:02.066  持有实例租约 bootId=29944:1797409737350 pid=29944
+08:29:02.071  ready (apply generation 1)
+08:29:03.236  desktop: Harness is ready
+08:29:05.325–08:29:14.410  tick {"action":"boot-in-flight"} ×5
+08:29:15.172  session status running=true              ← boot 续跑开始
+08:29:15.757  扫描：发现项 1 → 0                        ← 已消费
+08:29:16.419  tick {"action":"silence"}
+```
+
+`auto-run.json`（新进程）：`status=done`、`resumed=1`、`failed=0`、`bootId=29944:1797409737350`、`ranAt=1797409755192`、
+`restartAt=0`、`desktopBridge=0`、`restartBudgetUsed=true`、
+`autoRestarts=[{"at":1797409736380,"fingerprint":"1-1sfzgxw","via":"desktop"}]`；
+同一 boot 内没有第二次倒计时/重启（无自循环）。
+
+页面/推送流（`plugin.log`）：08:28:56.589 断开 → .602 接入 → .791 断开（旧页面退出）→ 08:29:05.331 接入（新页面，新宿主）；
+新宿主 `ready` 后 3 秒内页面已连上推送流，`bridge-ping` 正常。
+
+结论：**0.9.3 自动重启 E2E 通过**（触发扫描 181 ms、倒计时 60 秒、到点复核、活动回合延后 1 次、deferred-busy 不重播报、wake 543 ms、
+exit code 0、桌面拉起、新 bootId、boot 续跑 resumed=1、发现项 1→0、无自循环）。
