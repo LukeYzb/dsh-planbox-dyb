@@ -2798,8 +2798,8 @@ window.__ModuleLoader__.load({
 					headers: { "content-type": "application/json" },
 					body: JSON.stringify({
 						kind,
-						message: String(message ?? "").slice(0, 400),
-						stack: String(stack ?? "").slice(0, 1500),
+						message: String(message ?? "").slice(0, 800),
+						stack: String(stack ?? "").slice(0, 8000),
 					}),
 				}).catch(() => {});
 			};
@@ -2819,7 +2819,27 @@ window.__ModuleLoader__.load({
 			};
 			window.addEventListener("error", onError);
 			window.addEventListener("unhandledrejection", onRejection);
+			// session-controller 的订阅失败是 console.error 吞掉的，不会触发 window error；
+			// 捕获这类失败（尤其 React #185）只为留下诊断日志，不自动刷新/重启页面
+			// （0.9.2 起明确不自动 reload：页面自动刷新会打断用户，且 reload 后节流会重置）。
+			const originalConsoleError = console.error.bind(console);
+			const onConsoleError = (...args) => {
+				try {
+					const text = args
+						.map((arg) => (typeof arg === "string" ? arg : arg instanceof Error ? arg.message : ""))
+						.join(" ");
+					if (/subscriber failed|Minified React error #185|Maximum update depth exceeded/i.test(text)) {
+						const detail = args.find((arg) => arg instanceof Error);
+						report("error", text, detail?.stack ?? "");
+					}
+				} catch {
+					/* 记录失败不影响原始 console.error */
+				}
+				originalConsoleError(...args);
+			};
+			console.error = onConsoleError;
 			const cleanup = () => {
+				console.error = originalConsoleError;
 				window.removeEventListener("error", onError);
 				window.removeEventListener("unhandledrejection", onRejection);
 				if (globalThis[KEY] === cleanup) globalThis[KEY] = undefined;

@@ -3155,8 +3155,8 @@ export function registerRoutes(ctx, store, connection) {
         try {
           const body = await request.json().catch(() => ({}));
           const kind = String(body?.kind ?? 'error').slice(0, 16);
-          const message = String(body?.message ?? '').slice(0, 300);
-          const stack = String(body?.stack ?? '').replace(/\s+/g, ' ').slice(0, 600);
+          const message = String(body?.message ?? '').slice(0, 800);
+          const stack = String(body?.stack ?? '').replace(/\s+/g, ' ').slice(0, 8000);
           plog(store, `界面脚本错误（${kind}）：${message}${stack === '' ? '' : ` | ${stack}`}`);
           return json(200, { ok: true });
         } catch (error) {
