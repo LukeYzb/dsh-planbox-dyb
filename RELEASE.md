@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-**npm latest 为 `0.9.2`（2026-12-15T08:56:33Z，registry.npmjs.org，`gitHead=39b7831`）；0.9.2 已发布。** 0.9.2 是 0.9.1 的修复版（见下方 0.9.2 小节）；发布前门禁已按实机结果走完（含 2026-12-15 Mac 网页端用户确认无误）。`v0.9.2` 标签已推、`market/index.json` 已回填、GitHub Release `v0.9.2` 已发布（https://github.com/LukeYzb/dsh-planbox-dyb/releases/tag/v0.9.2）。仓库的长期分支是 `main`；0.9.3 开发在 `0.9.3` 分支（从 `main` 的 `f9fbf93` 分出），完成后合并回 `main`；历史在 `archive/*` tag。
+**npm latest 为 `0.9.2`（2026-12-15T08:56:33Z，registry.npmjs.org，`gitHead=39b7831`）；0.9.2 已发布。** 0.9.2 是 0.9.1 的修复版（见下方 0.9.2 小节）；发布前门禁已按实机结果走完（含 2026-12-15 Mac 网页端用户确认无误）。`v0.9.2` 标签已推、`market/index.json` 已回填、GitHub Release `v0.9.2` 已发布（https://github.com/LukeYzb/dsh-planbox-dyb/releases/tag/v0.9.2）。仓库的长期分支是 `main`；0.9.3 开发在 `0.9.3` 分支（从 `main` 的 `f9fbf93` 分出）已完成并合并回 `main`（`d8ea726`，**未发布**），打包与干净 profile 3 次启动门禁已过（证据 `docs/evidence/2026-12-16-0.9.3-release-gates/`），剩余 Mac 网页端确认、手动 UI 走查与发布动作；历史在 `archive/*` tag。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`（GitHub）、`keywords`、`engines` 已补齐；
 - registry 上 `latest = 0.9.2`（tarball 35 个文件 / 1,065,985 B packed / 1,545,979 B unpacked，`shasum 811c67cf…`；0.9.1 为 35 文件 / 653.5 kB）
@@ -11,6 +11,15 @@
 - 干净 Web profile 用 tarball 安装、`--dump-config`、宿主模块 import、卸载均验证通过；
 - 本机隔离 `DSH_HOME` 的空 profile 从 npm registry 安装 `0.8.7`，`--dump-config` 能看到 `planbox-dyb`，并确认截图资源随包安装；
 - 平台支持：宿主 Windows 桌面端；客户端 DSH Web（Windows 桌面端 / Mac 浏览器）。macOS 宿主已在当前代码 `36b155e` 加载并完成重启/续跑（2026-12-10）；Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。
+
+## 0.9.3（未发布；`main` = `0.9.3` 分支 = `d8ea726`，2026-12-16）
+
+- 主题：**去掉常驻轮询**——宿主新增变更广播（`store.onChange` → `createChangeBroadcaster`，60ms 合并）与推送流 `GET /api/planbox/stream`（`ready`/`changed` 帧、15s 心跳、断开清理、`dispose` 结束连接）；客户端删除 0.5s 徽标轮询、5s 状态轮询与 5s 重启横幅拾取，改由推送流 + 焦点/可见性 + 自身操作事件驱动刷新（`startPlanboxStream`：重连退避 500ms×1.8 封顶 15s，重连收到 `ready` 后 load 并 `announceBoot` 退役旧标签页；无轮询兜底）；
+- 诊断捕获（保留）：window error/unhandledrejection、`console.error` 过滤（subscriber failed / #185 / session-status / reading acknowledgement）、`fetch`/`XHR` 4xx/5xx（URL+状态+响应体片段，跳过 `client-error`，10s 去重）、focus/blur/visibilitychange（300ms 节流）；React #185 根因已定位为 DSH 官方 `ui-primitives` Menu effect（讨论 #14605），插件侧仅做诊断，不修 DSH；
+- P2 收尾：`/api/planbox/client-error` 服务端限流（30 条/10 秒）+ `scrubSecrets` 脱敏；`/api/planbox/config` POST 加 loopback 校验（403）；`saveScanSessions`/`saveScanSticky` 内容未变不再广播 `changed`；`dispose` 结束已打开的推送流（补测试）；清理提到旧轮询的过时注释；`package.json`/`CLIENT_VERSION` 升 0.9.3；README/RELEASE/HANDOFF 分支说明更新；
+- 测试 **340** 项全过（宿主 251 = 249 通过 + 2 项 Windows 跳过、客户端 50、生命周期 37 + 2），2026-12-16 在 `d8ea726` 复跑；
+- 发布门禁（2026-12-16，Windows Desktop 0.15.1 / DSH 0.2.3-alpha.4）：`npm pack` 35 文件 / 1,073,620 B packed / 1,570,482 B unpacked；干净 profile（独立 `DSH_HOME`+数据目录，临时 `.credentials.yaml`，验证后删除）安装 tarball 后 3 次 `dsh web --port 0 --no-open` 启动通过（bootId `10532:1797403987902` / `28128:1797403992956` / `30324:1797403997890`，端口 58124/58129/58134，均 `ready (apply generation 1)`，无 import/启动错误）；运行中的桌面宿主（bootId `23924:1797393501950`，03:58:26Z 起未重启）日志确认 `03:58:28.581Z 页面接入推送流`、推送流断开/重连正常、无推送流报错与 403/429、`bridge-ping` 无周期；`#185` 仍会出现（今日 29 次，DSH 官方问题）；
+- 未覆盖/待办：Mac 网页端 0.9.3 确认；0.9.3 手动 UI 走查（面板/开关/角标 ≤1 秒/桌面桥；自动重启 E2E 沿用 0.9.2 结果，未在 0.9.3 重跑）；`user/message` 路径仅单测；headless「1 回合」不可行（未覆盖，非失败）；Linux/iOS 未验证；发布动作（CHANGELOG 定版、`docs/release-notes/0.9.3.md`、`v0.9.3` tag、`npm publish`、`market/index.json` 回填、GitHub Release、`validation/state.json`、dshmarket 同步）未做。
 
 ## 0.9.2（已发布 2026-12-15T08:56:33Z）
 
