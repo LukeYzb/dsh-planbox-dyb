@@ -2960,6 +2960,8 @@ window.__ModuleLoader__.load({
 			let abort = null;
 			let retryTimer = null;
 			let retryDelay = options.retryDelayMs ?? 500;
+			let changedFrames = 0;
+			let lastStreamLogAt = 0;
 			const maxDelay = options.maxRetryDelayMs ?? 15_000;
 			const scheduleTimer =
 				options.setTimeout ??
@@ -2974,6 +2976,22 @@ window.__ModuleLoader__.load({
 					}
 				} catch {
 					/* 没有 dispatchEvent 的环境忽略 */
+				}
+			};
+			// 临时/诊断：把“推送流活着、收到了哪些帧”写进宿主 plugin.log，
+			// 用来核对流式响应在 Desktop 渲染页确实逐块送达（改完可删）。
+			const logStream = (message, force = false) => {
+				try {
+					const now = Date.now();
+					if (!force && now - lastStreamLogAt < 3_000) return;
+					lastStreamLogAt = now;
+					void request(`${API}/client-error`, {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify({ kind: "stream", message, stack: "" }),
+					}).catch(() => {});
+				} catch {
+					/* 诊断失败不影响推送 */
 				}
 			};
 			const retry = () => {
@@ -3009,8 +3027,15 @@ window.__ModuleLoader__.load({
 						const parsed = parseStreamChunk(buffer, decoder.decode(value, { stream: true }));
 						buffer = parsed.rest;
 						for (const frame of parsed.frames) {
-							if (frame.type === "ready") sawReady = true;
-							if (frame.type === "ready" || frame.type === "changed") refresh(frame.type);
+							if (frame.type === "ready") {
+								sawReady = true;
+								logStream("推送流已连接（收到 ready 帧）", true);
+								refresh(frame.type);
+							} else if (frame.type === "changed") {
+								changedFrames += 1;
+								logStream(`收到 changed 帧（累计 ${changedFrames}）`);
+								refresh(frame.type);
+							}
 						}
 					}
 				} catch {
