@@ -30,7 +30,6 @@
 			React.useEffect(() => {
 				let alive = true;
 				let timer = null;
-				let pickup = null;
 				let at = 0;
 				const schedule = () => {
 					if (!alive || timer !== null || at <= 0) return;
@@ -39,19 +38,6 @@
 						timer = null;
 						void load();
 					}, Math.max(500, at - Date.now() + 800));
-				};
-				// Desktop 桥必须由页面调起：宿主写 desktopBridge 后没有推送通道，
-				// 只能在页面可见时低频拾取一次（不参与重启判断，只负责把桥接住）。
-				const startPickup = () => {
-					if (pickup !== null) return;
-					pickup = window.setInterval(() => {
-						if (document.visibilityState === "visible") void load();
-					}, 5000);
-				};
-				const stopPickup = () => {
-					if (pickup === null) return;
-					window.clearInterval(pickup);
-					pickup = null;
 				};
 				const load = async () => {
 					pingBridge();
@@ -75,24 +61,19 @@
 					schedule();
 				};
 				void load();
-				startPickup();
 				const onChanged = () => void load();
 				const onVisible = () => {
-					if (document.visibilityState === "visible") {
-						void load();
-						startPickup();
-					} else {
-						stopPickup();
-					}
+					if (document.visibilityState === "visible") void load();
 				};
 				window.addEventListener("dsh-planbox-dyb:changed", onChanged);
 				document.addEventListener("visibilitychange", onVisible);
+				window.addEventListener("focus", onVisible);
 				return () => {
 					alive = false;
 					if (timer !== null) window.clearTimeout(timer);
-					stopPickup();
 					window.removeEventListener("dsh-planbox-dyb:changed", onChanged);
 					document.removeEventListener("visibilitychange", onVisible);
+					window.removeEventListener("focus", onVisible);
 				};
 			}, []);
 
@@ -132,9 +113,9 @@
 		}
 
 		const CLIENT_RUNTIME_KEY = Symbol.for("dsh-planbox-dyb:client-runtime");
-		const BOOT_POLL_KEY = Symbol.for("dsh-planbox-dyb:boot-poll");
+		const STREAM_KEY = Symbol.for("dsh-planbox-dyb:change-stream");
 
-		// 页面级 boot 轮询必须是 window 单例：重复 apply 只能保留一份，旧的一份先停掉。
+		// 页面级推送连接必须是 window 单例：重复 apply 只能保留一份，旧的一份先停掉。
 		/**
 		 * 界面脚本报错上报：把 window 的 error / unhandledrejection 写进宿主 plugin.log。
 		 * 排查「回合结束但界面没更新」时，能立刻分清是插件脚本出错还是宿主自己的问题。
@@ -323,11 +304,38 @@
 			return cleanup;
 		}
 
-		function stopBootPoll() {
+		/**
+		 * 解析推送流：SSE 风格的 `data: {...}\n\n` 帧，`: ping` 心跳行被忽略。
+		 * 纯函数，坏帧/半帧不抛错；返回已解析帧与未完成的尾部。
+		 */
+		function parseStreamChunk(buffer, chunk) {
+			let text = String(buffer ?? "") + String(chunk ?? "");
+			const frames = [];
+			for (;;) {
+				const index = text.indexOf("\n\n");
+				if (index < 0) break;
+				const block = text.slice(0, index);
+				text = text.slice(index + 2);
+				let data = "";
+				for (const line of block.split("\n")) {
+					if (line.startsWith("data:")) data += line.slice(5).trim();
+				}
+				if (data === "") continue;
+				try {
+					const frame = JSON.parse(data);
+					if (frame !== null && typeof frame === "object" && typeof frame.type === "string") frames.push(frame);
+				} catch {
+					/* 坏帧忽略，后续帧照常处理 */
+				}
+			}
+			return { frames, rest: text };
+		}
+
+		function stopPlanboxStream() {
 			const host = typeof window !== "undefined" ? window : globalThis;
-			const current = host[BOOT_POLL_KEY];
+			const current = host[STREAM_KEY];
 			if (typeof current !== "function") return;
-			host[BOOT_POLL_KEY] = null;
+			host[STREAM_KEY] = null;
 			try {
 				current();
 			} catch {
@@ -335,26 +343,139 @@
 			}
 		}
 
-		function startBootPoll() {
-			stopBootPoll();
-			if (typeof window === "undefined" || typeof window.setInterval !== "function") return;
-			const host = window;
-			const timer = host.setInterval(() => {
-				if (document.visibilityState !== "visible") return;
-				void (async () => {
-					try {
-						const data = await request(`${API}/state`);
-						if (typeof data?.bootId === "string") announceBoot(data.bootId);
-					} catch {
-						/* 页面关闭/重启中忽略 */
+		/**
+		 * 常驻推送连接：/api/planbox/stream 在宿主任务/自动状态/配置变化时推 changed 帧，
+		 * 取代原来的 0.5 秒 / 5 秒轮询。断线按退避重连；不是轮询（没有定时发起的请求）。
+		 * 收到 ready / changed 都派发 `dsh-planbox-dyb:changed`，由组件各自刷新一次。
+		 * 可注入 fetch/定时器，便于行为测试。
+		 */
+		function startPlanboxStream(options = {}) {
+			stopPlanboxStream();
+			const host = options.host ?? (typeof window !== "undefined" ? window : globalThis);
+			const doc = options.document ?? (typeof document !== "undefined" ? document : undefined);
+			const Custom = options.CustomEvent ?? (typeof CustomEvent === "function" ? CustomEvent : undefined);
+			const fetchImpl =
+				options.fetch ??
+				(typeof host.fetch === "function"
+					? host.fetch.bind(host)
+					: typeof globalThis.fetch === "function"
+						? globalThis.fetch.bind(globalThis)
+						: undefined);
+			if (typeof fetchImpl !== "function") return () => {};
+			let stopped = false;
+			let abort = null;
+			let retryTimer = null;
+			let retryDelay = options.retryDelayMs ?? 500;
+			const maxDelay = options.maxRetryDelayMs ?? 15_000;
+			const scheduleTimer =
+				options.setTimeout ??
+				(typeof host.setTimeout === "function" ? (fn, ms) => host.setTimeout(fn, ms) : undefined);
+			const clearTimer =
+				options.clearTimeout ??
+				(typeof host.clearTimeout === "function" ? (id) => host.clearTimeout(id) : undefined);
+			const refresh = (reason) => {
+				try {
+					if (typeof Custom === "function") {
+						host.dispatchEvent(new Custom("dsh-planbox-dyb:changed", { detail: { reason } }));
 					}
-				})();
-			}, 5000);
-			const stop = () => {
-				host.clearInterval(timer);
-				if (host[BOOT_POLL_KEY] === stop) host[BOOT_POLL_KEY] = null;
+				} catch {
+					/* 没有 dispatchEvent 的环境忽略 */
+				}
 			};
-			host[BOOT_POLL_KEY] = stop;
+			const retry = () => {
+				if (stopped || retryTimer !== null || typeof scheduleTimer !== "function") return;
+				const wait = retryDelay;
+				retryDelay = Math.min(Math.round(retryDelay * 1.8), maxDelay);
+				retryTimer = scheduleTimer(() => {
+					retryTimer = null;
+					void connect();
+				}, wait);
+				retryTimer?.unref?.();
+			};
+			const connect = async () => {
+				if (stopped) return;
+				abort = typeof AbortController === "function" ? new AbortController() : null;
+				let openedAt = 0;
+				let sawReady = false;
+				try {
+					const response = await fetchImpl(`${API}/stream`, {
+						credentials: "same-origin",
+						cache: "no-store",
+						headers: { accept: "text/event-stream" },
+						signal: abort?.signal,
+					});
+					if (!response?.ok || !response.body) throw new Error(`stream ${response?.status ?? "?"}`);
+					openedAt = Date.now();
+					const reader = response.body.getReader();
+					const decoder = new TextDecoder();
+					let buffer = "";
+					for (;;) {
+						const { value, done } = await reader.read();
+						if (done || stopped) break;
+						const parsed = parseStreamChunk(buffer, decoder.decode(value, { stream: true }));
+						buffer = parsed.rest;
+						for (const frame of parsed.frames) {
+							if (frame.type === "ready") sawReady = true;
+							if (frame.type === "ready" || frame.type === "changed") refresh(frame.type);
+						}
+					}
+				} catch {
+					/* 断线/失败统一走下面的退避重连 */
+				} finally {
+					try {
+						abort?.abort?.();
+					} catch {
+						/* 忽略 */
+					}
+					abort = null;
+					// 只有稳定连过一会儿（收到 ready 且存活 ≥5 秒）才把退避归零；
+					// 连上就被踢/快速断开时继续递增，避免变成 500ms 一次的“轮询式重连”。
+					if (sawReady && openedAt > 0 && Date.now() - openedAt >= 5_000) {
+						retryDelay = options.retryDelayMs ?? 500;
+					}
+				}
+				retry();
+			};
+			const retryNow = () => {
+				if (stopped || retryTimer === null) return;
+				if (typeof clearTimer === "function") clearTimer(retryTimer);
+				retryTimer = null;
+				retryDelay = options.retryDelayMs ?? 500;
+				void connect();
+			};
+			const listeners = [];
+			const listen = (target, type) => {
+				if (typeof target?.addEventListener !== "function") return;
+				target.addEventListener(type, retryNow);
+				listeners.push([target, type]);
+			};
+			listen(host, "online");
+			listen(host, "focus");
+			listen(doc, "visibilitychange");
+			const stop = () => {
+				stopped = true;
+				if (retryTimer !== null) {
+					if (typeof clearTimer === "function") clearTimer(retryTimer);
+					retryTimer = null;
+				}
+				try {
+					abort?.abort?.();
+				} catch {
+					/* 忽略 */
+				}
+				abort = null;
+				for (const [target, type] of listeners) {
+					try {
+						target.removeEventListener(type, retryNow);
+					} catch {
+						/* 忽略 */
+					}
+				}
+				if (host[STREAM_KEY] === stop) host[STREAM_KEY] = null;
+			};
+			host[STREAM_KEY] = stop;
+			void connect();
+			return stop;
 		}
 
 		function apply(ctx) {
@@ -366,25 +487,25 @@
 				/* 旧实例清理失败不阻塞新实例 */
 			}
 
-			startBootPoll();
+			startPlanboxStream();
 			const disposeReporter = installErrorReporter();
-			let disposeBootPoll = null;
+			let disposeStream = null;
 			if (typeof ctx.effect === "function") {
-				disposeBootPoll = ctx.effect(() => () => stopBootPoll(), "planbox: boot poll");
+				disposeStream = ctx.effect(() => () => stopPlanboxStream(), "planbox: change stream");
 			}
 
 			globalThis[CLIENT_RUNTIME_KEY] = {
 				dispose: () => {
-					if (typeof disposeBootPoll === "function") {
-						const dispose = disposeBootPoll;
-						disposeBootPoll = null;
+					if (typeof disposeStream === "function") {
+						const dispose = disposeStream;
+						disposeStream = null;
 						try {
 							dispose();
 						} catch {
 							/* 宿主清理失败不阻塞新实例 */
 						}
 					}
-					stopBootPoll();
+					stopPlanboxStream();
 					if (typeof disposeReporter === "function") {
 						try {
 							disposeReporter();
@@ -465,7 +586,9 @@
 			apply,
 			__test: {
 				AutoResumeAction,
-				createBadgePoller,
+				parseStreamChunk,
+				startPlanboxStream,
+				stopPlanboxStream,
 				Row,
 				Panel,
 				groupSessions,

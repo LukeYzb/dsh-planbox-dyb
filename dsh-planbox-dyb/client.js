@@ -1758,26 +1758,6 @@ window.__ModuleLoader__.load({
 		function clearBridgeHandled() {
 			globalThis[BRIDGE_HANDLED_KEY] = 0;
 		}
-		/**
-		 * 徽标轮询调度：0.5 秒轻量读缓存 + 5 秒完整刷新，只在页面可见时触发。
-		 * 单独成函数便于做行为测试（组件里不直接写 setInterval）。
-		 * @param {{ fastBadge: () => unknown, load: (refresh: boolean) => unknown, visible: () => boolean, host?: { setInterval: Function, clearInterval: Function } }} options - 回调与定时器宿主。
-		 * @returns {{ stop: () => void }} 停止句柄。
-		 */
-		function createBadgePoller({ fastBadge, load, visible, host = window }) {
-			const fastId = host.setInterval(() => {
-				if (visible()) void fastBadge();
-			}, 500);
-			const fullId = host.setInterval(() => {
-				if (visible()) void load(false);
-			}, 5_000);
-			return {
-				stop() {
-					host.clearInterval(fastId);
-					host.clearInterval(fullId);
-				},
-			};
-		}
 		function AutoResumeAction(props) {
 			const t = React.useMemo(() => translator(props.t), [props.t]);
 			// slot 宿主每次渲染可能传入新的 t 函数引用，导致下面的 load 随渲染漂移，
@@ -1969,44 +1949,21 @@ window.__ModuleLoader__.load({
 					void load(false);
 				};
 				window.addEventListener("dsh-planbox-dyb:changed", onChanged);
-				// 打开面板、标签页切回、操作后事件驱动刷新；徽标另有下面的 0.5 秒/5 秒轮询。
-				// 浏览器标签页切回来时立即刷新，避免看到旧列表。
+				// 不再常驻轮询：刷新只由事件驱动——
+				// 宿主推送（/api/planbox/stream 的 changed 帧）、自身操作事件、标签页切回/重新聚焦。
 				const onVisible = () => {
 					if (document.visibilityState === "visible") void load(false);
 				};
 				document.addEventListener("visibilitychange", onVisible);
-				// 面板关着时徽标也要跟上新扫描结果；会话完成后宿主会立即预扫描。
-				// 徽标单独用 0.5 秒的轻量轮询：只比 id 集合，变了才走 load 更新状态，
-				// 避免每 0.5 秒重渲染一次；完整状态仍每 5 秒刷。
-				const badgeKey = (list) =>
-					(Array.isArray(list) ? list : []).map((item) => String(item?.id ?? "")).join("|");
-				// 一次只允许一个徽标请求在飞：缓存为空时宿主会等正在跑的扫描，
-				// 不设防会把请求堆到浏览器同源连接上限上，反过来卡住界面。
-				let badgeInFlight = false;
-				const fastBadge = async () => {
-					if (muted.current || badgeInFlight) return;
-					badgeInFlight = true;
-					try {
-						const data = await request(`${API}/pending`);
-						if (muted.current) return;
-						const next = Array.isArray(data.items) ? data.items : [];
-						if (badgeKey(next) !== badgeKey(itemsRef.current)) void load(false);
-					} catch {
-						/* 轮询失败下一次再试 */
-					} finally {
-						badgeInFlight = false;
-					}
+				const onFocus = () => {
+					if (document.visibilityState === "visible") void load(false);
 				};
-				const badgePoller = createBadgePoller({
-					fastBadge,
-					load,
-					visible: () => document.visibilityState === "visible",
-				});
+				window.addEventListener("focus", onFocus);
 				return () => {
 					muted.current = true;
-					badgePoller.stop();
 					window.removeEventListener("dsh-planbox-dyb:changed", onChanged);
 					document.removeEventListener("visibilitychange", onVisible);
+					window.removeEventListener("focus", onFocus);
 				};
 			}, [load, open]);
 
@@ -2667,7 +2624,6 @@ window.__ModuleLoader__.load({
 			React.useEffect(() => {
 				let alive = true;
 				let timer = null;
-				let pickup = null;
 				let at = 0;
 				const schedule = () => {
 					if (!alive || timer !== null || at <= 0) return;
@@ -2676,19 +2632,6 @@ window.__ModuleLoader__.load({
 						timer = null;
 						void load();
 					}, Math.max(500, at - Date.now() + 800));
-				};
-				// Desktop 桥必须由页面调起：宿主写 desktopBridge 后没有推送通道，
-				// 只能在页面可见时低频拾取一次（不参与重启判断，只负责把桥接住）。
-				const startPickup = () => {
-					if (pickup !== null) return;
-					pickup = window.setInterval(() => {
-						if (document.visibilityState === "visible") void load();
-					}, 5000);
-				};
-				const stopPickup = () => {
-					if (pickup === null) return;
-					window.clearInterval(pickup);
-					pickup = null;
 				};
 				const load = async () => {
 					pingBridge();
@@ -2712,24 +2655,19 @@ window.__ModuleLoader__.load({
 					schedule();
 				};
 				void load();
-				startPickup();
 				const onChanged = () => void load();
 				const onVisible = () => {
-					if (document.visibilityState === "visible") {
-						void load();
-						startPickup();
-					} else {
-						stopPickup();
-					}
+					if (document.visibilityState === "visible") void load();
 				};
 				window.addEventListener("dsh-planbox-dyb:changed", onChanged);
 				document.addEventListener("visibilitychange", onVisible);
+				window.addEventListener("focus", onVisible);
 				return () => {
 					alive = false;
 					if (timer !== null) window.clearTimeout(timer);
-					stopPickup();
 					window.removeEventListener("dsh-planbox-dyb:changed", onChanged);
 					document.removeEventListener("visibilitychange", onVisible);
+					window.removeEventListener("focus", onVisible);
 				};
 			}, []);
 
@@ -2769,9 +2707,9 @@ window.__ModuleLoader__.load({
 		}
 
 		const CLIENT_RUNTIME_KEY = Symbol.for("dsh-planbox-dyb:client-runtime");
-		const BOOT_POLL_KEY = Symbol.for("dsh-planbox-dyb:boot-poll");
+		const STREAM_KEY = Symbol.for("dsh-planbox-dyb:change-stream");
 
-		// 页面级 boot 轮询必须是 window 单例：重复 apply 只能保留一份，旧的一份先停掉。
+		// 页面级推送连接必须是 window 单例：重复 apply 只能保留一份，旧的一份先停掉。
 		/**
 		 * 界面脚本报错上报：把 window 的 error / unhandledrejection 写进宿主 plugin.log。
 		 * 排查「回合结束但界面没更新」时，能立刻分清是插件脚本出错还是宿主自己的问题。
@@ -2960,11 +2898,38 @@ window.__ModuleLoader__.load({
 			return cleanup;
 		}
 
-		function stopBootPoll() {
+		/**
+		 * 解析推送流：SSE 风格的 `data: {...}\n\n` 帧，`: ping` 心跳行被忽略。
+		 * 纯函数，坏帧/半帧不抛错；返回已解析帧与未完成的尾部。
+		 */
+		function parseStreamChunk(buffer, chunk) {
+			let text = String(buffer ?? "") + String(chunk ?? "");
+			const frames = [];
+			for (;;) {
+				const index = text.indexOf("\n\n");
+				if (index < 0) break;
+				const block = text.slice(0, index);
+				text = text.slice(index + 2);
+				let data = "";
+				for (const line of block.split("\n")) {
+					if (line.startsWith("data:")) data += line.slice(5).trim();
+				}
+				if (data === "") continue;
+				try {
+					const frame = JSON.parse(data);
+					if (frame !== null && typeof frame === "object" && typeof frame.type === "string") frames.push(frame);
+				} catch {
+					/* 坏帧忽略，后续帧照常处理 */
+				}
+			}
+			return { frames, rest: text };
+		}
+
+		function stopPlanboxStream() {
 			const host = typeof window !== "undefined" ? window : globalThis;
-			const current = host[BOOT_POLL_KEY];
+			const current = host[STREAM_KEY];
 			if (typeof current !== "function") return;
-			host[BOOT_POLL_KEY] = null;
+			host[STREAM_KEY] = null;
 			try {
 				current();
 			} catch {
@@ -2972,26 +2937,139 @@ window.__ModuleLoader__.load({
 			}
 		}
 
-		function startBootPoll() {
-			stopBootPoll();
-			if (typeof window === "undefined" || typeof window.setInterval !== "function") return;
-			const host = window;
-			const timer = host.setInterval(() => {
-				if (document.visibilityState !== "visible") return;
-				void (async () => {
-					try {
-						const data = await request(`${API}/state`);
-						if (typeof data?.bootId === "string") announceBoot(data.bootId);
-					} catch {
-						/* 页面关闭/重启中忽略 */
+		/**
+		 * 常驻推送连接：/api/planbox/stream 在宿主任务/自动状态/配置变化时推 changed 帧，
+		 * 取代原来的 0.5 秒 / 5 秒轮询。断线按退避重连；不是轮询（没有定时发起的请求）。
+		 * 收到 ready / changed 都派发 `dsh-planbox-dyb:changed`，由组件各自刷新一次。
+		 * 可注入 fetch/定时器，便于行为测试。
+		 */
+		function startPlanboxStream(options = {}) {
+			stopPlanboxStream();
+			const host = options.host ?? (typeof window !== "undefined" ? window : globalThis);
+			const doc = options.document ?? (typeof document !== "undefined" ? document : undefined);
+			const Custom = options.CustomEvent ?? (typeof CustomEvent === "function" ? CustomEvent : undefined);
+			const fetchImpl =
+				options.fetch ??
+				(typeof host.fetch === "function"
+					? host.fetch.bind(host)
+					: typeof globalThis.fetch === "function"
+						? globalThis.fetch.bind(globalThis)
+						: undefined);
+			if (typeof fetchImpl !== "function") return () => {};
+			let stopped = false;
+			let abort = null;
+			let retryTimer = null;
+			let retryDelay = options.retryDelayMs ?? 500;
+			const maxDelay = options.maxRetryDelayMs ?? 15_000;
+			const scheduleTimer =
+				options.setTimeout ??
+				(typeof host.setTimeout === "function" ? (fn, ms) => host.setTimeout(fn, ms) : undefined);
+			const clearTimer =
+				options.clearTimeout ??
+				(typeof host.clearTimeout === "function" ? (id) => host.clearTimeout(id) : undefined);
+			const refresh = (reason) => {
+				try {
+					if (typeof Custom === "function") {
+						host.dispatchEvent(new Custom("dsh-planbox-dyb:changed", { detail: { reason } }));
 					}
-				})();
-			}, 5000);
-			const stop = () => {
-				host.clearInterval(timer);
-				if (host[BOOT_POLL_KEY] === stop) host[BOOT_POLL_KEY] = null;
+				} catch {
+					/* 没有 dispatchEvent 的环境忽略 */
+				}
 			};
-			host[BOOT_POLL_KEY] = stop;
+			const retry = () => {
+				if (stopped || retryTimer !== null || typeof scheduleTimer !== "function") return;
+				const wait = retryDelay;
+				retryDelay = Math.min(Math.round(retryDelay * 1.8), maxDelay);
+				retryTimer = scheduleTimer(() => {
+					retryTimer = null;
+					void connect();
+				}, wait);
+				retryTimer?.unref?.();
+			};
+			const connect = async () => {
+				if (stopped) return;
+				abort = typeof AbortController === "function" ? new AbortController() : null;
+				let openedAt = 0;
+				let sawReady = false;
+				try {
+					const response = await fetchImpl(`${API}/stream`, {
+						credentials: "same-origin",
+						cache: "no-store",
+						headers: { accept: "text/event-stream" },
+						signal: abort?.signal,
+					});
+					if (!response?.ok || !response.body) throw new Error(`stream ${response?.status ?? "?"}`);
+					openedAt = Date.now();
+					const reader = response.body.getReader();
+					const decoder = new TextDecoder();
+					let buffer = "";
+					for (;;) {
+						const { value, done } = await reader.read();
+						if (done || stopped) break;
+						const parsed = parseStreamChunk(buffer, decoder.decode(value, { stream: true }));
+						buffer = parsed.rest;
+						for (const frame of parsed.frames) {
+							if (frame.type === "ready") sawReady = true;
+							if (frame.type === "ready" || frame.type === "changed") refresh(frame.type);
+						}
+					}
+				} catch {
+					/* 断线/失败统一走下面的退避重连 */
+				} finally {
+					try {
+						abort?.abort?.();
+					} catch {
+						/* 忽略 */
+					}
+					abort = null;
+					// 只有稳定连过一会儿（收到 ready 且存活 ≥5 秒）才把退避归零；
+					// 连上就被踢/快速断开时继续递增，避免变成 500ms 一次的“轮询式重连”。
+					if (sawReady && openedAt > 0 && Date.now() - openedAt >= 5_000) {
+						retryDelay = options.retryDelayMs ?? 500;
+					}
+				}
+				retry();
+			};
+			const retryNow = () => {
+				if (stopped || retryTimer === null) return;
+				if (typeof clearTimer === "function") clearTimer(retryTimer);
+				retryTimer = null;
+				retryDelay = options.retryDelayMs ?? 500;
+				void connect();
+			};
+			const listeners = [];
+			const listen = (target, type) => {
+				if (typeof target?.addEventListener !== "function") return;
+				target.addEventListener(type, retryNow);
+				listeners.push([target, type]);
+			};
+			listen(host, "online");
+			listen(host, "focus");
+			listen(doc, "visibilitychange");
+			const stop = () => {
+				stopped = true;
+				if (retryTimer !== null) {
+					if (typeof clearTimer === "function") clearTimer(retryTimer);
+					retryTimer = null;
+				}
+				try {
+					abort?.abort?.();
+				} catch {
+					/* 忽略 */
+				}
+				abort = null;
+				for (const [target, type] of listeners) {
+					try {
+						target.removeEventListener(type, retryNow);
+					} catch {
+						/* 忽略 */
+					}
+				}
+				if (host[STREAM_KEY] === stop) host[STREAM_KEY] = null;
+			};
+			host[STREAM_KEY] = stop;
+			void connect();
+			return stop;
 		}
 
 		function apply(ctx) {
@@ -3003,25 +3081,25 @@ window.__ModuleLoader__.load({
 				/* 旧实例清理失败不阻塞新实例 */
 			}
 
-			startBootPoll();
+			startPlanboxStream();
 			const disposeReporter = installErrorReporter();
-			let disposeBootPoll = null;
+			let disposeStream = null;
 			if (typeof ctx.effect === "function") {
-				disposeBootPoll = ctx.effect(() => () => stopBootPoll(), "planbox: boot poll");
+				disposeStream = ctx.effect(() => () => stopPlanboxStream(), "planbox: change stream");
 			}
 
 			globalThis[CLIENT_RUNTIME_KEY] = {
 				dispose: () => {
-					if (typeof disposeBootPoll === "function") {
-						const dispose = disposeBootPoll;
-						disposeBootPoll = null;
+					if (typeof disposeStream === "function") {
+						const dispose = disposeStream;
+						disposeStream = null;
 						try {
 							dispose();
 						} catch {
 							/* 宿主清理失败不阻塞新实例 */
 						}
 					}
-					stopBootPoll();
+					stopPlanboxStream();
 					if (typeof disposeReporter === "function") {
 						try {
 							disposeReporter();
@@ -3102,7 +3180,9 @@ window.__ModuleLoader__.load({
 			apply,
 			__test: {
 				AutoResumeAction,
-				createBadgePoller,
+				parseStreamChunk,
+				startPlanboxStream,
+				stopPlanboxStream,
 				Row,
 				Panel,
 				groupSessions,

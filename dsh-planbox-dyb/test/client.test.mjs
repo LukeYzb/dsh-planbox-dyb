@@ -365,61 +365,112 @@ test('the client reports script errors to the host', () => {
   assert.match(source, /addEventListener\("unhandledrejection"/);
 });
 
-test('the badge polls quickly without re-rendering when nothing changed', () => {
-  const source = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8');
-  assert.match(source, /const fastBadge = async \(\) =>/, '徽标要有独立轻量轮询');
-  assert.match(source, /const fastId = host\.setInterval\([\s\S]{0,80}?\}, 500\);/, '徽标轮询 500ms，回合结束后 1 秒内能看到');
-  assert.match(source, /badgeKey\(next\) !== badgeKey\(itemsRef\.current\)/, '没变化时不更新状态，避免频繁重渲染');
-  assert.match(source, /const fullId = host\.setInterval\([\s\S]{0,120}?\}, 5_000\);/, '完整状态仍 5 秒刷一次');
-  assert.match(source, /badgeInFlight/, '徽标请求一次只允许一个在飞，避免堆积');
-  assert.match(source, /createBadgePoller\(\{/, '轮询调度抽成 createBadgePoller，便于行为测试');
+test('the client refreshes on change events, not with resident badge polling', () => {
+  assert.doesNotMatch(source, /createBadgePoller|fastBadge|badgeKey|badgeInFlight/, '不再有徽标轮询');
+  assert.doesNotMatch(source, /\}, 500\);/, '不再有 0.5 秒定时器');
+  assert.doesNotMatch(source, /\}, 5_000\);/, '不再有 5 秒轮询定时器');
+  assert.match(source, /function startPlanboxStream\(/, '改用宿主推送流');
+  assert.match(source, /`\$\{API\}\/stream`/, '连接 /api/planbox/stream');
+  assert.match(source, /dsh-planbox-dyb:changed/, '推送到达后派发刷新事件');
+  assert.match(source, /retryDelay/, '断线按退避重连');
+  assert.match(source, /parseStreamChunk/, '流帧解析抽成纯函数');
 });
 
-test('the badge poller only fires while the page is visible and stops cleanly', () => {
+test('the stream parser ignores comments, keeps incomplete frames and skips bad JSON', () => {
   const { module } = loadClientModule();
-  const poller = module.__test.createBadgePoller;
-  assert.equal(typeof poller, 'function', '__test 暴露 createBadgePoller');
+  const parse = module.__test.parseStreamChunk;
+  assert.equal(typeof parse, 'function', '__test 暴露 parseStreamChunk');
+  const first = parse('', 'data: {"type":"ready"}\n\n: ping\n\ndata: {"ty');
+  assert.deepEqual(first.frames, [{ type: 'ready' }], 'ready 帧解析出来，心跳与半帧不算帧');
+  assert.equal(first.rest, 'data: {"ty', '未完成的尾部留给下一块');
+  const second = parse(first.rest, 'pe":"changed"}\n\ndata: not-json\n\ndata: {"type":"changed"}\n\n');
+  assert.deepEqual(second.frames, [{ type: 'changed' }, { type: 'changed' }], '坏 JSON 被跳过，其余帧照常');
+  assert.equal(second.rest, '');
+});
+
+test('the change stream pushes refreshes, reconnects with backoff and stops cleanly', async () => {
+  const { module } = loadClientModule();
+  const start = module.__test.startPlanboxStream;
+  assert.equal(typeof start, 'function', '__test 暴露 startPlanboxStream');
+  const encoder = new TextEncoder();
+  const chunks = ['data: {"type":"ready"}\n\n', ': ping\n\n', 'data: {"type":"changed"}\n\n'];
+  let fetchCalls = 0;
+  let index = 0;
+  const fakeFetch = async (url) => {
+    fetchCalls += 1;
+    assert.equal(url, '/api/planbox/stream');
+    index = 0;
+    return {
+      ok: true,
+      status: 200,
+      body: {
+        getReader() {
+          return {
+            async read() {
+              if (index < chunks.length) return { value: encoder.encode(chunks[index++]), done: false };
+              return { value: undefined, done: true };
+            },
+          };
+        },
+      },
+    };
+  };
+  const events = [];
+  const listeners = [];
+  const host = {
+    addEventListener(type, fn) {
+      listeners.push([type, fn]);
+    },
+    removeEventListener(type, fn) {
+      const at = listeners.findIndex((entry) => entry[0] === type && entry[1] === fn);
+      if (at >= 0) listeners.splice(at, 1);
+    },
+    dispatchEvent(event) {
+      events.push(event.type);
+    },
+  };
   const timers = [];
   const cleared = [];
-  const host = {
-    setInterval(fn, ms) {
+  class FakeCustomEvent {
+    constructor(type, init) {
+      this.type = type;
+      this.detail = init?.detail;
+    }
+  }
+  const stop = start({
+    host,
+    document: undefined,
+    CustomEvent: FakeCustomEvent,
+    fetch: fakeFetch,
+    setTimeout(fn, ms) {
       timers.push({ fn, ms });
       return timers.length;
     },
-    clearInterval(id) {
+    clearTimeout(id) {
       cleared.push(id);
     },
-  };
-  let fast = 0;
-  let full = 0;
-  let visible = true;
-  const handle = poller({
-    fastBadge: () => {
-      fast += 1;
-    },
-    load: () => {
-      full += 1;
-    },
-    visible: () => visible,
-    host,
   });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(fetchCalls, 1, '启动时连一次推送流');
   assert.deepEqual(
-    timers.map((timer) => timer.ms),
-    [500, 5_000],
-    '一次挂 0.5 秒徽标轮询 + 5 秒完整刷新',
+    events.filter((type) => type === 'dsh-planbox-dyb:changed').length,
+    2,
+    'ready 与 changed 各派发一次刷新（心跳不算）',
   );
+  assert.equal(timers.length, 1, '流断开后安排一次重连');
+  assert.equal(timers[0].ms, 500, '首次重连退避 500ms');
   timers[0].fn();
-  timers[1].fn();
-  assert.equal(fast, 1);
-  assert.equal(full, 1);
-  visible = false;
-  timers[0].fn();
-  timers[1].fn();
-  assert.equal(fast, 1, '页面不可见时徽标轮询不发请求');
-  assert.equal(full, 1, '页面不可见时完整刷新也不发请求');
-  visible = true;
-  handle.stop();
-  assert.deepEqual(cleared, [1, 2], 'stop 必须清掉两个定时器');
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(fetchCalls, 2, '重连会新建一个请求');
+  assert.equal(timers.length, 2, '再次断开安排下一次重连');
+  assert.ok(timers[1].ms > timers[0].ms, '退避递增');
+  stop();
+  assert.ok(cleared.length >= 1, 'stop 清掉待触发的重连定时器');
+  assert.deepEqual(
+    listeners.map(([type]) => type),
+    [],
+    'stop 移除 online/focus/visibilitychange 监听',
+  );
 });
 
 

@@ -36,6 +36,8 @@ import {
   releaseAckOnEnable,
   cancelCountdownForActivity,
   collectPending,
+  createChangeBroadcaster,
+  createPlanboxStreamResponse,
   createStore,
   createToolDefinitions,
   DEFAULT_CONFIG,
@@ -6138,4 +6140,117 @@ test('writeJsonAtomic 每次写入前保留上一版 .bak', () => {
   writeJsonAtomic(file, { version: 2 });
   assert.deepEqual(JSON.parse(fs.readFileSync(`${file}.bak`, 'utf8')), { version: 1 });
   assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { version: 2 });
+});
+
+test('store.onChange fires for the writes that change what the page shows', () => {
+  const store = tempStore();
+  claimInstanceLease(store);
+  let count = 0;
+  store.onChange = () => {
+    count += 1;
+  };
+  const before = count;
+  store.saveConfig({ idleMinutes: 3 });
+  assert.ok(count > before, '配置写入要通知页面');
+  const beforeQueue = count;
+  store.add({ id: 'q1', sessionId: 's1', title: 't', prompt: 'p', origin: 'manual', anchor: null });
+  assert.ok(count > beforeQueue, '登记队列写入要通知页面');
+  const beforeRemove = count;
+  store.remove(['q1']);
+  assert.ok(count > beforeRemove, '删除登记要通知页面');
+  const beforeAuto = count;
+  updateState(store, { ranAt: Date.now() });
+  assert.ok(count > beforeAuto, 'auto-run 写入要通知页面');
+  const beforeDismiss = count;
+  store.dismiss('s1', Date.now());
+  assert.ok(count > beforeDismiss, '忽略/记账写入要通知页面');
+  const beforeScan = count;
+  store.invalidateScan();
+  assert.ok(count > beforeScan, '扫描缓存失效要通知页面');
+});
+
+test('the change broadcaster coalesces writes and isolates throwing subscribers', async () => {
+  const broadcaster = createChangeBroadcaster({ delayMs: 10 });
+  const got = [];
+  const off = broadcaster.subscribe((topic) => got.push(topic));
+  const off2 = broadcaster.subscribe(() => {
+    throw new Error('subscriber failed');
+  });
+  broadcaster.notify();
+  broadcaster.notify();
+  broadcaster.notify();
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.deepEqual(got, ['changed'], '多次写入合并成一帧');
+  off();
+  broadcaster.notify();
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.equal(got.length, 1, '退订后不再收到');
+  off2();
+  broadcaster.dispose();
+});
+
+test('a stream response sends ready and changed frames, and unsubscribes on disconnect', async () => {
+  const broadcaster = createChangeBroadcaster({ delayMs: 5 });
+  const abort = new AbortController();
+  const request = new Request('http://localhost/api/planbox/stream', { signal: abort.signal });
+  const response = createPlanboxStreamResponse(broadcaster, request, { heartbeatMs: 50 });
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type') ?? '', /^text\/event-stream/);
+  assert.equal(broadcaster.size(), 1, '建立连接即登记订阅者');
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  const next = async (needle) => {
+    while (!text.includes(needle)) {
+      const { value, done } = await reader.read();
+      if (done) throw new Error(`stream ended before ${needle}`);
+      text += decoder.decode(value, { stream: true });
+    }
+  };
+  await next('"type":"ready"');
+  await next(': ping');
+  assert.match(text, /: ping/, '心跳行也会出现（忽略即可）');
+  broadcaster.notify();
+  await next('"type":"changed"');
+  abort.abort();
+  await waitFor(() => broadcaster.size() === 0, 1_000);
+  assert.equal(broadcaster.size(), 0, '客户端断开后取消订阅');
+  await reader.cancel().catch(() => {});
+});
+
+test('the stream route pushes after real state writes and restores the hook on cleanup', async () => {
+  const store = tempStore();
+  const routes = new Map();
+  const dispose = registerRoutes({}, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  const handler = routes.get('/api/planbox/stream');
+  assert.ok(handler, 'stream 路由已注册');
+  const abort = new AbortController();
+  const response = await handler.fetch(new Request('http://localhost/api/planbox/stream', { signal: abort.signal }));
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  const next = async (needle) => {
+    const deadline = Date.now() + 2_000;
+    while (!text.includes(needle)) {
+      if (Date.now() > deadline) throw new Error(`等待 ${needle} 超时`);
+      const { value, done } = await reader.read();
+      if (done) throw new Error(`stream ended before ${needle}`);
+      text += decoder.decode(value, { stream: true });
+    }
+  };
+  await next('"type":"ready"');
+  store.saveConfig({ idleMinutes: 7 });
+  await next('"type":"changed"');
+  assert.match(text, /"type":"changed"/, '真实写入 → 宿主推送 changed');
+  dispose();
+  assert.equal(store.onChange, undefined, 'cleanup 恢复之前的 onChange 钩子');
+  store.saveConfig({ idleMinutes: 8 });
+  await reader.cancel().catch(() => {});
 });

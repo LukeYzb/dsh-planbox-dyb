@@ -3034,6 +3034,147 @@ function json(status, payload) {
  */
 let bridgePingLoggedAt = 0;
 
+/**
+ * 页面变更广播：宿主把「任务/自动状态/配置变了」合并成一条 changed 事件推给已连接页面，
+ * 页面不再用 0.5s/5s 轮询。
+ * @param {{ delayMs?: number, timer?: Function, clearTimer?: Function }} [options]
+ */
+export function createChangeBroadcaster(options = {}) {
+  const connections = new Set();
+  const delay = Math.max(1, Number(options.delayMs ?? 60) || 60);
+  const timer = options.timer ?? setTimeout;
+  const clearTimer = options.clearTimer ?? clearTimeout;
+  let pending = false;
+  let handle = null;
+  const flush = () => {
+    handle = null;
+    if (!pending) return;
+    pending = false;
+    for (const entry of [...connections]) {
+      try {
+        entry.send('changed');
+      } catch {
+        /* 单个连接失败不影响其它连接 */
+      }
+    }
+  };
+  return {
+    /** 合并抖动：60ms 内的多次写入只推一帧。 */
+    notify() {
+      pending = true;
+      if (handle !== null) return;
+      handle = timer(flush, delay);
+      handle?.unref?.();
+    },
+    /**
+     * @param {(topic: string) => void} send
+     * @param {() => void} [close] - 广播器销毁时用来结束该连接
+     */
+    subscribe(send, close) {
+      const entry = { send, close };
+      connections.add(entry);
+      return () => {
+        connections.delete(entry);
+      };
+    },
+    size() {
+      return connections.size;
+    },
+    dispose() {
+      if (handle !== null) clearTimer(handle);
+      handle = null;
+      pending = false;
+      for (const entry of [...connections]) {
+        try {
+          entry.close?.();
+        } catch {
+          /* 单个连接结束失败不影响其它连接 */
+        }
+      }
+      connections.clear();
+    },
+  };
+}
+
+/**
+ * 把一条 GET 请求变成常驻流（SSE 之外的换行分隔帧，连接即一条推送通道，不是轮询）。
+ * 帧格式：`data: {"type":"ready"|"changed"}\n\n`；每 15 秒一行 `: ping` 心跳。
+ * @param {ReturnType<typeof createChangeBroadcaster>} broadcaster
+ * @param {Request} request
+ * @param {{ heartbeatMs?: number }} [options]
+ */
+export function createPlanboxStreamResponse(broadcaster, request, options = {}) {
+  const encoder = new TextEncoder();
+  const heartbeatMs = Math.max(100, Number(options.heartbeatMs ?? 15_000) || 15_000);
+  let finishStream = () => {};
+  const body = new ReadableStream({
+    start(controller) {
+      let closed = false;
+      let heartbeat = null;
+      let unsubscribe = null;
+      const write = (text) => {
+        if (closed) return;
+        try {
+          controller.enqueue(encoder.encode(text));
+        } catch {
+          finish();
+        }
+      };
+      function finish() {
+        if (closed) return;
+        closed = true;
+        try {
+          unsubscribe?.();
+        } catch {
+          /* 退订失败不阻塞清理 */
+        }
+        if (heartbeat !== null) {
+          clearInterval(heartbeat);
+          heartbeat = null;
+        }
+        try {
+          request?.signal?.removeEventListener?.('abort', finish);
+        } catch {
+          /* 事件解绑失败忽略 */
+        }
+        try {
+          controller.close();
+        } catch {
+          /* 已关闭 */
+        }
+      }
+      finishStream = finish;
+      if (request?.signal?.aborted) {
+        finish();
+        return;
+      }
+      try {
+        request?.signal?.addEventListener?.('abort', finish, { once: true });
+      } catch {
+        /* 没有 AbortSignal 时依赖 stream cancel */
+      }
+      unsubscribe = broadcaster.subscribe(
+        (topic) => write(`data: ${JSON.stringify({ type: topic })}\n\n`),
+        () => finish(),
+      );
+      heartbeat = setInterval(() => write(': ping\n\n'), heartbeatMs);
+      heartbeat?.unref?.();
+      write('data: {"type":"ready"}\n\n');
+    },
+    cancel() {
+      finishStream();
+    },
+  });
+  return new Response(body, {
+    status: 200,
+    headers: {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-store, no-transform',
+      'x-accel-buffering': 'no',
+    },
+  });
+}
+
 /** 写操作只接受回环来源：浏览器页面带 loopback Origin/Host，宿主内部调用两者为空。 */
 function loopbackGuard(request) {
   const headers = request?.headers;
@@ -3055,6 +3196,26 @@ function loopbackGuard(request) {
 
 export function registerRoutes(ctx, store, connection) {
   const disposers = [];
+  // 写入钩子：任务/自动状态/配置一变化就经 store.onChange 通知页面（见 createChangeBroadcaster）。
+  const changeBroadcaster = createChangeBroadcaster();
+  const previousOnChange = store.onChange;
+  store.onChange = () => {
+    try {
+      previousOnChange?.();
+    } catch {
+      /* 旧钩子失败不阻塞新钩子 */
+    }
+    changeBroadcaster.notify();
+  };
+
+  disposers.push(
+    connection.fetch.register({
+      path: '/api/planbox/stream',
+      methods: ['GET'],
+      requestBody: 'buffered',
+      fetch: async (request) => createPlanboxStreamResponse(changeBroadcaster, request),
+    }),
+  );
 
   disposers.push(
     connection.fetch.register({
@@ -3668,6 +3829,8 @@ export function registerRoutes(ctx, store, connection) {
         /* 释放失败不阻塞插件卸载 */
       }
     }
+    changeBroadcaster.dispose();
+    if (store.onChange !== undefined) store.onChange = previousOnChange;
   };
 }
 

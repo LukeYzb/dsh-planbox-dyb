@@ -11,26 +11,6 @@
 		function clearBridgeHandled() {
 			globalThis[BRIDGE_HANDLED_KEY] = 0;
 		}
-		/**
-		 * 徽标轮询调度：0.5 秒轻量读缓存 + 5 秒完整刷新，只在页面可见时触发。
-		 * 单独成函数便于做行为测试（组件里不直接写 setInterval）。
-		 * @param {{ fastBadge: () => unknown, load: (refresh: boolean) => unknown, visible: () => boolean, host?: { setInterval: Function, clearInterval: Function } }} options - 回调与定时器宿主。
-		 * @returns {{ stop: () => void }} 停止句柄。
-		 */
-		function createBadgePoller({ fastBadge, load, visible, host = window }) {
-			const fastId = host.setInterval(() => {
-				if (visible()) void fastBadge();
-			}, 500);
-			const fullId = host.setInterval(() => {
-				if (visible()) void load(false);
-			}, 5_000);
-			return {
-				stop() {
-					host.clearInterval(fastId);
-					host.clearInterval(fullId);
-				},
-			};
-		}
 		function AutoResumeAction(props) {
 			const t = React.useMemo(() => translator(props.t), [props.t]);
 			// slot 宿主每次渲染可能传入新的 t 函数引用，导致下面的 load 随渲染漂移，
@@ -222,44 +202,21 @@
 					void load(false);
 				};
 				window.addEventListener("dsh-planbox-dyb:changed", onChanged);
-				// 打开面板、标签页切回、操作后事件驱动刷新；徽标另有下面的 0.5 秒/5 秒轮询。
-				// 浏览器标签页切回来时立即刷新，避免看到旧列表。
+				// 不再常驻轮询：刷新只由事件驱动——
+				// 宿主推送（/api/planbox/stream 的 changed 帧）、自身操作事件、标签页切回/重新聚焦。
 				const onVisible = () => {
 					if (document.visibilityState === "visible") void load(false);
 				};
 				document.addEventListener("visibilitychange", onVisible);
-				// 面板关着时徽标也要跟上新扫描结果；会话完成后宿主会立即预扫描。
-				// 徽标单独用 0.5 秒的轻量轮询：只比 id 集合，变了才走 load 更新状态，
-				// 避免每 0.5 秒重渲染一次；完整状态仍每 5 秒刷。
-				const badgeKey = (list) =>
-					(Array.isArray(list) ? list : []).map((item) => String(item?.id ?? "")).join("|");
-				// 一次只允许一个徽标请求在飞：缓存为空时宿主会等正在跑的扫描，
-				// 不设防会把请求堆到浏览器同源连接上限上，反过来卡住界面。
-				let badgeInFlight = false;
-				const fastBadge = async () => {
-					if (muted.current || badgeInFlight) return;
-					badgeInFlight = true;
-					try {
-						const data = await request(`${API}/pending`);
-						if (muted.current) return;
-						const next = Array.isArray(data.items) ? data.items : [];
-						if (badgeKey(next) !== badgeKey(itemsRef.current)) void load(false);
-					} catch {
-						/* 轮询失败下一次再试 */
-					} finally {
-						badgeInFlight = false;
-					}
+				const onFocus = () => {
+					if (document.visibilityState === "visible") void load(false);
 				};
-				const badgePoller = createBadgePoller({
-					fastBadge,
-					load,
-					visible: () => document.visibilityState === "visible",
-				});
+				window.addEventListener("focus", onFocus);
 				return () => {
 					muted.current = true;
-					badgePoller.stop();
 					window.removeEventListener("dsh-planbox-dyb:changed", onChanged);
 					document.removeEventListener("visibilitychange", onVisible);
+					window.removeEventListener("focus", onFocus);
 				};
 			}, [load, open]);
 

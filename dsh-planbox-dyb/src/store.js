@@ -256,7 +256,21 @@ export function createStore(options = {}) {
     const current = readProcessed();
     const next = mutator(current) ?? current;
     writeJsonAtomic(processedFile, normalizeProcessed(next));
+    changed();
     return next;
+  };
+
+  /**
+   * 任何会影响页面（任务列表 / 自动继续状态 / 配置）的写入都通过这里通知。
+   * 宿主在 apply 里挂 store.onChange，把它转成「推给已连接页面的一条 changed 帧」，
+   * 页面不再需要常驻轮询（见 index.js 的 /api/planbox/stream）。
+   */
+  const changed = () => {
+    try {
+      store.onChange?.();
+    } catch {
+      /* 订阅者失败不影响写盘 */
+    }
   };
 
   const store = {
@@ -307,6 +321,7 @@ export function createStore(options = {}) {
       const next = normalizeConfig(merged);
       writeJsonAtomic(configFile, { version: CONFIG_VERSION, ...next });
       if (next.autoResume !== true) clearRestartState(store);
+      changed();
       return next;
     },
 
@@ -321,12 +336,16 @@ export function createStore(options = {}) {
       store.scanCache = null;
       // 不在这里清 scanRefresh：在飞扫描交给 scanCandidates 的「按代复用」判断处理——
       // 跨代不共享、也不缓存旧结果，避免失效后立刻起第二份扫描。
-      if (options?.keepSessions === true) return;
+      if (options?.keepSessions === true) {
+        changed();
+        return;
+      }
       try {
         fs.rmSync(store.scanFile, { force: true });
       } catch {
         /* 缓存删除失败不阻塞主流程 */
       }
+      changed();
     },
 
     /** 读取按会话持久化的扫描缓存；文件损坏时 readJson 会先备份再回退。 */
@@ -356,6 +375,7 @@ export function createStore(options = {}) {
         version: 1,
         sessions: Object.fromEntries(entries),
       });
+      changed();
     },
 
     /**
@@ -391,6 +411,7 @@ export function createStore(options = {}) {
         version: 1,
         sessions: Object.fromEntries(entries),
       });
+      changed();
     },
 
     /** 当前登记队列。 */
@@ -423,6 +444,7 @@ export function createStore(options = {}) {
       items.unshift(entry);
       // 队列上限 200：防止模型/异常写入无限放大本地文件。
       writeJsonAtomic(queueFile, { version: 1, items: items.slice(0, 200) });
+      changed();
       return entry;
     },
 
@@ -432,6 +454,7 @@ export function createStore(options = {}) {
       const before = asQueue(readJsonForWrite(queueFile, { version: 1, items: [] }));
       const after = before.filter((item) => !wanted.has(item.id));
       if (after.length !== before.length) writeJsonAtomic(queueFile, { version: 1, items: after });
+      if (after.length !== before.length) changed();
       return before.length - after.length;
     },
 
@@ -456,6 +479,7 @@ export function createStore(options = {}) {
       });
       while (items.length > 100) items.shift();
       writeJsonAtomic(undoFile, { version: 1, items });
+      changed();
       return items.length;
     },
 
@@ -465,6 +489,7 @@ export function createStore(options = {}) {
       const record = items.pop();
       if (record === undefined) return null;
       writeJsonAtomic(undoFile, { version: 1, items });
+      changed();
       return record;
     },
 
@@ -481,6 +506,7 @@ export function createStore(options = {}) {
       const restored = wanted.filter((entry) => !ids.has(entry.id));
       if (restored.length === 0) return 0;
       writeJsonAtomic(queueFile, { version: 1, items: [...restored, ...current] });
+      changed();
       return restored.length;
     },
 
@@ -807,6 +833,11 @@ export function writeAutoRun(store, value) {
     writeJsonAtomic(autoRunPath(store), value);
   } catch {
     /* 锁文件写失败不阻塞 */
+  }
+  try {
+    store.onChange?.();
+  } catch {
+    /* 页面推送失败不影响状态写入 */
   }
 }
 
