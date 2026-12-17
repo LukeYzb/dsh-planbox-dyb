@@ -9,8 +9,10 @@
 
 - 异常中断判定补齐 DSH 的「优雅销毁」形态：`turn/end {kind:'aborted', reason:{kind:'disposed'}}` 现在也算异常「中断」（`tailTurnState` 新增 `cause` 字段，`isAbnormalTurn` 识别 `aborted + disposed`）。与 DSH 官方 `dsh-session-auto-resume` 的 interrupted 判定口径一致；`aborted + user`（用户主动停止）、`aborted + hook/legacy` 仍不算。宿主重启 / 页面报错被迫重启 / 配置或插件重放（apply）打断的进行中回合，会在下一次扫描时按「中断」出现在面板与 `/pending`（用户已发「继续」的仍按既有规则不再重复列出）。
 - **自动继续收窄为只对「发现」项（`source === 'scan'`）生效**：`autoEligible` 只放行扫描发现的任务；**手动登记、模型登记与「中断」项都不再触发自动重启 / 自动续跑**，留在面板由用户人工处理。`resumeCarriedSessions` 也会忽略旧版 `auto-run.json` 里残留的非 scan 条目，避免升级后把历史的中断/手动项当自动任务续跑。
+- 修复粘性发现（`scan-sticky`）遮挡新触发：之前旧发现项即使已经续跑消费/挂起/被忽略，仍留在 `scan-sticky` 并压住后续助手尾句触发（2026-12-17 实测：本会话 08:36 的旧「重启验证」发现被消费后仍占用粘性位，10:13 助手尾句「**重启：需要验证**」被判成 0 项）。现在只有仍有效（未被忽略、未消费/挂起）的旧项才能压住新的助手触发；失效的粘性项会被清掉，已失效的检测结果也不会写回粘性。按会话结束时 `running=false` 的延迟强制重读仍会先检测到该助手触发，再进入自动链路。
+- 说明（既有规则不变）：`assistantSince` = 本次进程启动时间，重启后不会回扫重启前的助手消息（避免每次重启重复触发自动重启）；助手尾句触发必须在重启前被扫描到——修复粘性遮挡后，本轮实机在重启前就会生成「发现」并按自动继续倒计时处理。同进程内 `summary.updatedAt` 可能不随助手消息推进（仍停在用户消息时间），回合结束依赖 `forceSessions` 的延迟扫描兜底，这也是必须清掉失效粘性的原因之一。
 - 面板「自动继续」的提示与确认文案同步为「发现任务才触发（手动/中断项不触发）」。
-- 测试：宿主 `255 = 253 通过 + 2 项 Windows 跳过`、客户端 50、生命周期 39、生命周期客户端 2，总 **346**（新增 aborted+disposed 扫描与 `tailTurnState/isAbnormalTurn` 单测、carried 非 scan 过滤、`autoEligible` 与 abnormal-only 不触发倒计时/启动续跑的行为用例；原有把夹具当 scan 项的用例补上 `source: 'scan'`）。
+- 测试：宿主 `256 = 254 通过 + 2 项 Windows 跳过`、客户端 50、生命周期 39、生命周期客户端 2，总 **347**（新增 aborted+disposed 扫描与 `tailTurnState/isAbnormalTurn` 单测、carried 非 scan 过滤、`autoEligible` 与 abnormal-only 不触发倒计时/启动续跑的行为用例、已消费粘性项不压住后续助手触发的回归；原有把夹具当 scan 项的用例补上 `source: 'scan'`）。
 
 ## [0.9.3] — 2026-12-16
 

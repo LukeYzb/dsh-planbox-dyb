@@ -1449,6 +1449,42 @@ test('an assistant restating a trigger does not overwrite the user-registered st
   assert.match(second.items[0].snippet ?? '', /等重启后继续/, 'snippet 应仍是用户文本');
 });
 
+test('a settled user sticky item does not suppress a later assistant trigger', async () => {
+  const sessions = [
+    { sessionId: 'st6', updatedAt: 10_000, blank: false, running: false, projections: { values: { title: '粘性任务' } } },
+  ];
+  const events = { st6: [seqUserEvent('这个要等重启后继续。', 5, 1_000)] };
+  const { ctx } = fakeHost({ sessions, events });
+  const store = tempStore();
+  const first = await scanCandidates(ctx, store, { refresh: true, now: 10_000, assistantSince: 0 });
+  assert.equal(first.items.length, 1);
+  assert.equal(first.items[0].triggerSource, 'user');
+
+  // 旧用户触发已经续跑消费；sticky 仍残留旧项。
+  store.markScanPending('st6', 5);
+  store.settleScanPending('st6', true);
+  events.st6 = [
+    seqUserEvent('这个要等重启后继续。', 5, 1_000),
+    seqUserEvent('继续干活', 6, 3_000),
+  ];
+  sessions[0].updatedAt = 15_000;
+  const consumed = await scanCandidates(ctx, store, { refresh: true, now: 15_000, assistantSince: 0 });
+  assert.equal(consumed.items.length, 0);
+  assert.equal(store.scanSticky().st6, undefined, '已消费的旧粘性项应被清掉');
+
+  // 随后助手写下新的触发句（模拟「重启：需要验证」）。
+  events.st6 = [
+    seqUserEvent('这个要等重启后继续。', 5, 1_000),
+    seqUserEvent('继续干活', 6, 3_000),
+    assistantEvent('已完成。\n\n**重启：需要验证**', 5_000),
+  ];
+  sessions[0].updatedAt = 20_000;
+  const next = await scanCandidates(ctx, store, { refresh: true, now: 20_000, assistantSince: 0 });
+  assert.equal(next.items.length, 1, '已消费的旧用户项不应压住新的助手触发');
+  assert.equal(next.items[0].triggerSource, 'assistant');
+  assert.equal(next.items[0].userSeq, 6);
+});
+
 test('a consumed sticky requirement stays hidden and a later trigger surfaces again', async () => {
   const sessions = [
     { sessionId: 'st3', updatedAt: 10_000, blank: false, running: false, projections: { values: { title: '粘性任务' } } },

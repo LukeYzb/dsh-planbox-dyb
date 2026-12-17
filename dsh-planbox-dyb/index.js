@@ -680,6 +680,32 @@ function startScanTracked(ctx, store, options) {
   return tracked;
 }
 
+/**
+ * 扫描项是否已失效：被忽略，或同一句用户消息已经续跑/挂起等待结算。
+ * 失效的项还要从粘性发现里清掉——否则一次旧用户触发会继续压住之后的助手尾句触发。
+ * @param {object} item - 扫描发现的候选项（scan / abnormal）。
+ * @param {{ dismissedNow: object, consumedNow: object, settledNow: object, pendingNow: object }} state - 结算状态。
+ * @returns {boolean} 是否应被过滤。
+ */
+function isStaleScanItem(item, state) {
+  if (!item || typeof item !== 'object') return true;
+  const ignoredAt = Number(state?.dismissedNow?.[item.sessionId] ?? 0);
+  if (ignoredAt > 0 && Number(item.updatedAt ?? 0) <= ignoredAt) return true;
+  if ((item.source === 'scan' || item.source === 'abnormal') && Number(item.userSeq ?? 0) > 0) {
+    const settled = Math.max(
+      Number(state?.consumedNow?.[item.sessionId] ?? 0),
+      Number(state?.pendingNow?.[item.sessionId] ?? 0),
+    );
+    if (Number(item.userSeq) > settled) return false;
+    if (item.triggerSource === 'assistant') {
+      const settledAt = Number(state?.settledNow?.[item.sessionId]?.at ?? 0) || 0;
+      return !(settledAt > 0 && Number(item.updatedAt ?? 0) > settledAt);
+    }
+    return true;
+  }
+  return false;
+}
+
 /** 真正的扫描实现（由 scanCandidates 单飞调度）。 */
 async function scanSessions(ctx, store, options = {}) {
   const now = typeof options.now === 'number' ? options.now : Date.now();
@@ -694,11 +720,31 @@ async function scanSessions(ctx, store, options = {}) {
       ? options.forceSessions
       : new Set(Array.isArray(options.forceSessions) ? options.forceSessions : []);
   const stickyUpdates = new Map();
+  const stickyClears = new Set();
   const nextSessions = { ...persisted };
   const liveSessionIds = new Set();
   const items = [];
   let scanError;
   let listedOk = false;
+  // 结算/忽略状态提前读：判断粘性发现是否还“活着”，以及最终过滤已失效的扫描项。
+  const dismissedNow = store.dismissed();
+  const consumedNow = typeof store.scanConsumed === 'function' ? store.scanConsumed() : {};
+  const settledNow = typeof store.scanSettled === 'function' ? store.scanSettled() : {};
+  // 挂起超时：默认 120 分钟，可用 DSH_PLANBOX_PENDING_TTL_MINUTES 覆盖；
+  // 超时后放回扫描，避免 turn/end 丢失时任务永久隐藏。
+  const ttlRaw = Number(process.env.DSH_PLANBOX_PENDING_TTL_MINUTES ?? 120);
+  const SCAN_PENDING_TTL_MS = (Number.isFinite(ttlRaw) && ttlRaw > 0 ? ttlRaw : 120) * 60_000;
+  const pendingNow = {};
+  for (const [sessionId, entry] of Object.entries(
+    typeof store.scanPending === 'function' ? store.scanPending() : {},
+  )) {
+    const seq = Number(entry?.seq ?? entry ?? 0) || 0;
+    const at = Number(entry?.at ?? 0) || 0;
+    if (seq <= 0) continue;
+    if (at > 0 && now - at > SCAN_PENDING_TTL_MS) continue;
+    pendingNow[sessionId] = seq;
+  }
+  const liveState = { dismissedNow, consumedNow, settledNow, pendingNow };
 
   try {
     const listed = await ctx.sessionController.list({}, controller);
@@ -711,7 +757,6 @@ async function scanSessions(ctx, store, options = {}) {
       }
     }
 
-    const dismissed = store.dismissed();
     const ordered = [...summaries.values()]
       .filter((summary) => summary.origin !== 'subagent')
       .sort((left, right) => Number(right.updatedAt ?? 0) - Number(left.updatedAt ?? 0))
@@ -742,7 +787,11 @@ async function scanSessions(ctx, store, options = {}) {
           cached.updatedAt === updatedAt &&
           now - cached.at <= SCAN_PERSIST_TTL_MS
         ) {
-          settled[index] = cached.item ?? sticky[summary.sessionId]?.item ?? null;
+          const stickyItem = sticky[summary.sessionId]?.item;
+          if (stickyItem && isStaleScanItem(stickyItem, liveState)) {
+            stickyClears.add(summary.sessionId);
+          }
+          settled[index] = cached.item ?? stickyItem ?? null;
           continue;
         }
         try {
@@ -759,7 +808,7 @@ async function scanSessions(ctx, store, options = {}) {
             tailTurnState(records),
             {
               hint: options.hint ?? store.scanHint?.[summary.sessionId] ?? null,
-              dismissed,
+              dismissed: dismissedNow,
               now,
               anchor: anchorOf(records),
               abnormalWindowMs: options.abnormalWindowMs ?? abnormalWindowMs(),
@@ -770,21 +819,27 @@ async function scanSessions(ctx, store, options = {}) {
           );
           // 粘性发现：新的重启要求覆盖旧的；没有新要求时，对话继续不应让已发现的重启任务消失。
           // 排除词只阻止“新触发”，不撤销已经存在的粘性要求。
-          // 助手复述触发词不算新要求：不覆盖用户已登记的发现项，避免 snippet 被助手文本顶掉。
-          let keep = item;
-          if (item !== null && item.source === 'scan') {
-            const existing = sticky[summary.sessionId]?.item;
-            const isUserTrigger = item.triggerSource === 'user';
-            const existingIsUser = existing?.triggerSource === 'user';
+          // 助手复述触发词不算新要求：不覆盖用户已登记且仍然有效的发现项，避免 snippet 被助手文本顶掉。
+          // 但旧的用户触发项已经忽略/续跑/挂起时，它不再是“有效要求”，新的助手触发应正常接替。
+          // 已失效的新检测（同一句消息已续跑/被忽略）不算新要求，也不能刷新粘性记录。
+          const fresh = item !== null && !isStaleScanItem(item, liveState) ? item : null;
+          let keep = fresh;
+          const existing = sticky[summary.sessionId]?.item;
+          const existingLive =
+            existing !== undefined && existing.source === 'scan' && !isStaleScanItem(existing, liveState);
+          if (existing !== undefined && !existingLive) stickyClears.add(summary.sessionId);
+          if (fresh !== null && fresh.source === 'scan') {
+            const isUserTrigger = fresh.triggerSource === 'user';
+            const existingIsUser = existingLive && existing?.triggerSource === 'user';
             if (isUserTrigger || !existingIsUser) {
-              stickyUpdates.set(summary.sessionId, item);
+              stickyUpdates.set(summary.sessionId, fresh);
             } else {
               // 助手触发，且已有用户触发项：保留用户项，不覆盖。
               keep = existing;
             }
-          } else if (item === null) {
+          } else if (fresh === null) {
             const stickyItem = sticky[summary.sessionId]?.item;
-            if (stickyItem && stickyItem.source === 'scan') keep = stickyItem;
+            if (stickyItem && stickyItem.source === 'scan' && existingLive) keep = stickyItem;
           }
           // 中断项仍沿用 2 分钟 prior 保底：异常窗口内的瞬时抖动不把中断项抹掉。
           if (keep === null) {
@@ -816,43 +871,8 @@ async function scanSessions(ctx, store, options = {}) {
     scanError = String(error?.message ?? error);
   }
 
-  const dismissedNow = store.dismissed();
-  const consumedNow = typeof store.scanConsumed === 'function' ? store.scanConsumed() : {};
-  const settledNow = typeof store.scanSettled === 'function' ? store.scanSettled() : {};
-  // 挂起超时：默认 120 分钟，可用 DSH_PLANBOX_PENDING_TTL_MINUTES 覆盖；
-  // 超时后放回扫描，避免 turn/end 丢失时任务永久隐藏。
-  const ttlRaw = Number(process.env.DSH_PLANBOX_PENDING_TTL_MINUTES ?? 120);
-  const SCAN_PENDING_TTL_MS = (Number.isFinite(ttlRaw) && ttlRaw > 0 ? ttlRaw : 120) * 60_000;
-  const pendingRaw = typeof store.scanPending === 'function' ? store.scanPending() : {};
-  const pendingNow = {};
-  for (const [sessionId, entry] of Object.entries(pendingRaw)) {
-    const seq = Number(entry?.seq ?? entry ?? 0) || 0;
-    const at = Number(entry?.at ?? 0) || 0;
-    if (seq <= 0) continue;
-    if (at > 0 && now - at > SCAN_PENDING_TTL_MS) continue;
-    pendingNow[sessionId] = seq;
-  }
-  const liveItems = items.filter((item) => {
-    const ignoredAt = Number(dismissedNow[item.sessionId] ?? 0);
-    if (ignoredAt > 0 && Number(item.updatedAt ?? 0) <= ignoredAt) return false;
-    // 已续跑或已投递等待完成的同一句用户消息不再重复产出 scan 项。
-    if ((item?.source === 'scan' || item?.source === 'abnormal') && Number(item.userSeq ?? 0) > 0) {
-      const settled = Math.max(
-        Number(consumedNow[item.sessionId] ?? 0),
-        Number(pendingNow[item.sessionId] ?? 0),
-      );
-      if (Number(item.userSeq) > settled) return true;
-      // 助手触发的 userSeq 停在最后一条真人消息上：续跑消费了这个 seq 之后，助手再写触发句
-      // （会话约定「重启：需要验证」）会与 consumed/pending 相等而被吞掉（2026-12-15 实测）。
-      // 用记账时间区分：记账（consumed/pending）之后才出现的助手触发算新要求。
-      if (item.triggerSource === 'assistant') {
-        const settledAt = Number(settledNow[item.sessionId]?.at ?? 0) || 0;
-        return settledAt > 0 && Number(item.updatedAt ?? 0) > settledAt;
-      }
-      return false;
-    }
-    return true;
-  });
+  // 已忽略、或同一句用户消息已续跑/挂起等待完成的扫描项不再产出。
+  const liveItems = items.filter((item) => !isStaleScanItem(item, liveState));
   const value = {
     items: liveItems,
     scannedAt: now,
@@ -876,6 +896,9 @@ async function scanSessions(ctx, store, options = {}) {
           : nextSessions;
         store.saveScanSessions(pruned);
         const mergedSticky = { ...sticky };
+        for (const sessionId of stickyClears) {
+          delete mergedSticky[sessionId];
+        }
         for (const [sessionId, item] of stickyUpdates) {
           mergedSticky[sessionId] = { item, at: now };
         }
