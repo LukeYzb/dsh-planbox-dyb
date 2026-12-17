@@ -381,7 +381,7 @@ test('manual task row swaps to an editable note and keeps the auto intro in deta
   const scanMain = scan.children[0];
   const scanNote = scanMain.children.find((child) => child && child.props && child.props.className === 'dpb-note-input');
   assert.ok(scanNote, '发现项也有可编辑备注框');
-  assert.equal(scanNote.props.defaultValue, '', '发现项备注默认空');
+  assert.equal(scanNote.props.defaultValue, '触发说明', '发现项备注默认取自动生成的介绍');
   const scanDetail = scanMain.children.find((child) => child && child.props && child.props.className === 'dpb-detail');
   assert.match(scanDetail.children[0].children.join(''), /触发说明/, '发现项下方详情保留自动生成的介绍');
 
@@ -701,24 +701,14 @@ test('tail add shows a done state and countdown is message-only', () => {
   assert.match(source, /state === "done"[\s\S]{0,40}?t\("added"\)/, 'done 态要显示「已加入」');
   assert.doesNotMatch(source, /className: "dpb-topbanner"/, '倒计时不再渲染全屏横幅');
   assert.doesNotMatch(source, /autoRestartBannerLabel/, '倒计时文案只由宿主消息投递');
-  assert.match(source, /倒计时由宿主作为会话消息投递/, '保留消息投递说明');
+  assert.match(source, /判断问答卡/, '倒计时改由宿主的会话提示或判断问答卡展示');
 });
 
-test('silent chatNotice mode renders a client-only countdown popup with cancel/now actions', () => {
+test('the client no longer renders its own countdown popup', () => {
   const source = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8');
-  assert.match(
-    source,
-    /auto\?\.chatNotice === false && Number\(auto\?\.restartAt \?\? 0\) > 0/,
-    '仅静默模式且有倒计时时显示弹窗',
-  );
-  assert.match(source, /className: "dpb-modal dpb-countdown-modal"/, '倒计时用与判断弹窗一致的模态框');
-  assert.match(source, /className: "dpb-modal-backdrop"/, '模态遮罩');
-  assert.match(source, /className: "dpb-modal-actions"/, '复用判断弹窗按钮区');
-  assert.match(source, /action: "cancel"/, '弹窗取消按钮走 /restart cancel');
-  assert.match(source, /action: "now"/, '弹窗立即重启按钮走 /restart now');
-  assert.match(source, /setInterval\(\(\) => setNow\(Date\.now\(\)\), 1_000\)/, '本地 1 秒时钟仅用于显示');
-  assert.match(source, /data\.chatNotice !== false/, '从 /state 读取 chatNotice 开关');
-  assert.match(source, /\.dpb-countdown-modal\{/, '弹窗样式已注入');
+  assert.doesNotMatch(source, /dpb-countdown-modal|countdownTitle|countdownBanner/, '客户端不再渲染倒计时弹框或文案');
+  assert.doesNotMatch(source, /setInterval\(\(\) => setNow\(Date\.now\(\)\), 1_000\)/, '不再有本地倒计时时钟');
+  assert.match(source, /dpb-bridge-sentinel/, 'overlay 仍用于接桌面桥');
 });
 
 test('stale tabs are only closed on the web client, never in Desktop', () => {

@@ -91,14 +91,6 @@ window.__ModuleLoader__.load({
 			detailEmpty: "无更多详情",
 			noteLabel: "任务备注（点击可编辑，失焦保存）",
 			notePlaceholder: "点击填写备注…",
-			countdownBanner: "将在 {seconds} 秒后自动重启 DSH（{count} 条待续任务）",
-			countdownTitle: "DSH 即将自动重启",
-			countdownHint: "自动倒数，到点执行；回复任意消息也可撤销",
-			countdownCancel: "取消自动重启",
-			countdownCanceling: "取消中…",
-			countdownNow: "立即重启",
-			countdownRestarting: "重启中…",
-			countdownActionFailed: "操作失败：{message}",
 			resumeAll: "中断恢复",
 			undo: "撤回忽略",
 			undoing: "撤回中",
@@ -210,14 +202,6 @@ window.__ModuleLoader__.load({
 			detailEmpty: "No more details",
 			noteLabel: "Task note (click to edit, saves on blur)",
 			notePlaceholder: "Click to add a note…",
-			countdownBanner: "DSH will restart automatically in {seconds}s ({count} pending)",
-			countdownTitle: "DSH will restart automatically",
-			countdownHint: "Counts down and runs automatically; reply any message to cancel",
-			countdownCancel: "Cancel auto-restart",
-			countdownCanceling: "Canceling…",
-			countdownNow: "Restart now",
-			countdownRestarting: "Restarting…",
-			countdownActionFailed: "Action failed: {message}",
 			resumeAll: "Restore interrupted",
 			undo: "Undo ignore",
 			undoing: "Undoing",
@@ -498,9 +482,6 @@ window.__ModuleLoader__.load({
 			".dpb-snippet{font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-secondary,#b6bac0);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}",
 			".dpb-note-input{width:100%;box-sizing:border-box;resize:none;overflow-y:auto;field-sizing:content;min-height:27px;max-height:61px;font:inherit;font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-primary,#e8eaed);background:rgba(128,128,128,.12);border:1px solid rgba(128,128,128,.25);border-radius:6px;padding:4px 6px;margin-top:4px;outline:none}",
 			".dpb-note-input:focus{border-color:var(--dsw-alias-state-business-primary,#4c8dff);background:rgba(128,128,128,.18)}",
-			".dpb-countdown-modal{width:min(400px,calc(100vw - 40px))}",
-			".dpb-countdown-hint{font-size:10.5px;line-height:16px;color:var(--dsw-alias-label-tertiary,#8b8f95);margin:-6px 0 12px}",
-			".dpb-countdown-error{font-size:10.5px;line-height:16px;color:var(--dpb-error);margin:-4px 0 10px}",
 			".dpb-meta{display:flex;align-items:center;gap:5px;font-size:10.5px;line-height:15px;color:var(--dsw-alias-label-tertiary,#8b8f95);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
 			".dpb-detail{margin-top:7px;padding:8px 9px;border-radius:8px;background:rgba(128,128,128,.1);font-size:11.5px;line-height:18px;color:var(--dsw-alias-label-secondary,#b6bac0);white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto;cursor:text}",
 			".dpb-detail-anchor{margin-top:6px;color:var(--dsw-alias-label-tertiary,#8b8f95);font-size:10.5px}",
@@ -1040,9 +1021,9 @@ window.__ModuleLoader__.load({
 			} = props;
 			const queue = item.source === "queue";
 			const tag = tagFor(item);
-			// 所有任务：上方是可编辑备注（手动任务默认取续跑说明；发现/中断默认空），
-			// 下方详情保留自动生成的对话摘要（snippet）与锚点时间。
-			const noteText = queue ? String(item.note || item.prompt || "") : String(item.note || "");
+			// 所有任务：上方是可编辑备注（手动默认取续跑说明 prompt，发现/中断默认取自动摘要 snippet），
+			// 下方详情始终保留自动生成的对话摘要（snippet）与锚点时间。
+			const noteText = queue ? String(item.note || item.prompt || "") : String(item.note || item.snippet || "");
 			const full = item.snippet;
 			const anchor = anchorText(t, item);
 			const detailTime = item.anchor?.at ? new Date(item.anchor.at).toLocaleString() : "";

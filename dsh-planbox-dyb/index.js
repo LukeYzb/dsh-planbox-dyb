@@ -130,6 +130,7 @@ import {
   AUTO_RESTART_BUDGET_MS,
   AUTO_RESTART_NOTICE_MS,
   BRIDGE_STALE_MS,
+  abortRestartPrompt,
   clearRestartWindow,
   disposeAutoRestartState,
   pushAutoRestart,
@@ -2608,7 +2609,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
           0,
         ),
       });
-      announceCountdown(ctx, store, fingerprint, safe, { noticeMs, deadline });
+      armCountdownPrompt(ctx, store, fingerprint, safe, { noticeMs, deadline, options });
       scheduleRestartDeadline(ctx, store, { ...options, items: safe, fingerprint }, deadline);
       return { action: 'countdown', restartAt: deadline, seconds: Math.ceil(noticeMs / 1000) };
     }
@@ -2761,8 +2762,8 @@ function announceCountdown(ctx, store, fingerprint, items, options = {}) {
   const deadline = Number(options.deadline ?? 0) || 0;
   const key = `${fingerprint}@${deadline}`;
   if (announcedCountdowns.has(key)) return;
-  if (store.config()?.chatNotice === false) {
-    // 静默模式：不往会话发提示（避免多起一个模型回合）；倒计时照常由宿主计时，页面弹窗展示。
+  if (store.config()?.chatNotice === false && options.force !== true) {
+    // 静默模式：不往会话发提示（避免多起一个模型回合）；倒计时照常由宿主计时，判断问答卡展示。
     rememberBounded(announcedCountdowns, key, 20);
     return;
   }
@@ -2809,6 +2810,124 @@ function announceCountdown(ctx, store, fingerprint, items, options = {}) {
     };
     sendAttempt(0);
   }
+}
+
+/**
+ * 倒计时开始时弹一张 DSH 判断问答卡（userQuestions.ask，不阻塞倒计时、不产生模型回合）：
+ * 确认 → 立刻执行；取消 → 撤销这一批；不回答 → 到点照常执行。
+ * 静默模式（chatNotice=false）只弹问答卡；问答服务不可用时回退为会话提示，保证用户能看到。
+ * 默认模式（chatNotice=true）仍只发会话提示，保持旧行为。
+ */
+function armCountdownPrompt(ctx, store, fingerprint, items, options = {}) {
+  if (fingerprint === '') return;
+  if (store.config()?.chatNotice !== false) {
+    announceCountdown(ctx, store, fingerprint, items, options);
+    return;
+  }
+  const deadline = Number(options.deadline ?? 0) || 0;
+  const key = `${fingerprint}@${deadline}`;
+  if (announcedCountdowns.has(key)) return;
+  const list = Array.isArray(items) ? items : [];
+  const agents = typeof ctx?.get === 'function' ? ctx.get('agents') : undefined;
+  const questions = typeof ctx?.get === 'function' ? ctx.get('userQuestions') : undefined;
+  let agent;
+  if (typeof agents?.get === 'function') {
+    for (const item of list) {
+      const candidate = agents.get(item?.sessionId);
+      if (candidate !== undefined && candidate !== null) {
+        agent = candidate;
+        break;
+      }
+    }
+  }
+  if (typeof questions?.ask !== 'function' || agent === undefined) {
+    plog(store, '静默模式：宿主没有可用的判断问答服务，回退为会话提示');
+    announceCountdown(ctx, store, fingerprint, items, { ...options, force: true });
+    return;
+  }
+  rememberBounded(announcedCountdowns, key, 20);
+  abortRestartPrompt();
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  restartRuntime.prompt = { fingerprint, controller, deadline };
+  const noticeMs = Number(options.noticeMs);
+  const minutes =
+    Number.isFinite(noticeMs) && noticeMs >= 0
+      ? Math.max(1, Math.round(noticeMs / 60_000))
+      : Math.round(AUTO_RESTART_NOTICE_MS / 60_000);
+  const count = list.length;
+  plog(store, `倒计时问答卡已弹出（${count} 条待续任务，${minutes} 分钟）`);
+  const ask = questions.ask({
+    questions: [
+      {
+        id: 'planbox-restart',
+        header: '计划箱 / PlanBox',
+        question:
+          `将在 ${minutes} 分钟后自动重启 DSH（${count} 条待续任务）。现在立即重启，还是取消这一次？\n` +
+          `DSH will restart automatically in ${minutes} minute(s) (${count} pending). Restart now, or cancel this batch?`,
+        options: [
+          {
+            label: '立即重启 / Restart now',
+            description: '立刻重启并在启动后自动续跑 / Restart now and resume after boot',
+          },
+          {
+            label: '取消 / Cancel',
+            description: '这次不重启，任务保留 / Skip this batch, keep the tasks',
+          },
+        ],
+      },
+    ],
+    agent,
+    ...(controller === null ? {} : { signal: controller.signal }),
+  });
+  Promise.resolve(ask)
+    .then((answer) => {
+      const picked = Array.isArray(answer?.answers)
+        ? answer.answers.find((entry) => entry?.id === 'planbox-restart')?.selected ?? []
+        : [];
+      const pickedList = Array.isArray(picked) ? picked.map((value) => String(value)) : [];
+      const confirmed = pickedList.some((value) =>
+        /^(?:立即重启|确认)(?:\s*\/\s*(?:Restart now|Confirm))?$/i.test(value.trim()),
+      );
+      const canceled = pickedList.some((value) => /^取消(?:\s*\/\s*Cancel)?$/i.test(value.trim()));
+      if (restartRuntime.prompt !== null && restartRuntime.prompt.fingerprint === fingerprint) {
+        restartRuntime.prompt = null;
+      }
+      if (confirmed) {
+        // 卡片可能挂了一段时间：只在「这批仍待重启」时才执行，避免续跑已经处理后再重启一次。
+        const latest = readAutoRun(store);
+        if (Number(latest.restartAt ?? 0) <= 0 || String(latest.requestedFingerprint ?? '') !== fingerprint) {
+          clearRestartWindow(store, latest, 'card-confirmed-stale');
+          return;
+        }
+        plog(store, '倒计时问答卡：用户选择立即重启');
+        // 原始 tick 选项（exit/spawnRelaunch/signal 等）挂在 options.options 上，执行时要用它们。
+        const tickOptions =
+          options.options !== null && typeof options.options === 'object' ? options.options : {};
+        void performAutoRestart(ctx, store, latest, { ...tickOptions, fingerprint, items: list });
+        return;
+      }
+      if (canceled) {
+        const latest = readAutoRun(store);
+        writeAutoRun(store, {
+          ...latest,
+          restartAt: 0,
+          requestedFingerprint: '',
+          desktopBridge: 0,
+          restartItems: [],
+          deferAt: 0,
+          ackFingerprint: fingerprint,
+        });
+        plog(store, '倒计时问答卡：用户选择取消');
+      }
+    })
+    .catch(() => {
+      /* 无人回答 / 已撤销 / 服务失败：交给倒计时自己走完 */
+    })
+    .finally(() => {
+      if (restartRuntime.prompt !== null && restartRuntime.prompt.fingerprint === fingerprint) {
+        restartRuntime.prompt = null;
+      }
+    });
 }
 
 /**
@@ -3007,6 +3126,8 @@ async function performAutoRestart(ctx, store, state, options = {}) {
 
 async function performAutoRestartInner(ctx, store, state, options = {}) {
   if (!instanceLeaseOwner(store)) return { action: 'not-owner' };
+  // 到点执行（或用户点了问答卡确认）：先把还挂着的判断问答卡收掉。
+  abortRestartPrompt();
   const fingerprint = String(options.fingerprint ?? '');
   // 重启前在目标会话里留一句提示，方便在会话里看出「这次重启是自动继续触发的」。
   const announceItems =
@@ -3834,6 +3955,7 @@ export function registerRoutes(ctx, store, connection) {
           if (action === 'cancel') {
             // 取消只压住「这一批」：清倒计时并把指纹记进 ack，避免下一次巡检又弹；
             // 总开关保持开启，用户不必再去手动打开。
+            abortRestartPrompt();
             const armed = String(state.requestedFingerprint ?? '');
             writeAutoRun(store, {
               ...state,

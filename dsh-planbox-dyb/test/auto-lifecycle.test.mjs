@@ -512,6 +512,11 @@ test('a restart announces 重启中 in the target session before exiting', async
 test('chatNotice=false keeps countdown and restart silent in chat', async () => {
   const sent = [];
   const ctx = {
+    get(name) {
+      if (name === 'agents') return { get: (sessionId) => (sessionId === 's-quiet' ? { id: sessionId } : undefined) };
+      if (name === 'userQuestions') return { ask: () => new Promise(() => {}) };
+      return undefined;
+    },
     sessionController: {
       prompt: async (request) => {
         sent.push(request.content[0].text);
@@ -545,6 +550,98 @@ test('chatNotice=false keeps countdown and restart silent in chat', async () => 
   assert.equal(result.action, 'restart-builtin');
   assert.deepEqual(sent, [], '静默模式重启前不发「重启中」提示');
   assert.deepEqual(exits, [0]);
+});
+
+test('chatNotice=false shows a DSH question card; cancel/confirm drive the restart', async () => {
+  const items = [{ id: 'scan:card', source: 'scan', sessionId: 's-card', updatedAt: 1 }];
+  const makeCtx = (answerPromise) => {
+    const sent = [];
+    const asked = [];
+    const ctx = {
+      get(name) {
+        if (name === 'agents') return { get: (id) => (id === 's-card' ? { id } : undefined) };
+        if (name === 'userQuestions') {
+          return {
+            ask: (request) => {
+              asked.push(request);
+              return answerPromise;
+            },
+          };
+        }
+        return undefined;
+      },
+      sessionController: {
+        prompt: async (request) => {
+          sent.push(request.content[0].text);
+        },
+        events: async () => ({
+          records: [
+            { type: 'event', event: { seq: 1, type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: '允许重启' }] } } },
+            { type: 'event', event: { seq: 2, type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } } },
+          ],
+        }),
+        list: async () => ({ items: [] }),
+      },
+    };
+    return { ctx, sent, asked };
+  };
+
+  let resolveCancel;
+  const cancelCtx = makeCtx(new Promise((resolve) => { resolveCancel = resolve; }));
+  const cancelStore = tempStore();
+  cancelStore.saveConfig({ autoResume: true, chatNotice: false });
+  const counted = await autoRestartTick(cancelCtx.ctx, cancelStore, restartOptions(items, { noticeMs: 60_000 }));
+  assert.equal(counted.action, 'countdown');
+  assert.deepEqual(cancelCtx.sent, [], '静默模式不往会话发倒计时提示');
+  assert.equal(cancelCtx.asked.length, 1, '弹出判断问答卡');
+  assert.match(cancelCtx.asked[0].questions[0].question, /自动重启 DSH/);
+  const labels = cancelCtx.asked[0].questions[0].options.map((option) => option.label);
+  assert.ok(labels.includes('立即重启 / Restart now') && labels.includes('取消 / Cancel'), '提供立即重启/取消两个判断选项');
+  assert.equal(cancelCtx.asked[0].agent?.id, 's-card', '问答卡绑定目标会话的 live agent');
+  resolveCancel({ answers: [{ id: 'planbox-restart', selected: ['取消 / Cancel'] }] });
+  await new Promise((resolve) => setTimeout(resolve, 15));
+  const afterCancel = readAuto(cancelStore);
+  assert.equal(afterCancel.restartAt, 0, '选择取消后倒计时被撤销');
+  assert.equal(afterCancel.ackFingerprint, pendingFingerprint(items), '取消记录进 ack，避免立刻再弹');
+
+  let resolveConfirm;
+  const confirmCtx = makeCtx(new Promise((resolve) => { resolveConfirm = resolve; }));
+  const confirmStore = tempStore();
+  confirmStore.saveConfig({ autoResume: true, chatNotice: false });
+  const exits = [];
+  const confirmTick = await autoRestartTick(
+    confirmCtx.ctx,
+    confirmStore,
+    restartOptions(items, { noticeMs: 60_000, exit: (code) => exits.push(code), spawnRelaunch: () => true }),
+  );
+  assert.equal(confirmTick.action, 'countdown');
+  resolveConfirm({ answers: [{ id: 'planbox-restart', selected: ['立即重启 / Restart now'] }] });
+  for (let i = 0; i < 50 && exits.length === 0; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.deepEqual(exits, [0], '选择立即重启后立刻执行');
+  assert.deepEqual(confirmCtx.sent, [], '确认流程也不发会话提示');
+});
+
+test('silent mode falls back to a chat notice when the question service is unavailable', async () => {
+  const sent = [];
+  const ctx = {
+    get() {
+      return undefined;
+    },
+    sessionController: {
+      prompt: async (request) => {
+        sent.push(request.content[0].text);
+      },
+    },
+  };
+  const store = tempStore();
+  store.saveConfig({ autoResume: true, chatNotice: false });
+  const items = [{ id: 'scan:fallback', source: 'scan', sessionId: 's-fallback', updatedAt: 1 }];
+  const result = await autoRestartTick(ctx, store, restartOptions(items, { noticeMs: 60_000 }));
+  assert.equal(result.action, 'countdown');
+  assert.equal(sent.length, 1, '没有问答服务时回退为会话提示');
+  assert.match(sent[0], /将在 1 分钟后自动重启 DSH/);
 });
 
 test('auto restart uses a one-shot budget per user message', async () => {

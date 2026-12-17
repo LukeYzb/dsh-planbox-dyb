@@ -29,8 +29,8 @@ const RESTART_RUNTIME_KEY = Symbol.for('dsh-planbox-dyb:restart-runtime');
 export const restartRuntime =
   globalThis[RESTART_RUNTIME_KEY] !== null && typeof globalThis[RESTART_RUNTIME_KEY] === 'object'
     ? globalThis[RESTART_RUNTIME_KEY]
-    : (globalThis[RESTART_RUNTIME_KEY] = { deadlineTimer: null, watchdogTimer: null, countdownNoticeAt: 0, deferTimer: null });
-for (const key of ['deadlineTimer', 'watchdogTimer', 'countdownNoticeAt', 'deferTimer']) {
+    : (globalThis[RESTART_RUNTIME_KEY] = { deadlineTimer: null, watchdogTimer: null, countdownNoticeAt: 0, deferTimer: null, prompt: null });
+for (const key of ['deadlineTimer', 'watchdogTimer', 'countdownNoticeAt', 'deferTimer', 'prompt']) {
   if (!Object.hasOwn(restartRuntime, key)) restartRuntime[key] = null;
 }
 
@@ -41,6 +41,7 @@ export function pushAutoRestart(state, fingerprint, via = 'builtin', now = Date.
 }
 
 export function disposeAutoRestartState() {
+  abortRestartPrompt();
   if (restartRuntime.deadlineTimer !== null) {
     clearTimeout(restartRuntime.deadlineTimer);
     restartRuntime.deadlineTimer = null;
@@ -52,6 +53,18 @@ export function disposeAutoRestartState() {
   if (restartRuntime.deferTimer !== null) {
     clearTimeout(restartRuntime.deferTimer);
     restartRuntime.deferTimer = null;
+  }
+}
+
+/** 撤掉当前挂着的倒计时问答卡（结论先到、用户取消、到点执行、插件卸载时都要收掉）。 */
+export function abortRestartPrompt() {
+  const prompt = restartRuntime.prompt;
+  if (prompt === null || typeof prompt !== 'object') return;
+  restartRuntime.prompt = null;
+  try {
+    prompt.controller?.abort?.();
+  } catch {
+    /* 撤销失败不影响清理 */
   }
 }
 
@@ -129,6 +142,7 @@ export function setClearLogger(fn) {
 }
 
 export function clearRestartWindow(store, state, reason = '', options = {}) {
+  abortRestartPrompt();
   const restartAt = Number(state?.restartAt ?? 0);
   const requested = typeof state?.requestedFingerprint === 'string' ? state.requestedFingerprint : '';
   const bridge = Number(state?.desktopBridge ?? 0);

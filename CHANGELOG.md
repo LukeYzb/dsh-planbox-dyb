@@ -5,6 +5,14 @@
 
 ## [0.9.5-dev] — 未发布
 
+### 判断问答卡取代自绘弹窗；发现/中断默认展示自动介绍（2026-12-17）
+
+- **倒计时弹窗改为 DSH 原生判断问答卡**：静默模式（`chatNotice=false`）下用 `ctx.get('userQuestions').ask({ questions, agent, signal })`（绑定目标会话的 live agent）弹判断题：问题「将在 N 分钟后自动重启 DSH（X 条待续任务）。现在立即重启，还是取消这一次？」；选项「立即重启 / Restart now」「取消 / Cancel」。确认 → 立刻执行；取消 → 撤销倒计时并记 ack；不回答 → 到点照常执行；不产生模型回合。问答服务/agent 不可用时回退为会话提示（保证可见）；默认模式（`chatNotice=true`）仍只发会话提示。
+- 新增 `abortRestartPrompt()`（`restartRuntime.prompt` 保存 controller）：`clearRestartWindow`（用户发言撤销等）、到点执行（`performAutoRestartInner`）、`/restart cancel`、插件卸载都会撤掉未回答的问答卡。
+- **客户端不再渲染自绘倒计时弹窗**：删除 `.dpb-countdown*` 样式/文案、本地 1 秒时钟、取消/立即重启按钮；`RestartBanner` 回到只负责接桌面桥的 sentinel（`/state` 的 `chatNotice`/`restartCount` 字段保留）。
+- **发现/中断任务输入框默认取自动生成的介绍**：与手动任务一致，所有任务的备注框默认有文本（手动 = `note || prompt`，发现/中断 = `note || snippet`）；下方展开详情仍保留 `snippet` + 锚点时间；清空备注后回退默认介绍。
+- 测试：**369**（宿主 271 = 269 通过 + 2 项 Windows 跳过、客户端 54、生命周期 42、生命周期客户端 2）；新增问答卡弹出/取消/确认/无服务回退、输入框默认介绍断言。
+
 ### 所有任务统一可编辑备注 + 倒计时改为判断弹窗（2026-12-17）
 
 - **所有任务行都按手动任务的格式渲染**：顶部是统一的 `.dpb-note-input` 可编辑备注框（最多 3 行滚动、不可调整大小、失焦或 Enter 保存、忙碌时只读）；手动任务默认取续跑说明 `prompt`，发现/中断默认空（显示 placeholder）；下方展开详情保留自动生成的 `snippet` 介绍 + 锚点时间（三种类型一致）。
