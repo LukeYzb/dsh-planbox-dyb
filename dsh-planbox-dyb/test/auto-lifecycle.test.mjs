@@ -645,9 +645,9 @@ test('chatNotice=false shows a DSH question card; cancel/confirm drive the resta
   assert.equal(cancelCtx.asked.length, 1, '弹出判断问答卡');
   assert.match(cancelCtx.asked[0].questions[0].question, /自动重启 DSH/);
   const labels = cancelCtx.asked[0].questions[0].options.map((option) => option.label);
-  assert.ok(labels.includes('立即重启 / Restart now') && labels.includes('取消 / Cancel'), '提供立即重启/取消两个判断选项');
+  assert.deepEqual(labels, ['是', '否'], '判断卡片直接给「是」「否」两个选项');
   assert.equal(cancelCtx.asked[0].agent?.id, 's-card', '问答卡绑定目标会话的 live agent');
-  resolveCancel({ answers: [{ id: 'planbox-restart', selected: ['取消 / Cancel'] }] });
+  resolveCancel({ answers: [{ id: 'planbox-restart', selected: ['否'] }] });
   await new Promise((resolve) => setTimeout(resolve, 15));
   const afterCancel = readAuto(cancelStore);
   assert.equal(afterCancel.restartAt, 0, '选择取消后倒计时被撤销');
@@ -664,7 +664,7 @@ test('chatNotice=false shows a DSH question card; cancel/confirm drive the resta
     restartOptions(items, { noticeMs: 60_000, exit: (code) => exits.push(code), spawnRelaunch: () => true }),
   );
   assert.equal(confirmTick.action, 'countdown');
-  resolveConfirm({ answers: [{ id: 'planbox-restart', selected: ['立即重启 / Restart now'] }] });
+  resolveConfirm({ answers: [{ id: 'planbox-restart', selected: ['是'] }] });
   for (let i = 0; i < 50 && exits.length === 0; i += 1) {
     await new Promise((resolve) => setTimeout(resolve, 10));
   }

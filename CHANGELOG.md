@@ -5,6 +5,10 @@
 
 ## [0.9.5-dev] — 未发布
 
+### 判断问答卡改为「是 / 否」（2026-12-17）
+
+- 静默模式倒计时问答卡的问题改为「将在 N 分钟后自动重启 DSH（X 条待续任务）。现在立即重启吗？」；选项直接给「是」「否」（说明仍保留中英双语：是=立刻重启并续跑，否=这次不重启、任务保留）。旧的「立即重启 / Restart now」「取消 / Cancel」「确认 / Confirm」等选项值仍被识别，兼容已有回答。
+
 ### 发现项结算/额度兜底统一 + chatNotice 设置开关（2026-12-17）
 
 - **发现项结算（助手触发且 `userSeq=0`）**：`isStaleScanItem` 对没有 `userSeq` 的助手触发项改用结算时间水位判断（未结算仍显示，`updatedAt <= settledAt` 即失效）；新增 `store.markScanSettled(sessionId, at)` 只推进 `consumedAt` 时间；`resumeSelected` 的跳过/投递成功分支以及启动携带续跑（`resumeCarriedSessions`）里，对 `userSeq<=0` 的 scan 项调用它，续跑后不再残留。

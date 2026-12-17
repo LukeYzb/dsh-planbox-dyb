@@ -2911,15 +2911,15 @@ function armCountdownPrompt(ctx, store, fingerprint, items, options = {}) {
         id: 'planbox-restart',
         header: '计划箱 / PlanBox',
         question:
-          `将在 ${minutes} 分钟后自动重启 DSH（${count} 条待续任务）。现在立即重启，还是取消这一次？\n` +
-          `DSH will restart automatically in ${minutes} minute(s) (${count} pending). Restart now, or cancel this batch?`,
+          `将在 ${minutes} 分钟后自动重启 DSH（${count} 条待续任务）。现在立即重启吗？\n` +
+          `DSH will restart automatically in ${minutes} minute(s) (${count} pending). Restart now?`,
         options: [
           {
-            label: '立即重启 / Restart now',
+            label: '是',
             description: '立刻重启并在启动后自动续跑 / Restart now and resume after boot',
           },
           {
-            label: '取消 / Cancel',
+            label: '否',
             description: '这次不重启，任务保留 / Skip this batch, keep the tasks',
           },
         ],
@@ -2935,9 +2935,9 @@ function armCountdownPrompt(ctx, store, fingerprint, items, options = {}) {
         : [];
       const pickedList = Array.isArray(picked) ? picked.map((value) => String(value)) : [];
       const confirmed = pickedList.some((value) =>
-        /^(?:立即重启|确认)(?:\s*\/\s*(?:Restart now|Confirm))?$/i.test(value.trim()),
+        /^(?:是|立即重启|确认)(?:\s*\/\s*(?:Yes|Restart now|Confirm))?$/i.test(value.trim()),
       );
-      const canceled = pickedList.some((value) => /^取消(?:\s*\/\s*Cancel)?$/i.test(value.trim()));
+      const canceled = pickedList.some((value) => /^(?:否|取消)(?:\s*\/\s*(?:No|Cancel))?$/i.test(value.trim()));
       if (restartRuntime.prompt !== null && restartRuntime.prompt.fingerprint === fingerprint) {
         restartRuntime.prompt = null;
       }
