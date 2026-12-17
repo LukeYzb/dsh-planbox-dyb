@@ -5,6 +5,14 @@
 
 ## [0.9.5-dev] — 未发布
 
+### 判断卡改挂输入区（composer takeover），真正盖住输入框（2026-12-17）
+
+- 反馈：上一版判断卡是页面底部的固定浮层，遮不住输入框，位置和结构也不像审批卡。
+- 改为通过 ui-session 的 `registerPendingInteraction` 发布 `kind: 'planbox-restart'` 待交互（按 `restartItems` 的会话 id 各挂一份），并在 `conversation.composer` 链注册 `select` 接管输入区；`CountdownApprovalCard` 渲染与审批卡同结构的卡片（等待审批 / 否 / 是）。输入框被替换，位置、结构和样式与 DSH 审批卡一致。
+- `/api/planbox/state` 新增 `restartSessions`（去重后的待续会话 id），供页面把判断卡挂到对应会话的输入区。
+- 原有固定浮层保留为回退：拿不到 ui-session 或没有待续会话 id 时才使用。
+- 测试：客户端新增 composer 槽、待交互 kind、`restartSessions` 与回退浮层断言；宿主新增 `/state.restartSessions` 断言；`apply` 注册槽测试同步覆盖 `conversation.composer`。
+
 ### 静默模式判断卡改为仿审批卡样式（「等待审批」，否 / 是）（2026-12-17）
 
 - 背景：DSH 桌面端 `userQuestions.ask` 渲染的是通用提问卡，不是截图里的「等待审批」审批卡；`AskUserQuestionIntent.approval` 只有 CUA 前端识别，桌面端忽略；真正的审批服务要求回合进行中，且按钮固定为「拒绝 / 允许一次」，不能改成「是 / 否」。

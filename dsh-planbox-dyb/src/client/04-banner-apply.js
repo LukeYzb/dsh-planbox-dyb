@@ -23,6 +23,160 @@
 			}).catch(() => {});
 		}
 
+		// 静默模式倒计时卡：通过 ui-session 的 pending interaction 挂在输入区（替换输入框），
+		// 与 DSH 审批卡同一位置、同一结构；点否/是走 /api/planbox/restart。
+		let countdownPendingRegister = null;
+		const countdownPendingRemovers = new Map();
+
+		async function postRestartAction(action) {
+			await request(`${API}/restart`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ action }),
+			});
+			try {
+				window.dispatchEvent(new CustomEvent("dsh-planbox-dyb:changed"));
+			} catch {
+				/* 忽略 */
+			}
+		}
+
+		function clearCountdownPending() {
+			for (const [key, remove] of [...countdownPendingRemovers.entries()]) {
+				try {
+					remove();
+				} catch {
+					/* 忽略 */
+				}
+				countdownPendingRemovers.delete(key);
+			}
+		}
+
+		function syncCountdownPending(data) {
+			const active =
+				data !== null && data !== undefined && data.chatNotice === false && Number(data.restartAt ?? 0) > 0;
+			const deadline = active ? Number(data.restartAt ?? 0) || 0 : 0;
+			const sessions = active && Array.isArray(data.restartSessions) ? data.restartSessions : [];
+			const wanted = new Map();
+			if (countdownPendingRegister !== null && sessions.length > 0) {
+				for (const sessionId of sessions) {
+					if (typeof sessionId !== "string" || sessionId === "") continue;
+					const key = `planbox-restart:${sessionId}:${deadline}`;
+					wanted.set(key, { key, sessionId, deadline, count: Number(data.restartCount) || 0 });
+				}
+			}
+			for (const [key, remove] of [...countdownPendingRemovers.entries()]) {
+				if (wanted.has(key)) continue;
+				try {
+					remove();
+				} catch {
+					/* 忽略 */
+				}
+				countdownPendingRemovers.delete(key);
+			}
+			for (const [key, spec] of wanted.entries()) {
+				if (countdownPendingRemovers.has(key)) continue;
+				const pending = {
+					kind: "planbox-restart",
+					key,
+					sessionId: spec.sessionId,
+					deadline: spec.deadline,
+					count: spec.count,
+					cancel: () => postRestartAction("cancel"),
+					confirm: () => postRestartAction("now"),
+				};
+				try {
+					const remove = countdownPendingRegister(pending, async () => {});
+					countdownPendingRemovers.set(key, remove);
+				} catch {
+					/* 重复 key 等异常忽略，下一次同步再试 */
+				}
+			}
+		}
+
+		function CountdownApprovalCard(props) {
+			const t = typeof props?.t === "function" ? props.t : fallbackT();
+			const pending = props?.matched ?? null;
+			const [now, setNow] = React.useState(Date.now());
+			const [busy, setBusy] = React.useState(null);
+			const [actionError, setActionError] = React.useState(null);
+			React.useEffect(() => {
+				setNow(Date.now());
+				setBusy(null);
+				setActionError(null);
+				// 倒计时只用于显示；到点由宿主执行，卡片随 pending interaction 卸载。
+				const timer = window.setInterval(() => setNow(Date.now()), 1_000);
+				return () => window.clearInterval(timer);
+			}, [pending?.key]);
+			if (pending === null || typeof pending !== "object") return null;
+			const seconds = Math.max(0, Math.ceil((Number(pending.deadline ?? 0) - now) / 1000));
+			const run = async (kind, action) => {
+				if (busy !== null || typeof action !== "function") return;
+				setBusy(kind);
+				setActionError(null);
+				try {
+					await action();
+				} catch (cause) {
+					setActionError(String(cause?.message ?? cause));
+					setBusy(null);
+				}
+			};
+			return h(
+				"div",
+				{ className: "dpb-approval-wrap", "data-planbox-approval": "true" },
+				h(
+					"div",
+					{ className: "dpb-approval-card", role: "group", "aria-live": "assertive" },
+					h(
+						"div",
+						{ className: "dpb-approval-strip" },
+						h("span", { className: "dpb-approval-dot", "aria-hidden": "true" }),
+						t("countdownApprovalHeader"),
+					),
+					h(
+						"div",
+						{ className: "dpb-approval-body" },
+						h(
+							"div",
+							{ className: "dpb-approval-title" },
+							t("countdownApprovalTitle", { seconds, count: Number(pending.count) || 0 }),
+						),
+					),
+					actionError === null
+						? null
+						: h(
+								"div",
+								{ className: "dpb-approval-error" },
+								t("countdownActionFailed", { message: actionError }),
+							),
+					h(
+						"div",
+						{ className: "dpb-approval-actions" },
+						h(
+							"button",
+							{
+								type: "button",
+								className: "dpb-approval-btn dpb-approval-reject",
+								disabled: busy !== null,
+								onClick: () => void run("cancel", pending.cancel),
+							},
+							busy === "cancel" ? t("countdownCanceling") : t("countdownNo"),
+						),
+						h(
+							"button",
+							{
+								type: "button",
+								className: "dpb-approval-btn dpb-approval-allow",
+								disabled: busy !== null,
+								onClick: () => void run("now", pending.confirm),
+							},
+							busy === "now" ? t("countdownRestarting") : t("countdownYes"),
+						),
+					),
+				),
+			);
+		}
+
 		function RestartBanner(props) {
 			const t = typeof props?.t === "function" ? props.t : fallbackT();
 			const [auto, setAuto] = React.useState(null);
@@ -63,9 +217,16 @@
 							restartAt: at,
 							chatNotice: data.chatNotice !== false,
 							restartCount: Number(data.restartCount) || 0,
+							restartSessions: Array.isArray(data.restartSessions) ? data.restartSessions : [],
 							pendingRestart: data.pendingRestart === true,
 							bridgeReady: data.bridgeReady === true,
 							bridgeAt: Number(data.bridgeAt) || 0,
+						});
+						syncCountdownPending({
+							chatNotice: data.chatNotice !== false,
+							restartAt: at,
+							restartCount: Number(data.restartCount) || 0,
+							restartSessions: Array.isArray(data.restartSessions) ? data.restartSessions : [],
 						});
 						retryDelay = 1_000;
 					} catch {
@@ -123,7 +284,13 @@
 			const [now, setNow] = React.useState(Date.now());
 			const [busy, setBusy] = React.useState(null);
 			const [actionError, setActionError] = React.useState(null);
-			const silentCountdown = auto?.chatNotice === false && Number(auto?.restartAt ?? 0) > 0;
+			const composerCardAvailable =
+				countdownPendingRegister !== null &&
+				Array.isArray(auto?.restartSessions) &&
+				auto.restartSessions.length > 0;
+			// 优先用输入区 takeover（和审批卡同位置，盖住输入框）；没有 ui-session 时退回页面浮层。
+			const silentCountdown =
+				auto?.chatNotice === false && Number(auto?.restartAt ?? 0) > 0 && !composerCardAvailable;
 			React.useEffect(() => {
 				if (!silentCountdown) {
 					setBusy(null);
@@ -183,7 +350,7 @@
 				return ReactDOM.createPortal(
 					h(
 						"div",
-						{ className: "dpb-approval-wrap", "data-planbox-approval": "true" },
+						{ className: "dpb-approval-overlay", "data-planbox-approval": "true" },
 						h(
 							"div",
 							{ className: "dpb-approval-card", role: "group", "aria-live": "assertive" },
@@ -708,10 +875,42 @@
 							/* 宿主清理失败不阻塞新实例 */
 						}
 					}
+					clearCountdownPending();
+					countdownPendingRegister = null;
 				},
 			};
 
 			// 先注册侧栏入口：即使后面的 turnTail 注册失败，它也不会一起消失。
+			try {
+				const uiSession = clientService("uiSession");
+				if (uiSession !== null && typeof uiSession.registerPendingInteraction === "function") {
+					countdownPendingRegister = uiSession.registerPendingInteraction(() => 0);
+				}
+			} catch (error) {
+				console.warn("[planbox-dyb] uiSession pending interaction unavailable:", error);
+			}
+			// 判断卡挂在输入区（替换输入框），与 DSH 审批卡同一个 composer takeover。
+			try {
+				ctx.slots.inject("conversation.composer", () =>
+					ctx.slots.register(
+						{
+							name: "conversation.composer",
+							priority: 1,
+							locale: NS,
+							select: ({ pendingInteraction }) =>
+								pendingInteraction !== null &&
+								typeof pendingInteraction === "object" &&
+								pendingInteraction.kind === "planbox-restart"
+									? pendingInteraction
+									: null,
+						},
+						CountdownApprovalCard,
+					),
+				);
+			} catch (error) {
+				console.warn("[planbox-dyb] composer takeover slot failed:", error);
+			}
+
 			ctx.slots.inject("sidebar.footer.action", () =>
 				ctx.slots.register(
 					{

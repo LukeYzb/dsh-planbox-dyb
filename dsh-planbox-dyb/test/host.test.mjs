@@ -6976,6 +6976,7 @@ test('chatNotice defaults to true and /state exposes the flag with restart count
   const data = await (await handler.fetch(new Request('http://localhost/api/planbox/state'))).json();
   assert.equal(data.chatNotice, false, '/state 返回 chatNotice=false 供页面决定是否弹窗');
   assert.equal(data.restartCount, 1, '/state 返回待续任务数量给弹窗文案');
+  assert.deepEqual(data.restartSessions, ['a'], '/state 返回待续会话 id，供页面把判断卡挂到输入区');
   store.saveConfig({ chatNotice: true });
   const again = await (await handler.fetch(new Request('http://localhost/api/planbox/state'))).json();
   assert.equal(again.chatNotice, true);

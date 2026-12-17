@@ -717,6 +717,12 @@ test('silent mode renders an approval-style yes/no judgment card', () => {
   assert.match(source, /setInterval\(\(\) => setNow\(Date\.now\(\)\), 1_000\)/, '本地倒计时时钟');
   assert.doesNotMatch(source, /dpb-countdown-modal|countdownTitle|countdownBanner/, '旧的自绘 modal 不回归');
   assert.match(source, /dpb-bridge-sentinel/, 'overlay 仍用于接桌面桥');
+  assert.match(source, /conversation\.composer/, '挂在输入区 composer takeover（与审批卡同位置）');
+  assert.match(source, /registerPendingInteraction\(/, '通过 ui-session 发布待交互');
+  assert.match(source, /kind: "planbox-restart"/, '待交互带专属 kind');
+  assert.match(source, /restartSessions/, '按待续会话挂卡片');
+  assert.match(source, /pendingInteraction\.kind === "planbox-restart"/, 'composer chain 只接管自己的待交互');
+  assert.match(source, /className: "dpb-approval-overlay"/, '无 ui-session 时退回页面浮层');
 });
 
 test('settings modal exposes and saves the chatNotice toggle', () => {
@@ -774,6 +780,7 @@ test('apply registers the footer entry and the turn-tail entry', () => {
 
   assert.deepEqual(slotNames.sort(), [
     'conversation.chat.turnTail',
+    'conversation.composer',
     'shell.overlay',
     'sidebar.footer.action',
   ]);

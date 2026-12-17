@@ -3913,6 +3913,15 @@ export function registerRoutes(ctx, store, connection) {
             restartAt: Number(auto.restartAt ?? 0) || 0,
             chatNotice: config.chatNotice !== false,
             restartCount: Array.isArray(auto.restartItems) ? auto.restartItems.length : 0,
+            restartSessions: Array.isArray(auto.restartItems)
+              ? [
+                  ...new Set(
+                    auto.restartItems
+                      .map((item) => (typeof item?.sessionId === 'string' ? item.sessionId : ''))
+                      .filter((sessionId) => sessionId !== ''),
+                  ),
+                ]
+              : [],
             pendingRestart: typeof auto.pendingFingerprint === 'string' && auto.pendingFingerprint !== '',
             bridgeReady: Number(auto.desktopBridge ?? 0) > 0,
             bridgeAt: Number(auto.desktopBridge ?? 0) || 0,
