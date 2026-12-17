@@ -2,6 +2,8 @@
 
 ## 当前状态
 
+**`0.9.4` 发布准备完成（2026-12-17），待发布；npm latest 目前仍为 `0.9.3`。** 0.9.4 主题是中断判定补齐、扫描可靠性与缓存修复、客户端刷新收敛与安全 P2（见下方 0.9.4 小节与 `docs/release-notes/0.9.4.md`）。
+
 **npm latest 为 `0.9.3`（2026-12-16T09:16:08Z，registry.npmjs.org，`gitHead=d46cc89`）；0.9.3 已发布。** 0.9.3 的主题是去掉常驻轮询（宿主推送流）并增强页面诊断捕获与 P2 加固（见下方 0.9.3 小节与 `docs/release-notes/0.9.3.md`）；发布前门禁（Windows/Mac 341 项测试、打包、干净 profile 3 次启动、推送流运行验证、自动重启 E2E、Windows 手动 UI 走查、Mac 网页端连接/推送流 + 视觉走查）已于 2026-12-16 全部完成（证据 `docs/evidence/2026-12-16-0.9.3-release-gates/`）。`v0.9.3` 标签已推、`market/index.json` 已回填、GitHub Release `v0.9.3` 已发布（2026-12-16T09:19:59Z，https://github.com/LukeYzb/dsh-planbox-dyb/releases/tag/v0.9.3）；剩余 dshmarket 目录平台侧重建（平台每日重建，无需 PR）。仓库长期分支 `main`（含 `0.9.3` 版本分支）；历史在 `archive/*` tag。
 
 - `private` 已移除，`license`（MIT）、`author`、`repository`（GitHub）、`keywords`、`engines` 已补齐；
@@ -11,6 +13,12 @@
 - 干净 Web profile 用 tarball 安装、`--dump-config`、宿主模块 import、卸载均验证通过；
 - 本机隔离 `DSH_HOME` 的空 profile 从 npm registry 安装 `0.8.7`，`--dump-config` 能看到 `planbox-dyb`，并确认截图资源随包安装；
 - 平台支持：宿主 Windows 桌面端；客户端 DSH Web（Windows 桌面端 / Mac 浏览器）。macOS 宿主已在当前代码 `36b155e` 加载并完成重启/续跑（2026-12-10）；Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。
+
+## 0.9.4（发布准备，2026-12-17）
+
+- 变更：`aborted + disposed` 计入「中断」；`running=true` 超时（默认 30 分钟）判「疑似卡住」；自动继续只处理「发现」项（手动/模型/中断不触发）；修复失效粘性发现遮挡助手触发；SA-1 扫描串行化；running 会话/运行中缓存不复用（`updatedAt` 问题）；SA-10 广播去重忽略 `at`；事件全丢低频有限兜底重扫（默认 5 分钟 × 3 次）；客户端刷新单飞/合并/看门狗/退避等；安全 P2（loopback Origin、读接口守卫、client-error 分桶限流与清洗、plugin.log 权限）；测试 **361** 项（宿主 268 = 266 + 2 跳过、客户端 52、生命周期 39 + 2）。
+- 门禁：`npm test` 361 项全过；`npm run ci` 通过（提交后）；`npm pack` 35 文件 / **1,080,378 B packed** / 1,588,795 B unpacked（shasum `65b48e9e…`）。
+- 未覆盖：0.9.4 尚未做干净 profile 安装启动、Windows 实机 UI 走查与 Mac 网页端复核（发布后补验）。
 
 ## 0.9.3（已发布 2026-12-16T09:16:08Z）
 

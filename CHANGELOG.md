@@ -3,7 +3,7 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化：
 开发中的改动记在 `-dev` 下，两台设备以版本号判断对方装的是哪一份。
 
-## [0.9.4-dev] — 未发布
+## [0.9.4] — 2026-12-17
 
 ### 中断判定覆盖宿主销毁 + 自动链路只处理「发现」（2026-12-17）
 
@@ -11,10 +11,14 @@
 - **自动继续收窄为只对「发现」项（`source === 'scan'`）生效**：`autoEligible` 只放行扫描发现的任务；**手动登记、模型登记与「中断」项都不再触发自动重启 / 自动续跑**，留在面板由用户人工处理。`resumeCarriedSessions` 也会忽略旧版 `auto-run.json` 里残留的非 scan 条目，避免升级后把历史的中断/手动项当自动任务续跑。
 - 修复粘性发现（`scan-sticky`）遮挡新触发：之前旧发现项即使已经续跑消费/挂起/被忽略，仍留在 `scan-sticky` 并压住后续助手尾句触发（2026-12-17 实测：本会话 08:36 的旧「重启验证」发现被消费后仍占用粘性位，10:13 助手尾句「**重启：需要验证**」被判成 0 项）。现在只有仍有效（未被忽略、未消费/挂起）的旧项才能压住新的助手触发；失效的粘性项会被清掉，已失效的检测结果也不会写回粘性。按会话结束时 `running=false` 的延迟强制重读仍会先检测到该助手触发，再进入自动链路。
 - 说明（既有规则不变）：`assistantSince` = 本次进程启动时间，重启后不会回扫重启前的助手消息（避免每次重启重复触发自动重启）；助手尾句触发必须在重启前被扫描到——修复粘性遮挡后，本轮实机在重启前就会生成「发现」并按自动继续倒计时处理。同进程内 `summary.updatedAt` 可能不随助手消息推进（仍停在用户消息时间），回合结束依赖 `forceSessions` 的延迟扫描兜底，这也是必须清掉失效粘性的原因之一。
+- **扫描并发与缓存有效性（2026-12-17）**：同代/跨代未覆盖的扫描先等在飞扫描结束再起（`scanCandidates` 串行化，后台刷新走同一入口），不同 `forceSessions` 不再并发写缓存（评审 SA-1）；缓存条目新增 `running` 标记，会话正在运行或缓存来自运行中时一律重读，不再只凭 `summary.updatedAt` 相等复用（该字段不随助手输出/回合结束推进）；与回合结束强制重读、事件兜底配合。
+- **广播去重（SA-10）**：`saveScanSessions` / `saveScanSticky` 只比较可见内容（忽略 `at`），纯扫描时间戳变化不再触发 `changed`；`scanSessions()` 读回保留 `running`。
+- **客户端刷新与健壮性（2026-12-17）**：刷新单飞 + 待办合并（在途/忙碌期间的 `changed` 不丢，忙完补拉一次）；loading 只在首次/显式刷新时亮起；面板打开不再因 effect 重跑造成双请求与 `refresh=1` 丢弃；visibility/focus 去重；删除倒计时死时钟与 `formatCountdown`；推送流加心跳看门狗（默认 45 秒无任何字节即 abort 重连）；每个 apply 持有自己的流 stop（旧 cleanup 不再停新流）；重启横幅失败改为 1s→30s 退避；HTTP 失败上报去掉响应体与查询串。
+- **安全加固（2026-12-17）**：`loopbackGuard` 拒绝 `Origin: null`，非空回环 Origin 必须与 Host 一致；读接口（`/stream`、`/config`、`/locate`、`/pending`、`/state`）同样校验来源；`/api/planbox/client-error` 按 kind 分桶限流（30 条/10 秒/桶，focus 不再挤掉 error）、16KB 请求体上限、message/stack 去控制字符；`plog` 永远单行；`plugin.log`/`.1` 纳入 0600 权限收紧。
 - **running 超时判定**（2026-12-17）：会话 `summary.running === true` 但最新事件与消息时间已超过阈值（默认 30 分钟，`DSH_PLANBOX_STALE_RUNNING_MINUTES` 可调；`0` 关闭）、且最后回合仍处于未收尾/异常态时，按「中断」列出，snippet 标「疑似卡住（running 超时）」；用户主动停止/已完成回合不算。中断项仍不进自动链路。
 - **事件全丢兜底重扫**（2026-12-17）：宿主长时间收不到 `session/event` 与 `api-session/status` 时，低频（默认每 5 分钟，`DSH_PLANBOX_FALLBACK_SCAN_MINUTES`）且有限次（默认 3 次，`DSH_PLANBOX_FALLBACK_SCAN_MAX`）做一次全量重扫 + 巡检；任一事件恢复即清零次数并重新计时；`0` 可关闭。仍不恢复客户端轮询，也不做常驻扫描。
 - 面板「自动继续」的提示与确认文案同步为「发现任务才触发（手动/中断项不触发）」。
-- 测试：宿主 `261 = 259 通过 + 2 项 Windows 跳过`、客户端 50、生命周期 39、生命周期客户端 2，总 **352**（新增 aborted+disposed 扫描与 `tailTurnState/isAbnormalTurn` 单测、carried 非 scan 过滤、`autoEligible` 与 abnormal-only 不触发倒计时/启动续跑的行为用例、已消费粘性项不压住后续助手触发的回归、running 超时判定与事件丢失兜底重扫用例；原有把夹具当 scan 项的用例补上 `source: 'scan'`）。
+- 测试：宿主 `268 = 266 通过 + 2 项 Windows 跳过`、客户端 52、生命周期 39、生命周期客户端 2，总 **361**（覆盖 aborted+disposed、carried 非 scan、粘性失效、running 超时、事件兜底、SA-1 并发串行、缓存 running 失效、SA-10 去重、流心跳看门狗、loopback/日志/限流安全用例等）。
 
 ## [0.9.3] — 2026-12-16
 

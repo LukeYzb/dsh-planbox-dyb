@@ -4,7 +4,7 @@
 
 别让“要重启才生效”的步骤被忘在旧会话里。PlanBox 把重启/中断任务按会话 + 回合收进计划任务，重启后在侧栏面板审核、继续或忽略；扫描会话最后一轮命中触发词 + 异常中断检测。
 
-**状态：`0.9.3` 是 npm latest（2026-12-16 发布）；`v0.9.3` 标签已推；GitHub Release `v0.9.3` 已公开。** 插件目录为 `dsh-planbox-dyb/`；最终从 `main` 打包发布。
+**状态：`0.9.4` 发布准备完成（2026-12-17，待发布）；npm latest 目前仍为 `0.9.3`（2026-12-16 发布，`v0.9.3` 标签已推、GitHub Release 已公开）。** 插件目录为 `dsh-planbox-dyb/`；最终从 `main` 打包发布。
 
 **平台**：宿主 Windows 桌面端（DSH Desktop 0.15.0 三连自动重启通过）；客户端为 DSH Web（Windows 桌面端 / Mac 浏览器，Mac 网页端已确认）。macOS 宿主已在 DSH Desktop 0.2.3-alpha.3 验证自动重启桥链路（`c13f383`）；Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。**Desktop 自动重启需 DSH Desktop ≥ 0.2.3-alpha.3（`restartHarness`）；0.2.2-rc.x 降级为“手动重启 + 重启后自动续跑”。**
 
@@ -72,7 +72,7 @@
 
 | 分支 | 用途 | 当前版本 |
 |---|---|---|
-| `0.9.4` | 0.9.4 版本分支（从 `main` 的 `9ef1bb3` 分出；进行中） | 0.9.4-dev（未发布） |
+| `0.9.4` | 0.9.4 版本分支（从 `main` 的 `9ef1bb3` 分出；开发与测试完成，合并 `main` 发布） | 0.9.4（发布准备） |
 | `0.9.3` | 0.9.3 版本分支（从 `main` 的 `f9fbf93` 分出；已完成并合并回 `main`，发布 tag `v0.9.3`） | 0.9.3（已发布） |
 | `main` | **长期分支**：Windows 桌面端 + Mac 网页端验证与发布都在这条线上 | 0.9.3（已发布；含 0.9.4-dev 改动） |
 
@@ -115,7 +115,7 @@ https://github.com/LukeYzb/dsh-planbox-dyb.git
 
 Don't let restart-required steps sit forgotten in an old session. **PlanBox** turns unfinished work from before a restart into reviewable plan tasks pinned to their session turn. It combines keyword/assistant-tail scanning and interrupted-turn detection; after the restart you review the details, fill a continuation suggestion, resume, or dismiss from the sidebar.
 
-**Status:** `0.9.3` is published as npm latest (2026-12-16); the `v0.9.3` tag is pushed; GitHub Release `v0.9.3` is public.
+**Status:** `0.9.4` is release-ready (2026-12-17, pending publish); npm latest is still `0.9.3` (published 2026-12-16, `v0.9.3` tag pushed, GitHub Release public).
 
 **Platform:** host on Windows desktop (DSH Desktop 0.15.0, three consecutive auto-restarts passed); client is DSH Web (Windows desktop / Mac browser, Mac browser confirmed). macOS hosts were verified on DSH Desktop 0.2.3-alpha.3 with the restart bridge chain (`c13f383`). Linux and iOS/iPadOS are not claimed as verified platforms.
 
