@@ -148,7 +148,7 @@ export function createStore(options = {}) {
   if (options.dataDir === undefined && dataDir === DEFAULT_DATA_DIR) {
     migrateLegacyData(dataDir);
   }
-  hardenDataDir(dataDir, ['pending.json', 'dismissed.json', 'config.json', 'undo.json', 'scan-cache.json', 'scan-sticky.json', 'auto-run.json', 'processed.json', 'relaunch.log']);
+  hardenDataDir(dataDir, ['pending.json', 'dismissed.json', 'config.json', 'undo.json', 'scan-cache.json', 'scan-sticky.json', 'auto-run.json', 'processed.json', 'relaunch.log', 'plugin.log', 'plugin.log.1']);
   // 旧目录（~/.dsh/auto-resume）不再写入，但一并收紧权限，避免留下全局可读的历史数据。
   hardenDataDir(LEGACY_DATA_DIR, ['pending.json', 'dismissed.json']);
   const queueFile = path.join(dataDir, 'pending.json');
@@ -891,7 +891,15 @@ export function appendPluginLog(store, line) {
         /* 滚动失败就继续追加 */
       }
     }
-    fs.appendFileSync(file, `${new Date().toISOString()} ${String(line).replace(/\r?\n/g, ' ')}\n`, 'utf8');
+    fs.appendFileSync(file, `${new Date().toISOString()} ${String(line).replace(/[\r\n]+/g, ' ')}\n`, {
+      encoding: 'utf8',
+      mode: 0o600,
+    });
+    try {
+      fs.chmodSync(file, 0o600);
+    } catch {
+      /* Windows ACL 由系统管理；chmod 失败不阻塞写入 */
+    }
   } catch {
     /* 诊断日志失败不影响主流程 */
   }

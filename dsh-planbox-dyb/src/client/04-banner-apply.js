@@ -30,6 +30,8 @@
 			React.useEffect(() => {
 				let alive = true;
 				let timer = null;
+				let retryTimer = null;
+				let retryDelay = 1_000;
 				let at = 0;
 				const schedule = () => {
 					if (!alive || timer !== null || at <= 0) return;
@@ -38,6 +40,14 @@
 						timer = null;
 						void load();
 					}, Math.max(500, at - Date.now() + 800));
+				};
+				const scheduleRetry = () => {
+					if (!alive || retryTimer !== null) return;
+					retryTimer = window.setTimeout(() => {
+						retryTimer = null;
+						void load();
+					}, retryDelay);
+					retryDelay = Math.min(retryDelay * 2, 30_000);
 				};
 				const load = async () => {
 					pingBridge();
@@ -55,8 +65,11 @@
 							bridgeReady: data.bridgeReady === true,
 							bridgeAt: Number(data.bridgeAt) || 0,
 						});
+						retryDelay = 1_000;
 					} catch {
-						/* 网络抖动忽略；下一次桥拾取再试 */
+						/* 宿主不可达：退避重试（1s→2s→…→30s），不再按已过期 at 每 500ms 重排 */
+						scheduleRetry();
+						return;
 					}
 					schedule();
 				};
@@ -71,6 +84,7 @@
 				return () => {
 					alive = false;
 					if (timer !== null) window.clearTimeout(timer);
+					if (retryTimer !== null) window.clearTimeout(retryTimer);
 					window.removeEventListener("dsh-planbox-dyb:changed", onChanged);
 					document.removeEventListener("visibilitychange", onVisible);
 					window.removeEventListener("focus", onVisible);
@@ -188,9 +202,10 @@
 			// 宿主的 HTTP 500 在控制台只是一条浏览器自己的「Failed to load resource」，
 			// 不触发 window error、也不经过 console.error；包裹 fetch / XHR 记下失败的 URL 与状态码，
 			// 用来分辨是 /api/planbox/*（本插件）还是官方的会话/阅读接口。
-			const reportHttpFailure = (method, url, status, body) => {
+			// 只上报 method/状态码/去掉查询串的路径：失败响应体可能含会话或其它插件的敏感内容，不落盘。
+			const reportHttpFailure = (method, url, status) => {
 				try {
-					const target = String(url ?? "");
+					const target = String(url ?? "").split(/[?#]/)[0];
 					if (/\/api\/planbox\/client-error(?:[?#]|$)/.test(target)) return;
 					const now = Date.now();
 					if (now - (sentAt.http ?? 0) < 10_000) return;
@@ -201,7 +216,7 @@
 						body: JSON.stringify({
 							kind: "http",
 							message: `HTTP ${status} ${method ?? "GET"} ${target}`.slice(0, 800),
-							stack: `body: ${String(body ?? "").slice(0, 800)}`,
+							stack: "",
 						}),
 					}).catch(() => {});
 				} catch {
@@ -219,13 +234,7 @@
 						Promise.resolve(result).then(
 							(response) => {
 								if (!response || response.ok) return;
-								response
-									.clone()
-									.text()
-									.then(
-										(text) => reportHttpFailure(method, url, response.status, text),
-										() => reportHttpFailure(method, url, response.status, ""),
-									);
+								reportHttpFailure(method, url, response.status);
 							},
 							() => {},
 						);
@@ -248,7 +257,7 @@
 						try {
 							if (this.status >= 400) {
 								const req = this.__planboxRequest;
-								reportHttpFailure(req?.method, req?.url ?? this.responseURL, this.status, this.responseText);
+								reportHttpFailure(req?.method, req?.url ?? this.responseURL, this.status);
 							}
 						} catch {
 							/* 观察失败不影响请求 */
@@ -367,12 +376,50 @@
 			let retryTimer = null;
 			let retryDelay = options.retryDelayMs ?? 500;
 			const maxDelay = options.maxRetryDelayMs ?? 15_000;
+			let watchdogTimer = null;
+			const heartbeatTimeoutMs =
+				options.heartbeatTimeoutMs === undefined ? 45_000 : Number(options.heartbeatTimeoutMs);
 			const scheduleTimer =
 				options.setTimeout ??
 				(typeof host.setTimeout === "function" ? (fn, ms) => host.setTimeout(fn, ms) : undefined);
 			const clearTimer =
 				options.clearTimeout ??
 				(typeof host.clearTimeout === "function" ? (id) => host.clearTimeout(id) : undefined);
+			const watchdogSetTimer =
+				options.watchdogSetTimeout ??
+				(typeof host.setTimeout === "function" ? (fn, ms) => host.setTimeout(fn, ms) : undefined);
+			const watchdogClearTimer =
+				options.watchdogClearTimeout ??
+				(typeof host.clearTimeout === "function" ? (id) => host.clearTimeout(id) : undefined);
+			const clearWatchdog = () => {
+				if (watchdogTimer !== null) {
+					if (typeof watchdogClearTimer === "function") watchdogClearTimer(watchdogTimer);
+					watchdogTimer = null;
+				}
+			};
+			// 心跳看门狗：超过阈值没收到任何字节（服务端 15s 一次 : ping）就主动断开重连，
+			// 避免半开连接下页面永远不再刷新（以前只能整页刷新）。
+			const armWatchdog = () => {
+				clearWatchdog();
+				if (
+					stopped ||
+					typeof watchdogSetTimer !== "function" ||
+					!Number.isFinite(heartbeatTimeoutMs) ||
+					heartbeatTimeoutMs <= 0
+				) {
+					return;
+				}
+				watchdogTimer = watchdogSetTimer(() => {
+					watchdogTimer = null;
+					if (stopped) return;
+					try {
+						abort?.abort?.();
+					} catch {
+						/* 忽略 */
+					}
+				}, heartbeatTimeoutMs);
+				watchdogTimer?.unref?.();
+			};
 			const refresh = (reason) => {
 				try {
 					if (typeof Custom === "function") {
@@ -397,6 +444,7 @@
 				abort = typeof AbortController === "function" ? new AbortController() : null;
 				let openedAt = 0;
 				let sawReady = false;
+				armWatchdog();
 				try {
 					const response = await fetchImpl(`${API}/stream`, {
 						credentials: "same-origin",
@@ -412,6 +460,7 @@
 					for (;;) {
 						const { value, done } = await reader.read();
 						if (done || stopped) break;
+						armWatchdog();
 						const parsed = parseStreamChunk(buffer, decoder.decode(value, { stream: true }));
 						buffer = parsed.rest;
 						for (const frame of parsed.frames) {
@@ -426,6 +475,7 @@
 				} catch {
 					/* 断线/失败统一走下面的退避重连 */
 				} finally {
+					clearWatchdog();
 					try {
 						abort?.abort?.();
 					} catch {
@@ -458,6 +508,7 @@
 			listen(doc, "visibilitychange");
 			const stop = () => {
 				stopped = true;
+				clearWatchdog();
 				if (retryTimer !== null) {
 					if (typeof clearTimer === "function") clearTimer(retryTimer);
 					retryTimer = null;
@@ -491,11 +542,21 @@
 				/* 旧实例清理失败不阻塞新实例 */
 			}
 
-			startPlanboxStream();
 			const disposeReporter = installErrorReporter();
 			let disposeStream = null;
+			let ownStop = null;
 			if (typeof ctx.effect === "function") {
-				disposeStream = ctx.effect(() => () => stopPlanboxStream(), "planbox: change stream");
+				// 每个 apply 只停自己这一轮流：旧 cleanup 晚到时不能把新实例的流停掉。
+				disposeStream = ctx.effect(() => {
+					ownStop = startPlanboxStream();
+					return () => {
+						const stop = ownStop;
+						ownStop = null;
+						if (typeof stop === "function") stop();
+					};
+				}, "planbox: change stream");
+			} else {
+				ownStop = startPlanboxStream();
 			}
 
 			globalThis[CLIENT_RUNTIME_KEY] = {
@@ -509,7 +570,15 @@
 							/* 宿主清理失败不阻塞新实例 */
 						}
 					}
-					stopPlanboxStream();
+					if (typeof ownStop === "function") {
+						const stop = ownStop;
+						ownStop = null;
+						try {
+							stop();
+						} catch {
+							/* 宿主清理失败不阻塞新实例 */
+						}
+					}
 					if (typeof disposeReporter === "function") {
 						try {
 							disposeReporter();

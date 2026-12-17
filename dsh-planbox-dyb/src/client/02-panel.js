@@ -7,12 +7,6 @@
 			tRef.current = t;
 			const [confirmAuto, setConfirmAuto] = React.useState(false);
 			const [confirmResume, setConfirmResume] = React.useState(false);
-			const [clock, setClock] = React.useState(() => Date.now());
-			React.useEffect(() => {
-				if (!auto?.restartAt) return undefined;
-				const timer = window.setInterval(() => setClock(Date.now()), 1000);
-				return () => window.clearInterval(timer);
-			}, [auto?.restartAt]);
 			// 只由宿主决定何时真的重启（写 desktopBridge → 横幅读到 bridgeReady 才调桥），
 			// 页面不再按本地时间到点就重启，否则新轮次开始时倒计时还没撤就会被误触发。
 			const [detailId, setDetailId] = React.useState(null);

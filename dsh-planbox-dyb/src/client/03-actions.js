@@ -45,6 +45,9 @@
 			const [, bumpRecent] = React.useState(0);
 			const loadSeq = React.useRef(0);
 			const busyRef = React.useRef(false);
+			const loadingRef = React.useRef(false);
+			const pendingLoadRef = React.useRef(null);
+			const lastVisibleRefreshAt = React.useRef(0);
 
 			React.useEffect(() => {
 				panelState.open = open;
@@ -147,53 +150,76 @@
 
 			const load = React.useCallback(
 				async (refresh) => {
-					if (muted.current || busyRef.current) return;
+					const wantRefresh = refresh === true;
+					if (muted.current) return;
+					if (busyRef.current || loadingRef.current) {
+						// 忙碌或在途期间的刷新合并为一个待办：忙完/本次结束后补拉一次（busy 期间不丢 changed）。
+						const previous = pendingLoadRef.current;
+						pendingLoadRef.current = { refresh: previous?.refresh === true || wantRefresh };
+						return;
+					}
 					pingBridge();
+					loadingRef.current = true;
 					const seq = loadSeq.current + 1;
 					loadSeq.current = seq;
-					setLoading(true);
+					// loading 只在首次加载（列表为空）或用户显式刷新时亮起，后台 changed 刷新不再抖动。
+					if (itemsRef.current.length === 0 || wantRefresh) setLoading(true);
 					try {
-						const data = await request(`${API}/pending${refresh ? "?refresh=1" : ""}`);
-						if (seq !== loadSeq.current || muted.current) return;
-						setItems(Array.isArray(data.items) ? data.items : []);
-						hostDesktopHint = data.desktop === true;
-						setAuto({
-							autoResume: data.autoResume === true,
-							supervisor: data.supervisor === true,
-							desktop: data.desktop === true,
-							bridgeReady: data.bridgeReady === true,
-							bridgeAt: Number(data.bridgeAt) || 0,
-							pendingRestart: data.pendingRestart === true,
-							restartBlocked: data.restartBlocked === true,
-							conflictPlugins: Array.isArray(data.conflictPlugins) ? data.conflictPlugins : [],
-							lastAuto: data.lastAuto ?? null,
-							restartAt: Number(data.restartAt) || 0,
-						});
-						if (typeof data.bootId === "string" && data.bootId !== "") {
-							if (initialBootId === "") initialBootId = data.bootId;
-							else if (isStaleBoot(initialBootId, data.bootId)) retireStaleTab();
+						const data = await request(`${API}/pending${wantRefresh ? "?refresh=1" : ""}`);
+						if (seq === loadSeq.current && !muted.current) {
+							setItems(Array.isArray(data.items) ? data.items : []);
+							hostDesktopHint = data.desktop === true;
+							setAuto({
+								autoResume: data.autoResume === true,
+								supervisor: data.supervisor === true,
+								desktop: data.desktop === true,
+								bridgeReady: data.bridgeReady === true,
+								bridgeAt: Number(data.bridgeAt) || 0,
+								pendingRestart: data.pendingRestart === true,
+								restartBlocked: data.restartBlocked === true,
+								conflictPlugins: Array.isArray(data.conflictPlugins) ? data.conflictPlugins : [],
+								lastAuto: data.lastAuto ?? null,
+								restartAt: Number(data.restartAt) || 0,
+							});
+							if (typeof data.bootId === "string" && data.bootId !== "") {
+								if (initialBootId === "") initialBootId = data.bootId;
+								else if (isStaleBoot(initialBootId, data.bootId)) retireStaleTab();
+							}
+							announceBoot(data.bootId);
+							setAutoFailures(
+								Object.fromEntries(
+									(Array.isArray(data.autoFailures) ? data.autoFailures : []).map((entry) => [
+										entry.id,
+										String(entry.error ?? "unknown"),
+									]),
+								),
+							);
+							setUndoCount(Number(data.undoCount) || 0);
+							setError(data.scanError ? tRef.current("scanFailed", { message: data.scanError }) : null);
 						}
-						announceBoot(data.bootId);
-						setAutoFailures(
-							Object.fromEntries(
-								(Array.isArray(data.autoFailures) ? data.autoFailures : []).map((entry) => [
-									entry.id,
-									String(entry.error ?? "unknown"),
-								]),
-							),
-						);
-						setUndoCount(Number(data.undoCount) || 0);
-					setError(data.scanError ? tRef.current("scanFailed", { message: data.scanError }) : null);
-				} catch (cause) {
-					if (seq === loadSeq.current && !muted.current) {
-						setError(tRef.current("loadFailed", { message: String(cause?.message ?? cause) }));
+					} catch (cause) {
+						if (seq === loadSeq.current && !muted.current) {
+							setError(tRef.current("loadFailed", { message: String(cause?.message ?? cause) }));
+						}
+					} finally {
+						loadingRef.current = false;
+						if (!muted.current) setLoading(false);
 					}
-				} finally {
-					setLoading(false);
-				}
-			},
-			[],
-		);
+					const queued = pendingLoadRef.current;
+					if (queued && !muted.current && !busyRef.current) {
+						pendingLoadRef.current = null;
+						void load(queued.refresh === true);
+					}
+				},
+				[],
+			);
+
+			const flushPendingLoad = React.useCallback(() => {
+				const queued = pendingLoadRef.current;
+				if (!queued || muted.current || busyRef.current || loadingRef.current) return;
+				pendingLoadRef.current = null;
+				void load(queued.refresh === true);
+			}, [load]);
 
 			React.useEffect(() => {
 				muted.current = false;
@@ -205,11 +231,17 @@
 				// 不再常驻轮询：刷新只由事件驱动——
 				// 宿主推送（/api/planbox/stream 的 changed 帧）、自身操作事件、标签页切回/重新聚焦。
 				const onVisible = () => {
-					if (document.visibilityState === "visible") void load(false);
+					if (document.visibilityState === "visible") {
+						lastVisibleRefreshAt.current = Date.now();
+						void load(false);
+					}
 				};
 				document.addEventListener("visibilitychange", onVisible);
 				const onFocus = () => {
-					if (document.visibilityState === "visible") void load(false);
+					if (document.visibilityState !== "visible") return;
+					// visibilitychange 刚触发过的同一时刻不重复拉取。
+					if (Date.now() - lastVisibleRefreshAt.current < 500) return;
+					void load(false);
 				};
 				window.addEventListener("focus", onFocus);
 				return () => {
@@ -218,7 +250,7 @@
 					document.removeEventListener("visibilitychange", onVisible);
 					window.removeEventListener("focus", onFocus);
 				};
-			}, [load, open]);
+			}, [load]);
 
 			// 侧栏入口常驻，接住 Desktop 重启桥不再依赖 shell.overlay 是否挂载。
 			React.useEffect(() => {
@@ -288,9 +320,10 @@
 					} finally {
 						busyRef.current = false;
 						setBusyAction(null);
+						flushPendingLoad();
 					}
 				},
-				[busy, t],
+				[busy, flushPendingLoad, t],
 			);
 
 			/** 单条忽略：先本地移除，再后台确认；失败恢复原列表。 */
@@ -317,9 +350,10 @@
 					} finally {
 						busyRef.current = false;
 						setBusyAction(null);
+						flushPendingLoad();
 					}
 				},
-				[busy, items, t],
+				[busy, flushPendingLoad, items, t],
 			);
 
 			/** 全部忽略：先清空列表，再一次性请求；失败恢复。 */
@@ -348,9 +382,10 @@
 					} finally {
 						busyRef.current = false;
 						setBusyAction(null);
+						flushPendingLoad();
 					}
 				},
-				[busy, items, t],
+				[busy, flushPendingLoad, items, t],
 			);
 
 			const toggleAutoResume = React.useCallback(
@@ -378,11 +413,12 @@
 					} finally {
 						busyRef.current = false;
 						setBusyAction(null);
+						flushPendingLoad();
 					}
 					// 关闭后宿主会清掉倒计时；重新拉一次状态，避免面板继续显示旧倒计时。
 					if (saved) await load(false);
 				},
-				[auto.autoResume, load],
+				[auto.autoResume, flushPendingLoad, load],
 			);
 
 			const restartNow = React.useCallback(async () => {
@@ -461,9 +497,10 @@
 						if (restored) await load(true);
 					} finally {
 						setBusyAction(null);
+						flushPendingLoad();
 					}
 				},
-				[busy, load, t, undoCount],
+				[busy, flushPendingLoad, load, t, undoCount],
 			);
 
 			const openSession = React.useCallback(
@@ -837,12 +874,6 @@
 					vars[name] === undefined ? match : String(vars[name]),
 				);
 			};
-		}
-
-		/** 倒计时统一按 m:ss 展示（3 分钟 = 3:00）。 */
-		function formatCountdown(seconds) {
-			const total = Math.max(0, Math.floor(Number(seconds) || 0));
-			return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 		}
 
 		/** 全屏顶部的重启倒计时横幅：面板没打开也能看见。 */

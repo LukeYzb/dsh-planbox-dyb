@@ -376,6 +376,24 @@ test('the client refreshes on change events, not with resident badge polling', (
   assert.match(source, /parseStreamChunk/, '流帧解析抽成纯函数');
 });
 
+test('the client coalesces refreshes, avoids loading jitter and keeps stream cleanup own', () => {
+  assert.match(source, /loadingRef\.current = true;/, '单飞在途标记');
+  assert.match(
+    source,
+    /pendingLoadRef\.current = \{ refresh: previous\?\.refresh === true \|\| wantRefresh \}/,
+    '在途/忙碌期间的刷新合并为待办',
+  );
+  assert.match(source, /if \(itemsRef\.current\.length === 0 \|\| wantRefresh\) setLoading\(true\);/, '后台刷新不抖动 loading');
+  assert.match(source, /\}, \[load\]\);/, '面板打开不再重跑刷新 effect');
+  assert.match(source, /flushPendingLoad\(\)/, '忙碌结束后补拉');
+  assert.doesNotMatch(source, /formatCountdown|setClock/, '清理死时钟/死代码');
+  assert.match(source, /heartbeatTimeoutMs/, '流心跳看门狗');
+  assert.match(source, /scheduleRetry\(\)/, '横幅失败改为退避重试');
+  assert.match(source, /ownStop = startPlanboxStream\(\)/, '流在 effect 内持有自己的 stop');
+  assert.doesNotMatch(source, /responseText\)/, 'HTTP 失败上报不再携带响应体');
+  assert.match(source, /split\(\/\[\?#\]\/\)\[0\]/, 'HTTP 失败上报去掉查询串与哈希');
+});
+
 test('the stream parser ignores comments, keeps incomplete frames and skips bad JSON', () => {
   const { module } = loadClientModule();
   const parse = module.__test.parseStreamChunk;
@@ -471,6 +489,70 @@ test('the change stream pushes refreshes, reconnects with backoff and stops clea
     [],
     'stop 移除 online/focus/visibilitychange 监听',
   );
+});
+
+test('the change stream watchdog aborts a silent connection and reconnects', async () => {
+  const { module } = loadClientModule();
+  const start = module.__test.startPlanboxStream;
+  const signals = [];
+  let fetchCalls = 0;
+  const fakeFetch = async (_url, init) => {
+    fetchCalls += 1;
+    signals.push(init.signal);
+    return {
+      ok: true,
+      status: 200,
+      body: {
+        getReader() {
+          return {
+            read() {
+              return new Promise((_resolve, reject) => {
+                init.signal?.addEventListener?.("abort", () => reject(new Error("aborted")));
+              });
+            },
+          };
+        },
+      },
+    };
+  };
+  const host = {
+    addEventListener() {},
+    removeEventListener() {},
+    dispatchEvent() {},
+  };
+  const timers = [];
+  const watchdogTimers = [];
+  class FakeCustomEvent {
+    constructor(type) {
+      this.type = type;
+    }
+  }
+  const stop = start({
+    host,
+    document: undefined,
+    CustomEvent: FakeCustomEvent,
+    fetch: fakeFetch,
+    heartbeatTimeoutMs: 100,
+    setTimeout(fn, ms) {
+      timers.push({ fn, ms });
+      return timers.length;
+    },
+    clearTimeout() {},
+    watchdogSetTimeout(fn, ms) {
+      watchdogTimers.push({ fn, ms });
+      return watchdogTimers.length;
+    },
+    watchdogClearTimeout() {},
+  });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(fetchCalls, 1);
+  assert.ok(watchdogTimers.length >= 1, '连接后挂上心跳看门狗');
+  assert.equal(watchdogTimers[0].ms, 100);
+  watchdogTimers[0].fn();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(signals[0].aborted, true, '看门狗触发时 abort 静默连接');
+  assert.ok(timers.length >= 1, '断开后走退避重连');
+  stop();
 });
 
 

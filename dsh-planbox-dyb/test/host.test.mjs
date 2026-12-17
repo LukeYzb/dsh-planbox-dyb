@@ -6779,6 +6779,101 @@ test('client error reports are scrubbed before logging and rate-limited per wind
   assert.doesNotMatch(log, /token=zzzsecret/, '查询串 token 不能原文落盘');
 });
 
+test('client-error strips newlines, enforces size limits and isolates kind rate limits', async () => {
+  const store = tempStore();
+  const routes = new Map();
+  registerRoutes({}, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  const handler = routes.get('/api/planbox/client-error');
+  const post = (body, extraHeaders = {}) =>
+    handler.fetch(
+      new Request('http://localhost/api/planbox/client-error', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...extraHeaders },
+        body: typeof body === 'string' ? body : JSON.stringify(body),
+      }),
+    );
+  await post({ kind: 'error', message: 'boom\nFAKE LINE', stack: 'x\ny' });
+  let log = fs.readFileSync(path.join(store.dataDir, 'plugin.log'), 'utf8');
+  assert.match(log, /boom FAKE LINE/, '换行被折叠为空格');
+  assert.doesNotMatch(log, /\nFAKE LINE/, '不能向日志注入伪行');
+
+  const big = 'x'.repeat(20_000);
+  const tooBig = await post(big, { 'content-length': String(big.length) });
+  assert.equal(tooBig.status, 413, '超过 16KB 的请求体被拒');
+
+  for (let i = 0; i < 35; i += 1) await post({ kind: 'focus', message: `focus ${i}` });
+  const errorAfterFocusFlood = await (await post({ kind: 'error', message: 'still logged' })).json();
+  assert.equal(errorAfterFocusFlood.limited, undefined, 'focus 洪泛不挤占 error 配额');
+  log = fs.readFileSync(path.join(store.dataDir, 'plugin.log'), 'utf8');
+  assert.match(log, /still logged/);
+});
+
+test('loopback guard rejects Origin:null and cross-port loopback origins on reads and writes', async () => {
+  const store = tempStore();
+  const routes = new Map();
+  registerRoutes({}, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  const configHandler = routes.get('/api/planbox/config');
+  const post = (headers) =>
+    configHandler.fetch(
+      new Request('http://localhost:59701/api/planbox/config', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...headers },
+        body: JSON.stringify({ idleMinutes: 4 }),
+      }),
+    );
+  assert.equal((await post({ origin: 'null' })).status, 403, 'Origin:null 被拒');
+  assert.equal(
+    (await post({ origin: 'http://localhost:59999', host: 'localhost:59701' })).status,
+    403,
+    '跨端口回环来源被拒',
+  );
+  assert.equal(
+    (await post({ origin: 'http://localhost:59701', host: 'localhost:59701' })).status,
+    200,
+    '同源回环通过',
+  );
+  assert.equal(
+    (await post({ origin: 'http://127.0.0.1:59701', host: '127.0.0.1:59701' })).status,
+    200,
+    '127.0.0.1 同源通过',
+  );
+  assert.equal(
+    (await post({ origin: 'dsh-app://app', host: 'localhost:59701' })).status,
+    200,
+    'dsh-app 页面放行',
+  );
+  const pendingHandler = routes.get('/api/planbox/pending');
+  const badRead = await pendingHandler.fetch(
+    new Request('http://localhost:59701/api/planbox/pending', { headers: { origin: 'null' } }),
+  );
+  assert.equal(badRead.status, 403, '读接口同样拒绝 Origin:null');
+  const stateHandler = routes.get('/api/planbox/state');
+  const evilRead = await stateHandler.fetch(
+    new Request('http://localhost:59701/api/planbox/state', { headers: { origin: 'https://evil.example' } }),
+  );
+  assert.equal(evilRead.status, 403, '读接口拒绝外部 Origin');
+  const okRead = await stateHandler.fetch(
+    new Request('http://localhost:59701/api/planbox/state', {
+      headers: { origin: 'http://localhost:59701', host: 'localhost:59701' },
+    }),
+  );
+  assert.equal(okRead.status, 200, '同源读请求正常');
+});
+
 test('config POST rejects non-loopback origins', async () => {
   const store = tempStore();
   const routes = new Map();

@@ -1233,12 +1233,6 @@ window.__ModuleLoader__.load({
 			tRef.current = t;
 			const [confirmAuto, setConfirmAuto] = React.useState(false);
 			const [confirmResume, setConfirmResume] = React.useState(false);
-			const [clock, setClock] = React.useState(() => Date.now());
-			React.useEffect(() => {
-				if (!auto?.restartAt) return undefined;
-				const timer = window.setInterval(() => setClock(Date.now()), 1000);
-				return () => window.clearInterval(timer);
-			}, [auto?.restartAt]);
 			// 只由宿主决定何时真的重启（写 desktopBridge → 横幅读到 bridgeReady 才调桥），
 			// 页面不再按本地时间到点就重启，否则新轮次开始时倒计时还没撤就会被误触发。
 			const [detailId, setDetailId] = React.useState(null);
@@ -1792,6 +1786,9 @@ window.__ModuleLoader__.load({
 			const [, bumpRecent] = React.useState(0);
 			const loadSeq = React.useRef(0);
 			const busyRef = React.useRef(false);
+			const loadingRef = React.useRef(false);
+			const pendingLoadRef = React.useRef(null);
+			const lastVisibleRefreshAt = React.useRef(0);
 
 			React.useEffect(() => {
 				panelState.open = open;
@@ -1894,53 +1891,76 @@ window.__ModuleLoader__.load({
 
 			const load = React.useCallback(
 				async (refresh) => {
-					if (muted.current || busyRef.current) return;
+					const wantRefresh = refresh === true;
+					if (muted.current) return;
+					if (busyRef.current || loadingRef.current) {
+						// 忙碌或在途期间的刷新合并为一个待办：忙完/本次结束后补拉一次（busy 期间不丢 changed）。
+						const previous = pendingLoadRef.current;
+						pendingLoadRef.current = { refresh: previous?.refresh === true || wantRefresh };
+						return;
+					}
 					pingBridge();
+					loadingRef.current = true;
 					const seq = loadSeq.current + 1;
 					loadSeq.current = seq;
-					setLoading(true);
+					// loading 只在首次加载（列表为空）或用户显式刷新时亮起，后台 changed 刷新不再抖动。
+					if (itemsRef.current.length === 0 || wantRefresh) setLoading(true);
 					try {
-						const data = await request(`${API}/pending${refresh ? "?refresh=1" : ""}`);
-						if (seq !== loadSeq.current || muted.current) return;
-						setItems(Array.isArray(data.items) ? data.items : []);
-						hostDesktopHint = data.desktop === true;
-						setAuto({
-							autoResume: data.autoResume === true,
-							supervisor: data.supervisor === true,
-							desktop: data.desktop === true,
-							bridgeReady: data.bridgeReady === true,
-							bridgeAt: Number(data.bridgeAt) || 0,
-							pendingRestart: data.pendingRestart === true,
-							restartBlocked: data.restartBlocked === true,
-							conflictPlugins: Array.isArray(data.conflictPlugins) ? data.conflictPlugins : [],
-							lastAuto: data.lastAuto ?? null,
-							restartAt: Number(data.restartAt) || 0,
-						});
-						if (typeof data.bootId === "string" && data.bootId !== "") {
-							if (initialBootId === "") initialBootId = data.bootId;
-							else if (isStaleBoot(initialBootId, data.bootId)) retireStaleTab();
+						const data = await request(`${API}/pending${wantRefresh ? "?refresh=1" : ""}`);
+						if (seq === loadSeq.current && !muted.current) {
+							setItems(Array.isArray(data.items) ? data.items : []);
+							hostDesktopHint = data.desktop === true;
+							setAuto({
+								autoResume: data.autoResume === true,
+								supervisor: data.supervisor === true,
+								desktop: data.desktop === true,
+								bridgeReady: data.bridgeReady === true,
+								bridgeAt: Number(data.bridgeAt) || 0,
+								pendingRestart: data.pendingRestart === true,
+								restartBlocked: data.restartBlocked === true,
+								conflictPlugins: Array.isArray(data.conflictPlugins) ? data.conflictPlugins : [],
+								lastAuto: data.lastAuto ?? null,
+								restartAt: Number(data.restartAt) || 0,
+							});
+							if (typeof data.bootId === "string" && data.bootId !== "") {
+								if (initialBootId === "") initialBootId = data.bootId;
+								else if (isStaleBoot(initialBootId, data.bootId)) retireStaleTab();
+							}
+							announceBoot(data.bootId);
+							setAutoFailures(
+								Object.fromEntries(
+									(Array.isArray(data.autoFailures) ? data.autoFailures : []).map((entry) => [
+										entry.id,
+										String(entry.error ?? "unknown"),
+									]),
+								),
+							);
+							setUndoCount(Number(data.undoCount) || 0);
+							setError(data.scanError ? tRef.current("scanFailed", { message: data.scanError }) : null);
 						}
-						announceBoot(data.bootId);
-						setAutoFailures(
-							Object.fromEntries(
-								(Array.isArray(data.autoFailures) ? data.autoFailures : []).map((entry) => [
-									entry.id,
-									String(entry.error ?? "unknown"),
-								]),
-							),
-						);
-						setUndoCount(Number(data.undoCount) || 0);
-					setError(data.scanError ? tRef.current("scanFailed", { message: data.scanError }) : null);
-				} catch (cause) {
-					if (seq === loadSeq.current && !muted.current) {
-						setError(tRef.current("loadFailed", { message: String(cause?.message ?? cause) }));
+					} catch (cause) {
+						if (seq === loadSeq.current && !muted.current) {
+							setError(tRef.current("loadFailed", { message: String(cause?.message ?? cause) }));
+						}
+					} finally {
+						loadingRef.current = false;
+						if (!muted.current) setLoading(false);
 					}
-				} finally {
-					setLoading(false);
-				}
-			},
-			[],
-		);
+					const queued = pendingLoadRef.current;
+					if (queued && !muted.current && !busyRef.current) {
+						pendingLoadRef.current = null;
+						void load(queued.refresh === true);
+					}
+				},
+				[],
+			);
+
+			const flushPendingLoad = React.useCallback(() => {
+				const queued = pendingLoadRef.current;
+				if (!queued || muted.current || busyRef.current || loadingRef.current) return;
+				pendingLoadRef.current = null;
+				void load(queued.refresh === true);
+			}, [load]);
 
 			React.useEffect(() => {
 				muted.current = false;
@@ -1952,11 +1972,17 @@ window.__ModuleLoader__.load({
 				// 不再常驻轮询：刷新只由事件驱动——
 				// 宿主推送（/api/planbox/stream 的 changed 帧）、自身操作事件、标签页切回/重新聚焦。
 				const onVisible = () => {
-					if (document.visibilityState === "visible") void load(false);
+					if (document.visibilityState === "visible") {
+						lastVisibleRefreshAt.current = Date.now();
+						void load(false);
+					}
 				};
 				document.addEventListener("visibilitychange", onVisible);
 				const onFocus = () => {
-					if (document.visibilityState === "visible") void load(false);
+					if (document.visibilityState !== "visible") return;
+					// visibilitychange 刚触发过的同一时刻不重复拉取。
+					if (Date.now() - lastVisibleRefreshAt.current < 500) return;
+					void load(false);
 				};
 				window.addEventListener("focus", onFocus);
 				return () => {
@@ -1965,7 +1991,7 @@ window.__ModuleLoader__.load({
 					document.removeEventListener("visibilitychange", onVisible);
 					window.removeEventListener("focus", onFocus);
 				};
-			}, [load, open]);
+			}, [load]);
 
 			// 侧栏入口常驻，接住 Desktop 重启桥不再依赖 shell.overlay 是否挂载。
 			React.useEffect(() => {
@@ -2035,9 +2061,10 @@ window.__ModuleLoader__.load({
 					} finally {
 						busyRef.current = false;
 						setBusyAction(null);
+						flushPendingLoad();
 					}
 				},
-				[busy, t],
+				[busy, flushPendingLoad, t],
 			);
 
 			/** 单条忽略：先本地移除，再后台确认；失败恢复原列表。 */
@@ -2064,9 +2091,10 @@ window.__ModuleLoader__.load({
 					} finally {
 						busyRef.current = false;
 						setBusyAction(null);
+						flushPendingLoad();
 					}
 				},
-				[busy, items, t],
+				[busy, flushPendingLoad, items, t],
 			);
 
 			/** 全部忽略：先清空列表，再一次性请求；失败恢复。 */
@@ -2095,9 +2123,10 @@ window.__ModuleLoader__.load({
 					} finally {
 						busyRef.current = false;
 						setBusyAction(null);
+						flushPendingLoad();
 					}
 				},
-				[busy, items, t],
+				[busy, flushPendingLoad, items, t],
 			);
 
 			const toggleAutoResume = React.useCallback(
@@ -2125,11 +2154,12 @@ window.__ModuleLoader__.load({
 					} finally {
 						busyRef.current = false;
 						setBusyAction(null);
+						flushPendingLoad();
 					}
 					// 关闭后宿主会清掉倒计时；重新拉一次状态，避免面板继续显示旧倒计时。
 					if (saved) await load(false);
 				},
-				[auto.autoResume, load],
+				[auto.autoResume, flushPendingLoad, load],
 			);
 
 			const restartNow = React.useCallback(async () => {
@@ -2208,9 +2238,10 @@ window.__ModuleLoader__.load({
 						if (restored) await load(true);
 					} finally {
 						setBusyAction(null);
+						flushPendingLoad();
 					}
 				},
-				[busy, load, t, undoCount],
+				[busy, flushPendingLoad, load, t, undoCount],
 			);
 
 			const openSession = React.useCallback(
@@ -2586,12 +2617,6 @@ window.__ModuleLoader__.load({
 			};
 		}
 
-		/** 倒计时统一按 m:ss 展示（3 分钟 = 3:00）。 */
-		function formatCountdown(seconds) {
-			const total = Math.max(0, Math.floor(Number(seconds) || 0));
-			return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
-		}
-
 		/** 全屏顶部的重启倒计时横幅：面板没打开也能看见。 */
 		function desktopRestartBridge() {
 			try {
@@ -2624,6 +2649,8 @@ window.__ModuleLoader__.load({
 			React.useEffect(() => {
 				let alive = true;
 				let timer = null;
+				let retryTimer = null;
+				let retryDelay = 1_000;
 				let at = 0;
 				const schedule = () => {
 					if (!alive || timer !== null || at <= 0) return;
@@ -2632,6 +2659,14 @@ window.__ModuleLoader__.load({
 						timer = null;
 						void load();
 					}, Math.max(500, at - Date.now() + 800));
+				};
+				const scheduleRetry = () => {
+					if (!alive || retryTimer !== null) return;
+					retryTimer = window.setTimeout(() => {
+						retryTimer = null;
+						void load();
+					}, retryDelay);
+					retryDelay = Math.min(retryDelay * 2, 30_000);
 				};
 				const load = async () => {
 					pingBridge();
@@ -2649,8 +2684,11 @@ window.__ModuleLoader__.load({
 							bridgeReady: data.bridgeReady === true,
 							bridgeAt: Number(data.bridgeAt) || 0,
 						});
+						retryDelay = 1_000;
 					} catch {
-						/* 网络抖动忽略；下一次桥拾取再试 */
+						/* 宿主不可达：退避重试（1s→2s→…→30s），不再按已过期 at 每 500ms 重排 */
+						scheduleRetry();
+						return;
 					}
 					schedule();
 				};
@@ -2665,6 +2703,7 @@ window.__ModuleLoader__.load({
 				return () => {
 					alive = false;
 					if (timer !== null) window.clearTimeout(timer);
+					if (retryTimer !== null) window.clearTimeout(retryTimer);
 					window.removeEventListener("dsh-planbox-dyb:changed", onChanged);
 					document.removeEventListener("visibilitychange", onVisible);
 					window.removeEventListener("focus", onVisible);
@@ -2782,9 +2821,10 @@ window.__ModuleLoader__.load({
 			// 宿主的 HTTP 500 在控制台只是一条浏览器自己的「Failed to load resource」，
 			// 不触发 window error、也不经过 console.error；包裹 fetch / XHR 记下失败的 URL 与状态码，
 			// 用来分辨是 /api/planbox/*（本插件）还是官方的会话/阅读接口。
-			const reportHttpFailure = (method, url, status, body) => {
+			// 只上报 method/状态码/去掉查询串的路径：失败响应体可能含会话或其它插件的敏感内容，不落盘。
+			const reportHttpFailure = (method, url, status) => {
 				try {
-					const target = String(url ?? "");
+					const target = String(url ?? "").split(/[?#]/)[0];
 					if (/\/api\/planbox\/client-error(?:[?#]|$)/.test(target)) return;
 					const now = Date.now();
 					if (now - (sentAt.http ?? 0) < 10_000) return;
@@ -2795,7 +2835,7 @@ window.__ModuleLoader__.load({
 						body: JSON.stringify({
 							kind: "http",
 							message: `HTTP ${status} ${method ?? "GET"} ${target}`.slice(0, 800),
-							stack: `body: ${String(body ?? "").slice(0, 800)}`,
+							stack: "",
 						}),
 					}).catch(() => {});
 				} catch {
@@ -2813,13 +2853,7 @@ window.__ModuleLoader__.load({
 						Promise.resolve(result).then(
 							(response) => {
 								if (!response || response.ok) return;
-								response
-									.clone()
-									.text()
-									.then(
-										(text) => reportHttpFailure(method, url, response.status, text),
-										() => reportHttpFailure(method, url, response.status, ""),
-									);
+								reportHttpFailure(method, url, response.status);
 							},
 							() => {},
 						);
@@ -2842,7 +2876,7 @@ window.__ModuleLoader__.load({
 						try {
 							if (this.status >= 400) {
 								const req = this.__planboxRequest;
-								reportHttpFailure(req?.method, req?.url ?? this.responseURL, this.status, this.responseText);
+								reportHttpFailure(req?.method, req?.url ?? this.responseURL, this.status);
 							}
 						} catch {
 							/* 观察失败不影响请求 */
@@ -2961,12 +2995,50 @@ window.__ModuleLoader__.load({
 			let retryTimer = null;
 			let retryDelay = options.retryDelayMs ?? 500;
 			const maxDelay = options.maxRetryDelayMs ?? 15_000;
+			let watchdogTimer = null;
+			const heartbeatTimeoutMs =
+				options.heartbeatTimeoutMs === undefined ? 45_000 : Number(options.heartbeatTimeoutMs);
 			const scheduleTimer =
 				options.setTimeout ??
 				(typeof host.setTimeout === "function" ? (fn, ms) => host.setTimeout(fn, ms) : undefined);
 			const clearTimer =
 				options.clearTimeout ??
 				(typeof host.clearTimeout === "function" ? (id) => host.clearTimeout(id) : undefined);
+			const watchdogSetTimer =
+				options.watchdogSetTimeout ??
+				(typeof host.setTimeout === "function" ? (fn, ms) => host.setTimeout(fn, ms) : undefined);
+			const watchdogClearTimer =
+				options.watchdogClearTimeout ??
+				(typeof host.clearTimeout === "function" ? (id) => host.clearTimeout(id) : undefined);
+			const clearWatchdog = () => {
+				if (watchdogTimer !== null) {
+					if (typeof watchdogClearTimer === "function") watchdogClearTimer(watchdogTimer);
+					watchdogTimer = null;
+				}
+			};
+			// 心跳看门狗：超过阈值没收到任何字节（服务端 15s 一次 : ping）就主动断开重连，
+			// 避免半开连接下页面永远不再刷新（以前只能整页刷新）。
+			const armWatchdog = () => {
+				clearWatchdog();
+				if (
+					stopped ||
+					typeof watchdogSetTimer !== "function" ||
+					!Number.isFinite(heartbeatTimeoutMs) ||
+					heartbeatTimeoutMs <= 0
+				) {
+					return;
+				}
+				watchdogTimer = watchdogSetTimer(() => {
+					watchdogTimer = null;
+					if (stopped) return;
+					try {
+						abort?.abort?.();
+					} catch {
+						/* 忽略 */
+					}
+				}, heartbeatTimeoutMs);
+				watchdogTimer?.unref?.();
+			};
 			const refresh = (reason) => {
 				try {
 					if (typeof Custom === "function") {
@@ -2991,6 +3063,7 @@ window.__ModuleLoader__.load({
 				abort = typeof AbortController === "function" ? new AbortController() : null;
 				let openedAt = 0;
 				let sawReady = false;
+				armWatchdog();
 				try {
 					const response = await fetchImpl(`${API}/stream`, {
 						credentials: "same-origin",
@@ -3006,6 +3079,7 @@ window.__ModuleLoader__.load({
 					for (;;) {
 						const { value, done } = await reader.read();
 						if (done || stopped) break;
+						armWatchdog();
 						const parsed = parseStreamChunk(buffer, decoder.decode(value, { stream: true }));
 						buffer = parsed.rest;
 						for (const frame of parsed.frames) {
@@ -3020,6 +3094,7 @@ window.__ModuleLoader__.load({
 				} catch {
 					/* 断线/失败统一走下面的退避重连 */
 				} finally {
+					clearWatchdog();
 					try {
 						abort?.abort?.();
 					} catch {
@@ -3052,6 +3127,7 @@ window.__ModuleLoader__.load({
 			listen(doc, "visibilitychange");
 			const stop = () => {
 				stopped = true;
+				clearWatchdog();
 				if (retryTimer !== null) {
 					if (typeof clearTimer === "function") clearTimer(retryTimer);
 					retryTimer = null;
@@ -3085,11 +3161,21 @@ window.__ModuleLoader__.load({
 				/* 旧实例清理失败不阻塞新实例 */
 			}
 
-			startPlanboxStream();
 			const disposeReporter = installErrorReporter();
 			let disposeStream = null;
+			let ownStop = null;
 			if (typeof ctx.effect === "function") {
-				disposeStream = ctx.effect(() => () => stopPlanboxStream(), "planbox: change stream");
+				// 每个 apply 只停自己这一轮流：旧 cleanup 晚到时不能把新实例的流停掉。
+				disposeStream = ctx.effect(() => {
+					ownStop = startPlanboxStream();
+					return () => {
+						const stop = ownStop;
+						ownStop = null;
+						if (typeof stop === "function") stop();
+					};
+				}, "planbox: change stream");
+			} else {
+				ownStop = startPlanboxStream();
 			}
 
 			globalThis[CLIENT_RUNTIME_KEY] = {
@@ -3103,7 +3189,15 @@ window.__ModuleLoader__.load({
 							/* 宿主清理失败不阻塞新实例 */
 						}
 					}
-					stopPlanboxStream();
+					if (typeof ownStop === "function") {
+						const stop = ownStop;
+						ownStop = null;
+						try {
+							stop();
+						} catch {
+							/* 宿主清理失败不阻塞新实例 */
+						}
+					}
 					if (typeof disposeReporter === "function") {
 						try {
 							disposeReporter();

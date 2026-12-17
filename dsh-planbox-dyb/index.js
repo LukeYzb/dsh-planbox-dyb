@@ -171,7 +171,8 @@ function instanceTag(store) {
  * @param {string} text - 一行日志。
  */
 function plog(store, text) {
-  const line = String(text);
+  // 日志永远单行：避免换行/控制字符向 harness.log / plugin.log 注入伪行。
+  const line = String(text).replace(/[\r\n\u0000-\u001f\u007f]+/g, ' ');
   try {
     console.log(`[planbox-dyb] ${line}`);
   } catch {
@@ -3364,34 +3365,44 @@ export function createPlanboxStreamResponse(broadcaster, request, options = {}) 
 function loopbackGuard(request) {
   const headers = request?.headers;
   const get = typeof headers?.get === 'function' ? (key) => headers.get(key) : null;
-  const origin = get ? String(get('origin') ?? '') : '';
-  const host = get ? String(get('host') ?? '') : '';
-  const okOrigin = (value) =>
-    value === '' ||
-    value === 'null' ||
-    /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(value) ||
-    /^dsh-app:/i.test(value);
+  const origin = get ? String(get('origin') ?? '').trim() : '';
+  const host = get ? String(get('host') ?? '').trim() : '';
+  const loopback = '(127\\.0\\.0\\.1|localhost|\\[::1\\])';
   // Host 头没有 scheme：127.0.0.1:59701 这种裸回环也要放行。
   const okHost = (value) =>
     value === '' ||
-    /^(https?:\/\/)?(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(value) ||
+    new RegExp(`^(https?:\\/\\/)?${loopback}(:\\d+)?$`, 'i').test(value) ||
     /^dsh-app:/i.test(value);
-  return okOrigin(origin) && okHost(host);
+  if (!okHost(host)) return false;
+  // 空 Origin：宿主内部调用；dsh-app: 页面沿用。明确拒绝 Origin: null（sandbox iframe / 跨源页面）。
+  if (origin === '') return true;
+  if (/^dsh-app:/i.test(origin)) return true;
+  if (!new RegExp(`^https?:\\/\\/${loopback}(:\\d+)?$`, 'i').test(origin)) return false;
+  // 非空回环 Origin 必须与 Host 的 host:port 完全一致，阻止任意 localhost 端口的跨源请求。
+  const originHost = origin.replace(/^https?:\/\//i, '').toLowerCase();
+  const hostValue = host.replace(/^https?:\/\//i, '').toLowerCase();
+  return hostValue !== '' && originHost === hostValue;
 }
 
 export function registerRoutes(ctx, store, connection) {
   const disposers = [];
-  // 客户端错误上报限流（P2）：10 秒窗口最多 30 条，超出丢弃（仍回 200，避免客户端反复重试）。
-  let clientErrorWindowAt = 0;
-  let clientErrorWindowCount = 0;
-  const allowClientError = () => {
+  // 客户端错误上报限流（P2）：按 kind 分桶，10 秒窗口每桶最多 30 条；
+  // focus 洪泛只占 focus 桶，不再挤掉真实的 error/rejection/http 上报。
+  const clientErrorWindows = new Map();
+  const allowClientError = (kind) => {
+    const bucket = ['focus', 'http', 'error', 'rejection'].includes(kind) ? kind : 'other';
     const now = Date.now();
-    if (now - clientErrorWindowAt >= 10_000) {
-      clientErrorWindowAt = now;
-      clientErrorWindowCount = 0;
+    const entry = clientErrorWindows.get(bucket) ?? { at: 0, count: 0 };
+    if (now - entry.at >= 10_000) {
+      entry.at = now;
+      entry.count = 0;
     }
-    if (clientErrorWindowCount >= 30) return false;
-    clientErrorWindowCount += 1;
+    if (entry.count >= 30) {
+      clientErrorWindows.set(bucket, entry);
+      return false;
+    }
+    entry.count += 1;
+    clientErrorWindows.set(bucket, entry);
     return true;
   };
   // 写入钩子：任务/自动状态/配置一变化就经 store.onChange 通知页面（见 createChangeBroadcaster）。
@@ -3412,6 +3423,9 @@ export function registerRoutes(ctx, store, connection) {
       methods: ['GET'],
       requestBody: 'buffered',
       fetch: async (request) => {
+        if (!loopbackGuard(request)) {
+          return json(403, { ok: false, message: '只允许本机回环来源 / loopback origin required' });
+        }
         plog(store, '页面接入推送流');
         return createPlanboxStreamResponse(changeBroadcaster, request, {
           onClose: () => plog(store, '推送流断开（页面关闭或重连）'),
@@ -3426,6 +3440,9 @@ export function registerRoutes(ctx, store, connection) {
       methods: ['GET', 'POST'],
       requestBody: 'buffered',
       fetch: async (request) => {
+        if (!loopbackGuard(request)) {
+          return json(403, { ok: false, message: '只允许本机回环来源 / loopback origin required' });
+        }
         try {
           if (request.method === 'GET') {
             return json(200, {
@@ -3520,16 +3537,21 @@ export function registerRoutes(ctx, store, connection) {
           return json(403, { ok: false, message: '只允许本机回环来源 / loopback origin required' });
         }
         try {
+          const contentLength = Number(request.headers?.get?.('content-length') ?? NaN);
+          if (Number.isFinite(contentLength) && contentLength > 16_384) {
+            return json(413, { ok: false, message: '请求体过大 / payload too large' });
+          }
           const body = await request.json().catch(() => ({}));
           const kind =
             String(body?.kind ?? 'error')
               .toLowerCase()
               .replace(/[^a-z0-9_-]/g, '')
               .slice(0, 16) || 'error';
-          // 脱敏 + 截断（P2）：诊断上报不能把凭据原文写进 plugin.log。
-          const message = scrubSecrets(String(body?.message ?? '')).slice(0, 800);
-          const stack = scrubSecrets(String(body?.stack ?? '')).replace(/\s+/g, ' ').slice(0, 8000);
-          if (!allowClientError()) {
+          // 脱敏 + 截断 + 去控制字符（P2）：诊断上报不能把凭据原文或换行注入写进日志。
+          const cleanText = (value) => String(value ?? '').replace(/[\r\n\u0000-\u001f\u007f]/g, ' ');
+          const message = cleanText(scrubSecrets(String(body?.message ?? ''))).slice(0, 800);
+          const stack = cleanText(scrubSecrets(String(body?.stack ?? ''))).replace(/\s+/g, ' ').slice(0, 8000);
+          if (!allowClientError(kind)) {
             return json(200, { ok: true, limited: true });
           }
           plog(store, `界面脚本错误（${kind}）：${message}${stack === '' ? '' : ` | ${stack}`}`);
@@ -3547,6 +3569,9 @@ export function registerRoutes(ctx, store, connection) {
       methods: ['GET'],
       requestBody: 'buffered',
       fetch: async (request) => {
+        if (!loopbackGuard(request)) {
+          return json(403, { ok: false, message: '只允许本机回环来源 / loopback origin required' });
+        }
         try {
           const params = new URL(request.url).searchParams;
           const sessionId = params.get('sessionId') ?? '';
@@ -3609,6 +3634,9 @@ export function registerRoutes(ctx, store, connection) {
       methods: ['GET'],
       requestBody: 'buffered',
       fetch: async (request) => {
+        if (!loopbackGuard(request)) {
+          return json(403, { ok: false, message: '只允许本机回环来源 / loopback origin required' });
+        }
         try {
           const refreshing = new URL(request.url).searchParams.get('refresh') === '1';
           const pending = await collectPending(ctx, store, { refresh: refreshing });
@@ -3671,7 +3699,10 @@ export function registerRoutes(ctx, store, connection) {
       path: '/api/planbox/state',
       methods: ['GET'],
       requestBody: 'buffered',
-      fetch: async () => {
+      fetch: async (request) => {
+        if (!loopbackGuard(request)) {
+          return json(403, { ok: false, message: '只允许本机回环来源 / loopback origin required' });
+        }
         try {
           const auto = readAutoRun(store);
           const config = store.config();
