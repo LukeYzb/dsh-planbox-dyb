@@ -26,7 +26,7 @@ shasum `65b48e9ef5d3403da02155d5c5dc1594c0fb14c4`。
 - 标签 `v0.9.4`（annotated）指向 `8f54afa`，已推 CodeArts 与 GitHub；`0.9.4` 分支已 fast-forward 合并 `main`；
 - `market/index.json` 已回填 0.9.4 条目（`publishTimestamp=1797479540`）；GitHub Release 需用户在网页创建（无 gh CLI/token）。
 
-## 3. 本轮未覆盖 / 待用户验证
+## 3. 发布前未覆盖 / 待用户验证（发布后补验见 §5）
 
 - 干净 profile（独立 `DSH_HOME`）tarball 安装 + `dsh web --port 0 --no-open` 启动冒烟：**未跑**；
 - Windows 实机 UI 走查（面板、开关、忽略/撤回、倒计时通知）：**未跑**（本次改动含客户端刷新/看门狗/退避，需实机验证）；
@@ -36,5 +36,20 @@ shasum `65b48e9ef5d3403da02155d5c5dc1594c0fb14c4`。
 
 ## 4. 对应结论
 
-- 自动化门禁（测试 + pack）：通过；实机/跨平台验证：待用户确认。
+- 自动化门禁（测试 + pack）：通过；实机/跨平台验证：发布后补验见 §5。
 - 回滚：`0.9.3`（`v0.9.3` tag）不受影响；0.9.4 仅新增向后兼容的数据字段（`scan-cache` 的 `running`）与更严格的本机校验。
+
+## 5. 发布后补验（2026-12-17 晚，0.9.4 / `8f54afa`）
+
+以下结果来自发布后的实机复验；第 3 节保留发布前的“未覆盖”记录供对照。
+
+- **自动继续真实状态**：新启动宿主加载 0.9.4（分支 `0.9.4` / HEAD `8f54afa`）；`autoResume=true`、`resumed=1`、`failed=0`、`restartAt=0`、`restartItems=[]`；13:52:06 的启动是手动重启，`autoRestarts` 没有新增记录。
+- **自动恢复链路（功能层通过）**：真实扫描 0 → 1 → 倒计时 → 到点复核 → 桌面桥接 → 新 boot → `resumed=1` / `failed=0` → 发现项 1 → 0。该样本里旧 host 的 SIGKILL 已确认是 Trae 强制结束造成，不是 PlanBox 缺陷。
+- **干净重试**：后续一次重试时本会话仍在运行验证工具（running），触发 5 分钟忙碌超时保护而取消；这是预期保护行为，不是失败。13:52 的启动为手动重启产生，`autoRestarts` 无新增。
+- **仍缺的可选样本**：一次排除 Trae 干预、且宿主自身退出码为 0 的完整自动恢复样本（不改变功能通过的结论）。
+- **干净 profile**：本地 tarball（0.9.4）在 DSH Desktop 0.15.1 上 3 次启动均通过。
+- **Mac 网页端**：推送流、bridge-ping、无轮询通过；**Mac 插件 UI** 经用户确认无误。
+- **Mac 宿主已知 DSH 错误**：最新 0.15.1 / DSH 0.2.3-alpha.4 下仍有 `api/changes.summary` 404 与 React error #185；不属于 PlanBox 路由或逻辑。
+- **自动化门禁**：测试 361 项 + `npm run ci` 通过（见 §1）。
+- **仍缺 / 待办**：Windows 0.9.4 实机 UI 走查记录仍缺（发布前未覆盖）；GitHub Release `v0.9.4` 需用户网页创建（API 仍 404）；`autoResume` 验证结束后建议关闭；Windows 工作区打包的 CRLF 差异（`scripts/planbox-supervise.sh` 在 POSIX 有隐患，0.9.3 也有）不回改已发布的 0.9.4，已在 `main`（0.9.5-dev）修复：`.gitattributes` 固定打包文本文件为 LF，新增 `scripts/verify-pack-eol.mjs` 守卫并接入 `prepack` / `ci`（详见 CHANGELOG `[0.9.5-dev]`）。
+- **结论**：0.9.4 自动化门禁、干净 profile、Mac Web/UI 与自动恢复功能链路通过；剩余为 Windows UI 记录、GitHub Release 创建、可选干净 E2E 样本、关闭 autoResume，以及留到 0.9.5 的换行打包修复。

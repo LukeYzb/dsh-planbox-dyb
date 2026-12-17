@@ -19,7 +19,8 @@
 - 变更：`aborted + disposed` 计入「中断」；`running=true` 超时（默认 30 分钟）判「疑似卡住」；自动继续只处理「发现」项（手动/模型/中断不触发）；修复失效粘性发现遮挡助手触发；SA-1 扫描串行化；running 会话/运行中缓存不复用（`updatedAt` 问题）；SA-10 广播去重忽略 `at`；事件全丢低频有限兜底重扫（默认 5 分钟 × 3 次）；客户端刷新单飞/合并/看门狗/退避等；安全 P2（loopback Origin、读接口守卫、client-error 分桶限流与清洗、plugin.log 权限）；测试 **361** 项（宿主 268 = 266 + 2 跳过、客户端 52、生命周期 39 + 2）。
 - 门禁：`npm test` 361 项全过；`npm run ci` 通过（提交后）；`npm pack` 35 文件 / **1,080,378 B packed** / 1,594,955 B unpacked（shasum `65b48e9e…`）。
 - 发布（2026-12-17，本机 `npm publish --registry https://registry.npmjs.org --access public`）：`dsh-planbox-dyb@0.9.4`，`publishTimestamp=1797479540`（`2026-12-17T03:52:20.510Z`），`gitHead=8f54afa4334d8023379b6c5074eed6359339d9ec`，35 文件 / 1,080,378 B packed / 1,594,955 B unpacked，`shasum=65b48e9ef5d3403da02155d5c5dc1594c0fb14c4`，dist-tags `latest=0.9.4`；标签 `v0.9.4` 已推两远端；`market/index.json` 已回填 0.9.4；GitHub Release 待用户创建。
-- 未覆盖：0.9.4 尚未做干净 profile 安装启动、Windows 实机 UI 走查与 Mac 网页端复核（发布后补验）。
+- 补验（2026-12-17 晚）：干净 profile 本地 tarball 3 次启动通过（Desktop 0.15.1）；Mac 网页端（推送流、bridge-ping、无轮询）通过；Mac 插件 UI 用户确认无误；自动恢复功能链路通过（扫描 0→1 → 倒计时 → 到点复核 → 桌面桥 → 新 boot → resumed=1/failed=0 → 发现项 1→0；旧 host 的 SIGKILL 已确认是 Trae 强制结束，后续一次干净重试因本会话仍 running 触发 5 分钟忙碌超时被取消，属预期保护）；13:52 的启动为手动重启，autoRestarts 无新增。详见 `docs/evidence/2026-12-17-0.9.4-release-gates/README.md` §5。
+- 未覆盖 / 待办：Windows 0.9.4 实机 UI 走查记录仍缺；GitHub Release 待用户创建（API 404）；缺一个排除 Trae 干预且宿主退出码 0 的完整 E2E 样本（可选）；autoResume 仍为 true，验证结束后建议关闭；CRLF 打包差异已在 `main`（0.9.5-dev）修复（`.gitattributes` 固定 LF + `scripts/verify-pack-eol.mjs` 守卫接入 `prepack`/`ci`），0.9.4 已发布不回改（`scripts/planbox-supervise.sh` 工作区 CRLF 有 POSIX 隐患，0.9.3 也存在）。
 
 ## 0.9.3（已发布 2026-12-16T09:16:08Z）
 
