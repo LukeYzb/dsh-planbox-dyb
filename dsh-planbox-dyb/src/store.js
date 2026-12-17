@@ -360,6 +360,7 @@ export function createStore(options = {}) {
           updatedAt: Number(entry.updatedAt),
           at: Number(entry.at) || 0,
           item: entry.item ?? null,
+          running: entry.running === true,
         };
       }
       return result;
@@ -377,9 +378,20 @@ export function createStore(options = {}) {
       };
       const text = JSON.stringify(value);
       writeJsonAtomic(store.scanFile, value);
-      // 内容没变就不再广播：扫描每轮都写缓存，但页面不必为「一样的发现项」重新拉取。
-      if (store.__scanSessionsText === text) return;
-      store.__scanSessionsText = text;
+      // 内容没变就不再广播：扫描每轮都会刷新 at/写入缓存，但页面不必为「一样的发现项」重新拉取。
+      // 比较可见内容（会话项/更新时间/running），忽略纯扫描时间 at（SA-10）。
+      const signature = JSON.stringify(
+        entries
+          .map(([sessionId, entry]) => [
+            sessionId,
+            Number(entry.updatedAt ?? 0),
+            entry.running === true,
+            entry.item ?? null,
+          ])
+          .sort((left, right) => (left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0)),
+      );
+      if (store.__scanSessionsText === signature) return;
+      store.__scanSessionsText = signature;
       changed();
     },
 
@@ -418,8 +430,14 @@ export function createStore(options = {}) {
       };
       const text = JSON.stringify(value);
       writeJsonAtomic(scanStickyFile, value);
-      if (store.__scanStickyText === text) return;
-      store.__scanStickyText = text;
+      // 粘性项内容（item）没变时，仅 at 变化不必广播。
+      const signature = JSON.stringify(
+        entries
+          .map(([sessionId, entry]) => [sessionId, entry.item ?? null])
+          .sort((left, right) => (left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0)),
+      );
+      if (store.__scanStickyText === signature) return;
+      store.__scanStickyText = signature;
       changed();
     },
 

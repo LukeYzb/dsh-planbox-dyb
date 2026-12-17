@@ -1204,6 +1204,99 @@ test('concurrent refresh scans share one scan instead of stacking', async () => 
   );
 });
 
+test('different forceSessions in the same epoch serialize and keep both cached results', async () => {
+  const events = {
+    a: [userEvent('等重启后继续')],
+    b: [userEvent('等重启后继续')],
+  };
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'a', updatedAt: 1_000, blank: false, running: false, projections: { values: { title: 'A' } } },
+      { sessionId: 'b', updatedAt: 1_000, blank: false, running: false, projections: { values: { title: 'B' } } },
+    ],
+    events,
+  });
+  let active = 0;
+  let peak = 0;
+  let calls = 0;
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  ctx.sessionController.events = async ({ address }) => {
+    calls += 1;
+    active += 1;
+    peak = Math.max(peak, active);
+    await gate;
+    active -= 1;
+    return { records: events[address.sessionId] ?? [], hasMore: false };
+  };
+  const store = tempStore();
+  store.saveScanSessions({
+    a: { updatedAt: 1_000, at: 1_000, item: null },
+    b: { updatedAt: 1_000, at: 1_000, item: null },
+  });
+  const now = 10_000;
+  const first = scanCandidates(ctx, store, { refresh: true, reuseSessions: true, forceSessions: ['a'], now });
+  const second = scanCandidates(ctx, store, { refresh: true, reuseSessions: true, forceSessions: ['b'], now });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(calls, 1, '不同 forceSessions 的扫描应串行：第二个等第一个结束再起');
+  assert.equal(peak, 1, '同代未覆盖扫描不应并发读会话');
+  release();
+  const [left, right] = await Promise.all([first, second]);
+  assert.equal(calls, 2);
+  assert.ok(left && right);
+  const cached = store.scanSessions();
+  assert.ok(cached.a?.item, 'a 的发现应保留在缓存');
+  assert.ok(cached.b?.item, 'b 的发现不应被 a 的扫描覆盖掉');
+});
+
+test('a session cached while running is re-read once idle even when updatedAt did not change', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'rv', updatedAt: 10_000, blank: false, running: false, projections: { values: { title: '回合' } } },
+    ],
+    events: { rv: [seqUserEvent('等重启后继续', 5, 1_000), assistantEvent('收到，正在处理', 2_000)] },
+  });
+  let reads = 0;
+  const base = ctx.sessionController.events.bind(ctx.sessionController);
+  ctx.sessionController.events = async (request, controller) => {
+    reads += 1;
+    return base(request, controller);
+  };
+  const store = tempStore();
+  store.saveScanSessions({
+    rv: { updatedAt: 10_000, at: 10_000, item: null, running: true },
+  });
+  const scanned = await scanCandidates(ctx, store, { refresh: true, reuseSessions: true, now: 20_000 });
+  assert.equal(scanned.items.length, 1, 'running 期间缓存的半截结果必须被重读');
+  assert.equal(reads, 1);
+  assert.equal(store.scanSessions().rv.running, false, '重读后记录当前已空闲');
+});
+
+test('a currently running session is not served from an idle cached entry', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'rr', updatedAt: 10_000, blank: false, running: true, projections: { values: { title: '在跑' } } },
+    ],
+    events: { rr: [seqUserEvent('等重启后继续', 5, 1_000), assistantEvent('继续处理中', 2_000)] },
+  });
+  let reads = 0;
+  const base = ctx.sessionController.events.bind(ctx.sessionController);
+  ctx.sessionController.events = async (request, controller) => {
+    reads += 1;
+    return base(request, controller);
+  };
+  const store = tempStore();
+  store.saveScanSessions({
+    rr: { updatedAt: 10_000, at: 10_000, item: null, running: false },
+  });
+  const scanned = await scanCandidates(ctx, store, { refresh: true, reuseSessions: true, now: 20_000 });
+  assert.equal(reads, 1, 'running=true 的会话不复用空闲缓存');
+  assert.equal(scanned.items.length, 1);
+  assert.equal(store.scanSessions().rr.running, true);
+});
+
 test('invalidateScan keeps per-session results for message churn but purges on wording changes', async () => {
   const { ctx } = fakeHost({
     sessions: [
@@ -2376,6 +2469,30 @@ test('staleRunningMs honors env override and defaults to 30 minutes', () => {
     if (prev === undefined) delete process.env.DSH_PLANBOX_STALE_RUNNING_MINUTES;
     else process.env.DSH_PLANBOX_STALE_RUNNING_MINUTES = prev;
   }
+});
+
+test('stale-running boundary: newest tool event counts and the threshold is inclusive', async () => {
+  const toolEvent = (seq, time) => ({ type: 'event', event: { type: 'tool/result', seq, time, data: {} } });
+  const openTurn = (seq, time) => ({ type: 'event', event: { type: 'turn/start', seq, time, data: { turn: 1 } } });
+  const limit = 30 * 60_000;
+  const now = 5_000_000;
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'q1', updatedAt: 1_000_000, blank: false, running: true, projections: { values: { title: '安静但活跃' } } },
+      { sessionId: 'q2', updatedAt: 1_000_000, blank: false, running: true, projections: { values: { title: '刚好超时' } } },
+    ],
+    events: {
+      // q1：turn 很久前开始，但最新 tool 事件在 100 秒前 → 未超时，不算 stale。
+      q1: [userEvent('干活', { kind: 'user' }, 100_000), openTurn(4, 200_000), toolEvent(5, now - 100_000)],
+      // q2：最新事件恰好等于阈值时刻 → 按 >= 判为超时。
+      q2: [userEvent('干活', { kind: 'user' }, 100_000), openTurn(4, 200_000), toolEvent(5, now - limit)],
+    },
+  });
+  const store = tempStore();
+  const scanned = await scanCandidates(ctx, store, { refresh: true, now, staleRunningMs: limit });
+  assert.deepEqual(scanned.items.map((item) => item.sessionId), ['q2']);
+  assert.equal(scanned.items[0].source, 'abnormal');
+  assert.match(scanned.items[0].snippet, /疑似卡住/);
 });
 
 test('eventLossFallbackConfig reads env and disables with zero', () => {
@@ -6243,6 +6360,67 @@ test('second apply disposes the previous runtime routes and tools', async () => 
   }
 });
 
+test('apply wires the event-loss fallback: one bounded rescan when events stay silent', async () => {
+  const prevDir = process.env.DSH_PLANBOX_DIR;
+  const prevMin = process.env.DSH_PLANBOX_FALLBACK_SCAN_MINUTES;
+  const prevMax = process.env.DSH_PLANBOX_FALLBACK_SCAN_MAX;
+  const store = tempStore();
+  process.env.DSH_PLANBOX_DIR = store.dataDir;
+  process.env.DSH_PLANBOX_FALLBACK_SCAN_MINUTES = '0.01';
+  process.env.DSH_PLANBOX_FALLBACK_SCAN_MAX = '1';
+  const listeners = [];
+  const ctx = {
+    get() {
+      return undefined;
+    },
+    connection: { fetch: { register() { return () => {}; } } },
+    tools: { register() { return () => {}; } },
+    on(_event, handler) {
+      listeners.push(handler);
+      return () => {};
+    },
+    effect(fn) {
+      const dispose = fn();
+      return typeof dispose === 'function' ? dispose : () => {};
+    },
+    logger: { warn() {}, info() {} },
+    sessionController: {
+      async list() {
+        return { items: [] };
+      },
+      async events() {
+        return { records: [] };
+      },
+      async search() {
+        return { items: [], hasMore: false };
+      },
+      async prompt() {
+        return { accepted: true };
+      },
+    },
+  };
+  try {
+    await apply(ctx);
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    const pluginLog = fs.readFileSync(path.join(store.dataDir, 'plugin.log'), 'utf8');
+    const hits = pluginLog.match(/事件静默兜底：全量重扫一次/g) ?? [];
+    assert.equal(hits.length, 1, '静默期内兜底一次（max=1）且写入日志');
+    assert.ok(listeners.length >= 1, '事件处理器已挂上（用于 noteEvent）');
+  } finally {
+    try {
+      globalThis[Symbol.for('dsh-planbox-dyb:runtime')]?.dispose?.();
+    } catch {
+      /* 清理失败不影响断言 */
+    }
+    if (prevDir === undefined) delete process.env.DSH_PLANBOX_DIR;
+    else process.env.DSH_PLANBOX_DIR = prevDir;
+    if (prevMin === undefined) delete process.env.DSH_PLANBOX_FALLBACK_SCAN_MINUTES;
+    else process.env.DSH_PLANBOX_FALLBACK_SCAN_MINUTES = prevMin;
+    if (prevMax === undefined) delete process.env.DSH_PLANBOX_FALLBACK_SCAN_MAX;
+    else process.env.DSH_PLANBOX_FALLBACK_SCAN_MAX = prevMax;
+  }
+});
+
 test('two imports each apply once and leave a single listener set without touching the old store', async () => {
   const runtimeKey = Symbol.for('dsh-planbox-dyb:runtime');
   // 前面的用例可能已推进到更高代；本用例需要从干净的第 1 代开始。
@@ -6538,7 +6716,7 @@ test('the stream route pushes after real state writes and restores the hook on c
   await reader.cancel().catch(() => {});
 });
 
-test('scan cache writes notify the page only when their content changes', () => {
+test('scan cache writes notify the page only when their visible content changes', () => {
   const store = tempStore();
   let count = 0;
   store.onChange = () => {
@@ -6549,11 +6727,15 @@ test('scan cache writes notify the page only when their content changes', () => 
   assert.equal(count, 1, '首次写入要通知页面');
   store.saveScanSessions(sessions);
   assert.equal(count, 1, '内容没变不重复通知（也不让页面反复刷新）');
+  store.saveScanSessions({ s1: { updatedAt: 1, at: 99, item: null } });
+  assert.equal(count, 1, '只有扫描时间 at 变化不通知（SA-10）');
   const sticky = { s1: { item: { id: 'scan:s1' }, at: 5 } };
   store.saveScanSticky(sticky);
   assert.equal(count, 2, 'sticky 首次写入要通知');
   store.saveScanSticky(sticky);
   assert.equal(count, 2, 'sticky 没变不重复通知');
+  store.saveScanSticky({ s1: { item: { id: 'scan:s1' }, at: 42 } });
+  assert.equal(count, 2, 'sticky 只有 at 变化不通知');
   store.saveScanSessions({ s1: { updatedAt: 1, at: 2, item: { id: 'scan:s1', updatedAt: 3 } } });
   assert.equal(count, 3, '内容变了要通知');
 });

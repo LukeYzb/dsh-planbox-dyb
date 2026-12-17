@@ -549,7 +549,7 @@ export async function scanCandidates(ctx, store, options = {}) {
     // 过期缓存先返回，后台更新；但回合刚结束的静默窗口内不补后台扫描——
     // 那时宿主正把最后一条消息推给界面，读会话可能打断实时更新（见 docs/INCIDENT-2026-12-15…）。
     if (Date.now() >= Number(store.scanQuietUntil ?? 0)) {
-      startScanTracked(ctx, store, {
+      void scanCandidates(ctx, store, {
         refresh: true,
         background: true,
         reuseSessions: true,
@@ -563,15 +563,23 @@ export async function scanCandidates(ctx, store, options = {}) {
   // 只复用「同一代」且在飞扫描覆盖本次要求的扫描：invalidateScan 之后必须重新扫，否则回合结束的刷新
   // 会拿到失效前的旧结果；forceSessions / 全量刷新的要求也不能被在飞增量扫描吞掉，
   // 否则新轮次角标会晚、面板「刷新」也不保证整轮重读。
-  const epochAtCall = store.scanEpoch ?? 0;
-  if (
-    store.scanRefresh !== null &&
-    (store.scanRefreshEpoch ?? -1) === epochAtCall &&
-    inFlightCovers(store, options)
-  ) {
-    const shared = await store.scanRefresh.catch(() => null);
-    // 等待期间失效：这份结果已作废，按本次要求重新扫，别把旧结果当新鲜数据用。
-    if (shared && (store.scanEpoch ?? 0) === epochAtCall) return shared;
+  // 单飞：覆盖本次要求的在飞扫描直接共享；同代但不覆盖（例如不同 forceSessions）、
+  // 或跨代的在飞扫描先等它结束再起自己的扫描，避免两份扫描并发把彼此刚写的缓存覆盖成旧值（SA-1）。
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const inFlight = store.scanRefresh;
+    if (inFlight === null) break;
+    const epochAtCall = store.scanEpoch ?? 0;
+    const sameEpoch = (store.scanRefreshEpoch ?? -1) === epochAtCall;
+    if (sameEpoch && inFlightCovers(store, options)) {
+      const shared = await inFlight.catch(() => null);
+      // 等待期间失效：这份结果已作废，按本次要求重新扫，别把旧结果当新鲜数据用。
+      if (shared && (store.scanEpoch ?? 0) === epochAtCall) {
+        // 若等待期间又有同代新扫描在飞，继续判断它是否也覆盖本次要求。
+        if (store.scanRefresh === null || (store.scanRefreshEpoch ?? -1) !== epochAtCall) return shared;
+      }
+      continue;
+    }
+    await inFlight.catch(() => null);
   }
   return await startScanTracked(ctx, store, { ...options, now });
 }
@@ -879,8 +887,13 @@ async function scanSessions(ctx, store, options = {}) {
         // 否则每次回合结束都要把几十个会话的 events 重读好几遍，宿主事件循环会被压住。
         // 刚更新过的会话（3 秒内）一律重读：回合结束时 summary.updatedAt 可能还没追平事件，
         // 复用会让新发现晚一轮才被看到（角标显示慢）。
+        // DSH 的 summary.updatedAt 只在用户/提示词消息时推进、不随助手输出与 turn/end 变化；
+        // 所以在回合进行中（running=true）读到的缓存只是“半截结果”，不能靠 updatedAt 相等复用：
+        // 会话仍在跑、或缓存来自 running=true 的时刻，一律重读（宁多不能漏）。
         // 口径类变化（关键词/排除词）走 invalidateScan() 整份作废，不依赖这里。
         if (
+          summary.running !== true &&
+          cached?.running !== true &&
           !forcedSessions.has(summary.sessionId) &&
           (options.reuseSessions === true || options.refresh !== true) &&
           updatedAt > 0 &&
@@ -959,7 +972,12 @@ async function scanSessions(ctx, store, options = {}) {
           }
           settled[index] = keep;
           if (updatedAt > 0) {
-            nextSessions[summary.sessionId] = { updatedAt, at: now, item: keep ?? null };
+            nextSessions[summary.sessionId] = {
+              updatedAt,
+              at: now,
+              item: keep ?? null,
+              running: summary.running === true,
+            };
           }
         } catch {
           settled[index] = null;
