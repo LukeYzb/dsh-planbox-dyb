@@ -480,7 +480,7 @@ window.__ModuleLoader__.load({
 			".dpb-section-abnormal{color:var(--dpb-error)}",
 			".dpb-next{font-size:11px;line-height:16px;color:var(--dpb-link);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
 			".dpb-snippet{font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-secondary,#b6bac0);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}",
-			".dpb-note-input{width:100%;box-sizing:border-box;resize:vertical;font:inherit;font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-primary,#e8eaed);background:rgba(128,128,128,.12);border:1px solid rgba(128,128,128,.25);border-radius:6px;padding:4px 6px;margin-top:4px;outline:none}",
+			".dpb-note-input{width:100%;box-sizing:border-box;resize:none;overflow-y:auto;field-sizing:content;min-height:27px;max-height:61px;font:inherit;font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-primary,#e8eaed);background:rgba(128,128,128,.12);border:1px solid rgba(128,128,128,.25);border-radius:6px;padding:4px 6px;margin-top:4px;outline:none}",
 			".dpb-note-input:focus{border-color:var(--dsw-alias-state-business-primary,#4c8dff);background:rgba(128,128,128,.18)}",
 			".dpb-meta{display:flex;align-items:center;gap:5px;font-size:10.5px;line-height:15px;color:var(--dsw-alias-label-tertiary,#8b8f95);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
 			".dpb-detail{margin-top:7px;padding:8px 9px;border-radius:8px;background:rgba(128,128,128,.1);font-size:11.5px;line-height:18px;color:var(--dsw-alias-label-secondary,#b6bac0);white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto;cursor:text}",
@@ -1094,7 +1094,8 @@ window.__ModuleLoader__.load({
 								className: "dpb-note-input",
 								key: `${item.id}:${noteText}`,
 								defaultValue: noteText,
-								rows: Math.min(4, Math.max(1, noteText.split("\n").length)),
+								// 最多展示 3 行（3×17px + 上下 padding/边框 = 61px），超出在框内滚动；不可拖拽调整大小。
+								rows: Math.min(3, Math.max(1, noteText.split("\n").length)),
 								maxLength: 2000,
 								readOnly: busy === true,
 								placeholder: t("notePlaceholder"),

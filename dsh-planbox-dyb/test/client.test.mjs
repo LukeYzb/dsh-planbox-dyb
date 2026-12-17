@@ -357,6 +357,20 @@ test('manual task row swaps to an editable note and keeps the auto intro in deta
   area3.props.onBlur({ currentTarget: { value: '我的备注' } });
   assert.equal(called, 0, '内容未变时失焦不保存');
 
+  const longNote = Row({
+    item: { ...queueItem, note: '第一行\n第二行\n第三行\n第四行\n第五行' },
+    t,
+    onOpen() {},
+    onDismiss() {},
+  });
+  const longArea = longNote.children[0].children.find(
+    (child) => child && child.props && child.props.className === 'dpb-note-input',
+  );
+  assert.equal(longArea.props.rows, 3, '备注框最多展示 3 行，超出靠滚动');
+  assert.match(source, /\.dpb-note-input\{[^}]*resize:none/, '备注框不可拖拽调整大小');
+  assert.match(source, /\.dpb-note-input\{[^}]*max-height:61px/, '最多 3 行高度');
+  assert.match(source, /\.dpb-note-input\{[^}]*overflow-y:auto/, '超出部分在框内滚动');
+
   const scan = Row({
     item: { id: 'scan:1', source: 'scan', sessionId: 's', title: '发现', snippet: '触发说明', updatedAt: 1 },
     t,
