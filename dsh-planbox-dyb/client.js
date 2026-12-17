@@ -90,6 +90,13 @@ window.__ModuleLoader__.load({
 			detailEmpty: "无更多详情",
 			noteLabel: "任务备注（点击可编辑，失焦保存）",
 			notePlaceholder: "点击填写备注…",
+			countdownBanner: "将在 {seconds} 秒后自动重启 DSH（{count} 条待续任务）",
+			countdownHint: "自动倒数，到点执行；回复任意消息也可撤销",
+			countdownCancel: "取消自动重启",
+			countdownCanceling: "取消中…",
+			countdownNow: "立即重启",
+			countdownRestarting: "重启中…",
+			countdownActionFailed: "操作失败：{message}",
 			resumeAll: "中断恢复",
 			undo: "撤回忽略",
 			undoing: "撤回中",
@@ -201,6 +208,13 @@ window.__ModuleLoader__.load({
 			detailEmpty: "No more details",
 			noteLabel: "Task note (click to edit, saves on blur)",
 			notePlaceholder: "Click to add a note…",
+			countdownBanner: "DSH will restart automatically in {seconds}s ({count} pending)",
+			countdownHint: "Counts down and runs automatically; reply any message to cancel",
+			countdownCancel: "Cancel auto-restart",
+			countdownCanceling: "Canceling…",
+			countdownNow: "Restart now",
+			countdownRestarting: "Restarting…",
+			countdownActionFailed: "Action failed: {message}",
 			resumeAll: "Restore interrupted",
 			undo: "Undo ignore",
 			undoing: "Undoing",
@@ -481,6 +495,11 @@ window.__ModuleLoader__.load({
 			".dpb-snippet{font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-secondary,#b6bac0);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}",
 			".dpb-note-input{width:100%;box-sizing:border-box;resize:none;overflow-y:auto;field-sizing:content;min-height:27px;max-height:61px;font:inherit;font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-primary,#e8eaed);background:rgba(128,128,128,.12);border:1px solid rgba(128,128,128,.25);border-radius:6px;padding:4px 6px;margin-top:4px;outline:none}",
 			".dpb-note-input:focus{border-color:var(--dsw-alias-state-business-primary,#4c8dff);background:rgba(128,128,128,.18)}",
+			".dpb-countdown{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:85;display:flex;align-items:center;gap:10px;max-width:min(600px,calc(100vw - 24px));box-sizing:border-box;padding:10px 12px;border-radius:10px;background:var(--dsw-alias-bg-elevated,#1f2228);color:var(--dsw-alias-label-primary,#e8eaed);border:1px solid var(--dsw-alias-border-primary,rgba(128,128,128,.3));box-shadow:0 8px 24px rgba(0,0,0,.35);font-size:12px;line-height:17px}",
+			".dpb-countdown-text{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}",
+			".dpb-countdown-hint{font-size:10.5px;color:var(--dsw-alias-label-tertiary,#8b8f95)}",
+			".dpb-countdown-actions{display:flex;align-items:center;gap:6px;flex:none}",
+			".dpb-countdown-error{font-size:10.5px;color:var(--dpb-error)}",
 			".dpb-meta{display:flex;align-items:center;gap:5px;font-size:10.5px;line-height:15px;color:var(--dsw-alias-label-tertiary,#8b8f95);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
 			".dpb-detail{margin-top:7px;padding:8px 9px;border-radius:8px;background:rgba(128,128,128,.1);font-size:11.5px;line-height:18px;color:var(--dsw-alias-label-secondary,#b6bac0);white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto;cursor:text}",
 			".dpb-detail-anchor{margin-top:6px;color:var(--dsw-alias-label-tertiary,#8b8f95);font-size:10.5px}",
@@ -2705,6 +2724,9 @@ window.__ModuleLoader__.load({
 		function RestartBanner(props) {
 			const t = typeof props?.t === "function" ? props.t : fallbackT();
 			const [auto, setAuto] = React.useState(null);
+			const [now, setNow] = React.useState(() => Date.now());
+			const [busy, setBusy] = React.useState(null);
+			const [actionError, setActionError] = React.useState(null);
 
 			React.useEffect(() => {
 				let alive = true;
@@ -2740,6 +2762,8 @@ window.__ModuleLoader__.load({
 							autoResume: data.autoResume === true,
 							desktop: data.desktop === true,
 							restartAt: at,
+							chatNotice: data.chatNotice !== false,
+							restartCount: Number(data.restartCount) || 0,
 							pendingRestart: data.pendingRestart === true,
 							bridgeReady: data.bridgeReady === true,
 							bridgeAt: Number(data.bridgeAt) || 0,
@@ -2795,7 +2819,102 @@ window.__ModuleLoader__.load({
 				return undefined;
 			}, [auto?.bridgeReady, auto?.desktop, auto?.bridgeAt]);
 
-			// 倒计时由宿主作为会话消息投递；客户端不再渲染全屏横幅或按钮。
+			// 静默模式（chatNotice=false）：倒计时改由本页弹窗纯展示（不往会话发消息 → 不额外起模型回合）。
+			const silentCountdown = auto?.chatNotice === false && Number(auto?.restartAt ?? 0) > 0;
+			React.useEffect(() => {
+				if (!silentCountdown) return undefined;
+				setNow(Date.now());
+				// 只在倒计时存在时开本地 1 秒时钟，倒计时结束/取消即停。
+				const timer = window.setInterval(() => setNow(Date.now()), 1_000);
+				return () => window.clearInterval(timer);
+			}, [silentCountdown, auto?.restartAt]);
+
+			const cancelCountdown = async () => {
+				if (busy !== null) return;
+				setBusy("cancel");
+				setActionError(null);
+				try {
+					await request(`${API}/restart`, {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify({ action: "cancel" }),
+					});
+					setAuto((current) => (current ? { ...current, restartAt: 0 } : current));
+					try {
+						window.dispatchEvent(new CustomEvent("dsh-planbox-dyb:changed"));
+					} catch {
+						/* 忽略 */
+					}
+				} catch (cause) {
+					setActionError(String(cause?.message ?? cause));
+				} finally {
+					setBusy(null);
+				}
+			};
+			const restartNow = async () => {
+				if (busy !== null) return;
+				setBusy("now");
+				setActionError(null);
+				try {
+					await request(`${API}/restart`, {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify({ action: "now" }),
+					});
+					try {
+						window.dispatchEvent(new CustomEvent("dsh-planbox-dyb:changed"));
+					} catch {
+						/* 忽略 */
+					}
+				} catch (cause) {
+					setActionError(String(cause?.message ?? cause));
+					setBusy(null);
+				}
+			};
+
+			if (silentCountdown) {
+				const restartAt = Number(auto?.restartAt ?? 0);
+				const seconds = Math.max(0, Math.ceil((restartAt - now) / 1000));
+				return h(
+					"div",
+					{ className: "dpb-countdown", role: "alert", "aria-live": "assertive" },
+					h(
+						"div",
+						{ className: "dpb-countdown-text" },
+						h("div", null, t("countdownBanner", { seconds, count: Number(auto?.restartCount) || 0 })),
+						h("div", { className: "dpb-countdown-hint" }, t("countdownHint")),
+						actionError !== null
+							? h("div", { className: "dpb-countdown-error" }, t("countdownActionFailed", { message: actionError }))
+							: null,
+					),
+					h(
+						"div",
+						{ className: "dpb-countdown-actions" },
+						h(
+							"button",
+							{
+								type: "button",
+								className: "dpb-mini",
+								disabled: busy !== null,
+								onClick: () => void cancelCountdown(),
+							},
+							busy === "cancel" ? t("countdownCanceling") : t("countdownCancel"),
+						),
+						h(
+							"button",
+							{
+								type: "button",
+								className: "dpb-primary",
+								disabled: busy !== null,
+								onClick: () => void restartNow(),
+							},
+							busy === "now" ? t("countdownRestarting") : t("countdownNow"),
+						),
+					),
+				);
+			}
+
+			// 默认模式：倒计时由宿主作为会话消息投递。
 			// 返回一个隐藏节点而不是 null：部分宿主对返回 null 的 overlay 不会挂载，
 			// React effect 就不会运行，desktopBridge 永远接不住。
 			return h("div", {

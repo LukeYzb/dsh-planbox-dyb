@@ -666,6 +666,21 @@ test('tail add shows a done state and countdown is message-only', () => {
   assert.match(source, /倒计时由宿主作为会话消息投递/, '保留消息投递说明');
 });
 
+test('silent chatNotice mode renders a client-only countdown popup with cancel/now actions', () => {
+  const source = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8');
+  assert.match(
+    source,
+    /auto\?\.chatNotice === false && Number\(auto\?\.restartAt \?\? 0\) > 0/,
+    '仅静默模式且有倒计时时显示弹窗',
+  );
+  assert.match(source, /className: "dpb-countdown"/, '页面内倒计时弹窗');
+  assert.match(source, /action: "cancel"/, '弹窗取消按钮走 /restart cancel');
+  assert.match(source, /action: "now"/, '弹窗立即重启按钮走 /restart now');
+  assert.match(source, /setInterval\(\(\) => setNow\(Date\.now\(\)\), 1_000\)/, '本地 1 秒时钟仅用于显示');
+  assert.match(source, /data\.chatNotice !== false/, '从 /state 读取 chatNotice 开关');
+  assert.match(source, /\.dpb-countdown\{/, '弹窗样式已注入');
+});
+
 test('stale tabs are only closed on the web client, never in Desktop', () => {
   const { module } = loadClientModule();
   const shouldClose = module.__test?.shouldCloseStaleTab;

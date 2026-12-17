@@ -288,6 +288,7 @@ test('config routes read, save and return defaults', async () => {
     idleMinutes: 0,
     restartNoticeSeconds: 60,
     injectPolicy: true,
+    chatNotice: true,
     keywords: [...DEFAULT_CONFIG.keywords],
     excludeKeywords: [...DEFAULT_CONFIG.excludeKeywords],
   });
@@ -6904,6 +6905,30 @@ test('config POST rejects non-loopback origins', async () => {
   );
   assert.equal(allowed.status, 200, '本机来源照常保存');
   assert.equal(store.config().idleMinutes, 4);
+});
+
+test('chatNotice defaults to true and /state exposes the flag with restart count', async () => {
+  const store = tempStore();
+  assert.equal(store.config().chatNotice, true, '默认在会话里发倒计时/重启中提示');
+  store.saveConfig({ chatNotice: false });
+  assert.equal(store.config().chatNotice, false);
+  updateState(store, { restartAt: Date.now() + 30_000, restartItems: [{ sessionId: 'a', source: 'scan' }] });
+  const routes = new Map();
+  registerRoutes({}, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  const handler = routes.get('/api/planbox/state');
+  const data = await (await handler.fetch(new Request('http://localhost/api/planbox/state'))).json();
+  assert.equal(data.chatNotice, false, '/state 返回 chatNotice=false 供页面决定是否弹窗');
+  assert.equal(data.restartCount, 1, '/state 返回待续任务数量给弹窗文案');
+  store.saveConfig({ chatNotice: true });
+  const again = await (await handler.fetch(new Request('http://localhost/api/planbox/state'))).json();
+  assert.equal(again.chatNotice, true);
 });
 
 test('manual task note can be edited and is used by suggestions', async () => {

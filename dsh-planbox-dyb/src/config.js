@@ -15,6 +15,8 @@ export const DEFAULT_CONFIG = Object.freeze({
   idleMinutes: 0,
   restartNoticeSeconds: 60,
   injectPolicy: true,
+  // true（默认）：倒计时/「重启中」提示作为自动消息发进会话；false：静默，不发会话消息（只由页面弹窗展示倒计时）。
+  chatNotice: true,
   keywords: DEFAULT_KEYWORDS,
   excludeKeywords: DEFAULT_EXCLUDE_KEYWORDS,
 });
@@ -141,6 +143,7 @@ export function normalizeConfig(input = {}) {
     idleMinutes,
     restartNoticeSeconds,
     injectPolicy: input?.injectPolicy !== false,
+    chatNotice: input?.chatNotice !== false,
     keywords,
     excludeKeywords,
   };

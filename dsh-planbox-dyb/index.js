@@ -2748,6 +2748,11 @@ function announceCountdown(ctx, store, fingerprint, items, options = {}) {
   const deadline = Number(options.deadline ?? 0) || 0;
   const key = `${fingerprint}@${deadline}`;
   if (announcedCountdowns.has(key)) return;
+  if (store.config()?.chatNotice === false) {
+    // 静默模式：不往会话发提示（避免多起一个模型回合）；倒计时照常由宿主计时，页面弹窗展示。
+    rememberBounded(announcedCountdowns, key, 20);
+    return;
+  }
   const controller = ctx?.sessionController;
   if (typeof controller?.prompt !== 'function') {
     plog(store, '倒计时已起，但宿主没有会话发送能力，本次不会留提示');
@@ -3012,10 +3017,12 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
       : fingerprint || String(state.requestedFingerprint ?? '') || `at:${Number(state.restartAt ?? 0)}`;
   if (!announcedRestarting.has(noticeKey)) {
     rememberBounded(announcedRestarting, noticeKey);
-    await announceRestarting(
-      ctx,
-      announceItems.filter((item) => item?.source !== 'abnormal'),
-    );
+    if (store.config()?.chatNotice !== false) {
+      await announceRestarting(
+        ctx,
+        announceItems.filter((item) => item?.source !== 'abnormal'),
+      );
+    }
   }
   // 播报可能耗时；期间用户可能取消/新轮次已撤倒计时。执行前重读，取消优先。
   const latest = readAutoRun(store);
@@ -3028,7 +3035,10 @@ async function performAutoRestartInner(ctx, store, state, options = {}) {
   // 桌面版：不 spawn、不 exit，只留下标记，等客户端（有 dshDesktop 桥）执行受控重启。
   if (isDesktop) {
     // “重启中”消息本身会异步开回合；给它一个启动窗口，避免在 running=false 的瞬间写桥。
-    await new Promise((resolve) => setTimeout(resolve, 750));
+    // 静默模式没有这条消息，不需要等待窗口。
+    if (store.config()?.chatNotice !== false) {
+      await new Promise((resolve) => setTimeout(resolve, 750));
+    }
     if (await anyRunningSessions(ctx)) {
       const deferAt = Number(latest.deferAt ?? 0) || Date.now();
       if (restartDeferExpired(deferAt)) {
@@ -3459,7 +3469,7 @@ export function registerRoutes(ctx, store, connection) {
           const previous = store.config();
           // 字段级合并：只改开关不会清空关键词，反之亦然。
           const patch = {};
-          for (const key of ['autoResume', 'idleMinutes', 'injectPolicy', 'keywords', 'excludeKeywords']) {
+          for (const key of ['autoResume', 'idleMinutes', 'injectPolicy', 'chatNotice', 'keywords', 'excludeKeywords']) {
             if (body !== null && typeof body === 'object' && Object.hasOwn(body, key)) patch[key] = body[key];
           }
           if (patch.autoResume === true && previous.autoResume !== true && body?.costAck !== true) {
@@ -3714,6 +3724,8 @@ export function registerRoutes(ctx, store, connection) {
             desktop: desktopHostDetected(),
             supervisor: process.env.DSH_PLANBOX_SUPERVISOR === '1',
             restartAt: Number(auto.restartAt ?? 0) || 0,
+            chatNotice: config.chatNotice !== false,
+            restartCount: Array.isArray(auto.restartItems) ? auto.restartItems.length : 0,
             pendingRestart: typeof auto.pendingFingerprint === 'string' && auto.pendingFingerprint !== '',
             bridgeReady: Number(auto.desktopBridge ?? 0) > 0,
             bridgeAt: Number(auto.desktopBridge ?? 0) || 0,

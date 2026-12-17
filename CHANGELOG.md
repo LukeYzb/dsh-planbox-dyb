@@ -5,6 +5,16 @@
 
 ## [0.9.5-dev] — 未发布
 
+### 静默通知模式：倒计时/「重启中」提示不再进会话，改页面弹窗（2026-12-17）
+
+- 新配置 `chatNotice`（默认 `true`；`false` = 静默）：
+  - `announceCountdown` 不再往会话发倒计时提示；`announceRestarting` 不再发「重启中 / restarting」提示；桌面自动重启也跳过为这条提示准备的 750ms 等窗（`anyRunningSessions` 兜底仍在）。每次自动重启可少 2 个通知类模型回合（倒计时 1 个 + 重启中 1 个），自动续跑的续跑指令仍正常投递。
+  - 倒计时仍 60 秒（`restartNoticeSeconds`）、真人发任意消息仍会撤销（按用户消息 seq 检测，与提示消息无关）；`/restart cancel` / `now` 语义不变。
+  - `/api/planbox/state` 增加 `chatNotice` 与 `restartCount` 字段；配置 POST 允许保存 `chatNotice`，`normalizeConfig` 默认 `true`。
+  - 客户端 `shell.overlay` 的 `RestartBanner` 在 `chatNotice === false && restartAt > 0` 时渲染纯前端倒计时弹窗（`.dpb-countdown`）：显示剩余秒数 + 待续条数、本地 1 秒时钟仅倒计时期间运行、提供「取消自动重启」（POST `/restart {action:'cancel'}`）与「立即重启」（POST `/restart {action:'now'}`）按钮；默认模式（`chatNotice=true`）仍只用宿主会话消息，不显示弹窗。
+- 本机配置已设 `chatNotice: false`（用户选择静默模式）。
+- 测试：**366**（宿主 270 = 268 通过 + 2 项 Windows 跳过、客户端 54、生命周期 40、生命周期客户端 2）；新增静默模式倒计时/重启中不发消息、`/state` 暴露字段、弹窗渲染与按钮接口断言。
+
 ### 手动任务：可编辑备注 + 自动摘要移到详情（2026-12-17）
 
 - 面板里手动登记（`source === 'queue'`）的任务，上方原来是自动生成的对话摘要（`snippet`），展开后的下方是续跑说明（`prompt`）。现在两者互换：**上方是可编辑的备注输入框**（默认显示续跑说明 `prompt`，已有 `note` 时显示 `note`；失焦或按 Enter 保存，shift+Enter 换行），**下方详情保留自动生成的对话摘要** + 锚点时间。

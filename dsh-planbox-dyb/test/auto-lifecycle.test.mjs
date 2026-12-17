@@ -509,6 +509,44 @@ test('a restart announces 重启中 in the target session before exiting', async
   assert.deepEqual(exits, [0]);
 });
 
+test('chatNotice=false keeps countdown and restart silent in chat', async () => {
+  const sent = [];
+  const ctx = {
+    sessionController: {
+      prompt: async (request) => {
+        sent.push(request.content[0].text);
+      },
+      events: async () => ({
+        records: [
+          { type: 'event', event: { seq: 1, type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: '允许重启' }] } } },
+          { type: 'event', event: { seq: 2, type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } } },
+        ],
+      }),
+      list: async () => ({ items: [] }),
+    },
+  };
+  const items = [{ id: 'scan:quiet', source: 'scan', sessionId: 's-quiet', updatedAt: 1 }];
+
+  const countdownStore = tempStore();
+  countdownStore.saveConfig({ autoResume: true, chatNotice: false });
+  const counted = await autoRestartTick(ctx, countdownStore, restartOptions(items, { noticeMs: 60_000 }));
+  assert.equal(counted.action, 'countdown', '静默模式倒计时照常建立');
+  assert.equal(Number(readAuto(countdownStore).restartAt ?? 0) > 0, true, '倒计时仍写入状态给页面弹窗');
+  assert.deepEqual(sent, [], '静默模式倒计时不往会话发提示');
+
+  const restartStore = tempStore();
+  restartStore.saveConfig({ autoResume: true, chatNotice: false });
+  const exits = [];
+  const result = await autoRestartTick(
+    ctx,
+    restartStore,
+    restartOptions(items, { exit: (code) => exits.push(code), spawnRelaunch: () => true }),
+  );
+  assert.equal(result.action, 'restart-builtin');
+  assert.deepEqual(sent, [], '静默模式重启前不发「重启中」提示');
+  assert.deepEqual(exits, [0]);
+});
+
 test('auto restart uses a one-shot budget per user message', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });

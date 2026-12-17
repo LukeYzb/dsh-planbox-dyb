@@ -26,6 +26,9 @@
 		function RestartBanner(props) {
 			const t = typeof props?.t === "function" ? props.t : fallbackT();
 			const [auto, setAuto] = React.useState(null);
+			const [now, setNow] = React.useState(() => Date.now());
+			const [busy, setBusy] = React.useState(null);
+			const [actionError, setActionError] = React.useState(null);
 
 			React.useEffect(() => {
 				let alive = true;
@@ -61,6 +64,8 @@
 							autoResume: data.autoResume === true,
 							desktop: data.desktop === true,
 							restartAt: at,
+							chatNotice: data.chatNotice !== false,
+							restartCount: Number(data.restartCount) || 0,
 							pendingRestart: data.pendingRestart === true,
 							bridgeReady: data.bridgeReady === true,
 							bridgeAt: Number(data.bridgeAt) || 0,
@@ -116,7 +121,102 @@
 				return undefined;
 			}, [auto?.bridgeReady, auto?.desktop, auto?.bridgeAt]);
 
-			// 倒计时由宿主作为会话消息投递；客户端不再渲染全屏横幅或按钮。
+			// 静默模式（chatNotice=false）：倒计时改由本页弹窗纯展示（不往会话发消息 → 不额外起模型回合）。
+			const silentCountdown = auto?.chatNotice === false && Number(auto?.restartAt ?? 0) > 0;
+			React.useEffect(() => {
+				if (!silentCountdown) return undefined;
+				setNow(Date.now());
+				// 只在倒计时存在时开本地 1 秒时钟，倒计时结束/取消即停。
+				const timer = window.setInterval(() => setNow(Date.now()), 1_000);
+				return () => window.clearInterval(timer);
+			}, [silentCountdown, auto?.restartAt]);
+
+			const cancelCountdown = async () => {
+				if (busy !== null) return;
+				setBusy("cancel");
+				setActionError(null);
+				try {
+					await request(`${API}/restart`, {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify({ action: "cancel" }),
+					});
+					setAuto((current) => (current ? { ...current, restartAt: 0 } : current));
+					try {
+						window.dispatchEvent(new CustomEvent("dsh-planbox-dyb:changed"));
+					} catch {
+						/* 忽略 */
+					}
+				} catch (cause) {
+					setActionError(String(cause?.message ?? cause));
+				} finally {
+					setBusy(null);
+				}
+			};
+			const restartNow = async () => {
+				if (busy !== null) return;
+				setBusy("now");
+				setActionError(null);
+				try {
+					await request(`${API}/restart`, {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify({ action: "now" }),
+					});
+					try {
+						window.dispatchEvent(new CustomEvent("dsh-planbox-dyb:changed"));
+					} catch {
+						/* 忽略 */
+					}
+				} catch (cause) {
+					setActionError(String(cause?.message ?? cause));
+					setBusy(null);
+				}
+			};
+
+			if (silentCountdown) {
+				const restartAt = Number(auto?.restartAt ?? 0);
+				const seconds = Math.max(0, Math.ceil((restartAt - now) / 1000));
+				return h(
+					"div",
+					{ className: "dpb-countdown", role: "alert", "aria-live": "assertive" },
+					h(
+						"div",
+						{ className: "dpb-countdown-text" },
+						h("div", null, t("countdownBanner", { seconds, count: Number(auto?.restartCount) || 0 })),
+						h("div", { className: "dpb-countdown-hint" }, t("countdownHint")),
+						actionError !== null
+							? h("div", { className: "dpb-countdown-error" }, t("countdownActionFailed", { message: actionError }))
+							: null,
+					),
+					h(
+						"div",
+						{ className: "dpb-countdown-actions" },
+						h(
+							"button",
+							{
+								type: "button",
+								className: "dpb-mini",
+								disabled: busy !== null,
+								onClick: () => void cancelCountdown(),
+							},
+							busy === "cancel" ? t("countdownCanceling") : t("countdownCancel"),
+						),
+						h(
+							"button",
+							{
+								type: "button",
+								className: "dpb-primary",
+								disabled: busy !== null,
+								onClick: () => void restartNow(),
+							},
+							busy === "now" ? t("countdownRestarting") : t("countdownNow"),
+						),
+					),
+				);
+			}
+
+			// 默认模式：倒计时由宿主作为会话消息投递。
 			// 返回一个隐藏节点而不是 null：部分宿主对返回 null 的 overlay 不会挂载，
 			// React effect 就不会运行，desktopBridge 永远接不住。
 			return h("div", {
