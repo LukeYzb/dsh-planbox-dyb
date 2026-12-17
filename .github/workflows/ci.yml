@@ -1,0 +1,29 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, node ${{ matrix.node }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: [20, 24]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: dsh-planbox-dyb
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Tests + CI gate (client.js consistency, LF-only pack files)
+        env:
+          DSH_PLANBOX_DISABLE_RELAUNCH: "1"
+        run: |
+          npm test
+          npm run ci

@@ -213,8 +213,10 @@ export function tailMessages(records) {
   };
   if (!Array.isArray(records)) return result;
   const ranges = rewindRanges(records);
-  // 从最新的助手消息往前累积 turnAssistantText；遇到任何非真实用户消息（自动续跑/倒计时提示/注入上下文）
-  // 就截断：重启前的助手回复（例如已消费的触发句）不能带进重启后的回合再次扫描。
+  // 从最新的助手消息往前累积 turnAssistantText；遇到自动续跑/倒计时提示/PlanBox 提示就截断：
+  // 重启前的助手回复（例如已消费的触发句）不能带进重启后的回合再次扫描。
+  // 但回合内的注入上下文（time-context / runtime-context 等）不截断：长回合里多条助手消息之间
+  // 常夹着这些注入，它们不代表新回合。
   let assistantClosed = false;
   for (let index = records.length - 1; index >= 0; index -= 1) {
     const record = records[index];
@@ -227,7 +229,7 @@ export function tailMessages(records) {
     if (result.lastType === '') result.lastType = event.type;
     if (event.type === 'user/message') {
       const text = textOf(event.data?.content);
-      if (isInjectedSource(event.data?.source) || isAutoPrompt(text) || isPlanBoxNotice(text)) {
+      if (isAutoPrompt(text) || isPlanBoxNotice(text)) {
         assistantClosed = true;
       }
       if (result.lastUserText === '') result.lastUserText = text;

@@ -1925,7 +1925,7 @@ test('tailMessages separates real user input from injected context', () => {
   assert.equal(tail.lastRealUserText, '真正的请求：等重启后继续');
 });
 
-test('turnAssistantText stops at auto-resume/injected messages so old triggers are not rescanned', () => {
+test('turnAssistantText stops at auto-resume messages but keeps same-turn context-split assistant text', () => {
   const records = [
     userEvent('1. 改两处', { kind: 'user' }, 1_000),
     assistantEvent('两处都改好了。重启需求：是（宿主有改动）', 2_000),
@@ -1946,7 +1946,11 @@ test('turnAssistantText stops at auto-resume/injected messages so old triggers a
     userEvent('Time sampled while preparing turn 15', { kind: 'time-context' }, 3_000),
     assistantEvent('好的', 4_000),
   ]);
-  assert.equal(injected.turnAssistantText, '好的', '注入上下文之前的助手回复不带入');
+  assert.equal(
+    injected.turnAssistantText,
+    '重启后继续处理\n好的',
+    '同一回合里夹着 time-context 时，两段助手文本都要参与触发词扫描',
+  );
 
   // 自动提示之后还没有新的助手回复时，不能回退去扫上一回合的助手消息。
   const stale = tailMessages([
@@ -7005,6 +7009,18 @@ test('rememberRestartBudgetSeq advances the seq watermark without releasing the 
   assert.equal(releaseRestartBudgetForUser(store, 120), false, '同一句发言不会再释放额度');
 });
 
+test('pruneNotes removes only notes whose session no longer exists', () => {
+  const store = tempStore();
+  store.setNote('scan:alive', '发现备注');
+  store.setNote('abnormal:gone', '中断备注');
+  store.setNote('scan:also-alive', '另一个发现');
+  const removed = store.pruneNotes(new Set(['alive', 'also-alive']));
+  assert.equal(removed, 1);
+  assert.equal(store.noteFor('scan:alive'), '发现备注');
+  assert.equal(store.noteFor('scan:also-alive'), '另一个发现');
+  assert.equal(store.noteFor('abnormal:gone'), '');
+});
+
 test('assistant-triggered scan items without userSeq are cleared after time-based settlement', async () => {
   const store = tempStore();
   const item = {
@@ -7132,7 +7148,10 @@ test('scan and abnormal tasks also have editable notes merged into pending items
   assert.equal(store.noteFor('abnormal:s-abn'), '中断备注');
 
   const { ctx } = fakeHost({
-    sessions: [{ sessionId: 's-note', updatedAt: 3_000, running: false, projections: { values: { title: '发现会话' } } }],
+    sessions: [
+      { sessionId: 's-note', updatedAt: 3_000, running: false, projections: { values: { title: '发现会话' } } },
+      { sessionId: 's-abn', updatedAt: 2_000, running: false, projections: { values: { title: '中断会话' } } },
+    ],
     events: { 's-note': [userEvent('重启后继续', { kind: 'user' }, 1_000)] },
   });
   const pending = await collectPending(ctx, store, { now: 10_000 });

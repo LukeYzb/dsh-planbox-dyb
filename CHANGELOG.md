@@ -3,13 +3,23 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化：
 开发中的改动记在 `-dev` 下，两台设备以版本号判断对方装的是哪一份。
 
-## [0.9.5-dev] — 未发布
+## [0.9.5] — 2026-12-17
+
+### 0.9.5 收尾：长回合文本、额度节流、备注清理、死代码与 CI（2026-12-17）
+
+- `tailMessages` 的截断规则收窄：只在自动续跑提示、倒计时提示、PlanBox 提示处截断 `turnAssistantText`；同一回合内夹入 `time-context` / `runtime-context` 注入时，前后助手文本都参与触发词扫描（修复长回合只扫到最后一段的边界）；真实用户消息仍是硬边界。
+- 重启额度兜底的会话尾部读取加 15 秒节流（`BUDGET_FALLBACK_MIN_MS`），避免用户沉默时每个 tick 都读一次事件；`userSeq=0` 且 `events()` 也不可用时仍会维持 `user-limit`（保留的限制）。
+- 扫描发现已删除会话时清理 `notes.json` 里对应的 `scan:*` / `abnormal:*` 备注（`store.pruneNotes`），不再长期残留。
+- 清理已停用的 `armCountdownPrompt` / `abortRestartPrompt` / `restartRuntime.prompt` 死代码（静默模式判断卡已由客户端 composer takeover 渲染）。
+- 修复 Node 20 下推流测试被取消：SSE 心跳 interval 不再 `unref()`（连接本身保持事件循环，断开时仍会清理）；Node 20.5 与 Node 24 均跑通。
+- 新增 GitHub Actions（`.github/workflows/ci.yml`）：Ubuntu + Windows × Node 20 / 24，执行 `npm test` 与 `npm run ci`。
+- 测试：**376**（宿主 276 = 274 通过 + 2 项 Windows 跳过、客户端 55、生命周期 43、生命周期客户端 2）；Node 20.5 与 Node 24.21 均通过。
 
 ### 打包换行统一为 LF + 发布守卫（2026-12-17）
 
 - 0.9.4 的 npm tarball 在 Windows 上打出 4 个 CRLF 文本文件：`LICENSE`、`scripts/planbox-supervise.sh`、`scripts/planbox-supervise.ps1`、`scripts/wake-window.ps1`；其中 `.sh` 带 CR 在 POSIX 上有执行风险，且与 Mac pack 的换行不一致（0.9.3 同样存在，属于既有打包问题）。
 - 修复：`.gitattributes` 明确 `LICENSE` 与 `dsh-planbox-dyb/scripts/*.ps1` 为 LF（`*.sh` / `*.js` / `*.md` / `*.json` / `*.yml` 原已是 LF）；工作区这 4 个文件重新规范为 LF；新增 `scripts/verify-pack-eol.mjs`，按 `package.json` 的 `files` 清单 + npm 必带文件检查所有打包文本文件不得含 CR，接入 `prepack` 和 `npm run ci`。
-- 验证：`verify-pack-eol` → 29 个打包文本文件全 LF；`npm pack --ignore-scripts`（36 文件，新增守卫脚本）解包后仅 PNG 二进制含 0x0D 字节，文本文件 0 个 CRLF；测试 **375** 项 + `npm run ci` 通过。
+- 验证：`verify-pack-eol` → 29 个打包文本文件全 LF；`npm pack --ignore-scripts`（36 文件，新增守卫脚本）解包后仅 PNG 二进制含 0x0D 字节，文本文件 0 个 CRLF；测试 **376** 项 + `npm run ci` 通过。
 - 0.9.4 已发布不可回改，修复随 0.9.5。
 
 ### 判断卡兼容 notify-me 的 Windows 快捷审批（2026-12-17）

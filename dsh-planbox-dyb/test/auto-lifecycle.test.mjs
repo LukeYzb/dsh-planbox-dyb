@@ -512,6 +512,7 @@ test('a restart announces 重启中 in the target session before exiting', async
 test('userSeq-less assistant discovery can release the budget via session events fallback', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
+  let eventReads = 0;
   const base = {
     id: 'scan:fallback',
     source: 'scan',
@@ -535,19 +536,22 @@ test('userSeq-less assistant discovery can release the budget via session events
   assert.equal((await run([base], 10_000_100)).action, 'user-limit', '事件不可用且没有 userSeq 时仍挡住');
   const ctx = {
     sessionController: {
-      events: async () => ({
-        records: [
-          {
-            type: 'event',
-            event: {
-              seq: 11,
-              type: 'user/message',
-              time: 5_000,
-              data: { source: { kind: 'user' }, content: [{ type: 'text', text: '我再说一句' }] },
+      events: async () => {
+        eventReads += 1;
+        return {
+          records: [
+            {
+              type: 'event',
+              event: {
+                seq: 11,
+                type: 'user/message',
+                time: 5_000,
+                data: { source: { kind: 'user' }, content: [{ type: 'text', text: '我再说一句' }] },
+              },
             },
-          },
-        ],
-      }),
+          ],
+        };
+      },
     },
   };
   const again = await run([base], 10_000_200, ctx);
@@ -556,6 +560,7 @@ test('userSeq-less assistant discovery can release the budget via session events
   assert.equal(cancelCountdownForActivity(store), true);
   const blocked = await run([base], 10_000_300, ctx);
   assert.equal(blocked.action, 'user-limit', '同一句发言不会再次释放额度');
+  assert.equal(eventReads, 1, '15 秒内不重复读取会话尾部（兜底读取已节流）');
 });
 
 test('chatNotice=false keeps countdown and restart silent in chat', async () => {

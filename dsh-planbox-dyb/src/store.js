@@ -494,6 +494,37 @@ export function createStore(options = {}) {
       return value;
     },
 
+    /**
+     * 清理已删除会话的发现/中断备注（只处理 scan:<sessionId> / abnormal:<sessionId> 两类 id；
+     * 手动队列备注在 pending.json，不在这里）。
+     * @param {Set<string>} liveSessionIds - 当前仍存在的会话 id 集合。
+     * @returns {number} 删除的备注条数。
+     */
+    pruneNotes(liveSessionIds) {
+      if (!(liveSessionIds instanceof Set)) return 0;
+      let raw;
+      try {
+        raw = readJsonForWrite(notesFile, { version: 1, notes: {} });
+      } catch {
+        return 0;
+      }
+      const map = raw && typeof raw.notes === 'object' && !Array.isArray(raw.notes) ? raw.notes : {};
+      let removed = 0;
+      const next = {};
+      for (const [id, value] of Object.entries(map)) {
+        const match = /^(?:scan|abnormal):(.+)$/.exec(id);
+        if (match && !liveSessionIds.has(match[1])) {
+          removed += 1;
+          continue;
+        }
+        next[id] = value;
+      }
+      if (removed === 0) return 0;
+      writeJsonAtomic(notesFile, { version: 1, notes: next });
+      changed();
+      return removed;
+    },
+
     /** 新增：自动按会话更新；手动只在同一回合内更新，不同回合分别保留。 */
     add(entry) {
       const automatic = entry.origin === 'model';
