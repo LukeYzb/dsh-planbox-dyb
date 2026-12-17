@@ -658,6 +658,28 @@
 				[copySuggestion, t],
 			);
 
+			const editNote = React.useCallback(
+				async (item, note) => {
+					const id = typeof item?.id === "string" ? item.id : "";
+					if (id === "" || busyRef.current) return;
+					const value = String(note ?? "").trim();
+					try {
+						await request(`${API}/note`, {
+							method: "POST",
+							headers: { "content-type": "application/json" },
+							body: JSON.stringify({ id, note: value }),
+						});
+						setItems((previous) =>
+							previous.map((entry) => (entry.id === id ? { ...entry, note: value } : entry)),
+						);
+						void load(false);
+					} catch (cause) {
+						setError(tRef.current("loadFailed", { message: String(cause?.message ?? cause) }));
+					}
+				},
+				[load],
+			);
+
 			const confirmFill = React.useCallback(() => {
 				const pending = pendingFill;
 				setPendingFill(null);
@@ -774,6 +796,7 @@
 								onOpen: openSession,
 								onDismiss: dismiss,
 								onSuggest: suggest,
+								onEditNote: editNote,
 								onResume: restore,
 								onDismissAll: dismissAll,
 								onUndo: undo,

@@ -303,6 +303,79 @@ test('Row renders both row actions without relying on missing props', () => {
   assert.equal(actions.children[2].props.disabled, true);
 });
 
+test('manual task row swaps to an editable note and keeps the auto intro in details', () => {
+  const { module } = loadClientModule();
+  const Row = module.__test.Row;
+  const t = (key) => key;
+  const queueItem = {
+    id: 'queue:1',
+    source: 'queue',
+    origin: 'manual',
+    sessionId: 's',
+    title: '标题',
+    prompt: '原续跑说明',
+    snippet: '自动生成的介绍',
+    updatedAt: 1,
+    anchor: { turn: 3, seq: 4, at: Date.UTC(2026, 11, 17, 5, 30, 34) },
+  };
+  const tree = Row({ item: queueItem, t, expanded: true, onOpen() {}, onDismiss() {}, onEditNote() {} });
+  const main = tree.children[0];
+  const textarea = main.children.find((child) => child && child.props && child.props.className === 'dpb-note-input');
+  assert.ok(textarea, '手动任务上方是备注输入框');
+  assert.equal(textarea.type, 'textarea');
+  assert.equal(textarea.props.defaultValue, '原续跑说明', '默认备注取续跑说明（旧下方内容）');
+  const detail = main.children.find((child) => child && child.props && child.props.className === 'dpb-detail');
+  assert.ok(detail, '详情块保留');
+  assert.match(detail.children[0].children.join(''), /自动生成的介绍/, '下方详情保留自动生成的对话摘要（旧上方内容）');
+
+  let edited = null;
+  const tree2 = Row({
+    item: { ...queueItem, note: '我的备注' },
+    t,
+    onOpen() {},
+    onDismiss() {},
+    onEditNote(item, note) {
+      edited = { item, note };
+    },
+  });
+  const area2 = tree2.children[0].children.find((child) => child && child.props && child.props.className === 'dpb-note-input');
+  assert.equal(area2.props.defaultValue, '我的备注', '已保存的备注优先显示');
+  area2.props.onBlur({ currentTarget: { value: '  新备注  ' } });
+  assert.deepEqual(edited, { item: { ...queueItem, note: '我的备注' }, note: '新备注' });
+
+  let called = 0;
+  const tree3 = Row({
+    item: { ...queueItem, note: '我的备注' },
+    t,
+    onOpen() {},
+    onDismiss() {},
+    onEditNote() {
+      called += 1;
+    },
+  });
+  const area3 = tree3.children[0].children.find((child) => child && child.props && child.props.className === 'dpb-note-input');
+  area3.props.onBlur({ currentTarget: { value: '我的备注' } });
+  assert.equal(called, 0, '内容未变时失焦不保存');
+
+  const scan = Row({
+    item: { id: 'scan:1', source: 'scan', sessionId: 's', title: '发现', snippet: '触发说明', updatedAt: 1 },
+    t,
+    expanded: true,
+    onOpen() {},
+    onDismiss() {},
+  });
+  const scanMain = scan.children[0];
+  assert.equal(
+    scanMain.children.find((child) => child && child.props && child.props.className === 'dpb-note-input'),
+    undefined,
+    '发现项不显示备注框',
+  );
+  assert.ok(
+    scanMain.children.find((child) => child && child.props && child.props.className === 'dpb-snippet'),
+    '发现项保留 snippet 展示',
+  );
+});
+
 
 test('Row shows the conversation anchor in its meta line', () => {
   const { module } = loadClientModule();

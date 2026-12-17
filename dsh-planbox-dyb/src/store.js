@@ -475,6 +475,22 @@ export function createStore(options = {}) {
       return entry;
     },
 
+    /** 按 id 更新一条登记任务（备注等）；字段未变时不写盘也不通知。 */
+    update(id, patch) {
+      if (typeof id !== 'string' || !patch || typeof patch !== 'object') return null;
+      const current = asQueue(readJsonForWrite(queueFile, { version: 1, items: [] }));
+      const index = current.findIndex((item) => item?.id === id);
+      if (index < 0) return null;
+      const existing = current[index];
+      const next = { ...existing, ...patch, id: existing.id, sessionId: existing.sessionId };
+      if (JSON.stringify(next) === JSON.stringify(existing)) return next;
+      const items = current.slice();
+      items[index] = next;
+      writeJsonAtomic(queueFile, { version: 1, items });
+      changed();
+      return next;
+    },
+
     /** 按 id 删除登记。 */
     remove(ids) {
       const wanted = new Set(ids);

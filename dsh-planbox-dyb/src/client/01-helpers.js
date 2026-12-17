@@ -89,6 +89,8 @@ window.__ModuleLoader__.load({
 			resume: "继续",
 			view: "详情",
 			detailEmpty: "无更多详情",
+			noteLabel: "任务备注（点击可编辑，失焦保存）",
+			notePlaceholder: "点击填写备注…",
 			resumeAll: "中断恢复",
 			undo: "撤回忽略",
 			undoing: "撤回中",
@@ -198,6 +200,8 @@ window.__ModuleLoader__.load({
 			resume: "Resume",
 			view: "Details",
 			detailEmpty: "No more details",
+			noteLabel: "Task note (click to edit, saves on blur)",
+			notePlaceholder: "Click to add a note…",
 			resumeAll: "Restore interrupted",
 			undo: "Undo ignore",
 			undoing: "Undoing",
@@ -476,6 +480,8 @@ window.__ModuleLoader__.load({
 			".dpb-section-abnormal{color:var(--dpb-error)}",
 			".dpb-next{font-size:11px;line-height:16px;color:var(--dpb-link);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
 			".dpb-snippet{font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-secondary,#b6bac0);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}",
+			".dpb-note-input{width:100%;box-sizing:border-box;resize:vertical;font:inherit;font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-primary,#e8eaed);background:rgba(128,128,128,.12);border:1px solid rgba(128,128,128,.25);border-radius:6px;padding:4px 6px;margin-top:4px;outline:none}",
+			".dpb-note-input:focus{border-color:var(--dsw-alias-state-business-primary,#4c8dff);background:rgba(128,128,128,.18)}",
 			".dpb-meta{display:flex;align-items:center;gap:5px;font-size:10.5px;line-height:15px;color:var(--dsw-alias-label-tertiary,#8b8f95);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
 			".dpb-detail{margin-top:7px;padding:8px 9px;border-radius:8px;background:rgba(128,128,128,.1);font-size:11.5px;line-height:18px;color:var(--dsw-alias-label-secondary,#b6bac0);white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto;cursor:text}",
 			".dpb-detail-anchor{margin-top:6px;color:var(--dsw-alias-label-tertiary,#8b8f95);font-size:10.5px}",
@@ -1011,11 +1017,15 @@ window.__ModuleLoader__.load({
 				onDismiss,
 				onSuggest,
 				onDetail,
+				onEditNote,
 			} = props;
 			const queue = item.source === "queue";
 			const tag = tagFor(item);
-			const detail = queue ? item.snippet || item.prompt : item.snippet;
-			const full = queue ? item.prompt : item.snippet;
+			// 手动任务：上方是可编辑备注（默认取续跑说明；改了之后「建议」也用它），
+			// 下方详情保留自动生成的对话摘要（snippet）与锚点时间。
+			const noteText = queue ? String(item.note || item.prompt || "") : "";
+			const detail = queue ? "" : item.snippet;
+			const full = item.snippet;
 			const anchor = anchorText(t, item);
 			const detailTime = item.anchor?.at ? new Date(item.anchor.at).toLocaleString() : "";
 			const next = nextStep(item, t);
@@ -1079,7 +1089,32 @@ window.__ModuleLoader__.load({
 								)
 							: null,
 					),
-					detail ? h("div", { className: "dpb-snippet" }, detail) : null,
+					queue
+						? h("textarea", {
+								className: "dpb-note-input",
+								key: `${item.id}:${noteText}`,
+								defaultValue: noteText,
+								rows: Math.min(4, Math.max(1, noteText.split("\n").length)),
+								maxLength: 2000,
+								readOnly: busy === true,
+								placeholder: t("notePlaceholder"),
+								"aria-label": t("noteLabel"),
+								title: t("noteLabel"),
+								onClick: (event) => event.stopPropagation(),
+								onKeyDown: (event) => {
+									event.stopPropagation();
+									if (event.key === "Enter" && !event.shiftKey) {
+										event.preventDefault();
+										event.currentTarget.blur();
+									}
+								},
+								onBlur: (event) => {
+									const next = String(event.currentTarget.value ?? "").trim();
+									if (next === noteText.trim()) return;
+									if (typeof onEditNote === "function") onEditNote(item, next);
+								},
+							})
+						: detail ? h("div", { className: "dpb-snippet" }, detail) : null,
 					next ? h("div", { className: "dpb-next" }, next.text) : null,
 					h(
 						"div",

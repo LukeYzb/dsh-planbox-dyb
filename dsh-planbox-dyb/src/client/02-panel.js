@@ -1,6 +1,6 @@
 // 片段：02-panel（由 scripts/build-client.mjs 拼接为 client.js，勿直接改产物）
 		function Panel(props) {
-			const { t, items, loading, busy, busyAction, error, result, notice, missingIds, pinnedId, jumpingId, undoCount, auto, autoFailures, onToggleAutoResume, onAckAuto, onAckAutoBanner, onRestartNow, onRestartCancel, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll, onUndo } = props;
+			const { t, items, loading, busy, busyAction, error, result, notice, missingIds, pinnedId, jumpingId, undoCount, auto, autoFailures, onToggleAutoResume, onAckAuto, onAckAutoBanner, onRestartNow, onRestartCancel, onClose, onRefresh, onResume, onOpen, onDismiss, onSuggest, onDismissAll, onUndo, onEditNote } = props;
 			// 翻译函数由 slot 宿主每次渲染传入新引用：让回调依赖稳定，避免 React #185。
 			// 渲染层继续直接用 t；异步回调（openSettings/saveSettings）改走 tRef 读最新翻译。
 			const tRef = React.useRef(t);
@@ -199,6 +199,7 @@
 								onOpen,
 								onDismiss,
 								onSuggest,
+								onEditNote,
 								onDetail: toggleDetail,
 							}),
 						);

@@ -70,6 +70,7 @@ import {
   renameWithRetry,
   resumeSelected,
   sendPrompt,
+  suggestionFor,
   updateState,
   rewindRanges,
 scanCandidates,
@@ -6903,6 +6904,72 @@ test('config POST rejects non-loopback origins', async () => {
   );
   assert.equal(allowed.status, 200, '本机来源照常保存');
   assert.equal(store.config().idleMinutes, 4);
+});
+
+test('manual task note can be edited and is used by suggestions', async () => {
+  const store = tempStore();
+  const routes = new Map();
+  registerRoutes({}, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  const entry = deferTask(store, {
+    sessionId: 'note-s1',
+    title: '任务',
+    prompt: '原续跑说明',
+    origin: 'manual',
+    anchor: { turn: 1, seq: 2, at: Date.now() },
+  });
+  const handler = routes.get('/api/planbox/note');
+  assert.ok(handler, 'note 路由已注册');
+  const blocked = await handler.fetch(
+    new Request('http://localhost/api/planbox/note', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'null' },
+      body: JSON.stringify({ id: entry.id, note: '改后备注' }),
+    }),
+  );
+  assert.equal(blocked.status, 403, '非回环来源拒绝');
+  const saved = await handler.fetch(
+    new Request('http://localhost/api/planbox/note', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: entry.id, note: '  改后备注  ' }),
+    }),
+  );
+  assert.equal(saved.status, 200);
+  assert.equal((await saved.json()).item.note, '改后备注', '备注两端空白被裁剪');
+  const stored = store.queue().find((item) => item.id === entry.id);
+  assert.equal(stored.note, '改后备注');
+  assert.equal(stored.prompt, '原续跑说明', '原续跑说明保留');
+  assert.match(suggestionFor({ ...stored, source: 'queue' }), /改后备注/, '建议使用编辑后的备注');
+  assert.doesNotMatch(suggestionFor({ ...stored, source: 'queue' }), /原续跑说明/);
+
+  const cleared = await handler.fetch(
+    new Request('http://localhost/api/planbox/note', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: entry.id, note: '' }),
+    }),
+  );
+  assert.equal((await cleared.json()).item.note, '');
+  assert.match(
+    suggestionFor({ ...store.queue().find((item) => item.id === entry.id), source: 'queue' }),
+    /原续跑说明/,
+    '清空备注退回原续跑说明',
+  );
+  const missing = await handler.fetch(
+    new Request('http://localhost/api/planbox/note', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: 'queue:nope', note: 'x' }),
+    }),
+  );
+  assert.equal(missing.status, 404);
 });
 
 test('disposing the routes ends open push streams', async () => {

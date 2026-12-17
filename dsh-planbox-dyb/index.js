@@ -1205,10 +1205,11 @@ export function snapshotText(snapshot) {
 }
 
 function resumeTextRaw(item) {
-  if (item.source === 'queue' && item.prompt) {
+  if (item.source === 'queue' && (item.note || item.prompt)) {
+    const queuePrompt = String(item.note || item.prompt);
     const detail = snapshotText(item.snapshot);
     return (
-      `${RESUME_PREFIX}DSH 已重启，请继续这个任务：${item.prompt}` +
+      `${RESUME_PREFIX}DSH 已重启，请继续这个任务：${queuePrompt}` +
       (detail === '' ? '' : `\n上次进度快照：\n${detail}`) +
       '\n（若任务已完成，请简短说明；不要重复已完成的部分。）' +
       '\n(DSH has restarted. Continue this task from where it stopped; if it is already done, say so briefly and do not redo completed work.)'
@@ -3949,6 +3950,32 @@ export function registerRoutes(ctx, store, connection) {
             ok: true,
             item: { id: item.id, sessionId: item.sessionId, title: item.title },
           });
+        } catch (error) {
+          return json(400, { ok: false, message: String(error?.message ?? error) });
+        }
+      },
+    }),
+  );
+
+  disposers.push(
+    connection.fetch.register({
+      path: '/api/planbox/note',
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        if (!loopbackGuard(request)) {
+          return json(403, { ok: false, message: '只允许本机回环来源 / loopback origin required' });
+        }
+        try {
+          const body = await request.json().catch(() => ({}));
+          const id = typeof body?.id === 'string' ? body.id.trim() : '';
+          if (id === '') return json(400, { ok: false, message: '缺少任务 id / Missing task id' });
+          const note = typeof body?.note === 'string' ? body.note.trim().slice(0, 2000) : '';
+          const existing = store.queue().find((item) => item?.id === id);
+          if (!existing) return json(404, { ok: false, message: '任务不存在或不可编辑 / Task not found' });
+          const updated = typeof store.update === 'function' ? store.update(id, { note }) : null;
+          if (!updated) return json(404, { ok: false, message: '任务不存在或不可编辑 / Task not found' });
+          return json(200, { ok: true, item: { id: updated.id, note: updated.note ?? '' } });
         } catch (error) {
           return json(400, { ok: false, message: String(error?.message ?? error) });
         }
