@@ -20,6 +20,9 @@ const run = (command, args, options = {}) => {
 
 run(npm, ['test']);
 
+// npm pack 读工作区字节：若换行未规范化，Windows 会打出与 macOS 不同的 tarball。
+execFileSync(process.execPath, ['scripts/verify-pack-eol.mjs'], { stdio: 'inherit' });
+
 // pretest 已重建 client.js；若构建产物与工作区提交不一致，说明有人直接改了片段却没提交产物。
 try {
   execFileSync('git', ['diff', '--quiet', '--', 'client.js'], { stdio: 'inherit' });

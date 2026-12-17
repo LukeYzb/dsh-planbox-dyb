@@ -5,6 +5,13 @@
 
 ## [0.9.5-dev] — 未发布
 
+### 打包换行统一为 LF + 发布守卫（2026-12-17）
+
+- 0.9.4 的 npm tarball 在 Windows 上打出 4 个 CRLF 文本文件：`LICENSE`、`scripts/planbox-supervise.sh`、`scripts/planbox-supervise.ps1`、`scripts/wake-window.ps1`；其中 `.sh` 带 CR 在 POSIX 上有执行风险，且与 Mac pack 的换行不一致（0.9.3 同样存在，属于既有打包问题）。
+- 修复：`.gitattributes` 明确 `LICENSE` 与 `dsh-planbox-dyb/scripts/*.ps1` 为 LF（`*.sh` / `*.js` / `*.md` / `*.json` / `*.yml` 原已是 LF）；工作区这 4 个文件重新规范为 LF；新增 `scripts/verify-pack-eol.mjs`，按 `package.json` 的 `files` 清单 + npm 必带文件检查所有打包文本文件不得含 CR，接入 `prepack` 和 `npm run ci`。
+- 验证：`verify-pack-eol` → 29 个打包文本文件全 LF；`npm pack --ignore-scripts`（36 文件，新增守卫脚本）解包后仅 PNG 二进制含 0x0D 字节，文本文件 0 个 CRLF；测试 **375** 项 + `npm run ci` 通过。
+- 0.9.4 已发布不可回改，修复随 0.9.5。
+
 ### 判断卡兼容 notify-me 的 Windows 快捷审批（2026-12-17）
 
 - 背景：notify-me 只给 `kind === 'approval'` 且带 `answer(outcome)` 的待交互生成「同意 / 拒绝」快捷按钮；PlanBox 之前的 `kind: 'planbox-restart'` 被当作未知类型，Windows Toast 只有通用「需要你操作」提示。

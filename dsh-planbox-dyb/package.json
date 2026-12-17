@@ -50,7 +50,7 @@
     "build:client": "node scripts/build-client.mjs",
     "pretest": "node scripts/build-client.mjs",
     "ci": "node scripts/ci.mjs",
-    "prepack": "node scripts/build-client.mjs"
+    "prepack": "node scripts/build-client.mjs && node scripts/verify-pack-eol.mjs"
   },
   "dsh": {
     "bundle": {

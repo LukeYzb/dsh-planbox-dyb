@@ -7,3 +7,7 @@
 *.yml text eol=lf
 *.json text eol=lf
 *.sh text eol=lf
+# npm publishes the working-tree bytes; keep every text file that ships in the
+# tarball platform-independent so Windows and macOS packs are byte-identical.
+LICENSE text eol=lf
+dsh-planbox-dyb/scripts/*.ps1 text eol=lf
