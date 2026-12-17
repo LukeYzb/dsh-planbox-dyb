@@ -3,6 +3,15 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化：
 开发中的改动记在 `-dev` 下，两台设备以版本号判断对方装的是哪一份。
 
+## [0.9.4-dev] — 未发布
+
+### 中断判定覆盖宿主销毁 + 自动链路只处理「发现」（2026-12-17）
+
+- 异常中断判定补齐 DSH 的「优雅销毁」形态：`turn/end {kind:'aborted', reason:{kind:'disposed'}}` 现在也算异常「中断」（`tailTurnState` 新增 `cause` 字段，`isAbnormalTurn` 识别 `aborted + disposed`）。与 DSH 官方 `dsh-session-auto-resume` 的 interrupted 判定口径一致；`aborted + user`（用户主动停止）、`aborted + hook/legacy` 仍不算。宿主重启 / 页面报错被迫重启 / 配置或插件重放（apply）打断的进行中回合，会在下一次扫描时按「中断」出现在面板与 `/pending`（用户已发「继续」的仍按既有规则不再重复列出）。
+- **自动继续收窄为只对「发现」项（`source === 'scan'`）生效**：`autoEligible` 只放行扫描发现的任务；**手动登记、模型登记与「中断」项都不再触发自动重启 / 自动续跑**，留在面板由用户人工处理。`resumeCarriedSessions` 也会忽略旧版 `auto-run.json` 里残留的非 scan 条目，避免升级后把历史的中断/手动项当自动任务续跑。
+- 面板「自动继续」的提示与确认文案同步为「发现任务才触发（手动/中断项不触发）」。
+- 测试：宿主 `255 = 253 通过 + 2 项 Windows 跳过`、客户端 50、生命周期 39、生命周期客户端 2，总 **346**（新增 aborted+disposed 扫描与 `tailTurnState/isAbnormalTurn` 单测、carried 非 scan 过滤、`autoEligible` 与 abnormal-only 不触发倒计时/启动续跑的行为用例；原有把夹具当 scan 项的用例补上 `source: 'scan'`）。
+
 ## [0.9.3] — 2026-12-16
 
 ### 去掉常驻轮询：宿主推送流 + 事件驱动刷新（2026-12-16）

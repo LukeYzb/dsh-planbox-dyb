@@ -252,7 +252,7 @@ export function tailMessages(records) {
 }
 
 export function tailTurnState(records) {
-  const result = { kind: 'none', open: false, message: '', at: 0 };
+  const result = { kind: 'none', cause: '', open: false, message: '', at: 0 };
   if (!Array.isArray(records)) return result;
   const ranges = rewindRanges(records);
   for (let index = records.length - 1; index >= 0; index -= 1) {
@@ -263,6 +263,9 @@ export function tailTurnState(records) {
     if (event.type === 'turn/end') {
       const reason = event.data?.reason ?? {};
       result.kind = typeof reason.kind === 'string' ? reason.kind : 'unknown';
+      // aborted 的子原因（user/parent/disposed/legacy/hook）：宿主销毁/重启/插件重放是 disposed，
+      // 用户主动停止是 user。只把这层子原因带出来，具体是否算异常交给 isAbnormalTurn 判断。
+      result.cause = typeof reason.reason?.kind === 'string' ? reason.reason.kind : '';
       result.open = false;
       result.message = String(reason.error?.message ?? reason.message ?? '');
       result.at = Number(event.time ?? record.time ?? 0) || 0;
@@ -270,6 +273,7 @@ export function tailTurnState(records) {
     }
     if (event.type === 'turn/start') {
       result.kind = 'open';
+      result.cause = '';
       result.open = true;
       result.at = Number(event.time ?? record.time ?? 0) || 0;
       return result;
@@ -279,7 +283,12 @@ export function tailTurnState(records) {
 }
 
 export function isAbnormalTurn(turn) {
-  return turn.open || turn.kind === 'error' || turn.kind === 'interrupted';
+  if (!turn) return false;
+  if (turn.open || turn.kind === 'error' || turn.kind === 'interrupted') return true;
+  // DSH 在宿主销毁/重启/插件重放时会用 turn/end {kind:'aborted', reason:{kind:'disposed'}}
+  // 结束进行中的回合（与 DSH 官方 dsh-session-auto-resume 的「interrupted」判定一致）；
+  // 用户主动停止是 aborted + user，不应算作异常中断。
+  return turn.kind === 'aborted' && turn.cause === 'disposed';
 }
 
 export function abnormalWindowMs() {

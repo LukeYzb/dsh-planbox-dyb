@@ -291,9 +291,10 @@ export function normalizeSnapshot(input = {}) {
 /**
  * 读最后一个回合的结束状态。
  * `kind` 为 DSH 的 turn/end 原因（completed/aborted/error/interrupted/...）；
+ * `cause` 为 aborted 的子原因（user/parent/disposed/legacy/hook），其他 kind 为空串；
  * 最后一个回合只有 turn/start、没有 turn/end 时 `open` 为 true（崩溃或是仍在中途）。
  * @param {readonly unknown[]} records - sessionController.events() 返回的记录。
- * @returns {{ kind: string, open: boolean, message: string }} 回合状态。
+ * @returns {{ kind: string, cause: string, open: boolean, message: string, at: number }} 回合状态。
  */
 
 /**
@@ -323,7 +324,10 @@ export function latestTurnOf(records) {
  */
 
 
-/** 是否是异常中断（错误、崩溃补记，或未正常收尾的回合）。 */
+/**
+ * 是否是异常中断（错误、崩溃补记、未正常收尾的回合，或宿主销毁/重启/插件重放留下的
+ * aborted + disposed）。用户主动停止（aborted + user）不算。
+ */
 
 /**
  * 异常中断的回溯窗口。
@@ -1646,15 +1650,18 @@ export function autoNoticeVisible(auto) {
 }
 
 /**
- * 自动链路（自动重启 / 自动续跑）只处理系统发现的「重启 / 中断」项：
- * 手动登记（origin=manual）与模型登记（origin=model）都留给用户自己审核，
- * 避免登记动作本身触发重启循环。
+ * 自动链路（自动重启 / 自动续跑）只处理系统扫描出来的「发现」项（source=scan）：
+ * 手动登记（source=queue / origin=manual）、模型登记（origin=model）以及
+ * 异常「中断」项（source=abnormal）都留给用户自己审核，不触发自动重启，
+ * 避免登记/异常恢复动作本身触发重启循环。
  * @param {object} item - 待续项。
  * @returns {boolean} 是否参与自动链路。
  */
 export function autoEligible(item) {
-  // 自动链路只处理系统扫描出来的任务；手动登记与模型登记都留给面板人工审核。
-  if (item?.origin === 'manual' || item?.origin === 'model') return false;
+  // 自动链路只处理系统扫描出来的「发现」任务；手动/模型登记与「中断」项都留给面板人工审核。
+  if (!item || typeof item !== 'object') return false;
+  if (item.source !== 'scan') return false;
+  if (item.origin === 'manual' || item.origin === 'model') return false;
   return true;
 }
 
@@ -1707,7 +1714,10 @@ async function waitForSessions(ctx, options = {}) {
  */
 export async function resumeCarriedSessions(ctx, store, state = null) {
   const current = state ?? readAutoRun(store);
-  const carried = Array.isArray(current.restartItems) ? current.restartItems : [];
+  // 只为「发现」项续跑：旧版本 auto-run.json 里可能残留 manual/abnormal 条目，一并忽略。
+  const carried = (Array.isArray(current.restartItems) ? current.restartItems : []).filter(
+    (entry) => entry?.source === 'scan',
+  );
   if (carried.length === 0) return 0;
   const controller = ctx.get?.('sessionController');
   if (typeof controller?.prompt !== 'function') return 0;
@@ -1823,7 +1833,7 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
       : await collectPending(ctx, store, { refresh: true });
     if (pending?.scanError) console.warn('[planbox-dyb] 扫描失败：', pending.scanError);
     const allItems = Array.isArray(pending?.items) ? pending.items : [];
-    // 自动链路默认只处理系统发现的「重启 / 中断」项；手动登记永远留给用户，
+    // 自动链路只处理系统扫描的「发现」项；手动登记与「中断」项永远留给用户，
     const items = allItems.filter((item) => autoEligible(item));
     if (state.ackFingerprint && pendingFingerprint(items) === state.ackFingerprint) {
       // 已确认的批次：只更新启动标识，不动 ranAt/failed，避免重启后又弹出失败横幅。
@@ -2264,7 +2274,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
         20_000,
       );
   const allItems = Array.isArray(pending?.items) ? pending.items : [];
-  // 自动链路只处理扫描/中断项；手动与模型登记都留给面板审核。
+  // 自动链路只处理「发现」项（source=scan）；手动/模型登记与「中断」项都留给面板审核。
   const items = allItems.filter((item) => autoEligible(item));
   if (items.length === 0) {
     // 只有跨进程（上一次 boot 遗留）才允许用 restartItems 兜底：

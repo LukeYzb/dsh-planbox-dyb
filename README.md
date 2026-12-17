@@ -11,7 +11,7 @@
 ## 它做什么 / 不做什么
 
 - 做：重启前提醒、计划队列、异常中断检测、续跑建议、人工恢复/忽略；
-- 做（可关，0.9.1 起）：**自动继续**——真人回合结束后，若没有会话仍在运行、且有待续任务，则自动重启 DSH 并续跑；只处理系统发现的「重启 / 中断」项，**手动登记的任务不参与自动重启与自动续跑**；每轮用户发言最多自动重启一次，你继续对话会刷新这次额度；插件代发的消息带不可见标记，不会被当作用户发言；
+- 做（可关，0.9.1 起）：**自动继续**——真人回合结束后，若没有会话仍在运行、且有「发现」任务，则自动重启 DSH 并续跑；只处理系统扫描发现的「发现」项（会话里命中触发词），**手动登记、模型登记与异常「中断」项都不参与自动重启与自动续跑**；每轮用户发言最多自动重启一次，你继续对话会刷新这次额度；插件代发的消息带不可见标记，不会被当作用户发言；
 - 不做：任务状态跟踪、子代理/后台任务/goal 恢复、跨工具会话导入。
 
 **中断恢复**只对异常中断项发一句「继续」，投递成功后登记项删除、扫描/中断项写入忽略记录（会话更新前不再出现）；不跟踪任务是否完成，进度由用户自己审核。这是与自动续跑插件最大的区别。
@@ -121,7 +121,7 @@ Don't let restart-required steps sit forgotten in an old session. **PlanBox** tu
 ### What it does / does not do
 
 - **Does:** pre-restart reminders, a plan queue, interrupted-turn detection, continuation suggestions, manual resume and dismiss.
-- **Does (optional, off by default):** the “Auto-continue” switch restarts DSH and resumes pending tasks after a real turn ends (while no session is running), at most once per user message; sending another message refreshes that budget.
+- **Does (optional, off by default):** the “Auto-continue” switch restarts DSH and resumes **found** tasks (keyword-triggered scan items) after a real turn ends (while no session is running), at most once per user message; sending another message refreshes that budget. Manual, model-registered, and interrupted items never trigger auto-restart.
 - **Does not:** send messages automatically when DSH starts unless Auto-continue is on, track task completion, recover subagents/background tasks/goals, or import sessions from other tools.
 
 **Resume interrupted** sends one "continue" message per interrupted item and deletes the record after delivery. It does not track completion; that is the main difference from auto-resume plugins.

@@ -14,6 +14,7 @@ process.env.DSH_PLANBOX_DISABLE_RELAUNCH = '1';
 
 import {
   AUTO_MESSAGE_MARKER,
+  autoEligible,
   autoResumeOnBoot,
   autoRestartTick,
   cancelCountdownForActivity,
@@ -1284,7 +1285,7 @@ test('re-enabling and acknowledging reset the restart budget', async () => {
 test('a tick never arms a countdown while the boot resume is still in flight', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
-  const item = { id: 'abnormal:S', sessionId: 'S', source: 'abnormal', updatedAt: Date.now() - 60_000 };
+  const item = { id: 'scan:S', sessionId: 'S', source: 'scan', updatedAt: Date.now() - 60_000 };
   let release = () => {};
   const boot = autoResumeOnBoot({}, store, {
     bootId: 'pid-slow:1',
@@ -1314,4 +1315,47 @@ test('a tick never arms a countdown while the boot resume is still in flight', a
   const booted = await boot;
   assert.equal(booted.resumed, 1);
   assert.equal(readAuto(store).fingerprint, pendingFingerprint([item]));
+});
+
+test('only discovered (scan) items are auto-eligible', () => {
+  assert.equal(autoEligible({ id: 'scan:s', source: 'scan', sessionId: 's' }), true);
+  assert.equal(autoEligible({ id: 'abnormal:s', source: 'abnormal', sessionId: 's' }), false);
+  assert.equal(autoEligible({ id: 'manual:m', source: 'queue', origin: 'manual', sessionId: 'm' }), false);
+  assert.equal(autoEligible({ id: 'model:m', source: 'queue', origin: 'model', sessionId: 'm' }), false);
+  assert.equal(autoEligible({ id: 'queue:q', source: 'queue', sessionId: 'q' }), false);
+  assert.equal(autoEligible({ id: 'scan:manual', source: 'scan', origin: 'manual', sessionId: 'x' }), false);
+  assert.equal(autoEligible(null), false);
+  assert.equal(autoEligible(undefined), false);
+});
+
+test('an abnormal-only pending batch never arms a countdown or boot resume', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const item = { id: 'abnormal:S', source: 'abnormal', sessionId: 'S', updatedAt: 1 };
+  const exits = [];
+  const tick = await autoRestartTick({}, store, {
+    now: 10_000_000,
+    listed: { items: [{ sessionId: 'S', running: false, updatedAt: 1 }] },
+    pending: { items: [item] },
+    resumable: [item],
+    exit: (code) => exits.push(code),
+  });
+  assert.equal(tick.action, 'manual-only');
+  assert.deepEqual(exits, []);
+  assert.equal(Number((readAuto(store) ?? {}).restartAt ?? 0), 0);
+
+  let resumed = null;
+  const boot = await autoResumeOnBoot({}, store, {
+    bootId: 'boot-abnormal-only',
+    listed: { items: [{ sessionId: 'S', running: false, updatedAt: 1 }] },
+    pending: { items: [item] },
+    resumable: [item],
+    resume: async (_ctx, _store, options) => {
+      resumed = options.ids;
+      return { resumed: options.ids.length, failed: 0, results: options.ids.map((id) => ({ id, ok: true })) };
+    },
+  });
+  assert.equal(boot.resumed, 0);
+  assert.equal(resumed, null, '中断项不参与自动续跑');
+  assert.equal((readAuto(store) ?? {}).resumed ?? 0, 0);
 });

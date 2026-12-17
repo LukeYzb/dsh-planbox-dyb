@@ -6,7 +6,7 @@ DSH 重启后，上一轮的收尾工作可能中断。插件用「计划任务�
 
 - **主路径**：模型在结束本轮前调用 `planbox_defer` 主动登记，附续跑说明和结构化快照；
 - **兜底**：每轮回答下方「加入计划任务」按钮；扫描最后一条真实用户消息里的“等重启后继续”；
-- **异常兜底**：最后一个回合 `error` / `interrupted` / 未正常收尾的会话，单独列为「中断」。
+- **异常兜底**：最后一个回合 `error` / `interrupted` / `aborted + disposed`（宿主销毁/重启/插件重放）/ 未正常收尾的会话，单独列为「中断」。
 
 “计划任务”是用户可见概念；工具名、路由、数据目录保持 `planbox` / `planbox_defer` 不变，避免破坏已登记的队列。
 
@@ -48,7 +48,7 @@ DSH 重启后，上一轮的收尾工作可能中断。插件用「计划任务�
 
 1. **登记队列**：手动按钮、`/api/planbox/defer`、`planbox_defer` 工具；手动按“会话 + 回合”保留（不同回合分别记录，同回合更新最新），发现按会话保留最新；手动与发现分开保留，最终在汇总层按回合合并。
 2. **扫描候选**：按更新时间倒序冷读最近 80 个会话尾部，只看最后一条 `source.kind === 'user'` 的消息，命中“等重启后继续”等明确说法；跳过注入的 `time-context`/`runtime-context`、`[自动继续]` 提示、subagent。助手消息这条路径默认关闭（`scanAssistant=false`）；打开后，最后一条助手消息中「重启」与「需要」间隔不超过 10 个字符（`DSH_PLANBOX_RESTART_GAP` 可调）、且间隔词里不含反向说法时，会在 24 小时内（`DSH_PLANBOX_RESTART_HOURS` 可调）列为发现任务。
-3. **异常中断**：最后一个 `turn/end` 为 `error` 或 `interrupted`，或只有 `turn/start` 未正常收尾且会话不在运行；默认只看最近 7 天（`DSH_PLANBOX_ABNORMAL_DAYS` 可调，`0` 不限）。手动停止 `aborted`、正常完成 `completed` 不算。
+3. **异常中断**：最后一个 `turn/end` 为 `error` 或 `interrupted`，或 `aborted` 且子原因 `disposed`（DSH 官方 `dsh-session-auto-resume` 的 interrupted 判定口径），或只有 `turn/start` 未正常收尾且会话不在运行；默认只看最近 7 天（`DSH_PLANBOX_ABNORMAL_DAYS` 可调，`0` 不限）。手动停止 `aborted + user`、`aborted + hook/legacy` 与正常完成 `completed` 不算。
 4. 同一会话内手动按回合各保留一条，发现结果保留一条；发现结果内部按“登记 > 中断 > 扫描”去重；已忽略的扫描/异常项在该会话更新时间前不再出现。
 
 ## 4. 宿主接口
@@ -113,6 +113,7 @@ section `planbox-dyb:policy`（order 700）：要求模型在必须重启才能�
 ```
 
 - `bootId` = `pid + 进程启动时间`：同一进程只自动续跑一次（热重载不变）；
+- **自动链路的范围**：只处理系统扫描发现的「发现」项（`source === 'scan'`）；手动登记、模型登记与异常「中断」项（`source === 'abnormal'`）都不参与自动重启/自动续跑；旧版 `auto-run.json` 里残留的非 scan 条目也会在续跑前被忽略；
 - `fingerprint` = 待续条目 `id + updatedAt` 的哈希：同一批任务只重启一次；
 - 重启路径：`DSH_PLANBOX_SUPERVISOR=1` 时 `appExit(75)`；否则拉起 `scripts/planbox-relaunch.mjs` 后 `appExit(0)`。
 

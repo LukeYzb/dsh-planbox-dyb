@@ -50,6 +50,7 @@ import {
   filterUnchangedAnchors,
   hasRunningSession,
   isAutoPrompt,
+  isAbnormalTurn,
   isRealUserMessage,
   markAutoMessage,
   AUTO_MESSAGE_MARKER,
@@ -77,6 +78,8 @@ scanSessionNow,
   selfReplaced,
   tailMessages,
   tailOf,
+  tailTurnState,
+  resumeCarriedSessions,
 } from '../index.js';
 import { claimInstanceLease, instanceLeaseOwner, writeJsonAtomic } from '../src/store.js';
 import { PREVIOUS_DEFAULT_KEYWORDS, PREVIOUS_DEFAULT_KEYWORD_SETS, PREVIOUS_DEFAULT_EXCLUDES } from '../src/config.js';
@@ -2239,6 +2242,69 @@ test('scan marks crashed/interrupted turns but not manual aborts or completed tu
   assert.equal(scanned.items[0].source, 'abnormal');
 });
 
+test('scan marks aborted+disposed (host teardown) as abnormal, but not user/hook/legacy aborts', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'd1', updatedAt: 24_000, running: false, projections: { values: { title: '宿主销毁' } } },
+      { sessionId: 'd2', updatedAt: 24_100, running: false, projections: { values: { title: '用户停止' } } },
+      { sessionId: 'd3', updatedAt: 24_200, running: false, projections: { values: { title: '旧版中止' } } },
+      { sessionId: 'd4', updatedAt: 24_300, running: false, projections: { values: { title: '插件钩子' } } },
+    ],
+    events: {
+      d1: [userEvent('干活'), turnEndEvent('aborted', { reason: { kind: 'disposed' } })],
+      d2: [userEvent('干活'), turnEndEvent('aborted', { reason: { kind: 'user' } })],
+      d3: [userEvent('干活'), turnEndEvent('aborted', { reason: { kind: 'legacy' } })],
+      d4: [userEvent('干活'), turnEndEvent('aborted', { reason: { kind: 'hook', reason: 'user' } })],
+    },
+  });
+  const store = tempStore();
+  const scanned = await scanCandidates(ctx, store, { refresh: true, now: 25_000 });
+  assert.deepEqual(
+    scanned.items.map((item) => item.sessionId),
+    ['d1'],
+  );
+  assert.equal(scanned.items[0].source, 'abnormal');
+});
+
+test('tailTurnState records the aborted cause; only disposed counts as abnormal', () => {
+  const events = (kind, extra) => [userEvent('干活'), turnEndEvent(kind, extra)];
+  const disposed = tailTurnState(events('aborted', { reason: { kind: 'disposed' } }));
+  assert.equal(disposed.kind, 'aborted');
+  assert.equal(disposed.cause, 'disposed');
+  assert.equal(isAbnormalTurn(disposed), true);
+  assert.equal(isAbnormalTurn(tailTurnState(events('aborted', { reason: { kind: 'user' } }))), false);
+  assert.equal(isAbnormalTurn(tailTurnState(events('aborted', { reason: { kind: 'legacy' } }))), false);
+  assert.equal(isAbnormalTurn(tailTurnState(events('interrupted'))), true);
+  assert.equal(isAbnormalTurn(tailTurnState(events('error', { error: { message: 'boom' } }))), true);
+  assert.equal(isAbnormalTurn(tailTurnState(events('completed'))), false);
+  assert.equal(isAbnormalTurn(tailTurnState([userEvent('干活'), turnStartEvent()])), true);
+});
+
+test('carried resume ignores non-scan entries left by older versions', async () => {
+  const store = tempStore();
+  const prompts = [];
+  const controller = {
+    prompt: async (request) => {
+      prompts.push(request);
+      return { ok: true };
+    },
+  };
+  const resumed = await resumeCarriedSessions(
+    { get: (name) => (name === 'sessionController' ? controller : undefined) },
+    store,
+    {
+      restartItems: [
+        { sessionId: 'abn', source: 'abnormal' },
+        { sessionId: 'man', source: 'queue', origin: 'manual' },
+        { sessionId: 'legacy' },
+        { sessionId: 'scan-ok', source: 'scan', userSeq: 5 },
+      ],
+    },
+  );
+  assert.equal(resumed, 1);
+  assert.deepEqual(prompts.map((request) => request.sessionId), ['scan-ok']);
+});
+
 test('a non-running open turn is abnormal; a running one is not', async () => {
   const { ctx } = fakeHost({
     sessions: [
@@ -3439,7 +3505,7 @@ test('boot auto-resume runs once per process', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
   let resumed = 0;
-  const pending = { items: [{ id: 'scan:a', updatedAt: 10 }] };
+  const pending = { items: [{ id: 'scan:a', source: 'scan', updatedAt: 10 }] };
   const first = await autoResumeOnBoot({}, store, {
     bootId: 'boot-1',
     listed: { items: [] },
@@ -3480,7 +3546,7 @@ test('boot auto-resume stays off when the switch is off', async () => {
   const result = await autoResumeOnBoot({}, store, {
     bootId: 'boot-off',
     listed: { items: [] },
-    pending: { items: [{ id: 'scan:a', updatedAt: 1 }] },
+    pending: { items: [{ id: 'scan:a', source: 'scan', updatedAt: 1 }] },
     resume: async () => ({ resumed: 1, failed: 0 }),
   });
   assert.equal(result.skipped, 'disabled');
@@ -3526,7 +3592,7 @@ test('auto restart prefers supervisor and fires once per fingerprint', async () 
   const store = tempStore();
   store.saveConfig({ autoResume: true });
   const exits = [];
-  const items = [{ id: 'scan:r1', updatedAt: 5 }];
+  const items = [{ id: 'scan:r1', source: 'scan', updatedAt: 5 }];
   const options = {
     now: 10_000_000,
     listed: { items: [{ running: false, updatedAt: 1 }] },
@@ -3556,7 +3622,7 @@ test('auto restart falls back to the builtin relauncher', async () => {
   store.saveConfig({ autoResume: true });
   const exits = [];
   let spawned = 0;
-  const pending = { items: [{ id: 'scan:b1', updatedAt: 7 }] };
+  const pending = { items: [{ id: 'scan:b1', source: 'scan', updatedAt: 7 }] };
   const options = {
     now: 10_000_000,
     listed: { items: [{ running: false, updatedAt: 1 }] },
@@ -3585,8 +3651,8 @@ test('auto restart stops when no restart path is available', async () => {
   const result = await autoRestartTick({}, store, {
     now: 10_000_000,
     listed: { items: [{ running: false, updatedAt: 1 }] },
-    pending: { items: [{ id: 'scan:c1', updatedAt: 3 }] },
-    resumable: [{ id: 'scan:c1', updatedAt: 3 }],
+    pending: { items: [{ id: 'scan:c1', source: 'scan', updatedAt: 3 }] },
+    resumable: [{ id: 'scan:c1', source: 'scan', updatedAt: 3 }],
     noticeMs: 0,
     exit: (code) => exits.push(code),
     spawnRelaunch: () => false,
@@ -3604,7 +3670,7 @@ test('auto restart skips busy sessions and empty lists', async () => {
   const busy = await autoRestartTick({}, store, {
     now: 10_000_000,
     listed: { items: [{ running: true, updatedAt: 1 }] },
-    pending: { items: [{ id: 'scan:d1', updatedAt: 1 }] },
+    pending: { items: [{ id: 'scan:d1', source: 'scan', updatedAt: 1 }] },
     exit: (code) => exits.push(code),
   });
   assert.equal(busy.action, 'busy');
@@ -3654,8 +3720,8 @@ test('auto-resume still resumes sessions the user kept talking in', async () => 
   const store = tempStore();
   store.saveConfig({ autoResume: true });
   const items = [
-    { id: 'scan:a', sessionId: 'a', anchor: { seq: 5 }, updatedAt: 1 },
-    { id: 'scan:b', sessionId: 'b', anchor: { seq: 5 }, updatedAt: 2 },
+    { id: 'scan:a', source: 'scan', sessionId: 'a', anchor: { seq: 5 }, updatedAt: 1 },
+    { id: 'scan:b', source: 'scan', sessionId: 'b', anchor: { seq: 5 }, updatedAt: 2 },
   ];
   let resumedIds = null;
   const result = await autoResumeOnBoot({}, store, {
@@ -3700,11 +3766,12 @@ test('boot auto-resume keeps queue items when a session is unreadable', async ()
   store.add({ sessionId: 'x', title: '读不到也要留着', prompt: '继续', origin: 'scan' });
   const items = store.queue();
   assert.equal(items.length, 1);
+  const scanItem = { id: 'scan:x', source: 'scan', sessionId: 'x', updatedAt: 1, anchor: { seq: 3 } };
 
   const result = await autoResumeOnBoot({}, store, {
     bootId: 'boot-unreadable',
     listed: { items: [{ sessionId: 'x', running: false, updatedAt: 1 }] },
-    pending: { items },
+    pending: { items: [scanItem] },
     events: async () => {
       throw new Error('unavailable');
     },
@@ -3723,7 +3790,8 @@ test('idle tick never settles or restarts on unreadable sessions', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
   store.add({ sessionId: 'y', title: '读不到', prompt: '继续', origin: 'scan' });
-  const items = store.queue();
+  assert.equal(store.queue().length, 1);
+  const items = [{ id: 'scan:y', source: 'scan', sessionId: 'y', updatedAt: 1, anchor: { seq: 3 } }];
   const exits = [];
 
   const result = await autoRestartTick({}, store, {
@@ -4052,7 +4120,7 @@ test('auto restart settles advanced items and skips when nothing is resumable', 
 test('auto restart respects the attempt cap and silence window', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
-  const items = [{ id: 'scan:f1', updatedAt: 9 }];
+  const items = [{ id: 'scan:f1', source: 'scan', updatedAt: 9 }];
   const fingerprint = pendingFingerprint(items);
   fs.writeFileSync(
     path.join(store.dataDir, 'auto-run.json'),
@@ -4566,7 +4634,7 @@ test('boot auto-resume records failures and the ack route clears them', async ()
 test('pending exposes the last auto restart result with a timestamp', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
-  const items = [{ id: 'scan:ok', sessionId: 'ok', updatedAt: 5 }];
+  const items = [{ id: 'scan:ok', source: 'scan', sessionId: 'ok', updatedAt: 5 }];
   await autoResumeOnBoot({}, store, {
     bootId: 'boot-last',
     listed: { items: [] },
@@ -4616,7 +4684,7 @@ test('boot auto-resume retries when sessions are not ready yet', async () => {
   assert.equal(state.status, 'no-sessions');
   assert.equal(state.bootId, '', 'no-sessions 不能记 bootId，否则再也没机会重试');
 
-  const items = [{ id: 'scan:x', sessionId: 'x', updatedAt: 1 }];
+  const items = [{ id: 'scan:x', source: 'scan', sessionId: 'x', updatedAt: 1 }];
   const result = await autoRestartTick({}, store, {
     now: 10_000_000,
     bootId: 'boot-slow',
