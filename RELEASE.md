@@ -24,7 +24,8 @@
 - 手动 UI 走查（2026-12-16，用户确认无误）：面板条目详情、忽略+撤回、设置保存（正则）、角标视觉时延、刷新后 `[planbox-dyb] client v0.9.3`、无「上一代」提示（用户确认）；刷新页面推送流重连日志 08:30:40.974–08:30:41.494 正常；详见证据 §8；
 - 发布（2026-12-16，本机 `npm publish --registry https://registry.npmjs.org --access public`）：`dsh-planbox-dyb@0.9.3`，`publishTimestamp=1797412568`（`2026-12-16T09:16:08.110Z`），`gitHead=d46cc899210f08dd9baa23b6dc83c51570e87cfb`，tarball 35 文件 / 1,074,714 B packed / 1,573,432 B unpacked / `shasum 61547a804806e517146eba4986449b69b8a0f657`，`latest=0.9.3`；标签 `v0.9.3` 已推（annotated 对象 `5fcf81f`，指向 `d46cc89`），CodeArts 与 GitHub 两远端一致；`market/index.json` 已回填 0.9.3；发布后冒烟：独立 `DSH_HOME` 干净 profile 从 npm registry 安装 `dsh-planbox-dyb@0.9.3` 成功并启动一次（`ready (apply generation 1)`，已清理临时目录）；GitHub Release `v0.9.3` 已由用户发布（2026-12-16T09:19:59Z，https://github.com/LukeYzb/dsh-planbox-dyb/releases/tag/v0.9.3）；
 - Mac 网页端复核（2026-12-16，Mac 0.15.0 / DSH 0.2.3-alpha.3，HEAD `96261df`）：页面接入推送流、bridge-ping、无轮询、`autoResume=false` 均通过；页面仍有宿主侧 `api/changes.summary` 404 与 React #185（非 PlanBox 路由）；**视觉点击走查（面板、设置、忽略/撤回）：用户 2026-12-16 确认无误**（证据 §9）。
-- 未覆盖/待办：dshmarket 目录待平台每日重建（无需 PR，条目不含版本号）；`user/message` 路径仅单测；headless「1 回合」不可行（未覆盖，非失败）；Linux/iOS 未验证；`config.autoResume` 测试后曾为 `true`（2026-12-16 已由用户关闭）。
+- 发布后复验（2026-12-17，`main` `7262b85` / npm 0.9.3）：测试 341 项 + `npm run ci` 通过；已发布 tarball 与仓库 `npm pack` 产物文件清单一致（35 文件），逐文件哈希仅 `market/index.json` 不同（发布后回填了 0.9.3 条目，属预期；其余 34 文件一致）；独立 `DSH_HOME` 干净 profile 从 npm 安装 `dsh-planbox-dyb@0.9.3` + 3 次 `dsh web --port 0 --no-open` 启动通过（bootId `16280:1797467717512` / `14284:1797467721495` / `3444:1797467725413`）；运行中宿主今日日志无 stream/403/429 错误（详见证据 §11）；Windows `config.autoResume` 仍为 `true`（2026-12-16 16:21 开启后未关闭，需用户关闭）；
+- 未覆盖/待办：dshmarket 目录待平台每日重建（无需 PR，条目不含版本号）；`user/message` 路径仅单测；headless「1 回合」不可行（未覆盖，非失败）；Linux/iOS 未验证；Windows `config.autoResume` 仍为 `true`（2026-12-16 16:21 开启后未关闭，需用户关闭）。
 
 ## 0.9.2（已发布 2026-12-15T08:56:33Z）
 

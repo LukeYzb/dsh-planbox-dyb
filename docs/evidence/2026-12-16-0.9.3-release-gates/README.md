@@ -137,3 +137,11 @@ exit code 0、桌面拉起、新 bootId、boot 续跑 resumed=1、发现项 1→
   先 `node scripts/build-client.mjs`，再在 `DSH_PLANBOX_DISABLE_RELAUNCH=1` 下复跑全部测试——
   宿主 252（**250 通过 + 2 项 POSIX 权限用例跳过**）、客户端 50、生命周期 37 + 2，**共 341 项全过**，退出码均为 0；
   测试结束后无残留测试/重启器进程，工作区无新增改动（仅未跟踪 `mockup/`）。真实 `relaunch.log` 未被测试写入。
+
+## 11. 发布后复验（2026-12-17，`main` `7262b85` / npm 0.9.3 / Windows 10 Pro 22H2 / Desktop 0.15.1 / DSH 0.2.3-alpha.4）
+
+- 测试：341 项全过（宿主 252 = 250 通过 + 2 跳过、客户端 50、生命周期 37 + 2）＋ `npm run ci` 通过（`[ci] OK：测试通过，client.js 与片段一致。`）；测试后工作区无改动（仅未跟踪 `mockup/`）。
+- 发布物对比：下载 npm registry 的 `dsh-planbox-dyb-0.9.3.tgz`（sha1 `61547a804806e517146eba4986449b69b8a0f657`，与 registry `shasum` 一致）与本地 `npm pack` 产物（在当前仓库 `7262b85`）对比——文件清单均为 35 个且一致；逐文件 SHA-256 对比只有 `market/index.json` 不同（发布后回填了 0.9.3 条目，属预期：包内副本永远漏掉自己这一版），其余 34 个文件完全一致。
+- 发布包冒烟：独立 `DSH_HOME` 干净 profile 从 npm 安装 `dsh-planbox-dyb@0.9.3`（profile dep=0.9.3，bundles = dsh-base、dsh-web-app、dsh-planbox-dyb），3 次 `dsh web --port 0 --no-open` 全部 `ready (apply generation 1)`（bootId `16280:1797467717512` / `14284:1797467721495` / `3444:1797467725413`），无报错；临时目录（含临时凭据副本）已删除。
+- 运行中宿主（今日 00:03:38Z 启动 `bootId=22684:1797465798169`）：推送流接入/断开日志正常（页面刷新触发），今日日志无 `界面脚本错误（stream）`、无 403/429；日志 96 行，error=3、http=2、focus=55（非 PlanBox 路由/业务）。
+- 注意：Windows 上 `config.autoResume` 仍为 `true`（2026-12-16 16:21 开启后未关闭），如需避免意外自动重启请手动关闭。
