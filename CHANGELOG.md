@@ -5,6 +5,13 @@
 
 ## [0.9.5-dev] — 未发布
 
+### 判断卡兼容 notify-me 的 Windows 快捷审批（2026-12-17）
+
+- 背景：notify-me 只给 `kind === 'approval'` 且带 `answer(outcome)` 的待交互生成「同意 / 拒绝」快捷按钮；PlanBox 之前的 `kind: 'planbox-restart'` 被当作未知类型，Windows Toast 只有通用「需要你操作」提示。
+- 兼容层（不改 notify-me）：PlanBox 发布的待交互改为 `kind: 'approval'`，同时保留 `planboxKind: 'restart'` 供页内识别；新增 `answer(outcome)`：`allowed-once` → 立即重启，`rejected` → 取消；补 `title`（倒计时问题）供 notify-me 的 Toast 正文使用。
+- 页内 composer 接管改为匹配 `planboxKind === 'restart'`，卡片仍显示「等待审批 + 否 / 是」；Windows Toast 上 notify-me 的按钮文案固定为「同意 / 拒绝」，语义分别对应「是 / 否」。
+- 测试：客户端新增 approval kind、planboxKind、answer 映射与 title 断言。
+
 ### 判断卡加宽到与输入框同宽（2026-12-17）
 
 - 反馈：composer takeover 生效，输入框已被替换；但卡片视觉上比输入框窄一点。

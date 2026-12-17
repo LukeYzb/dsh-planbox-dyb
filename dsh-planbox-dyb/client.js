@@ -2821,14 +2821,28 @@ window.__ModuleLoader__.load({
 			}
 			for (const [key, spec] of wanted.entries()) {
 				if (countdownPendingRemovers.has(key)) continue;
+				const title = fallbackT()("countdownApprovalTitle", {
+					seconds: Math.max(1, Math.ceil((spec.deadline - Date.now()) / 1000)),
+					count: spec.count,
+				});
 				const pending = {
-					kind: "planbox-restart",
+					// notify-me 的 Windows 快捷裁决只认 DSH 原生审批：kind 必须是 'approval'，
+					// 并且对象要有 answer('allowed-once' | 'rejected') 和可读的 title 字段。
+					// 页内/本插件用 planboxKind 区分，避免被当成真正的权限审批。
+					kind: "approval",
+					planboxKind: "restart",
 					key,
 					sessionId: spec.sessionId,
+					title,
 					deadline: spec.deadline,
 					count: spec.count,
 					cancel: () => postRestartAction("cancel"),
 					confirm: () => postRestartAction("now"),
+					answer: (outcome) => {
+						if (outcome === "allowed-once") return postRestartAction("now");
+						if (outcome === "rejected") return postRestartAction("cancel");
+						return Promise.resolve();
+					},
 				};
 				try {
 					const remove = countdownPendingRegister(pending, async () => {});
@@ -3645,7 +3659,7 @@ window.__ModuleLoader__.load({
 							select: ({ pendingInteraction }) =>
 								pendingInteraction !== null &&
 								typeof pendingInteraction === "object" &&
-								pendingInteraction.kind === "planbox-restart"
+								pendingInteraction.planboxKind === "restart"
 									? pendingInteraction
 									: null,
 						},

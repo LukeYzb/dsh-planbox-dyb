@@ -719,9 +719,22 @@ test('silent mode renders an approval-style yes/no judgment card', () => {
   assert.match(source, /dpb-bridge-sentinel/, 'overlay 仍用于接桌面桥');
   assert.match(source, /conversation\.composer/, '挂在输入区 composer takeover（与审批卡同位置）');
   assert.match(source, /registerPendingInteraction\(/, '通过 ui-session 发布待交互');
-  assert.match(source, /kind: "planbox-restart"/, '待交互带专属 kind');
+  assert.match(source, /kind: "approval"/, '沿用 notify-me 认识的 approval kind');
+  assert.match(source, /planboxKind: "restart"/, '用 planboxKind 与真实审批区分');
+  assert.match(source, /answer: \(outcome\) =>/, '提供 notify-me 快捷裁决所需的 answer(outcome)');
+  assert.match(
+    source,
+    /outcome === "allowed-once"[\s\S]{0,80}?postRestartAction\("now"\)/,
+    '同意 = 立即重启',
+  );
+  assert.match(
+    source,
+    /outcome === "rejected"[\s\S]{0,80}?postRestartAction\("cancel"\)/,
+    '拒绝 = 取消',
+  );
+  assert.match(source, /const title = fallbackT\(\)\("countdownApprovalTitle"/, '给 Toast 正文提供 title');
   assert.match(source, /restartSessions/, '按待续会话挂卡片');
-  assert.match(source, /pendingInteraction\.kind === "planbox-restart"/, 'composer chain 只接管自己的待交互');
+  assert.match(source, /pendingInteraction\.planboxKind === "restart"/, 'composer chain 只接管自己的待交互');
   assert.match(source, /className: "dpb-approval-overlay"/, '无 ui-session 时退回页面浮层');
 });
 
