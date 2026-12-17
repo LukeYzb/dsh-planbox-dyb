@@ -27,7 +27,7 @@ window.__ModuleLoader__.load({
 			excludeKeywords: "排除词",
 			keywordsHint: "每行一个正则；命中任一即登记「发现」；留空 = 不启用。",
 			chatNoticeLabel: "在对话里发送倒计时/重启中提示",
-			chatNoticeHint: "关闭后不发会话消息（省模型回合）；倒计时开始时改为弹出 DSH 判断卡片。",
+			chatNoticeHint: "关闭后不发会话消息（省模型回合）；倒计时开始时改为弹出判断卡片（否 / 是）。",
 			excludeHint: "每行一个正则；命中任一则不登记；留空 = 不排除；无效正则会提示。",
 			settingsLoadFailed: "读取关键词失败：{message}",
 			settingsSaveFailed: "保存关键词失败：{message}",
@@ -44,6 +44,13 @@ window.__ModuleLoader__.load({
 			autoResumeConfirmOk: "开启",
 			autoResumeConfirmCancel: "取消",
 			autoRestarting: "已请求重启，正在重启…",
+			countdownApprovalHeader: "等待审批",
+			countdownApprovalTitle: "将在 {seconds} 秒后自动重启 DSH（{count} 条待续任务）。现在立即重启吗？",
+			countdownYes: "是",
+			countdownNo: "否",
+			countdownCanceling: "取消中…",
+			countdownRestarting: "重启中…",
+			countdownActionFailed: "操作失败：{message}",
 			autoRestartBridgeFailed: "Desktop 拒绝了这次重启，请手动退出并重新打开 DSH。",
 			autoResumeFailed: "切换自动继续失败：{message}",
 			autoConflict: "检测到其他续跑插件（{plugins}），自动继续已停用，避免重复续跑",
@@ -139,7 +146,7 @@ window.__ModuleLoader__.load({
 			excludeKeywords: "Exclude words",
 			keywordsHint: "One regular expression per line; any match adds a “Found” task; empty = disabled.",
 			chatNoticeLabel: "Send countdown / restarting notices in chat",
-			chatNoticeHint: "Off: no chat messages (saves model turns); a DSH judgment card appears when the countdown starts.",
+			chatNoticeHint: "Off: no chat messages (saves model turns); a judgment card appears when the countdown starts (No / Yes).",
 			excludeHint: "One regular expression per line; any match suppresses the task; empty = exclude nothing.",
 			settingsLoadFailed: "Could not load keywords: {message}",
 			settingsSaveFailed: "Could not save keywords: {message}",
@@ -156,6 +163,13 @@ window.__ModuleLoader__.load({
 			autoResumeConfirmOk: "Turn on",
 			autoResumeConfirmCancel: "Cancel",
 			autoRestarting: "Restart requested; restarting…",
+			countdownApprovalHeader: "Waiting for approval",
+			countdownApprovalTitle: "DSH will restart automatically in {seconds}s ({count} pending). Restart now?",
+			countdownYes: "Yes",
+			countdownNo: "No",
+			countdownCanceling: "Canceling…",
+			countdownRestarting: "Restarting…",
+			countdownActionFailed: "Action failed: {message}",
 			autoRestartBridgeFailed: "Desktop declined the restart; quit and reopen DSH manually.",
 			autoResumeFailed: "Could not toggle auto-continue: {message}",
 			autoConflict: "Another resume plugin is installed ({plugins}); auto-continue stays off to avoid duplicate resumes.",
@@ -522,6 +536,20 @@ window.__ModuleLoader__.load({
 			".dpb-result{padding:6px 12px;border-bottom:1px solid var(--dsw-elevation-stroke-color,rgba(255,255,255,.08));font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-secondary,#b6bac0);word-break:break-word}",
 			".dpb-result.ok{color:var(--dpb-ok)}",
 			".dpb-result.bad{color:var(--dpb-error)}",
+			".dpb-approval-wrap{position:fixed;left:0;right:0;bottom:0;z-index:2000;display:flex;justify-content:center;padding:8px calc(var(--dsh-composer-side-clearance,0px) + 16px) 12px;pointer-events:none}",
+			".dpb-approval-card{pointer-events:auto;overflow:hidden;width:100%;max-width:var(--dsh-chat-content-width,720px);border:1px solid var(--dsw-alias-state-warn-secondary,#c08a3e);border-radius:var(--dsw-radius-xl,16px);background:var(--dsw-specific-input-major,var(--dsw-alias-bg-layer-1,#1e1e1f));box-shadow:var(--dsw-shadow-lv2,var(--dsw-elevation-panel,0 8px 28px rgba(0,0,0,.35)));color:var(--dsw-alias-label-primary,#e8eaed)}",
+			".dpb-approval-card *{box-sizing:border-box}",
+			".dpb-approval-strip{display:flex;align-items:center;gap:8px;padding:10px 16px;background:var(--dsw-alias-state-warn-tertiary,#3b2f1e);color:var(--dsw-alias-state-warn-primary,#e6a23c);font-size:13px;line-height:18px}",
+			".dpb-approval-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--dsw-alias-state-warn-primary,#e6a23c)}",
+			".dpb-approval-body{padding:12px 16px 0}",
+			".dpb-approval-title{color:var(--dsw-alias-label-primary,#e8eaed);font-size:15px;font-weight:500;line-height:24px}",
+			".dpb-approval-error{margin:8px 16px 0;color:var(--dpb-error);font-size:12px;line-height:18px;word-break:break-word}",
+			".dpb-approval-actions{display:flex;justify-content:flex-end;gap:8px;padding:14px 16px}",
+			".dpb-approval-btn{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:4px;height:36px;padding:0 14px;border:none;border-radius:var(--dsw-radius-md,10px);font:inherit;font-size:14px;line-height:22px;color:var(--dsw-alias-label-primary,#e8eaed);background:transparent;cursor:pointer}",
+			".dpb-approval-btn:disabled{cursor:not-allowed;opacity:.4}",
+			".dpb-approval-reject{box-shadow:inset 0 0 0 var(--dsh-hairline-width,.5px) var(--dsh-button-outline-color,var(--dsw-alias-border-l3,rgba(128,128,128,.55)))}",
+			".dpb-approval-allow{background:var(--dsw-alias-button-primary-fill,var(--dsw-alias-state-business-primary,#3964fe));color:var(--dsw-alias-label-primary-foreground,#fff)}",
+			"@media (hover:hover){.dpb-approval-reject:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover-danger,rgba(128,128,128,.18));color:var(--dsw-alias-state-error-primary,#e5484d);box-shadow:inset 0 0 0 var(--dsh-hairline-width,.5px) transparent}.dpb-approval-allow:hover:not(:disabled){background:var(--dsw-alias-button-primary-hover,var(--dsw-alias-state-business-primary,#5580ff))}}",
 		].join("\n");
 
 		function installStyles() {
@@ -2776,6 +2804,8 @@ window.__ModuleLoader__.load({
 							autoResume: data.autoResume === true,
 							desktop: data.desktop === true,
 							restartAt: at,
+							chatNotice: data.chatNotice !== false,
+							restartCount: Number(data.restartCount) || 0,
 							pendingRestart: data.pendingRestart === true,
 							bridgeReady: data.bridgeReady === true,
 							bridgeAt: Number(data.bridgeAt) || 0,
@@ -2831,7 +2861,127 @@ window.__ModuleLoader__.load({
 				return undefined;
 			}, [auto?.bridgeReady, auto?.desktop, auto?.bridgeAt]);
 
-			// 倒计时由宿主通过会话提示或判断问答卡（userQuestions）展示；客户端不再渲染横幅。
+			// 静默模式（chatNotice=false）：倒计时用本页卡片展示，样式对齐 DSH 的「等待审批」卡，
+			// 直接给「是 / 否」两个判断。默认模式仍由宿主发会话提示，不在这里重复渲染。
+			const [now, setNow] = React.useState(Date.now());
+			const [busy, setBusy] = React.useState(null);
+			const [actionError, setActionError] = React.useState(null);
+			const silentCountdown = auto?.chatNotice === false && Number(auto?.restartAt ?? 0) > 0;
+			React.useEffect(() => {
+				if (!silentCountdown) {
+					setBusy(null);
+					setActionError(null);
+					return undefined;
+				}
+				setNow(Date.now());
+				// 只在倒计时存在时开本地 1 秒时钟，倒计时结束/取消即停。
+				const timer = window.setInterval(() => setNow(Date.now()), 1_000);
+				return () => window.clearInterval(timer);
+			}, [silentCountdown, auto?.restartAt]);
+			const cancelCountdown = async () => {
+				if (busy !== null) return;
+				setBusy("cancel");
+				setActionError(null);
+				try {
+					await request(`${API}/restart`, {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify({ action: "cancel" }),
+					});
+					setAuto((current) => (current ? { ...current, restartAt: 0 } : current));
+					try {
+						window.dispatchEvent(new CustomEvent("dsh-planbox-dyb:changed"));
+					} catch {
+						/* 忽略 */
+					}
+				} catch (cause) {
+					setActionError(String(cause?.message ?? cause));
+				} finally {
+					setBusy(null);
+				}
+			};
+			const restartNow = async () => {
+				if (busy !== null) return;
+				setBusy("now");
+				setActionError(null);
+				try {
+					await request(`${API}/restart`, {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify({ action: "now" }),
+					});
+					try {
+						window.dispatchEvent(new CustomEvent("dsh-planbox-dyb:changed"));
+					} catch {
+						/* 忽略 */
+					}
+				} catch (cause) {
+					setActionError(String(cause?.message ?? cause));
+					setBusy(null);
+				}
+			};
+			if (silentCountdown) {
+				const restartAt = Number(auto?.restartAt ?? 0);
+				const seconds = Math.max(0, Math.ceil((restartAt - now) / 1000));
+				return ReactDOM.createPortal(
+					h(
+						"div",
+						{ className: "dpb-approval-wrap", "data-planbox-approval": "true" },
+						h(
+							"div",
+							{ className: "dpb-approval-card", role: "group", "aria-live": "assertive" },
+							h(
+								"div",
+								{ className: "dpb-approval-strip" },
+								h("span", { className: "dpb-approval-dot", "aria-hidden": "true" }),
+								t("countdownApprovalHeader"),
+							),
+							h(
+								"div",
+								{ className: "dpb-approval-body" },
+								h(
+									"div",
+									{ className: "dpb-approval-title" },
+									t("countdownApprovalTitle", { seconds, count: Number(auto?.restartCount) || 0 }),
+								),
+							),
+							actionError === null
+								? null
+								: h(
+										"div",
+										{ className: "dpb-approval-error" },
+										t("countdownActionFailed", { message: actionError }),
+									),
+							h(
+								"div",
+								{ className: "dpb-approval-actions" },
+								h(
+									"button",
+									{
+										type: "button",
+										className: "dpb-approval-btn dpb-approval-reject",
+										disabled: busy !== null,
+										onClick: () => void cancelCountdown(),
+									},
+									busy === "cancel" ? t("countdownCanceling") : t("countdownNo"),
+								),
+								h(
+									"button",
+									{
+										type: "button",
+										className: "dpb-approval-btn dpb-approval-allow",
+										disabled: busy !== null,
+										onClick: () => void restartNow(),
+									},
+									busy === "now" ? t("countdownRestarting") : t("countdownYes"),
+								),
+							),
+						),
+					),
+					document.body,
+				);
+			}
+
 			// 返回一个隐藏节点而不是 null：部分宿主对返回 null 的 overlay 不会挂载，
 			// React effect 就不会运行，desktopBridge 永远接不住。
 			return h("div", {

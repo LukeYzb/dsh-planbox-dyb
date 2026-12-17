@@ -695,19 +695,27 @@ test('the auto-continue switch ignores clicks and polls while a toggle is in fli
   assert.match(source, /dpb-switch\[disabled\]/, '禁用态要有可见样式');
 });
 
-test('tail add shows a done state and countdown is message-only', () => {
+test('tail add shows a done state and countdown card copy is wired', () => {
   const source = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8');
   assert.match(source, /setState\("done"\)/, '加入成功要有 done 态');
   assert.match(source, /state === "done"[\s\S]{0,40}?t\("added"\)/, 'done 态要显示「已加入」');
   assert.doesNotMatch(source, /className: "dpb-topbanner"/, '倒计时不再渲染全屏横幅');
-  assert.doesNotMatch(source, /autoRestartBannerLabel/, '倒计时文案只由宿主消息投递');
-  assert.match(source, /判断问答卡/, '倒计时改由宿主的会话提示或判断问答卡展示');
+  assert.doesNotMatch(source, /autoRestartBannerLabel/, '不再使用旧的全屏横幅文案');
+  assert.match(source, /countdownApprovalHeader/, '静默模式的仿审批卡文案已接入');
 });
 
-test('the client no longer renders its own countdown popup', () => {
+test('silent mode renders an approval-style yes/no judgment card', () => {
   const source = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8');
-  assert.doesNotMatch(source, /dpb-countdown-modal|countdownTitle|countdownBanner/, '客户端不再渲染倒计时弹框或文案');
-  assert.doesNotMatch(source, /setInterval\(\(\) => setNow\(Date\.now\(\)\), 1_000\)/, '不再有本地倒计时时钟');
+  assert.match(source, /className: "dpb-approval-wrap"/, '静默模式渲染仿审批卡');
+  assert.match(source, /className: "dpb-approval-strip"/, '使用审批卡同款顶部条带');
+  assert.match(source, /t\("countdownApprovalHeader"\)/, '标题为「等待审批」');
+  assert.match(source, /t\("countdownYes"\)/, '按钮文案为「是」');
+  assert.match(source, /t\("countdownNo"\)/, '按钮文案为「否」');
+  assert.match(source, /className: "dpb-approval-btn dpb-approval-reject"/, '否在左（outline）');
+  assert.match(source, /className: "dpb-approval-btn dpb-approval-allow"/, '是在右（primary）');
+  assert.match(source, /ReactDOM\.createPortal\(/, '渲染到 body 的叠加层');
+  assert.match(source, /setInterval\(\(\) => setNow\(Date\.now\(\)\), 1_000\)/, '本地倒计时时钟');
+  assert.doesNotMatch(source, /dpb-countdown-modal|countdownTitle|countdownBanner/, '旧的自绘 modal 不回归');
   assert.match(source, /dpb-bridge-sentinel/, 'overlay 仍用于接桌面桥');
 });
 

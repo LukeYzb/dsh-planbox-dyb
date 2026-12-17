@@ -2658,7 +2658,11 @@ async function autoRestartTickInner(ctx, store, options = {}) {
           Number(state.restartBudgetUserSeq ?? 0) || 0,
         ),
       });
-      armCountdownPrompt(ctx, store, fingerprint, safe, { noticeMs, deadline, options });
+      // 静默模式（chatNotice=false）：倒计时判断卡由页面按 /state 渲染（仿审批卡，否/是）；
+      // 默认模式保持旧行为，仍只发会话提示。
+      if (store.config()?.chatNotice !== false) {
+        announceCountdown(ctx, store, fingerprint, safe, { noticeMs, deadline, options });
+      }
       scheduleRestartDeadline(ctx, store, { ...options, items: safe, fingerprint }, deadline);
       return { action: 'countdown', restartAt: deadline, seconds: Math.ceil(noticeMs / 1000) };
     }

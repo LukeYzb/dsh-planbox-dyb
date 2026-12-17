@@ -61,6 +61,8 @@
 							autoResume: data.autoResume === true,
 							desktop: data.desktop === true,
 							restartAt: at,
+							chatNotice: data.chatNotice !== false,
+							restartCount: Number(data.restartCount) || 0,
 							pendingRestart: data.pendingRestart === true,
 							bridgeReady: data.bridgeReady === true,
 							bridgeAt: Number(data.bridgeAt) || 0,
@@ -116,7 +118,127 @@
 				return undefined;
 			}, [auto?.bridgeReady, auto?.desktop, auto?.bridgeAt]);
 
-			// 倒计时由宿主通过会话提示或判断问答卡（userQuestions）展示；客户端不再渲染横幅。
+			// 静默模式（chatNotice=false）：倒计时用本页卡片展示，样式对齐 DSH 的「等待审批」卡，
+			// 直接给「是 / 否」两个判断。默认模式仍由宿主发会话提示，不在这里重复渲染。
+			const [now, setNow] = React.useState(Date.now());
+			const [busy, setBusy] = React.useState(null);
+			const [actionError, setActionError] = React.useState(null);
+			const silentCountdown = auto?.chatNotice === false && Number(auto?.restartAt ?? 0) > 0;
+			React.useEffect(() => {
+				if (!silentCountdown) {
+					setBusy(null);
+					setActionError(null);
+					return undefined;
+				}
+				setNow(Date.now());
+				// 只在倒计时存在时开本地 1 秒时钟，倒计时结束/取消即停。
+				const timer = window.setInterval(() => setNow(Date.now()), 1_000);
+				return () => window.clearInterval(timer);
+			}, [silentCountdown, auto?.restartAt]);
+			const cancelCountdown = async () => {
+				if (busy !== null) return;
+				setBusy("cancel");
+				setActionError(null);
+				try {
+					await request(`${API}/restart`, {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify({ action: "cancel" }),
+					});
+					setAuto((current) => (current ? { ...current, restartAt: 0 } : current));
+					try {
+						window.dispatchEvent(new CustomEvent("dsh-planbox-dyb:changed"));
+					} catch {
+						/* 忽略 */
+					}
+				} catch (cause) {
+					setActionError(String(cause?.message ?? cause));
+				} finally {
+					setBusy(null);
+				}
+			};
+			const restartNow = async () => {
+				if (busy !== null) return;
+				setBusy("now");
+				setActionError(null);
+				try {
+					await request(`${API}/restart`, {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify({ action: "now" }),
+					});
+					try {
+						window.dispatchEvent(new CustomEvent("dsh-planbox-dyb:changed"));
+					} catch {
+						/* 忽略 */
+					}
+				} catch (cause) {
+					setActionError(String(cause?.message ?? cause));
+					setBusy(null);
+				}
+			};
+			if (silentCountdown) {
+				const restartAt = Number(auto?.restartAt ?? 0);
+				const seconds = Math.max(0, Math.ceil((restartAt - now) / 1000));
+				return ReactDOM.createPortal(
+					h(
+						"div",
+						{ className: "dpb-approval-wrap", "data-planbox-approval": "true" },
+						h(
+							"div",
+							{ className: "dpb-approval-card", role: "group", "aria-live": "assertive" },
+							h(
+								"div",
+								{ className: "dpb-approval-strip" },
+								h("span", { className: "dpb-approval-dot", "aria-hidden": "true" }),
+								t("countdownApprovalHeader"),
+							),
+							h(
+								"div",
+								{ className: "dpb-approval-body" },
+								h(
+									"div",
+									{ className: "dpb-approval-title" },
+									t("countdownApprovalTitle", { seconds, count: Number(auto?.restartCount) || 0 }),
+								),
+							),
+							actionError === null
+								? null
+								: h(
+										"div",
+										{ className: "dpb-approval-error" },
+										t("countdownActionFailed", { message: actionError }),
+									),
+							h(
+								"div",
+								{ className: "dpb-approval-actions" },
+								h(
+									"button",
+									{
+										type: "button",
+										className: "dpb-approval-btn dpb-approval-reject",
+										disabled: busy !== null,
+										onClick: () => void cancelCountdown(),
+									},
+									busy === "cancel" ? t("countdownCanceling") : t("countdownNo"),
+								),
+								h(
+									"button",
+									{
+										type: "button",
+										className: "dpb-approval-btn dpb-approval-allow",
+										disabled: busy !== null,
+										onClick: () => void restartNow(),
+									},
+									busy === "now" ? t("countdownRestarting") : t("countdownYes"),
+								),
+							),
+						),
+					),
+					document.body,
+				);
+			}
+
 			// 返回一个隐藏节点而不是 null：部分宿主对返回 null 的 overlay 不会挂载，
 			// React effect 就不会运行，desktopBridge 永远接不住。
 			return h("div", {

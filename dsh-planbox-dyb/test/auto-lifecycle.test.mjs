@@ -601,81 +601,21 @@ test('chatNotice=false keeps countdown and restart silent in chat', async () => 
   assert.deepEqual(exits, [0]);
 });
 
-test('chatNotice=false shows a DSH question card; cancel/confirm drive the restart', async () => {
+test('chatNotice=false leaves the judgment card to the client (no DSH question, no chat notice)', async () => {
   const items = [{ id: 'scan:card', source: 'scan', sessionId: 's-card', updatedAt: 1 }];
-  const makeCtx = (answerPromise) => {
-    const sent = [];
-    const asked = [];
-    const ctx = {
-      get(name) {
-        if (name === 'agents') return { get: (id) => (id === 's-card' ? { id } : undefined) };
-        if (name === 'userQuestions') {
-          return {
-            ask: (request) => {
-              asked.push(request);
-              return answerPromise;
-            },
-          };
-        }
-        return undefined;
-      },
-      sessionController: {
-        prompt: async (request) => {
-          sent.push(request.content[0].text);
-        },
-        events: async () => ({
-          records: [
-            { type: 'event', event: { seq: 1, type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: '允许重启' }] } } },
-            { type: 'event', event: { seq: 2, type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } } },
-          ],
-        }),
-        list: async () => ({ items: [] }),
-      },
-    };
-    return { ctx, sent, asked };
-  };
-
-  let resolveCancel;
-  const cancelCtx = makeCtx(new Promise((resolve) => { resolveCancel = resolve; }));
-  const cancelStore = tempStore();
-  cancelStore.saveConfig({ autoResume: true, chatNotice: false });
-  const counted = await autoRestartTick(cancelCtx.ctx, cancelStore, restartOptions(items, { noticeMs: 60_000 }));
-  assert.equal(counted.action, 'countdown');
-  assert.deepEqual(cancelCtx.sent, [], '静默模式不往会话发倒计时提示');
-  assert.equal(cancelCtx.asked.length, 1, '弹出判断问答卡');
-  assert.match(cancelCtx.asked[0].questions[0].question, /自动重启 DSH/);
-  const labels = cancelCtx.asked[0].questions[0].options.map((option) => option.label);
-  assert.deepEqual(labels, ['是', '否'], '判断卡片直接给「是」「否」两个选项');
-  assert.equal(cancelCtx.asked[0].agent?.id, 's-card', '问答卡绑定目标会话的 live agent');
-  resolveCancel({ answers: [{ id: 'planbox-restart', selected: ['否'] }] });
-  await new Promise((resolve) => setTimeout(resolve, 15));
-  const afterCancel = readAuto(cancelStore);
-  assert.equal(afterCancel.restartAt, 0, '选择取消后倒计时被撤销');
-  assert.equal(afterCancel.ackFingerprint, pendingFingerprint(items), '取消记录进 ack，避免立刻再弹');
-
-  let resolveConfirm;
-  const confirmCtx = makeCtx(new Promise((resolve) => { resolveConfirm = resolve; }));
-  const confirmStore = tempStore();
-  confirmStore.saveConfig({ autoResume: true, chatNotice: false });
-  const exits = [];
-  const confirmTick = await autoRestartTick(
-    confirmCtx.ctx,
-    confirmStore,
-    restartOptions(items, { noticeMs: 60_000, exit: (code) => exits.push(code), spawnRelaunch: () => true }),
-  );
-  assert.equal(confirmTick.action, 'countdown');
-  resolveConfirm({ answers: [{ id: 'planbox-restart', selected: ['是'] }] });
-  for (let i = 0; i < 50 && exits.length === 0; i += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-  assert.deepEqual(exits, [0], '选择立即重启后立刻执行');
-  assert.deepEqual(confirmCtx.sent, [], '确认流程也不发会话提示');
-});
-
-test('silent mode falls back to a chat notice when the question service is unavailable', async () => {
   const sent = [];
+  let asked = 0;
   const ctx = {
-    get() {
+    get(name) {
+      if (name === 'agents') return { get: (id) => (id === 's-card' ? { id } : undefined) };
+      if (name === 'userQuestions') {
+        return {
+          ask: () => {
+            asked += 1;
+            return new Promise(() => {});
+          },
+        };
+      }
       return undefined;
     },
     sessionController: {
@@ -686,11 +626,43 @@ test('silent mode falls back to a chat notice when the question service is unava
   };
   const store = tempStore();
   store.saveConfig({ autoResume: true, chatNotice: false });
-  const items = [{ id: 'scan:fallback', source: 'scan', sessionId: 's-fallback', updatedAt: 1 }];
   const result = await autoRestartTick(ctx, store, restartOptions(items, { noticeMs: 60_000 }));
   assert.equal(result.action, 'countdown');
-  assert.equal(sent.length, 1, '没有问答服务时回退为会话提示');
+  const state = readAuto(store);
+  assert.ok(state.restartAt > 0, '倒计时状态留给页面渲染仿审批卡');
+  assert.equal(asked, 0, '不再调用 DSH 提问卡（通用提问卡样式与审批卡不同）');
+  assert.deepEqual(sent, [], '静默模式不发会话提示');
+});
+
+test('default chatNotice mode still sends the countdown notice in chat', async () => {
+  const sent = [];
+  let asked = 0;
+  const ctx = {
+    get(name) {
+      if (name === 'userQuestions') {
+        return {
+          ask: () => {
+            asked += 1;
+            return new Promise(() => {});
+          },
+        };
+      }
+      return undefined;
+    },
+    sessionController: {
+      prompt: async (request) => {
+        sent.push(request.content[0].text);
+      },
+    },
+  };
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const items = [{ id: 'scan:notice', source: 'scan', sessionId: 's-notice', updatedAt: 1 }];
+  const result = await autoRestartTick(ctx, store, restartOptions(items, { noticeMs: 60_000 }));
+  assert.equal(result.action, 'countdown');
+  assert.equal(sent.length, 1, '默认模式仍发一条会话倒计时提示');
   assert.match(sent[0], /将在 1 分钟后自动重启 DSH/);
+  assert.equal(asked, 0, '默认模式不走提问卡');
 });
 
 test('auto restart uses a one-shot budget per user message', async () => {
