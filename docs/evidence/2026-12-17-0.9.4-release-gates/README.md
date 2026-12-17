@@ -53,3 +53,18 @@ shasum `65b48e9ef5d3403da02155d5c5dc1594c0fb14c4`。
 - **自动化门禁**：测试 361 项 + `npm run ci` 通过（见 §1）。
 - **仍缺 / 待办**：Windows 0.9.4 实机 UI 走查记录仍缺（发布前未覆盖）；GitHub Release `v0.9.4` 需用户网页创建（API 仍 404）；`autoResume` 验证结束后建议关闭；Windows 工作区打包的 CRLF 差异（`scripts/planbox-supervise.sh` 在 POSIX 有隐患，0.9.3 也有）不回改已发布的 0.9.4，已在 `main`（0.9.5-dev）修复：`.gitattributes` 固定打包文本文件为 LF，新增 `scripts/verify-pack-eol.mjs` 守卫并接入 `prepack` / `ci`（详见 CHANGELOG `[0.9.5-dev]`）。
 - **结论**：0.9.4 自动化门禁、干净 profile、Mac Web/UI 与自动恢复功能链路通过；剩余为 Windows UI 记录、GitHub Release 创建、可选干净 E2E 样本、关闭 autoResume，以及留到 0.9.5 的换行打包修复。
+
+## 6. Windows 0.9.4 实机 UI 走查清单（待补，2026-12-17）
+
+在加载 0.9.4（`8f54afa`）的 Windows Desktop 宿主上逐项确认后勾选：
+
+- [ ] 控制台/日志显示 `[planbox-dyb] client v0.9.4`；侧栏底部出现「计划箱」入口；
+- [ ] 面板按会话分组展示手动 / 发现 / 中断，按回合从旧到新；行的详情、锚点与「缺失」标记正常；
+- [ ] 手动 / 发现 / 中断任务顶部备注框可编辑、失焦或 Enter 保存；空备注显示默认介绍；
+- [ ] 单条忽略、全部忽略后底部「撤回」可恢复（最多 100 步）；
+- [ ] 设置里关键词/排除词保存成功；无效正则在保存时提示；
+- [ ] 「自动继续」开关文案、确认弹窗与关闭后的状态正常；
+- [ ] 倒计时：`chatNotice=true` 时发会话提示，`chatNotice=false`（0.9.4 为 DSH 判断问答卡）时能弹出并可取消/确认；到点或确认后自动重启并续跑；
+- [ ] 已知 DSH 官方报错（`api/changes.summary` 404、React #185）可与 PlanBox 报错区分；无 PlanBox 自身异常。
+
+走查完成后把日期、宿主版本（DSH Desktop / 内置 DSH 版本）、commit 与结果补到本节，并去掉“待补”。
