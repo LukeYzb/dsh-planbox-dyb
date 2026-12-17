@@ -5,6 +5,12 @@
 
 ## [0.9.5-dev] — 未发布
 
+### 修复「重启后续跑完成但发现项不消失」与有发现项不再起倒计时（2026-12-17）
+
+- **根因 1（误报发现项）**：`tailMessages` 的 `turnAssistantText` 原本一直累积到「上一条真实用户消息」为止；手动重启后的自动续跑提示不算真实用户消息，于是**重启前**旧助手回复里的触发句（已消费的 `重启需求：是`）被带进重启后的 `turnAssistantText` 再次匹配，09:18:04 生成了新的误报「发现」（`userSeq=0`；旧的那条在重启续跑时已 `1 → 0` 清掉）。修复：向前扫描遇到任何非真实用户消息（自动续跑/倒计时提示/注入上下文）就停止累积助手文本；`detectCandidate` 在没有新助手回复时不再回退到上一回合的 `lastAssistantText`。
+- **根因 2（有发现项却没倒计时/弹窗）**：重启后 `restartBudgetUsed` 仍为 `true`，而误报项 `userSeq=0` 满足不了 `maxUserSeq > restartBudgetUserSeq`，tick 反复返回 `user-limit`，不会起倒计时。修复：`session/event` 收到真人发言且当前没有活动倒计时时调用 `releaseRestartBudgetForUser` 重置额度（有倒计时时仍走 `cancelCountdownForActivity` 并保留额度，避免「取消 → 立刻再弹」）。
+- 测试：**371**（宿主 273 = 271 通过 + 2 项 Windows 跳过、客户端 54、生命周期 42、生命周期客户端 2）；新增 `turnAssistantText` 自动提示/注入边界、`detectCandidate` 不回退旧助手消息、重启额度释放单测。
+
 ### 判断问答卡取代自绘弹窗；发现/中断默认展示自动介绍（2026-12-17）
 
 - **倒计时弹窗改为 DSH 原生判断问答卡**：静默模式（`chatNotice=false`）下用 `ctx.get('userQuestions').ask({ questions, agent, signal })`（绑定目标会话的 live agent）弹判断题：问题「将在 N 分钟后自动重启 DSH（X 条待续任务）。现在立即重启，还是取消这一次？」；选项「立即重启 / Restart now」「取消 / Cancel」。确认 → 立刻执行；取消 → 撤销倒计时并记 ack；不回答 → 到点照常执行；不产生模型回合。问答服务/agent 不可用时回退为会话提示（保证可见）；默认模式（`chatNotice=true`）仍只发会话提示。

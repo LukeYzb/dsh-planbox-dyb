@@ -24,6 +24,7 @@ import {
   classifyAnchors,
   clearStaleBridge,
   createEventLossFallback,
+  detectCandidate,
   createQuickTickScheduler,
   createTurnEndScanner,
   createStatusBurst,
@@ -72,6 +73,7 @@ import {
   sendPrompt,
   suggestionFor,
   updateState,
+  releaseRestartBudgetForUser,
   rewindRanges,
 scanCandidates,
 scanOnStatusIdle,
@@ -1920,6 +1922,53 @@ test('tailMessages separates real user input from injected context', () => {
   const tail = tailMessages(records);
   assert.equal(tail.lastUserText, 'Current runtime context');
   assert.equal(tail.lastRealUserText, '真正的请求：等重启后继续');
+});
+
+test('turnAssistantText stops at auto-resume/injected messages so old triggers are not rescanned', () => {
+  const records = [
+    userEvent('1. 改两处', { kind: 'user' }, 1_000),
+    assistantEvent('两处都改好了。重启需求：是（宿主有改动）', 2_000),
+    userEvent(
+      markAutoMessage('[PlanBox] DSH 已重启。请接着处理本会话里此前标注“等重启后继续”的任务'),
+      { kind: 'user' },
+      3_000,
+    ),
+    assistantEvent('任务已完成，没有待办。重启需求：否', 4_000),
+  ];
+  const tail = tailMessages(records);
+  assert.equal(tail.lastRealUserText, '1. 改两处');
+  assert.equal(tail.turnAssistantText, '任务已完成，没有待办。重启需求：否', '只收集自动提示之后的助手回复');
+
+  const injected = tailMessages([
+    userEvent('原始请求', { kind: 'user' }, 1_000),
+    assistantEvent('重启后继续处理', 2_000),
+    userEvent('Time sampled while preparing turn 15', { kind: 'time-context' }, 3_000),
+    assistantEvent('好的', 4_000),
+  ]);
+  assert.equal(injected.turnAssistantText, '好的', '注入上下文之前的助手回复不带入');
+
+  // 自动提示之后还没有新的助手回复时，不能回退去扫上一回合的助手消息。
+  const stale = tailMessages([
+    userEvent('原始用户请求', { kind: 'user' }, 500),
+    assistantEvent('重启：需要验证', 1_000),
+    userEvent(markAutoMessage('[PlanBox] DSH 已重启。请接着处理本会话里此前标注“等重启后继续”的任务'), { kind: 'user' }, 2_000),
+  ]);
+  assert.equal(stale.turnAssistantText, '', '没有新的助手回复');
+  assert.equal(stale.lastAssistantText, '重启：需要验证', '上一回合的助手消息仍在 lastAssistantText');
+  const item = detectCandidate(
+    { sessionId: 's-order', updatedAt: 2_000 },
+    stale,
+    { open: false, at: 0, message: '' },
+    {
+      now: 3_000,
+      keywords: [...DEFAULT_CONFIG.keywords],
+      excludeKeywords: [],
+      assistantSince: 0,
+      abnormalWindowMs: 60_000,
+      staleRunningMs: 0,
+    },
+  );
+  assert.equal(item, null, '上一回合的助手触发句不再被当作新发现');
 });
 
 
@@ -6929,6 +6978,18 @@ test('chatNotice defaults to true and /state exposes the flag with restart count
   store.saveConfig({ chatNotice: true });
   const again = await (await handler.fetch(new Request('http://localhost/api/planbox/state'))).json();
   assert.equal(again.chatNotice, true);
+});
+
+test('a new real user message releases the per-turn restart budget when no countdown is active', () => {
+  const store = tempStore();
+  updateState(store, { restartBudgetUsed: true, restartBudgetUserSeq: 100 });
+  assert.equal(releaseRestartBudgetForUser(store, 90), false, '旧消息 seq 不重置');
+  assert.equal(releaseRestartBudgetForUser(store, 0), false, '无效 seq 不重置');
+  assert.equal(releaseRestartBudgetForUser(store, 150), true, '新的真人消息 seq 重置');
+  const state = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
+  assert.equal(state.restartBudgetUsed, false);
+  assert.equal(state.restartBudgetUserSeq, 150);
+  assert.equal(releaseRestartBudgetForUser(store, 160), false, '额度未占用时无需重置');
 });
 
 test('manual task note can be edited and is used by suggestions', async () => {

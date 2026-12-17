@@ -134,6 +134,7 @@ import {
   clearRestartWindow,
   disposeAutoRestartState,
   pushAutoRestart,
+  releaseRestartBudgetForUser,
   restorePendingRestart,
   restartRuntime,
   scheduleBridgeWatchdog,
@@ -147,6 +148,7 @@ export {
   clearRestartWindow,
   disposeAutoRestartState,
   pushAutoRestart,
+  releaseRestartBudgetForUser,
   restorePendingRestart,
   restartRuntime,
   scheduleBridgeWatchdog,
@@ -4710,9 +4712,11 @@ export function apply(ctx) {
               // 角标不用等下一轮；running=true 的扫描仍作为 user/message 不投递时的兜底。
               if (sessionId !== '') void scanSessionNow(ctx, store, sessionId);
               if (store.scanHint) delete store.scanHint[sessionId];
-              if (cancelCountdownForActivity(store)) {
-                console.log('[planbox-dyb] 用户继续对话，撤掉倒计时');
-              }
+            if (cancelCountdownForActivity(store)) {
+              console.log('[planbox-dyb] 用户继续对话，撤掉倒计时');
+            } else if (releaseRestartBudgetForUser(store, Number(event.seq ?? 0) || 0)) {
+              console.log('[planbox-dyb] 用户新发言，重置重启额度');
+            }
             }
             return;
           }

@@ -163,6 +163,23 @@ export function clearRestartWindow(store, state, reason = '', options = {}) {
   }
 }
 
+/**
+ * 新一句真人发言、且当时没有倒计时在走：解除「本轮已用」额度，
+ * 让残留的发现项（例如手动重启后还没被消费的那条）能重新进入倒计时。
+ * 有倒计时在走时由 cancelCountdownForActivity 处理并保留额度，避免「取消 → 立刻再弹」。
+ * @param {object} store - 持久存储。
+ * @param {number} seq - 这句真人消息的 seq。
+ * @returns {boolean} 是否真的重置了。
+ */
+export function releaseRestartBudgetForUser(store, seq) {
+  const state = readAutoRun(store);
+  if (state.restartBudgetUsed !== true) return false;
+  const next = Number(seq) || 0;
+  if (next <= 0 || next <= (Number(state.restartBudgetUserSeq ?? 0) || 0)) return false;
+  writeAutoRun(store, { ...state, restartBudgetUsed: false, restartBudgetUserSeq: next });
+  return true;
+}
+
 export function restorePendingRestart(store, hooks = {}) {
   const pending = readAutoRun(store);
   const at = Number(pending.restartAt ?? 0);

@@ -3,7 +3,7 @@
  * 从 index.js 拆出；store 相关编排仍留在 index。
  */
 
-import { MARKER_PATTERNS, isAutoPrompt, isInjectedSource, textOf } from './messages.js';
+import { MARKER_PATTERNS, isAutoPrompt, isInjectedSource, isPlanBoxNotice, textOf } from './messages.js';
 import { keywordPatterns, snippetAround, summaryTitle, tailOf } from './summarize.js';
 
 export const ASSISTANT_MATCH_TAIL = Number.POSITIVE_INFINITY;
@@ -213,6 +213,9 @@ export function tailMessages(records) {
   };
   if (!Array.isArray(records)) return result;
   const ranges = rewindRanges(records);
+  // 从最新的助手消息往前累积 turnAssistantText；遇到任何非真实用户消息（自动续跑/倒计时提示/注入上下文）
+  // 就截断：重启前的助手回复（例如已消费的触发句）不能带进重启后的回合再次扫描。
+  let assistantClosed = false;
   for (let index = records.length - 1; index >= 0; index -= 1) {
     const record = records[index];
     const event = record && typeof record === 'object' && record.type === 'event' ? record.event : null;
@@ -224,6 +227,9 @@ export function tailMessages(records) {
     if (result.lastType === '') result.lastType = event.type;
     if (event.type === 'user/message') {
       const text = textOf(event.data?.content);
+      if (isInjectedSource(event.data?.source) || isAutoPrompt(text) || isPlanBoxNotice(text)) {
+        assistantClosed = true;
+      }
       if (result.lastUserText === '') result.lastUserText = text;
       if (result.lastUserAt === 0) result.lastUserAt = at;
       if (
@@ -242,7 +248,7 @@ export function tailMessages(records) {
         result.lastAssistantText = assistantText;
         result.lastAssistantAt = at;
       }
-      if (result.lastRealUserText === '' && assistantText !== '') {
+      if (!assistantClosed && assistantText !== '') {
         result.turnAssistantText = result.turnAssistantText === ''
           ? assistantText
           : `${assistantText}\n${result.turnAssistantText}`;
@@ -441,10 +447,7 @@ export function detectCandidate(summary, tail, turn, options) {
     Number(options.hint.at ?? 0) >= Number(tail.lastRealUserAt ?? 0)
       ? options.hint
       : null;
-  const assistantText =
-    assistantHint !== null
-      ? assistantHint.text
-      : tail.turnAssistantText || tail.lastAssistantText || '';
+  const assistantText = assistantHint !== null ? assistantHint.text : tail.turnAssistantText || '';
   // 助手整条消息都参与匹配；引号/代码示例仍会被 stripQuotedTriggerExamples 去掉。
   const assistantMatch = assistantText;
   const assistantAt =
