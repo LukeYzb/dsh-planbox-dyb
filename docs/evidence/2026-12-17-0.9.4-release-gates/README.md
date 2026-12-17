@@ -48,7 +48,7 @@ shasum `65b48e9ef5d3403da02155d5c5dc1594c0fb14c4`。
 - **干净重试**：后续一次重试时本会话仍在运行验证工具（running），触发 5 分钟忙碌超时保护而取消；这是预期保护行为，不是失败。13:52 的启动为手动重启产生，`autoRestarts` 无新增。
 - **仍缺的可选样本**：一次排除 Trae 干预、且宿主自身退出码为 0 的完整自动恢复样本（不改变功能通过的结论）。
 - **干净 profile**：本地 tarball（0.9.4）在 DSH Desktop 0.15.1 上 3 次启动均通过。
-- **Mac 网页端**：推送流、bridge-ping、无轮询通过；**Mac 插件 UI** 经用户确认无误。
+- **Mac 网页端**：推送流、bridge-ping、无轮询通过；**Mac 插件 UI** 经用户确认无误；2026-12-17 晚 Mac 设备再次验证通过（用户确认）。
 - **Mac 宿主已知 DSH 错误**：最新 0.15.1 / DSH 0.2.3-alpha.4 下仍有 `api/changes.summary` 404 与 React error #185；不属于 PlanBox 路由或逻辑。
 - **自动化门禁**：测试 361 项 + `npm run ci` 通过（见 §1）。
 - **仍缺 / 待办**：Windows 0.9.4 实机 UI 走查记录仍缺（发布前未覆盖）；GitHub Release `v0.9.4` 需用户网页创建（API 仍 404）；`autoResume` 验证结束后建议关闭；Windows 工作区打包的 CRLF 差异（`scripts/planbox-supervise.sh` 在 POSIX 有隐患，0.9.3 也有）不回改已发布的 0.9.4，已在 `main`（0.9.5-dev）修复：`.gitattributes` 固定打包文本文件为 LF，新增 `scripts/verify-pack-eol.mjs` 守卫并接入 `prepack` / `ci`（详见 CHANGELOG `[0.9.5-dev]`）。

@@ -177,7 +177,7 @@
 - 只回溯最近 7 天的异常中断（可调）；
 - 面板不再周期轮询：刷新由宿主推送流、打开/切回、操作与忙碌后补拉触发；顶部横幅由推送/焦点唤醒（失败 1s→30s 退避），不参与重启判断；状态/列表也能手动刷新；
 - 自动重启只换 Harness 子进程，壳（Electron 主进程）不退出；重启后 Windows 通知区域可能短暂留下旧托盘图标，鼠标划过即消失——这是系统托盘缓存，进程树里没有残留（2026-12-10 实测：壳 PID 不变、旧 Harness/子进程都已退出、窗口仍只有一个）；
-- `0.9.4` 是 npm latest（2026-12-17）；GitHub Release 待用户创建；`0.9.5` 已准备完成、待发布确认（见 `docs/release-notes/0.9.5.md`）；0.9.4 发布后补验见 `docs/evidence/2026-12-17-0.9.4-release-gates/README.md` §5。
+- `0.9.5` 是 npm latest（2026-12-17）；`v0.9.5` 标签已推、`market/index.json` 已回填；GitHub Release `v0.9.5` 待用户创建；0.9.5 证据见 `docs/evidence/2026-12-17-0.9.5-release-gates/README.md`；0.9.4 的 GitHub Release 与 Windows UI 记录仍待补。
 
 ## Windows 数据目录 ACL（实测记录）
 

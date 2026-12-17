@@ -4,7 +4,7 @@
 
 别让“要重启才生效”的步骤被忘在旧会话里。PlanBox 把重启/中断任务按会话 + 回合收进计划任务，重启后在侧栏面板审核、继续或忽略；扫描会话最后一轮命中触发词 + 异常中断检测。
 
-**状态：npm latest 仍为 `0.9.4`（2026-12-17 发布，`gitHead=8f54afa`）；`0.9.5` 已准备完成、等待发布确认（版本 / 客户端 0.9.5，测试 376，见 `docs/release-notes/0.9.5.md` 与 `docs/evidence/2026-12-17-0.9.5-release-gates/README.md`）；GitHub Release `v0.9.4` 待用户创建。** 插件目录为 `dsh-planbox-dyb/`；最终从 `main` 打包发布。
+**状态：`0.9.5` 是 npm latest（2026-12-17 发布，`gitHead=c3325ed`）；`v0.9.5` 标签已推；GitHub Release `v0.9.5` 待用户创建；0.9.5 证据见 `docs/evidence/2026-12-17-0.9.5-release-gates/README.md`；`v0.9.4` GitHub Release 与 Windows 0.9.4 UI 记录仍待补。** 插件目录为 `dsh-planbox-dyb/`；最终从 `main` 打包发布。
 
 **平台**：宿主 Windows 桌面端（DSH Desktop 0.15.0 三连自动重启通过）；客户端为 DSH Web（Windows 桌面端 / Mac 浏览器，Mac 网页端已确认）。macOS 宿主已在 DSH Desktop 0.2.3-alpha.3 验证自动重启桥链路（`c13f383`）；Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。**Desktop 自动重启需 DSH Desktop ≥ 0.2.3-alpha.3（`restartHarness`）；0.2.2-rc.x 降级为“手动重启 + 重启后自动续跑”。**
 
@@ -74,7 +74,7 @@
 |---|---|---|
 | `0.9.4` | 0.9.4 版本分支（从 `main` 的 `9ef1bb3` 分出；已完成并合并回 `main`，发布 tag `v0.9.4`） | 0.9.4（已发布） |
 | `0.9.3` | 0.9.3 版本分支（从 `main` 的 `f9fbf93` 分出；已完成并合并回 `main`，发布 tag `v0.9.3`） | 0.9.3（已发布） |
-| `main` | **长期分支**：Windows 桌面端 + Mac 网页端验证与发布都在这条线上 | 0.9.5（准备完成，待发布） |
+| `main` | **长期分支**：Windows 桌面端 + Mac 网页端验证与发布都在这条线上 | 0.9.5（已发布） |
 
 - 版本开发先在 `0.9.4` 这类版本分支上进行，完成并测试通过后合并回 `main`；小修可继续走短命分支（如 `feat/<主题>`）；
 - Windows 桌面端与 Mac 网页端的验证都直接在 `main` 上做，结果记录到 `RELEASE.md`；
@@ -115,7 +115,7 @@ https://github.com/LukeYzb/dsh-planbox-dyb.git
 
 Don't let restart-required steps sit forgotten in an old session. **PlanBox** turns unfinished work from before a restart into reviewable plan tasks pinned to their session turn. It combines keyword/assistant-tail scanning and interrupted-turn detection; after the restart you review the details, fill a continuation suggestion, resume, or dismiss from the sidebar.
 
-**Status:** npm latest is still `0.9.4` (published 2026-12-17, `gitHead=8f54afa`); `0.9.5` is prepared and awaits release confirmation (version / client 0.9.5, 376 tests; see `docs/release-notes/0.9.5.md` and `docs/evidence/2026-12-17-0.9.5-release-gates/README.md`); GitHub Release `v0.9.4` is pending user creation.
+**Status:** `0.9.5` is npm latest (published 2026-12-17, `gitHead=c3325ed`); the `v0.9.5` tag is pushed; GitHub Release `v0.9.5` is pending user creation; 0.9.5 evidence is in `docs/evidence/2026-12-17-0.9.5-release-gates/README.md`; GitHub Release `v0.9.4` and the Windows 0.9.4 UI record are still pending.
 
 **Platform:** host on Windows desktop (DSH Desktop 0.15.0, three consecutive auto-restarts passed); client is DSH Web (Windows desktop / Mac browser, Mac browser confirmed). macOS hosts were verified on DSH Desktop 0.2.3-alpha.3 with the restart bridge chain (`c13f383`). Linux and iOS/iPadOS are not claimed as verified platforms.
 

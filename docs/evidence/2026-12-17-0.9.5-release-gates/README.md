@@ -1,6 +1,6 @@
 # 0.9.5 发布门禁与准备记录（2026-12-17）
 
-分支：`main`；工作目录：`dsh-planbox-dyb/`；状态：**准备完成，待发布确认**。
+分支：`main`；工作目录：`dsh-planbox-dyb/`；状态：**已发布（2026-12-17T08:44:22Z）**。
 
 ## 1. 代码与测试
 
@@ -19,6 +19,7 @@
 - 本地 pack（`npm pack --ignore-scripts`，npm 9.8 的 prepack 脚本环境问题见备注）：**36 文件** / **1,093,243 B packed** / shasum `5777896ff2b5a5cc38f83429dc2f05ea3a05daf7` / sha256 `db5a9387945044c49aa1b5cdbd55594c06bd7230f8b2356ad509b1874b3672c5`；
 - 解包检查：只有 PNG 二进制含 0x0D 字节，文本文件 0 个 CRLF；0.9.4 发布包中的 4 个 CRLF 文件（`LICENSE`、`scripts/planbox-supervise.sh`、`scripts/planbox-supervise.ps1`、`scripts/wake-window.ps1`）已消除。
 - 备注：本机 npm 9.8.0 运行 `npm pack` 的 prepack 时会报 npm 自身 `Cannot read properties of undefined (reading 'stdin')`（空目录加 prepack 也会复现，与包内容无关）；因此本地用 `--ignore-scripts` 打包，并单独执行 prepack 的两个脚本（build-client + verify-pack-eol）验证；正式发版应在干净的 npm 环境再复核。
+- 发布（2026-12-17）：`npm publish --ignore-scripts --registry https://registry.npmjs.org --access public` 成功：`dsh-planbox-dyb@0.9.5`，`publishTimestamp=1797497062`（`2026-12-17T08:44:22.179Z`），`gitHead=c3325ed…`，`dist-tags.latest=0.9.5`，36 文件 / 1,648,467 B unpacked / 1,093,243 B packed，shasum `5777896f…`；`v0.9.5`（annotated）已推 origin 与 GitHub；`market/index.json` 已回填 0.9.5 条目。
 
 ## 3. 功能清单（相对 0.9.4）
 
@@ -30,8 +31,8 @@
 
 ## 4. 待办 / 未覆盖
 
-- **尚未发布**：npm publish、`v0.9.5` tag、`market/index.json` 回填、GitHub Release 未执行（发布前需用户确认）；
-- 新判断卡/输入区接管 + notify-me 通知按钮已由用户确认“卡片很好/有点窄”并在加宽后触发过一次验证；加宽版视觉与 Toast 按钮点击结果仍待用户明确反馈；
+- **已发布**：npm publish、`v0.9.5` tag（origin + GitHub）、`market/index.json` 回填均已完成；**GitHub Release `v0.9.5` 待用户创建**（无 gh CLI / token）；
+- 用户对判断卡 / 通知验证反馈“满意”（2026-12-17 16:13 倒计时后约 10 秒内完成点击）；完整 Windows / Mac 0.9.5 UI 走查待补；
 - Windows/Mac 实机 UI 对新判断卡与 0.9.5 的完整走查未做（0.9.4 Windows UI 记录也仍缺）；
 - `userSeq=0` 且会话事件接口不可用时的 `user-limit` 边界保留；
 - Linux / iOS 未验证；
@@ -39,5 +40,5 @@
 
 ## 5. 对应结论
 
-- 自动化门禁（测试 376 + CI + 换行守卫 + pack）：通过；发布动作与 UI 实机记录待确认/补验。
+- 自动化门禁（测试 376 + CI + 换行守卫 + pack）：通过；npm 0.9.5、`v0.9.5` tag 与 market 回填已完成；GitHub Release 与完整 UI 实机记录待补验。
 - 回滚：0.9.4（`v0.9.4` / `8f54afa`）不受影响；0.9.5 只新增向后兼容的数据字段与判断卡呈现，不改数据格式破坏性。
