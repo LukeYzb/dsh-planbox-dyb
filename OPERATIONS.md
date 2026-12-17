@@ -55,6 +55,9 @@
 | `DSH_PLANBOX_DIR` | `~/.dsh/planbox` | 数据目录；测试或多实例时覆盖 |
 | `DSH_PLANBOX_ABNORMAL_DAYS` | `7` | 异常中断回溯天数；`0` 不限；非法值退回 7 |
 | `DSH_PLANBOX_PENDING_TTL_MINUTES` | `120` | 续跑挂起项超时分钟数；超时后放回扫描，避免 turn/end 丢失时永久隐藏 |
+| `DSH_PLANBOX_STALE_RUNNING_MINUTES` | `30` | 会话 `running=true` 但超过该分钟没有任何新事件时，按疑似卡住列为「中断」；`0` 关闭 |
+| `DSH_PLANBOX_FALLBACK_SCAN_MINUTES` | `5` | 完全收不到 `session/event` 与 `api-session/status` 时，兜底全量重扫的间隔分钟数；`0` 关闭 |
+| `DSH_PLANBOX_FALLBACK_SCAN_MAX` | `3` | 一次事件静默期内最多兜底重扫次数（重新收到事件即清零）；`0` 关闭 |
 
 ## 最后一轮扫描（用户与助手同一套规则）
 

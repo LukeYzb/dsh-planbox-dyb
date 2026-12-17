@@ -23,9 +23,11 @@ import {
   userSpokeSince,
   classifyAnchors,
   clearStaleBridge,
+  createEventLossFallback,
   createQuickTickScheduler,
   createTurnEndScanner,
   createStatusBurst,
+  eventLossFallbackConfig,
   rememberBounded,
   anyRunningSessions,
   restartDeferExpired,
@@ -51,6 +53,7 @@ import {
   hasRunningSession,
   isAutoPrompt,
   isAbnormalTurn,
+  latestEventTime,
   isRealUserMessage,
   markAutoMessage,
   AUTO_MESSAGE_MARKER,
@@ -76,6 +79,7 @@ scanSessionNow,
   selfInstallMissing,
   selfFingerprint,
   selfReplaced,
+  staleRunningMs,
   tailMessages,
   tailOf,
   tailTurnState,
@@ -2314,6 +2318,146 @@ test('tailTurnState records the aborted cause; only disposed counts as abnormal'
   assert.equal(isAbnormalTurn(tailTurnState(events('error', { error: { message: 'boom' } }))), true);
   assert.equal(isAbnormalTurn(tailTurnState(events('completed'))), false);
   assert.equal(isAbnormalTurn(tailTurnState([userEvent('干活'), turnStartEvent()])), true);
+});
+
+test('latestEventTime uses the newest event time and skips rewound seqs', () => {
+  const records = [
+    { type: 'event', event: { type: 'user/message', seq: 1, time: 1_000, data: {} } },
+    { type: 'event', event: { type: 'tool/result', seq: 2, time: 5_000, data: {} } },
+    { type: 'event', event: { type: 'turn/end', seq: 3, time: 9_000, data: {} } },
+  ];
+  assert.equal(latestEventTime(records), 9_000);
+  const hidden = {
+    type: 'event',
+    surfaceOp: { op: 'replace', startSeq: 2, endSeq: 2 },
+    event: { type: 'tool/result', seq: 2, time: 20_000, data: {} },
+  };
+  assert.equal(latestEventTime([records[0], hidden]), 1_000, '被 rewind 隐藏的事件不算活动');
+  assert.equal(latestEventTime([]), 0);
+});
+
+test('a running session with no new events past the stale threshold becomes abnormal', async () => {
+  const openTurn = (seq, time) => ({ type: 'event', event: { type: 'turn/start', seq, time, data: { turn: 1 } } });
+  const sessions = [
+    { sessionId: 'sr1', updatedAt: 1_000_000, blank: false, running: true, projections: { values: { title: '疑似卡住' } } },
+    { sessionId: 'sr2', updatedAt: 5_000_000, blank: false, running: true, projections: { values: { title: '正在运行' } } },
+    { sessionId: 'sr3', updatedAt: 1_000_000, blank: false, running: true, projections: { values: { title: '已完成' } } },
+  ];
+  const { ctx } = fakeHost({
+    sessions,
+    events: {
+      sr1: [userEvent('干活', { kind: 'user' }, 100_000), openTurn(4, 200_000)],
+      sr2: [userEvent('干活', { kind: 'user' }, 4_900_000), openTurn(4, 4_900_000)],
+      sr3: [userEvent('干活', { kind: 'user' }, 100_000), turnEndEvent('completed', {}, 200_000)],
+    },
+  });
+  const store = tempStore();
+  const scanned = await scanCandidates(ctx, store, { refresh: true, now: 5_000_000, staleRunningMs: 30 * 60_000 });
+  assert.deepEqual(scanned.items.map((item) => item.sessionId), ['sr1']);
+  assert.equal(scanned.items[0].source, 'abnormal');
+  assert.match(scanned.items[0].snippet, /疑似卡住/);
+
+  const disabled = await scanCandidates(ctx, store, { refresh: true, now: 5_000_000, staleRunningMs: 0 });
+  assert.equal(disabled.items.some((item) => item.sessionId === 'sr1'), false, '阈值 0 关闭超时判定');
+});
+
+test('staleRunningMs honors env override and defaults to 30 minutes', () => {
+  const prev = process.env.DSH_PLANBOX_STALE_RUNNING_MINUTES;
+  try {
+    delete process.env.DSH_PLANBOX_STALE_RUNNING_MINUTES;
+    assert.equal(staleRunningMs(), 30 * 60_000);
+    process.env.DSH_PLANBOX_STALE_RUNNING_MINUTES = '0';
+    assert.equal(staleRunningMs(), 0);
+    process.env.DSH_PLANBOX_STALE_RUNNING_MINUTES = '5';
+    assert.equal(staleRunningMs(), 5 * 60_000);
+    process.env.DSH_PLANBOX_STALE_RUNNING_MINUTES = 'abc';
+    assert.equal(staleRunningMs(), 30 * 60_000);
+  } finally {
+    if (prev === undefined) delete process.env.DSH_PLANBOX_STALE_RUNNING_MINUTES;
+    else process.env.DSH_PLANBOX_STALE_RUNNING_MINUTES = prev;
+  }
+});
+
+test('eventLossFallbackConfig reads env and disables with zero', () => {
+  const keys = ['DSH_PLANBOX_FALLBACK_SCAN_MINUTES', 'DSH_PLANBOX_FALLBACK_SCAN_MAX'];
+  const prev = keys.map((key) => process.env[key]);
+  try {
+    for (const key of keys) delete process.env[key];
+    assert.deepEqual(eventLossFallbackConfig(), { idleMs: 5 * 60_000, maxScans: 3 });
+    process.env.DSH_PLANBOX_FALLBACK_SCAN_MINUTES = '0';
+    assert.deepEqual(eventLossFallbackConfig(), { idleMs: 0, maxScans: 3 });
+    process.env.DSH_PLANBOX_FALLBACK_SCAN_MINUTES = '2';
+    process.env.DSH_PLANBOX_FALLBACK_SCAN_MAX = '0';
+    assert.deepEqual(eventLossFallbackConfig(), { idleMs: 2 * 60_000, maxScans: 0 });
+    process.env.DSH_PLANBOX_FALLBACK_SCAN_MAX = 'x';
+    assert.deepEqual(eventLossFallbackConfig(), { idleMs: 2 * 60_000, maxScans: 3 });
+  } finally {
+    keys.forEach((key, index) => {
+      if (prev[index] === undefined) delete process.env[key];
+      else process.env[key] = prev[index];
+    });
+  }
+});
+
+test('event-loss fallback rescans at a low rate for a bounded number of times and resets on events', async () => {
+  let clock = 1_000;
+  let scans = 0;
+  let after = 0;
+  const queue = new Map();
+  let nextId = 0;
+  const timers = {
+    setTimeout(cb, ms) {
+      const handle = { id: ++nextId };
+      queue.set(handle, { cb, ms });
+      return handle;
+    },
+    clearTimeout(handle) {
+      queue.delete(handle);
+    },
+  };
+  const fire = () => {
+    const entries = [...queue.values()];
+    queue.clear();
+    for (const entry of entries) entry.cb();
+  };
+  const fallback = createEventLossFallback({
+    runScan: () => {
+      scans += 1;
+    },
+    afterScan: () => {
+      after += 1;
+    },
+    idleMs: 60_000,
+    maxScans: 2,
+    now: () => clock,
+    timers,
+  });
+  assert.equal(queue.size, 1);
+  assert.equal([...queue.values()][0].ms, 60_000);
+  clock += 60_000;
+  fire();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(scans, 1);
+  assert.equal(after, 1);
+  assert.equal(queue.size, 1, '下一次兜底仍相隔一个 idle 周期');
+  clock += 60_000;
+  fire();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(scans, 2);
+  assert.equal(queue.size, 1);
+  clock += 60_000;
+  fire();
+  assert.equal(queue.size, 0, '达到上限后不再安排');
+  assert.equal(scans, 2, '有限次：不再继续扫');
+  fallback.noteEvent();
+  assert.equal(queue.size, 1, '重新收到事件后恢复计时与次数');
+  clock += 60_000;
+  fire();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(scans, 3, '事件重置次数后可再次兜底');
+  assert.equal(fallback.fallbackScans(), 1);
+  fallback.dispose();
+  assert.equal(queue.size, 0, 'dispose 取消待触发的兜底');
 });
 
 test('carried resume ignores non-scan entries left by older versions', async () => {

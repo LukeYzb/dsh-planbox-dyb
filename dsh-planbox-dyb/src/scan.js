@@ -12,6 +12,9 @@ export const CONFIG_WORD_LIMIT = 120;
 
 const DEFAULT_ABNORMAL_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
+/** 会话停在 running=true 且长时间没有任何新事件时，按疑似卡住处理（默认 30 分钟）。 */
+const DEFAULT_STALE_RUNNING_MS = 30 * 60 * 1000;
+
 export const DEFAULT_EXCLUDE_KEYWORDS = Object.freeze([
   '(?:不需要|不用|不必|无需|先别|(?<![区分个特性能级类识告派])别)(?:重启|继续|验证|复验|检查|测试)',
   '(?:不需要|不用|不必|无需|先别|暂不|暂时不|先不)[^。；\\n]{0,8}(?:重启|继续|验证|复验|检查|测试)',
@@ -251,6 +254,26 @@ export function tailMessages(records) {
   return result;
 }
 
+/**
+ * 事件页里最新一条事件的时间（用于 running 超时判定）。
+ * 只看事件记录本身，不受尾部消息只认 user/assistant 的限制。
+ * @param {readonly unknown[]} records - sessionController.events() 返回的记录。
+ * @returns {number} 毫秒；没有可用时间时为 0。
+ */
+export function latestEventTime(records) {
+  if (!Array.isArray(records)) return 0;
+  const ranges = rewindRanges(records);
+  let latest = 0;
+  for (const record of records) {
+    const event = record && typeof record === 'object' && record.type === 'event' ? record.event : null;
+    if (!event) continue;
+    if (isHiddenSeq(Number(event.seq ?? record.seq ?? 0), ranges)) continue;
+    const at = Number(event.time ?? record.time ?? 0) || 0;
+    if (at > latest) latest = at;
+  }
+  return latest;
+}
+
 export function tailTurnState(records) {
   const result = { kind: 'none', cause: '', open: false, message: '', at: 0 };
   if (!Array.isArray(records)) return result;
@@ -301,6 +324,19 @@ export function abnormalWindowMs() {
   return days === 0 ? Number.POSITIVE_INFINITY : days * 24 * 60 * 60 * 1000;
 }
 
+/**
+ * running 超时判定的阈值（毫秒）。`DSH_PLANBOX_STALE_RUNNING_MINUTES` 可覆盖：
+ * 正数为分钟数；`0` 表示关闭超时判定；非法值退回默认 30 分钟。
+ * @returns {number} 毫秒；0 表示关闭。
+ */
+export function staleRunningMs() {
+  const raw = process.env.DSH_PLANBOX_STALE_RUNNING_MINUTES;
+  if (raw === undefined || raw.trim() === '') return DEFAULT_STALE_RUNNING_MS;
+  const minutes = Number(raw);
+  if (!Number.isFinite(minutes) || minutes < 0) return DEFAULT_STALE_RUNNING_MS;
+  return minutes === 0 ? 0 : minutes * 60 * 1000;
+}
+
 /** 去掉行内代码/引号里的示例，避免助手解释触发词时把自己触发。 */
 export function stripQuotedTriggerExamples(text) {
   if (typeof text !== 'string') return '';
@@ -330,13 +366,30 @@ export function detectCandidate(summary, tail, turn, options) {
     turn.at > 0 &&
     Number(tail.lastRealUserAt ?? 0) > turn.at;
 
-  if (summary.running !== true && !promptedAfter && withinWindow && isAbnormalTurn(turn)) {
-    const detail =
+  // 宿主卡在 running=true（长时间没有任何新事件）也按异常中断处理：宁多勿漏。
+  const staleLimit = Number(options.staleRunningMs ?? 0);
+  const lastActivityAt = Math.max(
+    Number(options.lastEventAt ?? 0) || 0,
+    Number(tail.lastAssistantAt ?? 0) || 0,
+    Number(tail.lastUserAt ?? 0) || 0,
+    Number(turn.at ?? 0) || 0,
+    Number(summary.updatedAt ?? 0) || 0,
+  );
+  const staleRunning =
+    summary.running === true &&
+    staleLimit > 0 &&
+    isAbnormalTurn(turn) &&
+    lastActivityAt > 0 &&
+    now - lastActivityAt >= staleLimit;
+
+  if ((summary.running !== true || staleRunning) && !promptedAfter && withinWindow && isAbnormalTurn(turn)) {
+    const baseDetail =
       turn.message !== ''
         ? `异常中断：${turn.message}`
         : tail.lastAssistantText !== ''
           ? tail.lastAssistantText
           : '回合异常中断，未正常结束。';
+    const detail = staleRunning ? `疑似卡住（running 超时）：${baseDetail}` : baseDetail;
     return {
       id: `abnormal:${sessionId}`,
       source: 'abnormal',

@@ -51,9 +51,11 @@ import {
   isHiddenSeq,
   isAbnormalTurn,
   isSafeRegexSource,
+  latestEventTime,
   normalizeAnchor,
   regexListMatches,
   rewindRanges,
+  staleRunningMs,
   tailMessages,
   tailTurnState,
 } from './src/scan.js';
@@ -65,9 +67,11 @@ export {
   detectCandidate,
   isAbnormalTurn,
   isSafeRegexSource,
+  latestEventTime,
   normalizeAnchor,
   regexListMatches,
   rewindRanges,
+  staleRunningMs,
   tailMessages,
   tailTurnState,
 } from './src/scan.js';
@@ -656,6 +660,104 @@ export function createTurnEndScanner({ ctx, store, delayMs = 600, timers = { set
   return { schedule, cancelAll, pendingCount: () => pending.size };
 }
 
+/**
+ * 事件丢失兜底配置：
+ * `DSH_PLANBOX_FALLBACK_SCAN_MINUTES`（默认 5；0 关闭）与
+ * `DSH_PLANBOX_FALLBACK_SCAN_MAX`（默认 3；0 关闭）。
+ * @returns {{ idleMs: number, maxScans: number }} 间隔（毫秒）与次数上限；0 表示关闭。
+ */
+export function eventLossFallbackConfig() {
+  const read = (name, fallback) => {
+    const raw = process.env[name];
+    if (raw === undefined || raw.trim() === '') return fallback;
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value < 0) return fallback;
+    return value;
+  };
+  const minutes = read('DSH_PLANBOX_FALLBACK_SCAN_MINUTES', 5);
+  const maxScans = Math.floor(read('DSH_PLANBOX_FALLBACK_SCAN_MAX', 3));
+  return { idleMs: minutes > 0 ? minutes * 60_000 : 0, maxScans };
+}
+
+/**
+ * 事件全丢时的兜底重扫：长时间收不到 `session/event` 与 `api-session/status` 后，
+ * 低频（默认每 5 分钟）且有限次（默认 3 次）地做一次全量重扫 + 巡检；
+ * 一旦重新收到事件，次数清零。只补“事件全丢”的漏，不做常驻轮询。
+ * @param {{ runScan: () => unknown, afterScan?: () => void, idleMs?: number, maxScans?: number, now?: () => number, timers?: { setTimeout: Function, clearTimeout: Function } }} [options] - 选项。
+ * @returns {{ noteEvent: () => void, dispose: () => void, fallbackScans: () => number, pendingTimer: () => boolean }} 控制器。
+ */
+export function createEventLossFallback({
+  runScan,
+  afterScan,
+  idleMs = eventLossFallbackConfig().idleMs,
+  maxScans = eventLossFallbackConfig().maxScans,
+  now = () => Date.now(),
+  timers = { setTimeout, clearTimeout },
+} = {}) {
+  const interval = Number(idleMs);
+  const limit = Number(maxScans);
+  const enabled =
+    Number.isFinite(interval) && interval > 0 && Number.isFinite(limit) && limit > 0 && typeof runScan === 'function';
+  let lastEventAt = now();
+  let scans = 0;
+  let timer = null;
+  let disposed = false;
+  const clearTimer = () => {
+    if (timer !== null) {
+      timers.clearTimeout(timer);
+      timer = null;
+    }
+  };
+  const schedule = () => {
+    if (!enabled || disposed) return;
+    clearTimer();
+    const wait = Math.max(1, interval - Math.max(0, now() - lastEventAt));
+    timer = timers.setTimeout(check, wait);
+    timer?.unref?.();
+  };
+  const check = () => {
+    timer = null;
+    if (!enabled || disposed) return;
+    if (now() - lastEventAt < interval) {
+      schedule();
+      return;
+    }
+    // 有限次：本轮事件静默期用满 maxScans 次后停止，直到重新收到事件清零。
+    if (scans >= limit) return;
+    scans += 1;
+    lastEventAt = now();
+    let pending;
+    try {
+      pending = Promise.resolve(runScan());
+    } catch {
+      pending = Promise.resolve();
+    }
+    pending
+      .catch(() => {})
+      .finally(() => {
+        if (disposed) return;
+        try {
+          afterScan?.();
+        } catch {
+          /* 巡检调度失败不影响下一次兜底 */
+        }
+        schedule();
+      });
+  };
+  const noteEvent = () => {
+    lastEventAt = now();
+    scans = 0;
+    // 已挂着的定时器会在到点时按新的 lastEventAt 重算等待；只在没有定时器（含次数用尽）时重新安排。
+    if (timer === null) schedule();
+  };
+  const dispose = () => {
+    disposed = true;
+    clearTimer();
+  };
+  schedule();
+  return { noteEvent, dispose, fallbackScans: () => scans, pendingTimer: () => timer !== null };
+}
+
 /** 单飞调度：同一代且在飞扫描覆盖本次要求时复用同一个 Promise；跨代或要求更高时另起。 */
 function startScanTracked(ctx, store, options) {
   const epoch = store.scanEpoch ?? 0;
@@ -815,6 +917,8 @@ async function scanSessions(ctx, store, options = {}) {
               keywords: keywordConfig.keywords,
               excludeKeywords: keywordConfig.excludeKeywords,
               assistantSince: Number(options.assistantSince ?? bootStartedAt(PROCESS_BOOT_ID)),
+              lastEventAt: latestEventTime(records),
+              staleRunningMs: Number(options.staleRunningMs ?? staleRunningMs()),
             },
           );
           // 粘性发现：新的重启要求覆盖旧的；没有新要求时，对话继续不应让已发现的重启任务消失。
@@ -1034,6 +1138,8 @@ async function itemsForIds(ctx, store, ids, options = {}) {
         keywords: keywordConfig.keywords,
         excludeKeywords: keywordConfig.excludeKeywords,
         assistantSince: bootStartedAt(PROCESS_BOOT_ID),
+        lastEventAt: latestEventTime(records),
+        staleRunningMs: staleRunningMs(),
       });
       // 只接受与请求 id 完全一致的条目：避免请求 abnormal:x 却恢复了 scan:x。
       if (item !== null && item.id === id) selected.push(item);
@@ -4257,6 +4363,18 @@ export function apply(ctx) {
       /* 极端宿主没有 effect：unref 的定时器随进程退出回收 */
     }
   }
+  // 事件全丢兜底：太久没收到 session/event 与 api-session/status 时，低频有限次全量重扫 + 巡检。
+  const eventLossFallback = createEventLossFallback({
+    runScan: () => scanCandidates(ctx, store, { refresh: true }),
+    afterScan: () => quickTick.schedule(),
+  });
+  if (typeof ctx.effect === 'function') {
+    try {
+      ctx.effect(() => () => eventLossFallback.dispose(), 'planbox: event-loss fallback scans');
+    } catch {
+      /* 极端宿主没有 effect：unref 的定时器随进程退出回收 */
+    }
+  }
   // 每个会话「这一回合是否有真人发言」：只有真人回合结束才巡检一次。
   const realTurns = new Set();
   // 插件在同一进程内被重载（安装新构建、热重载）时，内存里的倒计时会丢：
@@ -4289,6 +4407,7 @@ export function apply(ctx) {
     ctx.effect(
       () => {
         const off = ctx.on('api-session/status', (statusSessionId, running) => {
+          eventLossFallback.noteEvent();
           console.log(`[planbox-dyb] session status running=${String(running)}`);
           if (running !== true) {
             // 本轮结束：先让状态落盘，再在 2/12/22 秒各扫一次。
@@ -4330,6 +4449,7 @@ export function apply(ctx) {
       ctx.effect(
         () =>
         ctx.on('session/event', (session, event) => {
+          eventLossFallback.noteEvent();
           const sessionId = typeof session?.id === 'string' ? session.id : '';
           // 探针：确认宿主到底投递哪些 session/event（DSH_PLANBOX_EVENT_PROBE=1 时打开）。
           if (EVENT_PROBE) {
