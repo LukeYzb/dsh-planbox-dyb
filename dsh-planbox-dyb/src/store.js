@@ -676,6 +676,25 @@ export function createStore(options = {}) {
       return next;
     },
 
+    /**
+     * 按时间水位结算扫描项（用于没有 userSeq 的助手触发项：seq 无法前进，但已经续跑/处理过）。
+     * 只推进 consumedAt；settledNow 会用这个时间判断「结算之后才出现的新要求」。
+     * @param {string} sessionId - 会话 id。
+     * @param {number} [at] - 结算时间戳（默认当前时间）。
+     * @returns {number} 写入的结算时间戳（0 表示无效）。
+     */
+    markScanSettled(sessionId, at = Date.now()) {
+      if (typeof sessionId !== 'string' || sessionId === '') return 0;
+      const stamp = Number(at) || Date.now();
+      updateProcessed((processed) => {
+        const entry = processed.sessions[sessionId] ?? {};
+        entry.consumedAt = Math.max(Number(entry.consumedAt) || 0, stamp);
+        processed.sessions[sessionId] = entry;
+        return processed;
+      });
+      return stamp;
+    },
+
     /** 会话 id -> 已投递但尚未确认完成的用户消息 seq。 */
     scanPending() {
       const processed = readProcessed();

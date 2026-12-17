@@ -5,6 +5,16 @@
 
 ## [0.9.5-dev] — 未发布
 
+### 发现项结算/额度兜底统一 + chatNotice 设置开关（2026-12-17）
+
+- **发现项结算（助手触发且 `userSeq=0`）**：`isStaleScanItem` 对没有 `userSeq` 的助手触发项改用结算时间水位判断（未结算仍显示，`updatedAt <= settledAt` 即失效）；新增 `store.markScanSettled(sessionId, at)` 只推进 `consumedAt` 时间；`resumeSelected` 的跳过/投递成功分支以及启动携带续跑（`resumeCarriedSessions`）里，对 `userSeq<=0` 的 scan 项调用它，续跑后不再残留。
+- **余额/额度兜底**：
+  - 真人发言时正在倒计时：`cancelCountdownForActivity` 撤倒计时，并用新增的 `rememberRestartBudgetSeq` 推进 `restartBudgetUserSeq`（本轮额度保持已用，避免兜底把同一句发言当成新一轮而立刻再起倒计时）；
+  - 真人发言时没有活动倒计时：`releaseRestartBudgetForUser` 重置额度（上一提交已有）；
+  - `autoRestartTick` 在 `restartBudgetUsed` 且待续项是 `userSeq<=0` 的助手触发项时，直接读会话尾部最新真实用户 seq 兜底；占额度时 `restartBudgetUserSeq` 取状态值与待续项中的最大值，防止同一句发言再次释放额度。
+- **`chatNotice` 设置开关**：设置弹窗新增复选框（中英文案）：打开设置时读取 `config.chatNotice`，保存时提交；「恢复默认」只重置关键词/排除词，不再重置该项。`chatNotice=false` 即静默模式（判断问答卡），`true` 恢复会话提示。
+- 测试：**375**（宿主 275 = 273 通过 + 2 项 Windows 跳过、客户端 55、生命周期 43、生命周期客户端 2）；新增时间水位结算、额度水位/事件兜底、设置开关断言。
+
 ### 修复「重启后续跑完成但发现项不消失」与有发现项不再起倒计时（2026-12-17）
 
 - **根因 1（误报发现项）**：`tailMessages` 的 `turnAssistantText` 原本一直累积到「上一条真实用户消息」为止；手动重启后的自动续跑提示不算真实用户消息，于是**重启前**旧助手回复里的触发句（已消费的 `重启需求：是`）被带进重启后的 `turnAssistantText` 再次匹配，09:18:04 生成了新的误报「发现」（`userSeq=0`；旧的那条在重启续跑时已 `1 → 0` 清掉）。修复：向前扫描遇到任何非真实用户消息（自动续跑/倒计时提示/注入上下文）就停止累积助手文本；`detectCandidate` 在没有新助手回复时不再回退到上一回合的 `lastAssistantText`。

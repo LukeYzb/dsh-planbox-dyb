@@ -711,6 +711,14 @@ test('the client no longer renders its own countdown popup', () => {
   assert.match(source, /dpb-bridge-sentinel/, 'overlay 仍用于接桌面桥');
 });
 
+test('settings modal exposes and saves the chatNotice toggle', () => {
+  const source = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8');
+  assert.match(source, /id: "dpb-chat-notice"/, '设置页有 chatNotice 复选框');
+  assert.match(source, /chatNotice: config\.chatNotice !== false/, '打开设置时读取当前 chatNotice');
+  assert.match(source, /chatNotice: settingsDraft\.chatNotice !== false/, '保存设置时提交 chatNotice');
+  assert.match(source, /chatNoticeLabel/, '中英文案已接入');
+});
+
 test('stale tabs are only closed on the web client, never in Desktop', () => {
   const { module } = loadClientModule();
   const shouldClose = module.__test?.shouldCloseStaleTab;

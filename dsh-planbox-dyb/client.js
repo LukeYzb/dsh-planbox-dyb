@@ -26,6 +26,8 @@ window.__ModuleLoader__.load({
 			keywords: "纳入词",
 			excludeKeywords: "排除词",
 			keywordsHint: "每行一个正则；命中任一即登记「发现」；留空 = 不启用。",
+			chatNoticeLabel: "在对话里发送倒计时/重启中提示",
+			chatNoticeHint: "关闭后不发会话消息（省模型回合）；倒计时开始时改为弹出 DSH 判断卡片。",
 			excludeHint: "每行一个正则；命中任一则不登记；留空 = 不排除；无效正则会提示。",
 			settingsLoadFailed: "读取关键词失败：{message}",
 			settingsSaveFailed: "保存关键词失败：{message}",
@@ -136,6 +138,8 @@ window.__ModuleLoader__.load({
 			keywords: "Include words",
 			excludeKeywords: "Exclude words",
 			keywordsHint: "One regular expression per line; any match adds a “Found” task; empty = disabled.",
+			chatNoticeLabel: "Send countdown / restarting notices in chat",
+			chatNoticeHint: "Off: no chat messages (saves model turns); a DSH judgment card appears when the countdown starts.",
 			excludeHint: "One regular expression per line; any match suppresses the task; empty = exclude nothing.",
 			settingsLoadFailed: "Could not load keywords: {message}",
 			settingsSaveFailed: "Could not save keywords: {message}",
@@ -1275,7 +1279,7 @@ window.__ModuleLoader__.load({
 			const [settingsSaved, setSettingsSaved] = React.useState(false);
 			const settingsSavedTimer = React.useRef(0);
 			const [settingsError, setSettingsError] = React.useState(null);
-			const [settingsDraft, setSettingsDraft] = React.useState({ keywords: "", excludeKeywords: "" });
+			const [settingsDraft, setSettingsDraft] = React.useState({ keywords: "", excludeKeywords: "", chatNotice: true });
 			const [settingsDefaults, setSettingsDefaults] = React.useState({ keywords: "", excludeKeywords: "" });
 
 			React.useEffect(
@@ -1330,6 +1334,7 @@ window.__ModuleLoader__.load({
 						// 默认词直接填进输入框，用户能看到并直接编辑。
 						keywords: linesOf(config.keywords),
 						excludeKeywords: linesOf(config.excludeKeywords),
+						chatNotice: config.chatNotice !== false,
 					});
 					setSettingsDefaults({
 						keywords: linesOf(defaults.keywords),
@@ -1369,12 +1374,17 @@ window.__ModuleLoader__.load({
 						body: JSON.stringify({
 							keywords: parseLines(settingsDraft.keywords),
 							excludeKeywords: parseLines(settingsDraft.excludeKeywords),
+							chatNotice: settingsDraft.chatNotice !== false,
 						}),
 					});
 					const config = data?.config ?? {};
 					const nextKeywords = linesOf(config.keywords);
 					const nextExclude = linesOf(config.excludeKeywords);
-					setSettingsDraft({ keywords: nextKeywords, excludeKeywords: nextExclude });
+					setSettingsDraft({
+						keywords: nextKeywords,
+						excludeKeywords: nextExclude,
+						chatNotice: config.chatNotice !== false,
+					});
 					setSettingsSaved(true);
 					window.clearTimeout(settingsSavedTimer.current);
 					settingsSavedTimer.current = window.setTimeout(() => setSettingsSaved(false), 2000);
@@ -1384,7 +1394,14 @@ window.__ModuleLoader__.load({
 				} finally {
 					setSettingsBusy(false);
 				}
-			}, [onRefresh, settingsBusy, settingsDraft.excludeKeywords, settingsDraft.keywords, settingsLoaded]);
+			}, [
+				onRefresh,
+				settingsBusy,
+				settingsDraft.chatNotice,
+				settingsDraft.excludeKeywords,
+				settingsDraft.keywords,
+				settingsLoaded,
+			]);
 
 			React.useEffect(() => {
 				const onKeyDown = (event) => {
@@ -1507,11 +1524,33 @@ window.__ModuleLoader__.load({
 				),
 				h(
 					"div",
+					{ className: "dpb-field" },
+					h(
+						"label",
+						{
+							className: "dpb-field-label",
+							htmlFor: "dpb-chat-notice",
+							style: { display: "flex", alignItems: "center", gap: "6px", cursor: "pointer" },
+						},
+						h("input", {
+							id: "dpb-chat-notice",
+							type: "checkbox",
+							checked: settingsDraft.chatNotice !== false,
+							disabled: settingsBusy,
+							onChange: (event) =>
+								setSettingsDraft({ ...settingsDraft, chatNotice: event.target.checked }),
+						}),
+						t("chatNoticeLabel"),
+					),
+					h("div", { className: "dpb-field-hint" }, t("chatNoticeHint")),
+				),
+				h(
+					"div",
 					{ className: "dpb-settings-actions" },
 					settingsSaved ? h("span", { className: "dpb-settings-ok", "aria-live": "polite" }, t("saved")) : null,
 					h("span", { className: "dpb-spacer" }),
 					h("button", { type: "button", className: "dpb-secondary", disabled: settingsBusy, onClick: () => setSettingsOpen(false) }, t("back")),
-					h("button", { type: "button", className: "dpb-secondary", disabled: settingsBusy || !settingsLoaded, onClick: () => setSettingsDraft({ ...settingsDefaults }) }, t("resetKeywords")),
+					h("button", { type: "button", className: "dpb-secondary", disabled: settingsBusy || !settingsLoaded, onClick: () => setSettingsDraft({ ...settingsDraft, keywords: settingsDefaults.keywords, excludeKeywords: settingsDefaults.excludeKeywords }) }, t("resetKeywords")),
 					h("button", { type: "button", className: "dpb-primary dpb-save", disabled: settingsBusy || !settingsLoaded, onClick: () => void saveSettings() }, t("save")),
 				),
 				settingsError === null ? null : h("div", { className: "dpb-error" }, settingsError),

@@ -73,6 +73,7 @@ import {
   sendPrompt,
   suggestionFor,
   updateState,
+  rememberRestartBudgetSeq,
   releaseRestartBudgetForUser,
   rewindRanges,
 scanCandidates,
@@ -6990,6 +6991,49 @@ test('a new real user message releases the per-turn restart budget when no count
   assert.equal(state.restartBudgetUsed, false);
   assert.equal(state.restartBudgetUserSeq, 150);
   assert.equal(releaseRestartBudgetForUser(store, 160), false, '额度未占用时无需重置');
+});
+
+test('rememberRestartBudgetSeq advances the seq watermark without releasing the budget', () => {
+  const store = tempStore();
+  updateState(store, { restartBudgetUsed: true, restartBudgetUserSeq: 100 });
+  assert.equal(rememberRestartBudgetSeq(store, 90), false, '旧 seq 不推进');
+  assert.equal(rememberRestartBudgetSeq(store, 120), true, '新 seq 推进水位');
+  const state = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
+  assert.equal(state.restartBudgetUsed, true, '额度保持已用');
+  assert.equal(state.restartBudgetUserSeq, 120);
+  assert.equal(releaseRestartBudgetForUser(store, 120), false, '同一句发言不会再释放额度');
+});
+
+test('assistant-triggered scan items without userSeq are cleared after time-based settlement', async () => {
+  const store = tempStore();
+  const item = {
+    id: 'scan:s-settled',
+    source: 'scan',
+    kind: 'auto',
+    sessionId: 's-settled',
+    title: '助手触发的发现',
+    snippet: '说明',
+    prompt: '',
+    anchor: { turn: 1, seq: 1, at: 1_000, kind: 'user' },
+    updatedAt: 1_000,
+    running: false,
+    userSeq: 0,
+    triggerSource: 'assistant',
+  };
+  store.saveScanSessions({
+    's-settled': { at: 1_000, updatedAt: 1_000, item, running: false },
+  });
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 's-settled', updatedAt: 1_000, running: false, projections: { values: { title: '助手触发的发现' } } },
+    ],
+    events: { 's-settled': [] },
+  });
+  const before = await scanCandidates(ctx, store, { refresh: true, reuseSessions: true, now: 10_000 });
+  assert.ok(before.items.some((entry) => entry.id === 'scan:s-settled'), '结算前仍显示');
+  store.markScanSettled('s-settled', 5_000);
+  const after = await scanCandidates(ctx, store, { refresh: true, reuseSessions: true, now: 11_000 });
+  assert.equal(after.items.some((entry) => entry.id === 'scan:s-settled'), false, '按时间水位结算后不再残留');
 });
 
 test('manual task note can be edited and is used by suggestions', async () => {

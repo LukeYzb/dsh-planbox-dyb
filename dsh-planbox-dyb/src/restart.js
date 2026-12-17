@@ -180,6 +180,21 @@ export function releaseRestartBudgetForUser(store, seq) {
   return true;
 }
 
+/**
+ * 用户发言把当前倒计时叫停时，把这条消息的 seq 记进额度水位：
+ * 本轮额度保持已用，但后续兜底比较不会把它当成「新的一轮发言」而立刻重新起倒计时。
+ * @param {object} store - 持久存储。
+ * @param {number} seq - 这句真人消息的 seq。
+ * @returns {boolean} 是否推进了水位。
+ */
+export function rememberRestartBudgetSeq(store, seq) {
+  const state = readAutoRun(store);
+  const next = Number(seq) || 0;
+  if (next <= 0 || next <= (Number(state.restartBudgetUserSeq ?? 0) || 0)) return false;
+  writeAutoRun(store, { ...state, restartBudgetUserSeq: next });
+  return true;
+}
+
 export function restorePendingRestart(store, hooks = {}) {
   const pending = readAutoRun(store);
   const at = Number(pending.restartAt ?? 0);

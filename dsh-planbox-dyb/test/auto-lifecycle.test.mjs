@@ -509,6 +509,55 @@ test('a restart announces 重启中 in the target session before exiting', async
   assert.deepEqual(exits, [0]);
 });
 
+test('userSeq-less assistant discovery can release the budget via session events fallback', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  const base = {
+    id: 'scan:fallback',
+    source: 'scan',
+    sessionId: 'fallback',
+    updatedAt: 1,
+    triggerSource: 'assistant',
+    userSeq: 0,
+  };
+  const run = (items, now, ctx = {}) =>
+    autoRestartTick(ctx, store, {
+      now,
+      listed: { items: [{ sessionId: 'fallback', running: false, updatedAt: 1 }] },
+      pending: { items },
+      resumable: items,
+      noticeMs: 60_000,
+      exit: () => {},
+    });
+  const first = await run([{ ...base, userSeq: 10 }], 10_000_000);
+  assert.equal(first.action, 'countdown');
+  assert.equal(cancelCountdownForActivity(store), true);
+  assert.equal((await run([base], 10_000_100)).action, 'user-limit', '事件不可用且没有 userSeq 时仍挡住');
+  const ctx = {
+    sessionController: {
+      events: async () => ({
+        records: [
+          {
+            type: 'event',
+            event: {
+              seq: 11,
+              type: 'user/message',
+              time: 5_000,
+              data: { source: { kind: 'user' }, content: [{ type: 'text', text: '我再说一句' }] },
+            },
+          },
+        ],
+      }),
+    },
+  };
+  const again = await run([base], 10_000_200, ctx);
+  assert.equal(again.action, 'countdown', '会话尾部出现更新的真实用户 seq 时，额度兜底释放');
+  assert.equal(readAuto(store).restartBudgetUserSeq, 11, '占用额度时记住兜底读到的 seq');
+  assert.equal(cancelCountdownForActivity(store), true);
+  const blocked = await run([base], 10_000_300, ctx);
+  assert.equal(blocked.action, 'user-limit', '同一句发言不会再次释放额度');
+});
+
 test('chatNotice=false keeps countdown and restart silent in chat', async () => {
   const sent = [];
   const ctx = {

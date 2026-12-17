@@ -134,6 +134,7 @@ import {
   clearRestartWindow,
   disposeAutoRestartState,
   pushAutoRestart,
+  rememberRestartBudgetSeq,
   releaseRestartBudgetForUser,
   restorePendingRestart,
   restartRuntime,
@@ -148,6 +149,7 @@ export {
   clearRestartWindow,
   disposeAutoRestartState,
   pushAutoRestart,
+  rememberRestartBudgetSeq,
   releaseRestartBudgetForUser,
   restorePendingRestart,
   restartRuntime,
@@ -805,17 +807,25 @@ function isStaleScanItem(item, state) {
   if (!item || typeof item !== 'object') return true;
   const ignoredAt = Number(state?.dismissedNow?.[item.sessionId] ?? 0);
   if (ignoredAt > 0 && Number(item.updatedAt ?? 0) <= ignoredAt) return true;
-  if ((item.source === 'scan' || item.source === 'abnormal') && Number(item.userSeq ?? 0) > 0) {
+  if (item.source !== 'scan' && item.source !== 'abnormal') return false;
+  const userSeq = Number(item.userSeq ?? 0) || 0;
+  const settledAt = Number(state?.settledNow?.[item.sessionId]?.at ?? 0) || 0;
+  if (userSeq > 0) {
     const settled = Math.max(
       Number(state?.consumedNow?.[item.sessionId] ?? 0),
       Number(state?.pendingNow?.[item.sessionId] ?? 0),
     );
-    if (Number(item.userSeq) > settled) return false;
+    if (userSeq > settled) return false;
     if (item.triggerSource === 'assistant') {
-      const settledAt = Number(state?.settledNow?.[item.sessionId]?.at ?? 0) || 0;
       return !(settledAt > 0 && Number(item.updatedAt ?? 0) > settledAt);
     }
     return true;
+  }
+  // 没有 userSeq（长回合/自动续跑回合里由助手触发）：seq 账面走不动，改用结算时间水位判断，
+  // 否则续跑消费后这一项会永远清不掉（2026-12-17 误报残留的根因之一）。
+  if (item.triggerSource === 'assistant') {
+    if (settledAt <= 0) return false;
+    return Number(item.updatedAt ?? 0) <= settledAt;
   }
   return false;
 }
@@ -1361,6 +1371,8 @@ export async function resumeSelected(ctx, store, options = {}) {
       // 失败/中断会放开，任务还能重新被扫出来。
       if ((item.source === 'scan' || item.source === 'abnormal') && Number(item.userSeq ?? 0) > 0) {
         store.markScanPending(item.sessionId, item.userSeq);
+      } else if (item.source === 'scan' && typeof store.markScanSettled === 'function') {
+        store.markScanSettled(item.sessionId);
       }
       doneIds.add(item.id);
       doneSessions.add(item.sessionId);
@@ -1397,6 +1409,9 @@ export async function resumeSelected(ctx, store, options = {}) {
       // 失败/中断会放开，任务还能重新被扫出来。
       if ((item.source === 'scan' || item.source === 'abnormal') && Number(item.userSeq ?? 0) > 0) {
         store.markScanPending(item.sessionId, item.userSeq);
+      } else if (item.source === 'scan' && typeof store.markScanSettled === 'function') {
+        // 没有 userSeq 的助手触发项：立刻按时间水位结算，续跑后不再残留。
+        store.markScanSettled(item.sessionId);
       }
       doneIds.add(item.id);
       doneSessions.add(item.sessionId);
@@ -1914,6 +1929,8 @@ export async function resumeCarriedSessions(ctx, store, state = null) {
       const carriedSeq = Number(entry.userSeq ?? 0) || 0;
       if ((carriedSource === 'scan' || carriedSource === 'abnormal') && carriedSeq > 0) {
         store.markScanPending(sessionId, carriedSeq);
+      } else if (carriedSource === 'scan' && typeof store.markScanSettled === 'function') {
+        store.markScanSettled(sessionId);
       }
       resumed += 1;
     } catch (error) {
@@ -2543,10 +2560,40 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     writeAutoRun(store, state);
     plog(store, `倒计时进行中，指纹更新为 ${fingerprint}（窗口保留）`);
   } else if (!alreadyArmed && state.restartBudgetUsed === true) {
-    const maxUserSeq = (Array.isArray(safe) ? safe : []).reduce(
+    let maxUserSeq = (Array.isArray(safe) ? safe : []).reduce(
       (max, item) => Math.max(max, Number(item.userSeq ?? 0) || 0),
       0,
     );
+    if (
+      maxUserSeq <= (Number(state.restartBudgetUserSeq ?? 0) || 0) &&
+      typeof ctx?.sessionController?.events === 'function'
+    ) {
+      // 兜底：助手触发的「发现」可能没有 userSeq（长回合/自动续跑回合），session/event 也可能丢；
+      // 直接读会话尾部最近的真实用户 seq，判断用户是否已经说了新的一轮。
+      const lacking = (Array.isArray(safe) ? safe : []).filter(
+        (item) =>
+          item.source === 'scan' &&
+          item.triggerSource === 'assistant' &&
+          Number(item.userSeq ?? 0) <= 0,
+      );
+      if (lacking.length > 0) {
+        const signal = withTimeout(options.signal, 8_000);
+        for (const item of lacking) {
+          const sessionId = typeof item?.sessionId === 'string' ? item.sessionId : '';
+          if (sessionId === '') continue;
+          try {
+            const page = await ctx.sessionController.events(
+              { address: { kind: 'session', sessionId }, maxMessages: 40 },
+              signal,
+            );
+            const latest = Number(tailMessages(page?.records ?? []).lastRealUserSeq ?? 0) || 0;
+            if (latest > maxUserSeq) maxUserSeq = latest;
+          } catch {
+            /* 单个会话读失败就跳过，维持 user-limit */
+          }
+        }
+      }
+    }
     if (maxUserSeq > (Number(state.restartBudgetUserSeq ?? 0) || 0)) {
       state = { ...state, restartBudgetUsed: false, restartBudgetUserSeq: maxUserSeq };
       writeAutoRun(store, state);
@@ -2608,7 +2655,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
         // 记住占用额度时的真人消息 seq：事件收不到时靠它判断「用户是否又说了一句」。
         restartBudgetUserSeq: (Array.isArray(safe) ? safe : []).reduce(
           (max, item) => Math.max(max, Number(item.userSeq ?? 0) || 0),
-          0,
+          Number(state.restartBudgetUserSeq ?? 0) || 0,
         ),
       });
       armCountdownPrompt(ctx, store, fingerprint, safe, { noticeMs, deadline, options });
@@ -2628,7 +2675,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
       restartBudgetUsed: true,
       restartBudgetUserSeq: (Array.isArray(safe) ? safe : []).reduce(
         (max, item) => Math.max(max, Number(item.userSeq ?? 0) || 0),
-        0,
+        Number(immediate.restartBudgetUserSeq ?? 0) || 0,
       ),
     });
   }
@@ -4714,6 +4761,8 @@ export function apply(ctx) {
               if (store.scanHint) delete store.scanHint[sessionId];
             if (cancelCountdownForActivity(store)) {
               console.log('[planbox-dyb] 用户继续对话，撤掉倒计时');
+              // 叫停的这句发言也消耗本轮额度：推进预算水位，避免事件/兜底把它当成新的一轮立刻再起倒计时。
+              rememberRestartBudgetSeq(store, Number(event.seq ?? 0) || 0);
             } else if (releaseRestartBudgetForUser(store, Number(event.seq ?? 0) || 0)) {
               console.log('[planbox-dyb] 用户新发言，重置重启额度');
             }
