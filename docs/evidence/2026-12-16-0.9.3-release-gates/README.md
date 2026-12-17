@@ -145,3 +145,49 @@ exit code 0、桌面拉起、新 bootId、boot 续跑 resumed=1、发现项 1→
 - 发布包冒烟：独立 `DSH_HOME` 干净 profile 从 npm 安装 `dsh-planbox-dyb@0.9.3`（profile dep=0.9.3，bundles = dsh-base、dsh-web-app、dsh-planbox-dyb），3 次 `dsh web --port 0 --no-open` 全部 `ready (apply generation 1)`（bootId `16280:1797467717512` / `14284:1797467721495` / `3444:1797467725413`），无报错；临时目录（含临时凭据副本）已删除。
 - 运行中宿主（今日 00:03:38Z 启动 `bootId=22684:1797465798169`）：推送流接入/断开日志正常（页面刷新触发），今日日志无 `界面脚本错误（stream）`、无 403/429；日志 96 行，error=3、http=2、focus=55（非 PlanBox 路由/业务）。
 - 注意：Windows 上 `config.autoResume` 仍为 `true`（2026-12-16 16:21 开启后未关闭），如需避免意外自动重启请手动关闭。
+
+## 12. 0.9.3 发布后自动重启 E2E 复验（2026-12-17 08:36–08:38 本地 / 00:36–00:38Z；Windows Desktop 0.15.1 / DSH 0.2.3-alpha.4，`main` `e6795ed`）
+
+用户发送触发句「重启验证」（命中关键词 `重启后?[^。；\n]{0,6}(?:继续|验证|复验|检查|测试|核对)`，`triggerSource=user`，`userSeq=50773`）；
+`config.autoResume=true`。完整链路（`harness.log`，UTC）：
+
+```
+00:36:57.167  session status running=true
+00:36:57.324  扫描：发现项 0 → 1                      ← running=true 后 157 ms 扫描命中
+00:37:06.272  session status running=false
+00:37:07.581  检测到新一轮真人发言（seq=50773），重置重启额度
+00:37:07.587  tick {"action":"countdown","restartAt":1797467887482,"seconds":60}
+00:37:07.588  session status running=true              ← 「将在 1 分钟后自动重启」提示回合
+00:37:09.176  session status running=false
+00:37:09.590  倒计时进行中，指纹更新为 1-1uv6teg（窗口保留）
+00:38:07.526  到点复核：无新发言，执行（armed seq=50773）
+00:38:07.529  session status running=true              ← 「重启中」提示回合
+00:38:08.339  桌面重启延后：仍有活动回合
+00:38:09.215  session status running=false
+00:38:10.526  tick {"action":"deferred-busy"}
+00:38:12.156  wake-window start
+00:38:12.650  wake-window ok 494ms
+00:38:12.831  推送流断开（页面关闭或重连）
+00:38:12.834  页面接入推送流
+00:38:12.844  推送流断开（页面关闭或重连）
+00:38:13.169  Harness process exited (code 0, signal null)
+00:38:13.298  desktop: launch requested (startup)
+00:38:17.944  持有实例租约 bootId=6044:1797467893361 pid=6044
+00:38:17.948  ready (apply generation 1)
+00:38:19.088  desktop: Harness is ready
+00:38:20.004  页面接入推送流（新宿主，新页面）
+00:38:21.097–00:38:27.174  tick {"action":"boot-in-flight"} ×4
+00:38:28.975  session status running=true              ← boot 续跑开始
+00:38:29.184  tick {"action":"silence"}
+00:38:29.539  扫描：发现项 1 → 0                        ← 已消费
+```
+
+`auto-run.json`（新进程）：`status=done`、`resumed=1`、`failed=0`、`bootId=6044:1797467893361`、`ranAt=1797467908990`、
+`restartAt=0`、`desktopBridge=0`、`restartBudgetUsed=true`、`restartBudgetUserSeq=50773`、
+`autoRestarts=[{"at":1797467892652,"fingerprint":"1-1uumxsl","via":"desktop"}]`；无自循环。
+
+另：新进程页面日志 `00:38:27.161Z HTTP 404 GET api/changes.summary?sessionId=…&seq=5`——DSH 宿主侧接口 404（Mac 复核时也出现过），
+不属 PlanBox 路由。
+
+结论：**0.9.3 发布版自动重启 E2E 再次通过**（扫描 157 ms、倒计时 60 秒、到点复核、延后 1 次、deferred-busy、wake 494 ms、
+exit code 0、桌面拉起、新 bootId、页面推送流重连、boot 续跑 resumed=1、发现项 1→0、无自循环）。
