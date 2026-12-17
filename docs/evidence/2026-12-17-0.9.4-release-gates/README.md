@@ -15,8 +15,16 @@
 
 ## 2. 打包
 
-`npm pack`（0.9.4）：35 文件 / **1,080,378 B packed** / 1,588,795 B unpacked /
+`npm pack`（0.9.4）：35 文件 / **1,080,378 B packed** / 1,594,955 B unpacked /
 shasum `65b48e9ef5d3403da02155d5c5dc1594c0fb14c4`。
+
+### 发布（2026-12-17）
+
+- `npm publish --registry https://registry.npmjs.org --access public` 成功：`dsh-planbox-dyb@0.9.4`，
+  `publishTimestamp=1797479540`（`2026-12-17T03:52:20.510Z`），`gitHead=8f54afa…`，
+  `shasum=65b48e9e…`，35 文件 / 1,080,378 B packed / 1,594,955 B unpacked，`dist-tags.latest=0.9.4`；
+- 标签 `v0.9.4`（annotated）指向 `8f54afa`，已推 CodeArts 与 GitHub；`0.9.4` 分支已 fast-forward 合并 `main`；
+- `market/index.json` 已回填 0.9.4 条目（`publishTimestamp=1797479540`）；GitHub Release 需用户在网页创建（无 gh CLI/token）。
 
 ## 3. 本轮未覆盖 / 待用户验证
 
@@ -24,7 +32,7 @@ shasum `65b48e9ef5d3403da02155d5c5dc1594c0fb14c4`。
 - Windows 实机 UI 走查（面板、开关、忽略/撤回、倒计时通知）：**未跑**（本次改动含客户端刷新/看门狗/退避，需实机验证）；
 - Mac 网页端复核：**未跑**；
 - 自动重启 E2E 复验：0.9.3 已通过；0.9.4 只做了单测（流/扫描/安全）与打包，未重跑实机 E2E；
-- 发布动作：`npm publish`、`v0.9.4` tag、`market/index.json` 回填与 GitHub Release 见发布提交；GitHub Release 需用户在网页创建。
+- 发布动作：`npm publish`、`v0.9.4` tag、`market/index.json` 回填已完成；GitHub Release 待用户创建（可用 `docs/release-notes/0.9.4.md` 作为正文）。
 
 ## 4. 对应结论
 
