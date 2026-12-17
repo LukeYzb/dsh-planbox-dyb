@@ -4365,7 +4365,10 @@ export function apply(ctx) {
   }
   // 事件全丢兜底：太久没收到 session/event 与 api-session/status 时，低频有限次全量重扫 + 巡检。
   const eventLossFallback = createEventLossFallback({
-    runScan: () => scanCandidates(ctx, store, { refresh: true }),
+    runScan: () => {
+      plog(store, '事件静默兜底：全量重扫一次');
+      return scanCandidates(ctx, store, { refresh: true });
+    },
     afterScan: () => quickTick.schedule(),
   });
   if (typeof ctx.effect === 'function') {
