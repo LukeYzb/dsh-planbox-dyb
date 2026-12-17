@@ -148,7 +148,7 @@ export function createStore(options = {}) {
   if (options.dataDir === undefined && dataDir === DEFAULT_DATA_DIR) {
     migrateLegacyData(dataDir);
   }
-  hardenDataDir(dataDir, ['pending.json', 'dismissed.json', 'config.json', 'undo.json', 'scan-cache.json', 'scan-sticky.json', 'auto-run.json', 'processed.json', 'relaunch.log', 'plugin.log', 'plugin.log.1']);
+  hardenDataDir(dataDir, ['pending.json', 'dismissed.json', 'config.json', 'undo.json', 'scan-cache.json', 'scan-sticky.json', 'auto-run.json', 'processed.json', 'relaunch.log', 'plugin.log', 'plugin.log.1', 'notes.json']);
   // 旧目录（~/.dsh/auto-resume）不再写入，但一并收紧权限，避免留下全局可读的历史数据。
   hardenDataDir(LEGACY_DATA_DIR, ['pending.json', 'dismissed.json']);
   const queueFile = path.join(dataDir, 'pending.json');
@@ -160,6 +160,7 @@ export function createStore(options = {}) {
   const scanConsumedFile = path.join(dataDir, 'scan-consumed.json');
   const scanPendingFile = path.join(dataDir, 'scan-pending.json');
   const processedFile = path.join(dataDir, 'processed.json');
+  const notesFile = path.join(dataDir, 'notes.json');
   const PROCESSED_VERSION = 1;
   // 去重表上限：pending 项始终保留，其余按最后活动时间保留最近的若干条。
   const PROCESSED_LIMIT = 500;
@@ -451,6 +452,46 @@ export function createStore(options = {}) {
         // 读视图失败按空列表处理（不写盘）；写路径用 readJsonForWrite 严格读取。
         return [];
       }
+    },
+
+    /** 非队列任务（发现/中断）的备注表：{ version: 1, notes: { [itemId]: string } }。 */
+    notes() {
+      try {
+        const raw = readJson(notesFile, { version: 1, notes: {} });
+        const map = raw && typeof raw.notes === 'object' && !Array.isArray(raw.notes) ? raw.notes : {};
+        const result = {};
+        for (const [id, value] of Object.entries(map)) {
+          if (typeof id === 'string' && id !== '' && typeof value === 'string') {
+            const text = value.trim().slice(0, 2000);
+            if (text !== '') result[id] = text;
+          }
+        }
+        return result;
+      } catch {
+        return {};
+      }
+    },
+
+    /** 读取一条发现/中断任务的备注（空字符串表示没有）。 */
+    noteFor(id) {
+      if (typeof id !== 'string' || id === '') return '';
+      return store.notes()[id] ?? '';
+    },
+
+    /** 写入/清除一条发现/中断任务的备注（最多 2000 字，表上限 500 条）。 */
+    setNote(id, note) {
+      if (typeof id !== 'string' || id === '') return '';
+      const value = String(note ?? '').trim().slice(0, 2000);
+      const raw = readJsonForWrite(notesFile, { version: 1, notes: {} });
+      const map =
+        raw && typeof raw.notes === 'object' && !Array.isArray(raw.notes) ? { ...raw.notes } : {};
+      if (value === '') delete map[id];
+      else map[id] = value;
+      const entries = Object.entries(map).filter(([key, item]) => typeof key === 'string' && key !== '' && typeof item === 'string' && item !== '');
+      const bounded = Object.fromEntries(entries.length > 500 ? entries.slice(-500) : entries);
+      writeJsonAtomic(notesFile, { version: 1, notes: bounded });
+      changed();
+      return value;
     },
 
     /** 新增：自动按会话更新；手动只在同一回合内更新，不同回合分别保留。 */

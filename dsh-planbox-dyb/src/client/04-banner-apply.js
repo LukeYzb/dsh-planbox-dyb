@@ -177,42 +177,64 @@
 			if (silentCountdown) {
 				const restartAt = Number(auto?.restartAt ?? 0);
 				const seconds = Math.max(0, Math.ceil((restartAt - now) / 1000));
-				return h(
-					"div",
-					{ className: "dpb-countdown", role: "alert", "aria-live": "assertive" },
+				// 与「恢复全部中断任务？」等判断题弹窗一致的模态框（遮罩 + 居中卡片 + 标题/正文/按钮）。
+				// 倒计时仍自动执行、不要求点确认；两个按钮是可选的判断操作。
+				return ReactDOM.createPortal(
 					h(
 						"div",
-						{ className: "dpb-countdown-text" },
-						h("div", null, t("countdownBanner", { seconds, count: Number(auto?.restartCount) || 0 })),
-						h("div", { className: "dpb-countdown-hint" }, t("countdownHint")),
-						actionError !== null
-							? h("div", { className: "dpb-countdown-error" }, t("countdownActionFailed", { message: actionError }))
-							: null,
-					),
-					h(
-						"div",
-						{ className: "dpb-countdown-actions" },
+						{
+							className: "dpb-modal-backdrop",
+							onClick: (event) => event.stopPropagation(),
+						},
 						h(
-							"button",
+							"div",
 							{
-								type: "button",
-								className: "dpb-mini",
-								disabled: busy !== null,
-								onClick: () => void cancelCountdown(),
+								className: "dpb-modal dpb-countdown-modal",
+								role: "dialog",
+								"aria-modal": "true",
+								"aria-live": "assertive",
 							},
-							busy === "cancel" ? t("countdownCanceling") : t("countdownCancel"),
-						),
-						h(
-							"button",
-							{
-								type: "button",
-								className: "dpb-primary",
-								disabled: busy !== null,
-								onClick: () => void restartNow(),
-							},
-							busy === "now" ? t("countdownRestarting") : t("countdownNow"),
+							h("div", { className: "dpb-modal-title" }, t("countdownTitle")),
+							h(
+								"div",
+								{ className: "dpb-modal-text" },
+								t("countdownBanner", { seconds, count: Number(auto?.restartCount) || 0 }),
+							),
+							h("div", { className: "dpb-countdown-hint" }, t("countdownHint")),
+							actionError !== null
+								? h(
+										"div",
+										{ className: "dpb-countdown-error" },
+										t("countdownActionFailed", { message: actionError }),
+									)
+								: null,
+							h(
+								"div",
+								{ className: "dpb-modal-actions" },
+								h(
+									"button",
+									{
+										type: "button",
+										className: "dpb-modal-btn",
+										disabled: busy !== null,
+										onClick: () => void cancelCountdown(),
+									},
+									busy === "cancel" ? t("countdownCanceling") : t("countdownCancel"),
+								),
+								h(
+									"button",
+									{
+										type: "button",
+										className: "dpb-modal-btn primary",
+										disabled: busy !== null,
+										onClick: () => void restartNow(),
+									},
+									busy === "now" ? t("countdownRestarting") : t("countdownNow"),
+								),
+							),
 						),
 					),
+					document.body,
 				);
 			}
 

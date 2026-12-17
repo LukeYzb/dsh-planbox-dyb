@@ -5,6 +5,13 @@
 
 ## [0.9.5-dev] — 未发布
 
+### 所有任务统一可编辑备注 + 倒计时改为判断弹窗（2026-12-17）
+
+- **所有任务行都按手动任务的格式渲染**：顶部是统一的 `.dpb-note-input` 可编辑备注框（最多 3 行滚动、不可调整大小、失焦或 Enter 保存、忙碌时只读）；手动任务默认取续跑说明 `prompt`，发现/中断默认空（显示 placeholder）；下方展开详情保留自动生成的 `snippet` 介绍 + 锚点时间（三种类型一致）。
+- 备注保存（`POST /api/planbox/note`）按任务 id 分流：队列任务仍写 `pending.json` 的 `note`（`store.update`，建议文本优先用备注）；发现 `scan:*` / 中断 `abnormal:*` 写新增的 `notes.json`（`store.setNote`，单条上限 2000 字、最多 500 条、随数据目录 0600 权限收紧，清空即删除）；`collectPending` 返回前给所有项合并 `note` 字段；无法识别的 id 仍 404。
+- **倒计时弹窗改成与判断题弹窗一致的模态框**（`.dpb-modal-backdrop` + `.dpb-modal.dpb-countdown-modal`，portal 到 body）：标题「DSH 即将自动重启」、正文显示剩余秒数与待续条数、提示行、复用 `.dpb-modal-actions` / `.dpb-modal-btn` 的「取消自动重启」「立即重启」按钮；仍自动倒数、到点执行（不要求点确认）；本地 1 秒时钟仅倒计时期间运行，仅 `chatNotice=false` 时显示。
+- 测试：**367**（宿主 271 = 269 通过 + 2 项 Windows 跳过、客户端 54、生命周期 40、生命周期客户端 2）；新增发现/中断备注保存与 `/pending` 合并、发现/中断 Row 备注框与详情断言、弹窗复用模态框类名断言。
+
 ### 静默通知模式：倒计时/「重启中」提示不再进会话，改页面弹窗（2026-12-17）
 
 - 新配置 `chatNotice`（默认 `true`；`false` = 静默）：

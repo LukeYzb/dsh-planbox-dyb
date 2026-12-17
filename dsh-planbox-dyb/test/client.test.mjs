@@ -379,15 +379,53 @@ test('manual task row swaps to an editable note and keeps the auto intro in deta
     onDismiss() {},
   });
   const scanMain = scan.children[0];
-  assert.equal(
-    scanMain.children.find((child) => child && child.props && child.props.className === 'dpb-note-input'),
-    undefined,
-    '发现项不显示备注框',
+  const scanNote = scanMain.children.find((child) => child && child.props && child.props.className === 'dpb-note-input');
+  assert.ok(scanNote, '发现项也有可编辑备注框');
+  assert.equal(scanNote.props.defaultValue, '', '发现项备注默认空');
+  const scanDetail = scanMain.children.find((child) => child && child.props && child.props.className === 'dpb-detail');
+  assert.match(scanDetail.children[0].children.join(''), /触发说明/, '发现项下方详情保留自动生成的介绍');
+
+  let scanEdited = null;
+  const scanWithNote = Row({
+    item: {
+      id: 'scan:1',
+      source: 'scan',
+      sessionId: 's',
+      title: '发现',
+      snippet: '触发说明',
+      note: '发现的备注',
+      updatedAt: 1,
+    },
+    t,
+    onOpen() {},
+    onDismiss() {},
+    onEditNote(item, note) {
+      scanEdited = { item, note };
+    },
+  });
+  const scanNote2 = scanWithNote.children[0].children.find(
+    (child) => child && child.props && child.props.className === 'dpb-note-input',
   );
+  assert.equal(scanNote2.props.defaultValue, '发现的备注', '发现项显示已保存备注');
+  scanNote2.props.onBlur({ currentTarget: { value: '改发现备注' } });
+  assert.equal(scanEdited?.note, '改发现备注', '发现项备注失焦也保存');
+
+  const abnormal = Row({
+    item: { id: 'abnormal:1', source: 'abnormal', sessionId: 's', title: '中断', snippet: '异常中断', updatedAt: 1 },
+    t,
+    expanded: true,
+    onOpen() {},
+    onDismiss() {},
+  });
+  const abnormalMain = abnormal.children[0];
   assert.ok(
-    scanMain.children.find((child) => child && child.props && child.props.className === 'dpb-snippet'),
-    '发现项保留 snippet 展示',
+    abnormalMain.children.find((child) => child && child.props && child.props.className === 'dpb-note-input'),
+    '中断项同样有可编辑备注框',
   );
+  const abnormalDetail = abnormalMain.children.find(
+    (child) => child && child.props && child.props.className === 'dpb-detail',
+  );
+  assert.match(abnormalDetail.children[0].children.join(''), /异常中断/, '中断项下方详情保留原说明');
 });
 
 
@@ -673,12 +711,14 @@ test('silent chatNotice mode renders a client-only countdown popup with cancel/n
     /auto\?\.chatNotice === false && Number\(auto\?\.restartAt \?\? 0\) > 0/,
     '仅静默模式且有倒计时时显示弹窗',
   );
-  assert.match(source, /className: "dpb-countdown"/, '页面内倒计时弹窗');
+  assert.match(source, /className: "dpb-modal dpb-countdown-modal"/, '倒计时用与判断弹窗一致的模态框');
+  assert.match(source, /className: "dpb-modal-backdrop"/, '模态遮罩');
+  assert.match(source, /className: "dpb-modal-actions"/, '复用判断弹窗按钮区');
   assert.match(source, /action: "cancel"/, '弹窗取消按钮走 /restart cancel');
   assert.match(source, /action: "now"/, '弹窗立即重启按钮走 /restart now');
   assert.match(source, /setInterval\(\(\) => setNow\(Date\.now\(\)\), 1_000\)/, '本地 1 秒时钟仅用于显示');
   assert.match(source, /data\.chatNotice !== false/, '从 /state 读取 chatNotice 开关');
-  assert.match(source, /\.dpb-countdown\{/, '弹窗样式已注入');
+  assert.match(source, /\.dpb-countdown-modal\{/, '弹窗样式已注入');
 });
 
 test('stale tabs are only closed on the web client, never in Desktop', () => {

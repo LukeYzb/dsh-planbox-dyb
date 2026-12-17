@@ -6997,6 +6997,51 @@ test('manual task note can be edited and is used by suggestions', async () => {
   assert.equal(missing.status, 404);
 });
 
+test('scan and abnormal tasks also have editable notes merged into pending items', async () => {
+  const store = tempStore();
+  const routes = new Map();
+  registerRoutes({}, store, {
+    fetch: {
+      register(spec) {
+        routes.set(spec.path, spec);
+        return () => {};
+      },
+    },
+  });
+  const handler = routes.get('/api/planbox/note');
+  const post = (body) =>
+    handler.fetch(
+      new Request('http://localhost/api/planbox/note', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    );
+  const savedScan = await post({ id: 'scan:s-note', note: '  发现的备注  ' });
+  assert.equal(savedScan.status, 200);
+  assert.equal((await savedScan.json()).item.note, '发现的备注', '发现项备注两端空白被裁剪');
+  assert.equal(store.noteFor('scan:s-note'), '发现的备注');
+  const savedAbnormal = await post({ id: 'abnormal:s-abn', note: '中断备注' });
+  assert.equal((await savedAbnormal.json()).item.note, '中断备注');
+  assert.equal(store.noteFor('abnormal:s-abn'), '中断备注');
+
+  const { ctx } = fakeHost({
+    sessions: [{ sessionId: 's-note', updatedAt: 3_000, running: false, projections: { values: { title: '发现会话' } } }],
+    events: { 's-note': [userEvent('重启后继续', { kind: 'user' }, 1_000)] },
+  });
+  const pending = await collectPending(ctx, store, { now: 10_000 });
+  const scanItem = pending.items.find((item) => item.id === 'scan:s-note');
+  assert.ok(scanItem, '扫描发现项存在');
+  assert.equal(scanItem.note, '发现的备注', '/pending 把 notes.json 的备注合并进发现项');
+
+  const cleared = await post({ id: 'scan:s-note', note: '' });
+  assert.equal((await cleared.json()).item.note, '');
+  assert.equal(store.noteFor('scan:s-note'), '', '清空备注即删除');
+  assert.equal(store.noteFor('abnormal:s-abn'), '中断备注', '清空一条不影响其它备注');
+  const unknown = await post({ id: 'weird:123', note: 'x' });
+  assert.equal(unknown.status, 404, '无法识别的任务 id 被拒');
+});
+
 test('disposing the routes ends open push streams', async () => {
   const store = tempStore();
   const routes = new Map();

@@ -1086,7 +1086,20 @@ export async function collectPending(ctx, store, options = {}) {
 
   const items = [...merged.values()]
     .sort((left, right) => right.updatedAt - left.updatedAt)
-    .map((item) => ({ ...item, suggestion: suggestionFor(item) }));
+    .map((item) => ({
+      ...item,
+      // 所有任务（手动/发现/中断）都带 note：队列备注在 pending.json，其余在 notes.json；
+      // 页面每行据此渲染可编辑备注框，自动生成的介绍仍由 snippet 在下方详情保留。
+      note:
+        item.source === 'queue'
+          ? typeof item.note === 'string'
+            ? item.note
+            : ''
+          : typeof store.noteFor === 'function'
+            ? store.noteFor(item.id)
+            : '',
+      suggestion: suggestionFor(item),
+    }));
   const visibleQueue = items.filter((item) => item.source === 'queue');
   return {
     items,
@@ -3984,10 +3997,17 @@ export function registerRoutes(ctx, store, connection) {
           if (id === '') return json(400, { ok: false, message: '缺少任务 id / Missing task id' });
           const note = typeof body?.note === 'string' ? body.note.trim().slice(0, 2000) : '';
           const existing = store.queue().find((item) => item?.id === id);
-          if (!existing) return json(404, { ok: false, message: '任务不存在或不可编辑 / Task not found' });
-          const updated = typeof store.update === 'function' ? store.update(id, { note }) : null;
-          if (!updated) return json(404, { ok: false, message: '任务不存在或不可编辑 / Task not found' });
-          return json(200, { ok: true, item: { id: updated.id, note: updated.note ?? '' } });
+          if (existing) {
+            const updated = typeof store.update === 'function' ? store.update(id, { note }) : null;
+            if (!updated) return json(404, { ok: false, message: '任务不存在或不可编辑 / Task not found' });
+            return json(200, { ok: true, item: { id: updated.id, note: updated.note ?? '' } });
+          }
+          // 发现（scan:）/中断（abnormal:）等非队列任务：备注单独存 notes.json，不依赖扫描缓存。
+          if (/^(?:scan|abnormal):/.test(id) && typeof store.setNote === 'function') {
+            const saved = store.setNote(id, note);
+            return json(200, { ok: true, item: { id, note: saved } });
+          }
+          return json(404, { ok: false, message: '任务不存在或不可编辑 / Task not found' });
         } catch (error) {
           return json(400, { ok: false, message: String(error?.message ?? error) });
         }
