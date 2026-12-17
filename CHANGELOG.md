@@ -5,6 +5,12 @@
 
 ## [0.9.5-dev] — 未发布
 
+### 判断卡加宽到与输入框同宽（2026-12-17）
+
+- 反馈：composer takeover 生效，输入框已被替换；但卡片视觉上比输入框窄一点。
+- 原因：卡片最大宽度用的是 `--dsh-chat-content-width`，两侧留白按审批卡规则用了 `clearance + 16px`；审批卡故意比输入卡窄 32px。
+- 调整：判断卡最大宽度改用 `--dsh-composer-card-max-width`（回退 912px），外层左右留白由 `clearance + 16px` 收窄为 `clearance`，并给外层补 `box-sizing: border-box`；其余视觉不变。现在卡片与输入卡同宽。
+
 ### 判断卡改挂输入区（composer takeover），真正盖住输入框（2026-12-17）
 
 - 反馈：上一版判断卡是页面底部的固定浮层，遮不住输入框，位置和结构也不像审批卡。
