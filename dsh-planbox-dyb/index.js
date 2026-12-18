@@ -1248,8 +1248,9 @@ function resumeTextRaw(item) {
     );
   }
   if (item.source === 'abnormal') {
-    // 异常中断的会话，直接发一句“继续”最自然；完整上下文本来就在会话里。
-    return '继续 / continue';
+    // 异常中断的会话：不能只发“继续”，要明确提醒模型先修复中断异常，再接着做；
+    // 同时附英文，兼容英文会话 / 模型。完整上下文本来就在会话里。
+    return '修复中断异常然后继续\n(Fix the interruption and continue.)';
   }
   if (item.source === 'scan' && item.prompt) {
     return `${RESUME_PREFIX}DSH 已重启，请继续这个任务：${item.prompt}\n(DSH has restarted. Continue this task from where it stopped.)`;

@@ -3,7 +3,7 @@
  * dsh-planbox-dyb — 浏览器侧。
  *
  * 侧栏底部一个“计划任务”入口：列出已登记的计划任务和扫描到的“等重启后继续”会话。
- * 面板只做审核：建议 / 查看 / 忽略；底部的「中断恢复」只对异常中断项投递一句「继续」。
+ * 面板只做审核：建议 / 查看 / 忽略；底部的「中断恢复」只对异常中断项投递一句「修复中断异常然后继续」（附英文）。
  * 面板浮在侧栏上方，点遮罩或 Esc 关闭。
  */
 window.__ModuleLoader__.load({
@@ -78,7 +78,7 @@ window.__ModuleLoader__.load({
 			anchorTurnSeq: "第 {turn} 轮 · #{seq}",
 			resumeAllCount: "中断恢复（{count}）",
 			resumeConfirmTitle: "恢复全部中断任务？",
-			resumeConfirmText: "将向 {n} 个中断会话投递“继续”，可能产生模型调用费用。",
+			resumeConfirmText: "将向 {n} 个中断会话投递“修复中断异常然后继续 / Fix the interruption and continue.”，可能产生模型调用费用。",
 			resumeConfirmCancel: "取消",
 			resumeConfirmOk: "全部恢复",
 			fillCopied: "已复制续跑建议，粘贴到输入框即可",
@@ -198,7 +198,7 @@ window.__ModuleLoader__.load({
 			anchorTurnSeq: "Turn {turn} · #{seq}",
 			resumeAllCount: "Restore interrupted ({count})",
 			resumeConfirmTitle: "Resume interrupted tasks?",
-			resumeConfirmText: "This will resume {n} interrupted sessions and may incur model calls and cost.",
+			resumeConfirmText: "This will send “Fix the interruption and continue.” to {n} interrupted sessions and may incur model calls and cost.",
 			resumeConfirmCancel: "Cancel",
 			resumeConfirmOk: "Resume all",
 			fillCopied: "Suggestion copied — paste it into the composer",

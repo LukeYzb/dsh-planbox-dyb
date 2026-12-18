@@ -3057,7 +3057,11 @@ test('resumeSelected can resume an abnormal item by id', async () => {
   const result = await resumeSelected(ctx, store, { ids: ['abnormal:e2'] });
   assert.equal(result.resumed, 1);
   assert.equal(prompts.length, 1);
-  assert.equal(prompts[0].content[0].text, `继续 / continue${AUTO_MESSAGE_MARKER}`, '异常续跑也要带插件标记');
+  assert.equal(
+    prompts[0].content[0].text,
+    `修复中断异常然后继续\n(Fix the interruption and continue.)${AUTO_MESSAGE_MARKER}`,
+    '异常续跑先要求修复中断异常、兼容中英文，并带插件标记',
+  );
   assert.equal(isAutoPrompt(prompts[0].content[0].text), true);
 });
 
