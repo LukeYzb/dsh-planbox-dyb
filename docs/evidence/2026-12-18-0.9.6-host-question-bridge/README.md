@@ -170,5 +170,5 @@ Mac 端 2026-12-18 反馈“Win 验证无误、Mac 测试时手机端看不到�
 - 用户手机点「是」；`03:56:40.835Z` console-hm `answers=1`；
 - `03:56:41.835Z` PlanBox `autoRestarts` 记录 `via:desktop`、fingerprint `1-14e1k3d`（立即执行）；
 - 新 boot `71817:1797566217272`：`resumed=1 / failed=0`，`ackFingerprint=''`；
-- 旧 host `71592` 在 `03:56:57.206Z` 以 `code null, signal SIGKILL` 退出；用户此前说明上一次 SIGKILL 是 Trae 强制重启，本次已提醒不要用 Trae，是否仍由 Trae 造成待用户确认。
-- 结论：「否」后立即重新出卡、手机「是」立即执行、新 boot 续跑均已通过；干净 `code 0` 退出样本仍待确认/补充。
+- 旧 host `71592` 在 `03:56:57.206Z` 以 `code null, signal SIGKILL` 退出；**用户随后确认本次没有使用 Trae 强制重启**。退出发生在 autoRestarts 后约 15.4 秒，符合 Desktop host 停止的 10 秒优雅 + 5 秒 SIGTERM 后 SIGKILL 上限。
+- 结论：「否」后立即重新出卡、手机「是」立即执行、新 boot 续跑均已通过；**无 Trae 干预时旧 host 仍被 SIGKILL**，因此这是立即执行路径的真实残留问题（不是外部强制），干净 `code 0` 退出未达成。疑似原因：手机回答时宿主提问 provider 链尚未完全收尾，立即重启导致 host 优雅退出未完成；需进一步做 root-scope 或延后重启对照。
