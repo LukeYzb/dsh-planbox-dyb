@@ -20,7 +20,7 @@ const powershellExe = (() => {
   return fs.existsSync(absolute) ? absolute : 'powershell.exe';
 })();
 
-export const AUTO_RESTART_NOTICE_MS = 60 * 1000;
+export const AUTO_RESTART_NOTICE_MS = 180 * 1000;
 export const BRIDGE_STALE_MS = 5 * 60 * 1000;
 export const AUTO_RESTART_BUDGET_MS = 30 * 60 * 1000;
 

@@ -2694,7 +2694,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     return { action: 'no-exit' };
   }
 
-  // 倒计时时长可在配置里调（默认 60 秒）；options.noticeMs 仅供测试注入。
+  // 倒计时时长可在配置里调（默认 180 秒）；options.noticeMs 仅供测试注入。
   const configNotice = Number(store.config()?.restartNoticeSeconds);
   const noticeMs = Number.isFinite(Number(options.noticeMs))
     ? Math.max(0, Number(options.noticeMs))

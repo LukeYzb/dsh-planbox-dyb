@@ -13,7 +13,7 @@ import {
 export const DEFAULT_CONFIG = Object.freeze({
   autoResume: false,
   idleMinutes: 0,
-  restartNoticeSeconds: 60,
+  restartNoticeSeconds: 180,
   injectPolicy: true,
   // true（默认）：倒计时/「重启中」提示作为自动消息发进会话；false：静默，不发会话消息（只由页面弹窗展示倒计时）。
   chatNotice: true,

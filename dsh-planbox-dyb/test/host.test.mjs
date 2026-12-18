@@ -289,7 +289,7 @@ test('config routes read, save and return defaults', async () => {
   assert.deepEqual(initialData.config, {
     autoResume: false,
     idleMinutes: 0,
-    restartNoticeSeconds: 60,
+    restartNoticeSeconds: 180,
     injectPolicy: true,
     chatNotice: true,
     keywords: [...DEFAULT_CONFIG.keywords],
@@ -397,12 +397,12 @@ test('a changed session updatedAt keeps the armed countdown', async () => {
   assert.notEqual(state.requestedFingerprint, armedFingerprint, '指纹应被更新');
 });
 
-test('restartNoticeSeconds is clamped and defaults to 60', () => {
-  assert.equal(normalizeConfig({}).restartNoticeSeconds, 60);
-  assert.equal(normalizeConfig({ restartNoticeSeconds: 180 }).restartNoticeSeconds, 180);
+test('restartNoticeSeconds is clamped and defaults to 180', () => {
+  assert.equal(normalizeConfig({}).restartNoticeSeconds, 180);
+  assert.equal(normalizeConfig({ restartNoticeSeconds: 60 }).restartNoticeSeconds, 60);
   assert.equal(normalizeConfig({ restartNoticeSeconds: 9999 }).restartNoticeSeconds, 600);
   assert.equal(normalizeConfig({ restartNoticeSeconds: -5 }).restartNoticeSeconds, 0);
-  assert.equal(normalizeConfig({ restartNoticeSeconds: 'abc' }).restartNoticeSeconds, 60);
+  assert.equal(normalizeConfig({ restartNoticeSeconds: 'abc' }).restartNoticeSeconds, 180);
 });
 
 test('default keyword regexes carry escaped newlines, not raw ones', () => {
@@ -4382,7 +4382,7 @@ test('countdown posts one visible notice into the session', async () => {
   assert.equal(result.action, 'countdown');
   assert.equal(sent.length, 1, '起倒计时时留一条可见提示');
   const text = sent[0].content?.[0]?.text ?? '';
-  assert.match(text, /将在 1 分钟后自动重启/);
+  assert.match(text, /将在 3 分钟后自动重启/);
   assert.ok(text.endsWith(AUTO_MESSAGE_MARKER), '提示要带零宽标记，避免被当成真人发言');
 });
 
@@ -5376,10 +5376,10 @@ test('idle restart waits the notice window before acting', async () => {
   const saved = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
   assert.ok(saved.restartAt > 10_000_000);
 
-  const second = await autoRestartTick({}, store, { ...base, now: 10_000_000 + 59_000 });
+  const second = await autoRestartTick({}, store, { ...base, now: 10_000_000 + 179_000 });
   assert.equal(second.action, 'countdown');
 
-  const third = await autoRestartTick({}, store, { ...base, now: 10_000_000 + 61_000 });
+  const third = await autoRestartTick({}, store, { ...base, now: 10_000_000 + 181_000 });
   assert.equal(third.action, 'restart-builtin');
   assert.deepEqual(exits, [0]);
 });

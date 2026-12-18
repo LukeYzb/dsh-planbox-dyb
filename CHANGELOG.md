@@ -5,6 +5,12 @@
 
 ## [0.9.6] — 未发布
 
+### 默认倒计时改为 180 秒（2026-12-18）
+
+- 用户要求：自动重启倒计时默认值从 60 秒改为 180 秒（与新用户预期和 Mac 验证口径一致；旧配置已手改 `config.json` 的保持原值）。
+- 改动：`src/config.js` 的 `DEFAULT_CONFIG.restartNoticeSeconds` 60 → 180；`src/restart.js` 的 `AUTO_RESTART_NOTICE_MS` 60s → 180s（缺省回退与文案分钟数来源）；`index.js` 注释同步；`restartNoticeSeconds` 仍可在配置里调（0–600 秒，0 = 立即）。
+- 文档/测试：README、market 描述同步「180 秒/180-second」；`test/host.test.mjs` 默认值与提示文案断言更新（`normalizeConfig({})` = 180、倒计时提示「将在 3 分钟后自动重启」）。
+
 ### 取消倒计时后旧发现项继续压住新触发（2026-12-18）
 
 - 现象：手机点「否」取消后，面板仍显示旧的用户触发发现项；之后助手发送触发句，倒计时/弹卡迟迟不来，只能等事件兜底重扫或用户再发一次触发。
