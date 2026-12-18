@@ -2900,15 +2900,13 @@ export function rememberBounded(set, key, max = 50) {
   return set;
 }
 /** 取待续项里第一个会话 id（供手机端把提问关联到会话标题）。 */
-function countdownQuestionSessionId(items) {
-  for (const item of Array.isArray(items) ? items : []) {
-    if (typeof item?.sessionId === 'string' && item.sessionId !== '') return item.sessionId;
-  }
-  return '';
-}
-
-/** 取第一个仍在线、可交互（非子智能体）的会话 Agent；宿主提问必须带它才能送达 console-hm。 */
-function countdownQuestionAgent(ctx, items) {
+/**
+ * 选一个仍在线、可交互（非子智能体）的会话 Agent，并让 sessionId 与它来自同一项。
+ * 优先最近的待续项（userSeq 大、updatedAt 新），这样手机/console-hm 当前所在会话
+ * 更可能收到卡；旧的助手触发项不会把提问带到另一个会话。
+ * @returns {{ agent: any, sessionId: string } | null}
+ */
+function countdownQuestionTarget(ctx, items) {
   let agents = null;
   try {
     agents = ctx?.get?.('agents') ?? ctx?.agents ?? null;
@@ -2916,9 +2914,21 @@ function countdownQuestionAgent(ctx, items) {
     agents = null;
   }
   if (!agents || typeof agents.get !== 'function') return null;
-  for (const item of Array.isArray(items) ? items : []) {
-    const sessionId = typeof item?.sessionId === 'string' ? item.sessionId : '';
-    if (sessionId === '') continue;
+  const candidates = (Array.isArray(items) ? items : [])
+    .map((item, index) => ({
+      item,
+      index,
+      sessionId: typeof item?.sessionId === 'string' ? item.sessionId : '',
+    }))
+    .filter((entry) => entry.sessionId !== '')
+    .sort((a, b) => {
+      const seq = (Number(b.item?.userSeq ?? 0) || 0) - (Number(a.item?.userSeq ?? 0) || 0);
+      if (seq !== 0) return seq;
+      const updated = (Number(b.item?.updatedAt ?? 0) || 0) - (Number(a.item?.updatedAt ?? 0) || 0);
+      if (updated !== 0) return updated;
+      return a.index - b.index;
+    });
+  for (const { sessionId } of candidates) {
     let agent = null;
     try {
       agent = agents.get(sessionId);
@@ -2931,7 +2941,7 @@ function countdownQuestionAgent(ctx, items) {
     } catch {
       /* 读不到 origin 时按普通会话处理 */
     }
-    return agent;
+    return { agent, sessionId };
   }
   return null;
 }
@@ -2948,8 +2958,8 @@ let lastQuestionAgentMissDeadline = 0;
  */
 function armCountdownQuestion(ctx, store, items, deadline, now) {
   if (store.config()?.chatNotice !== false) return false;
-  const agent = countdownQuestionAgent(ctx, items);
-  if (!agent) {
+  const target = countdownQuestionTarget(ctx, items);
+  if (!target) {
     if (deadline !== lastQuestionAgentMissDeadline) {
       lastQuestionAgentMissDeadline = deadline;
       plog(store, '倒计时宿主提问跳过：没有在线可交互的会话 agent（手机端本次看不到确认卡）');
@@ -2959,11 +2969,11 @@ function armCountdownQuestion(ctx, store, items, deadline, now) {
   const wasActive = countdownQuestionBridge.active;
   const started = countdownQuestionBridge.start({
     ctx,
-    agent,
+    agent: target.agent,
     deadline,
     now,
     items,
-    sessionId: countdownQuestionSessionId(items),
+    sessionId: target.sessionId,
     onNow: () => {
       const outcome = requestAutoRestartNow(ctx, store);
       if (outcome.status !== 200) {
@@ -2982,7 +2992,7 @@ function armCountdownQuestion(ctx, store, items, deadline, now) {
     },
     onIgnored: () => plog(store, '倒计时宿主提问收到无法识别的回答，倒计时继续'),
   });
-  if (started && !wasActive) plog(store, '倒计时宿主提问已发出（console-hm 等外部通道可见）');
+  if (started && !wasActive) plog(store, `倒计时宿主提问已发出（session=${target.sessionId}，console-hm 等外部通道可见）`);
   return started;
 }
 

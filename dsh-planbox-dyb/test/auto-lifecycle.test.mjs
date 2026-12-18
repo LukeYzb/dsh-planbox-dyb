@@ -696,6 +696,39 @@ test('chatNotice=false keeps the local card and emits one host question for exte
   assert.equal(request.signal.aborted, true, '取消倒计时会 abort 宿主提问');
 });
 
+test('host question prefers the newest live session and pairs agent with its sessionId', async () => {
+  countdownQuestionBridge.reset();
+  const items = [
+    { id: 'scan:old', source: 'scan', sessionId: 's-old', updatedAt: 1, userSeq: 1 },
+    { id: 'scan:new', source: 'scan', sessionId: 's-new', updatedAt: 2, userSeq: 2 },
+  ];
+  const requests = [];
+  const ctx = {
+    get(name) {
+      if (name === 'agents') return { get: (id) => ({ id }) };
+      if (name === 'userQuestions') {
+        return {
+          ask: (request) => {
+            requests.push(request);
+            return new Promise(() => {});
+          },
+        };
+      }
+      return undefined;
+    },
+    sessionController: { prompt: async () => {} },
+  };
+  const store = tempStore();
+  store.saveConfig({ autoResume: true, chatNotice: false });
+  const result = await autoRestartTick(ctx, store, restartOptions(items, { noticeMs: 60_000 }));
+  assert.equal(result.action, 'countdown');
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].agent?.id, 's-new', '应选择最近的待续会话 agent，避免把卡发到旧会话');
+  assert.equal(requests[0].sessionId, 's-new', 'sessionId 必须与所选 agent 来自同一项');
+  assert.equal(cancelCountdownForActivity(store), true);
+  countdownQuestionBridge.reset();
+});
+
 test('a host-question "否" answer cancels the armed countdown batch', async () => {
   countdownQuestionBridge.reset();
   let answer = null;

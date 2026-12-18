@@ -5,6 +5,12 @@
 
 ## [0.9.6-dev] — 未发布
 
+### 多会话倒计时提问选错会话（2026-12-18）
+
+- 现象：静默模式倒计时有两项待续时（当前会话 + 旧会话），PlanBox 日志 `倒计时宿主提问已发出`，但 console-hm 日志没有 `收到提问请求`，手机端看不到卡。
+- 根因：提问桥分别取「第一个有在线 agent 的项」和「第一项的 sessionId」；两项顺序不同或首项 agent 不在线时会话归属错位，旧会话项还可能优先被选中，console-hm 的当前会话收不到。另无多会话回归测试。
+- 修复：`countdownQuestionTarget` 选择最近待续项（`userSeq` 降序、`updatedAt` 降序）的在线非子智能体 agent，并与同一项的 `sessionId` 成对传给提问；日志带 `session=...`；新增多会话回归测试，测试 385 项。
+
 ### 判断卡兼容 console-hm：宿主提问桥（2026-12-18）
 
 - 背景：静默模式（`chatNotice=false`）的倒计时确认卡是 PlanBox 页面合成的待交互（`uiSession.registerPendingInteraction` + `conversation.composer` 接管），只在打开的 DSH Web 页面里渲染；console-hm 手机端只查看宿主级 `approval/request` / `user-questions/request`，所以手机看不到卡、收不到推送；notify-me 的 Windows Toast 是客户端另一条链路，帮不到手机。
