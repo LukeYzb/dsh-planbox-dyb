@@ -683,7 +683,7 @@ test('chatNotice=false keeps the local card and emits one host question for exte
   assert.ok(state.restartAt > 0, '倒计时状态留给页面渲染仿审批卡');
   assert.equal(asked, 1, '静默模式额外发一个宿主提问供 console-hm 等外部通道使用');
   const request = askRequests[0];
-  assert.equal(request.agent?.id, 's-card', '必须带 live agent，console-hm 才会收到宿主提问');
+  assert.equal('agent' in request, false, '默认 root scope 提问不带 agent，console-hm 的 root 监听才收得到');
   assert.equal(request.sessionId, 's-card', 'sessionId 供 console-hm 关联会话标题');
   assert.equal(request.questions.length, 1);
   assert.equal(request.questions[0].id, 'planbox-countdown-restart');
@@ -698,6 +698,8 @@ test('chatNotice=false keeps the local card and emits one host question for exte
 
 test('host question prefers the newest live session and pairs agent with its sessionId', async () => {
   countdownQuestionBridge.reset();
+  const previousScope = process.env.DSH_PLANBOX_QUESTION_SCOPE;
+  process.env.DSH_PLANBOX_QUESTION_SCOPE = 'agent';
   const items = [
     { id: 'scan:old', source: 'scan', sessionId: 's-old', updatedAt: 1, userSeq: 1 },
     { id: 'scan:new', source: 'scan', sessionId: 's-new', updatedAt: 2, userSeq: 2 },
@@ -726,6 +728,8 @@ test('host question prefers the newest live session and pairs agent with its ses
   assert.equal(requests[0].agent?.id, 's-new', '应选择最近的待续会话 agent，避免把卡发到旧会话');
   assert.equal(requests[0].sessionId, 's-new', 'sessionId 必须与所选 agent 来自同一项');
   assert.equal(cancelCountdownForActivity(store), true);
+  if (previousScope === undefined) delete process.env.DSH_PLANBOX_QUESTION_SCOPE;
+  else process.env.DSH_PLANBOX_QUESTION_SCOPE = previousScope;
   countdownQuestionBridge.reset();
 });
 
