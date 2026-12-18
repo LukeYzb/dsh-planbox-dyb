@@ -217,3 +217,16 @@ Mac 端 2026-12-18 反馈“Win 验证无误、Mac 测试时手机端看不到�
 - **即使完全没有宿主提问、没有手机卡、没有手机点击，旧 host 仍被 SIGKILL。**
 - 因此 SIGKILL 不是 PlanBox 的提问链、agent/root scope、手机立即执行或倒计时宿主问题导致；它属于当前 Mac 环境/DSH Desktop 自动重启时 host 未在 15 秒窗口内优雅退出的通用问题（Desktop 的 10 秒优雅 + 5 秒 SIGTERM + SIGKILL 上限）。
 - 需要与 DSH Desktop/宿主层确认；PlanBox 功能链路（`resumed=1 / failed=0`）正常。
+
+## 14. 实验后的默认值与 SIGKILL 处置决定（2026-12-18）
+
+- 用户决定：**恢复 agent scope 为默认**。代码已改为默认 agent，`DSH_PLANBOX_QUESTION_SCOPE=root` 仅作为可选实验开关；root-scope 实测能收到手机卡，但未改善 host 退出，因此不改为默认。
+- 用户决定：**SIGKILL 不作为 DSH Desktop 或 host 层问题处理**。不再按 host/Desktop 缺陷继续追查，也不阻塞 0.9.6；功能链路（`resumed`/续跑）保持通过。相关对照（C/D）证据保留。
+- 代码提交：`e41b977`（默认 agent scope 恢复）。
+- 最终复验（agent 默认，`e41b977`）：
+  - `npm test`：**387 项通过**；
+  - `npm run ci`：通过；
+  - `npm pack`：**37 文件 / 1,107,737 B**，`sha1 7dacdb2f…`；
+  - 干净 `DSH_HOME` + 干净数据目录，本地 0.9.6 tarball 安装后 3 次 `dsh web --port 0 --no-open` 启动均 `ready (apply generation 1)`；
+  - 干净 profile 插件版本 **0.9.6**，无启动/import 错误。
+- 0.9.6 发布（tag / npm publish / market / GitHub Release）仍未执行；测试配置仍为 `chatNotice=false`、`autoResume=true`、180 秒。
