@@ -168,3 +168,48 @@ test('bridge tolerates a missing answerer and does not retry the same deadline',
   assert.equal(calls, 1);
   assert.equal(bridge.start({ ctx: {}, deadline: 40_000, now: 0, items: [] }), false, '没有 userQuestions 服务时静默跳过');
 });
+
+test('bridge retries once in root scope when the agent-scoped question has no provider', async () => {
+  const requests = [];
+  let resolveRoot = null;
+  let retries = 0;
+  let nowCount = 0;
+  const errors = [];
+  const bridge = createCountdownQuestionBridge();
+  const ctx = fakeCtx((request) => {
+    requests.push(request);
+    if (request.agent) {
+      return Promise.reject(Object.assign(new Error('no answerer in agent scope'), { code: 'NO_PROVIDER' }));
+    }
+    return new Promise((resolve) => {
+      resolveRoot = resolve;
+    });
+  });
+  const started = bridge.start({
+    ctx,
+    agent: { id: 's-agent' },
+    deadline: 30_000,
+    now: 0,
+    items: [{ sessionId: 's-agent' }],
+    onRetry: () => {
+      retries += 1;
+    },
+    onNow: () => {
+      nowCount += 1;
+    },
+    onError: (error) => errors.push(error),
+  });
+  assert.equal(started, true);
+  await settle();
+  assert.equal(requests.length, 2, 'agent scope 无 provider 后只回退 root scope 一次');
+  assert.equal(requests[0].agent?.id, 's-agent');
+  assert.equal('agent' in requests[1], false, 'root scope 请求不带 agent');
+  assert.equal(requests[1].sessionId, 's-agent');
+  assert.equal(retries, 1);
+  assert.equal(errors.length, 0);
+  assert.equal(typeof resolveRoot, 'function');
+  resolveRoot({ answers: [{ id: COUNTDOWN_QUESTION_ID, selected: ['是'] }] });
+  await settle();
+  assert.equal(nowCount, 1);
+  assert.equal(bridge.active, false);
+});

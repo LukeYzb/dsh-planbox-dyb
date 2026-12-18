@@ -2984,11 +2984,13 @@ function armCountdownQuestion(ctx, store, items, deadline, now) {
       const armed = cancelRestartBatch(store, 'question-cancel');
       plog(store, `倒计时提问回答取消（${armed || '无待撤销指纹'}）`);
     },
+    onRetry: (error) => {
+      const code = String(error?.code ?? error?.message ?? error ?? '');
+      plog(store, `倒计时宿主提问带 agent 未被接受（${code}），改用 root scope 重试`);
+    },
     onError: (error) => {
       const code = String(error?.code ?? '');
-      if (code !== 'NO_PROVIDER') {
-        plog(store, `倒计时宿主提问结束：${code || String(error?.message ?? error)}`);
-      }
+      plog(store, `倒计时宿主提问未被接管：${code || String(error?.message ?? error)}`);
     },
     onIgnored: () => plog(store, '倒计时宿主提问收到无法识别的回答，倒计时继续'),
   });

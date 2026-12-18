@@ -5,6 +5,12 @@
 
 ## [0.9.6] — 未发布
 
+### 宿主提问 provider/scope 回退与诊断（2026-12-18）
+
+- 现象：手机端仍收不到倒计时卡；PlanBox `倒计时宿主提问已发出`，但 console-hm 无 `收到提问请求`；电脑端 PlanBox 仿审批卡正常（客户端本地渲染）。
+- 处理：`countdown-question` 在带 agent 的 `userQuestions.ask` 以 `NO_PROVIDER` 拒绝时，去掉 agent 用同一问题在 root scope 重试一次；`onRetry`/`onError` 记录回退与最终拒绝码，不再静默吞掉 `NO_PROVIDER`；新增回退单测（386 项）。
+- 背景：DSH 0.15.1 / alpha.4 的用户提问按 `scopeTarget(agent, agent)` 派发；console-hm 0.8.2 的监听为 root 级 `global:false`。此前 d07c220 的 live 证据在本机 console-hm 日志中找不到对应 `收到提问请求`，需在 386 版本上重新实机验证。
+
 ### 多会话倒计时提问选错会话（2026-12-18）
 
 - 现象：静默模式倒计时有两项待续时（当前会话 + 旧会话），PlanBox 日志 `倒计时宿主提问已发出`，但 console-hm 日志没有 `收到提问请求`，手机端看不到卡。

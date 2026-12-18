@@ -185,33 +185,59 @@ export function createCountdownQuestionBridge(deps = {}) {
         }
         return false;
       }
-      Promise.resolve(pending).then(
-        (answer) => {
-          if (active !== entry) return;
-          active = null;
-          const decision = countdownDecisionFromAnswer(answer);
-          try {
-            if (decision === 'now') options.onNow?.();
-            else if (decision === 'cancel') options.onCancel?.();
-            else options.onIgnored?.(answer);
-          } catch (error) {
-            try {
-              options.onError?.(error);
-            } catch {
-              /* 回调失败不影响倒计时 */
-            }
-          }
-        },
-        (error) => {
-          if (active !== entry) return;
-          active = null;
+      let retriedRoot = false;
+      const finishAnswer = (answer) => {
+        if (active !== entry) return;
+        active = null;
+        const decision = countdownDecisionFromAnswer(answer);
+        try {
+          if (decision === 'now') options.onNow?.();
+          else if (decision === 'cancel') options.onCancel?.();
+          else options.onIgnored?.(answer);
+        } catch (error) {
           try {
             options.onError?.(error);
           } catch {
             /* 回调失败不影响倒计时 */
           }
-        },
-      );
+        }
+      };
+      const failRequest = (error) => {
+        if (active !== entry) return;
+        // 带 agent 的请求走 agent scope；当前 DSH 上 console-hm 的 root 监听可能接不到，
+        // 以 NO_PROVIDER 拒绝。此时用同一份问题在 root scope 重试一次，给根级监听一个机会。
+        if (!retriedRoot && error?.code === 'NO_PROVIDER' && request.agent !== undefined) {
+          retriedRoot = true;
+          const rootRequest = { ...request };
+          delete rootRequest.agent;
+          let retryPending;
+          try {
+            retryPending = service.ask(rootRequest);
+          } catch (retryError) {
+            active = null;
+            try {
+              options.onError?.(retryError);
+            } catch {
+              /* 回调失败不影响倒计时 */
+            }
+            return;
+          }
+          try {
+            options.onRetry?.(error, rootRequest);
+          } catch {
+            /* 回调失败不影响倒计时 */
+          }
+          Promise.resolve(retryPending).then(finishAnswer, failRequest);
+          return;
+        }
+        active = null;
+        try {
+          options.onError?.(error);
+        } catch {
+          /* 回调失败不影响倒计时 */
+        }
+      };
+      Promise.resolve(pending).then(finishAnswer, failRequest);
       return true;
     },
 
