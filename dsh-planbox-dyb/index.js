@@ -2967,11 +2967,11 @@ function armCountdownQuestion(ctx, store, items, deadline, now) {
     return false;
   }
   const wasActive = countdownQuestionBridge.active;
-  // 对照实验：root scope（不带 agent）让 console-hm 的 root 监听直接接收，避开
-  // DSH Web 客户端 agent provider 的抢占/悬挂。设 DSH_PLANBOX_QUESTION_SCOPE=agent
-  // 可恢复原来的 agent scope；成功后决定默认值。
+  // 默认仍走 agent scope（Windows 上已验证 console-hm 能接住 agent-scope 提问）。
+  // 设 DSH_PLANBOX_QUESTION_SCOPE=root 可开启 Mac 对照实验；root 也能收到，但
+  // 没有解决自动重启时的 host 退出表现，因此不改为默认。
   const questionScope =
-    String(process.env.DSH_PLANBOX_QUESTION_SCOPE ?? 'root').toLowerCase() === 'agent' ? 'agent' : 'root';
+    String(process.env.DSH_PLANBOX_QUESTION_SCOPE ?? 'agent').toLowerCase() === 'root' ? 'root' : 'agent';
   const started = countdownQuestionBridge.start({
     ctx,
     agent: questionScope === 'agent' ? target.agent : undefined,

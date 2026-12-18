@@ -6,8 +6,6 @@ import test, { afterEach } from 'node:test';
 
 // 在 DSH 里跑测试时会继承 Desktop 的环境变量，会让宿主判定把用例带偏，先清干净。
 process.env.DSH_PLANBOX_WAKE_WINDOW = '0';
-// 旧用例主体保留 agent scope 语义；root-scope 对照片段单独设置环境变量。
-process.env.DSH_PLANBOX_QUESTION_SCOPE = 'agent';
 for (const key of ['DSH_DESKTOP_PROFILE', 'DSH_INSTALL_DIR', 'DSH_NODE_EXECUTABLE']) {
   delete process.env[key];
 }
