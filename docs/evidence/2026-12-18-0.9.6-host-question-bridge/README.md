@@ -221,6 +221,7 @@ Mac 端 2026-12-18 反馈“Win 验证无误、Mac 测试时手机端看不到�
 ## 14. 实验后的默认值与 SIGKILL 处置决定（2026-12-18）
 
 - 用户决定：**恢复 agent scope 为默认**。代码已改为默认 agent，`DSH_PLANBOX_QUESTION_SCOPE=root` 仅作为可选实验开关；root-scope 实测能收到手机卡，但未改善 host 退出，因此不改为默认。
+  - **2026-12-18 晚更新：此决定已被 §21 取代**——agent scope 在手机在线时仍多次丢卡（16:51、09:04），现默认改回 root scope（`e10a8aa`）；`DSH_PLANBOX_QUESTION_SCOPE=agent` 改为对照开关。
 - 用户决定：**SIGKILL 不作为 DSH Desktop 或 host 层问题处理**。不再按 host/Desktop 缺陷继续追查，也不阻塞 0.9.6；功能链路（`resumed`/续跑）保持通过。相关对照（C/D）证据保留。
 - 代码提交：`e41b977`（默认 agent scope 恢复）。
 - 最终复验（agent 默认，`e41b977`）：
@@ -295,3 +296,18 @@ Mac 端 2026-12-18 反馈“Win 验证无误、Mac 测试时手机端看不到�
 - 旧 host 仍 SIGKILL（按用户决定不作为 host/DSH 层问题处理）。
 
 至此 0.9.6（6905f0d）的实机验证覆盖：真实触发扫描、宿主提问、手机卡片、手机「否」、手机「是」立即执行、不点击自然到点、自动续跑均通过；旧 host 强制退出为已知、不处理项。
+
+## 21. 改回 root scope 并真机通过（2026-12-18 17:23–17:24）
+
+- 背景：本机（Windows 主机 pid 46936 / 21752）多次复现 agent-scope 丢卡：
+  - 16:48:44 手机实时流断开（16:50:13 才重连），无效样本；
+  - 16:51:01 手机实时流在线（16:50:13–16:51:19），PlanBox `scope=agent` 发出提问，console-hm 无 `收到提问请求`；
+  - 14:08/14:10 agent scope 曾正常收到 q-1/q-2；16:51 之后即使 08:56 刚重开宿主，09:01:04、09:04:13 的 agent-scope 提问仍收不到（09:04:13 时手机流 09:02:25–09:04:25 在线）；
+  - 09:18:57 试 root scope，日志 `scope=root` 后立即 `未被接管：NO_PROVIDER`；但手机实时流 09:17:50–09:19:00 断开，因此不是有效的 root-scope 结论。
+- 修改 `e10a8aa`：默认 root scope（仍带最新待续项的 `sessionId`、要求有在线 agent）；`DSH_PLANBOX_QUESTION_SCOPE=agent` 可切回；测试 387 项与 `npm run ci` 通过。
+- 有效真机验证（09:23，host pid 21752，`e10a8aa`；手机从 09:19:12 起在线）：
+  - `09:23:45.615Z` 扫描发现项 0→1；`09:23:46.332Z` 检测到真人发言 seq=61385 重置额度；`09:23:46.341Z` PlanBox `倒计时宿主提问已发出（scope=root，session=session-dacac352-…）`；`09:23:46.342Z` 起 180 秒倒计时（角标到倒计时 **0.73 秒**）；
+  - `09:23:46.340Z` console-hm `[mp] 收到提问请求 q-1`；`09:23:46.733Z` `提问卡通知已推送…到 1 台设备（cloud）`；用户确认手机出现弹卡并点「否」；
+  - `09:24:00.770Z` console-hm `提问 q-1 由手机侧兑现：answers=1`；`09:24:00.781Z` PlanBox `倒计时提问回答取消（1-1t8wri1）`；`restartAt=0`、`restartItems=[]`、`ackFingerprint=1-1t8wri1`；`09:24:08.367Z` 扫描发现项 1→0。
+- 结论：当前 DSH 0.2.3-alpha.4 + console-hm 0.8.3 上，**root scope + 手机 App 在线**能让手机收到弹卡并回传「否」；agent scope 在相同条件下多次送不到 console-hm。因此 0.9.6 默认改为 root scope。
+- 操作前提：触发倒计时时手机 App 必须在线（本机 16:48、09:18 的失败样本都发生在手机实时流断开时；09:18 的 root scope 直接 `NO_PROVIDER`）。手机离线时 root scope 也无法生成手机卡。

@@ -5,6 +5,13 @@
 
 ## [0.9.6] — 未发布
 
+### 宿主提问默认改为 root scope（2026-12-18）
+
+- 现象：agent scope 下 PlanBox 日志有 `倒计时宿主提问已发出`，手机实时流在线（如 16:51、09:04），但 console-hm 始终没有 `收到提问请求`，手机无卡；09:01/09:04 在刚重开的宿主上仍复现。
+- 根因：DSH 0.2.3-alpha.4 的 `user-questions/request` 按 scope 过滤；agent-scope 提问没有进入 console-hm 的 root 级宿主监听链（手机在线时 root-scope 提问能送达，见下）。手机离线时 root scope 会以 `NO_PROVIDER` 结束（09:18 实测），验证时必须保证手机 App 在线。
+- 修改：`armCountdownQuestion` 默认改为 **root scope**（不带 agent；仍从最新在线会话项取 `sessionId`，无在线 agent 时跳过）；需要对照时设 `DSH_PLANBOX_QUESTION_SCOPE=agent`。默认倒计时为 180 秒。
+- 真机验证（09:23，host pid 21752，`e10a8aa`）：扫描发现项到起倒计时 **0.73 秒**；PlanBox 日志 `scope=root`；console-hm 收到 `收到提问请求 q-1` 并 0.39 秒推送到手机；用户确认手机弹卡并点「否」；09:24:00.770 手机侧兑现 `answers=1`，PlanBox 记录 `倒计时提问回答取消`，`auto-run.json` 的 `restartAt=0`、`ackFingerprint=1-1t8wri1`。测试 **387** 项与 `run ci` 通过。
+
 ### 默认倒计时改为 180 秒（2026-12-18）
 
 - 用户要求：自动重启倒计时默认值从 60 秒改为 180 秒（与新用户预期和 Mac 验证口径一致；旧配置已手改 `config.json` 的保持原值）。
