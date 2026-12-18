@@ -311,3 +311,11 @@ Mac 端 2026-12-18 反馈“Win 验证无误、Mac 测试时手机端看不到�
   - `09:24:00.770Z` console-hm `提问 q-1 由手机侧兑现：answers=1`；`09:24:00.781Z` PlanBox `倒计时提问回答取消（1-1t8wri1）`；`restartAt=0`、`restartItems=[]`、`ackFingerprint=1-1t8wri1`；`09:24:08.367Z` 扫描发现项 1→0。
 - 结论：当前 DSH 0.2.3-alpha.4 + console-hm 0.8.3 上，**root scope + 手机 App 在线**能让手机收到弹卡并回传「否」；agent scope 在相同条件下多次送不到 console-hm。因此 0.9.6 默认改为 root scope。
 - 操作前提：触发倒计时时手机 App 必须在线（本机 16:48、09:18 的失败样本都发生在手机实时流断开时；09:18 的 root scope 直接 `NO_PROVIDER`）。手机离线时 root scope 也无法生成手机卡。
+
+## 21. root 默认版本手机「否」验证（2026-12-18 17:38 本地，host 79780 / `d9887ea`）
+
+- `09:38:03.921Z` 真实用户消息触发扫描 `0 → 1`；
+- `09:38:04.534Z` 发出宿主提问：`scope=root`；console-hm 收到 `q-1`，`09:38:04.756Z` 推送到 1 台设备；
+- 手机点「否」；`09:38:15.279Z` console-hm `answers=1`；
+- PlanBox 记录 `倒计时提问回答取消（1-tgpflj）`，`restartAt=0`；`09:38:16.529Z` 扫描 `1 → 0`；
+- 无重启；本轮由真实用户消息驱动，无助手触发/无 Trae 干预。
