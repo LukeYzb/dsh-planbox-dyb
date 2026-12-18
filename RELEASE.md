@@ -2,11 +2,11 @@
 
 ## 当前状态
 
-**npm latest 为 `0.9.6`（2026-12-18T10:08:02.098Z，registry.npmjs.org，`gitHead=c526ec7`，`publishTimestamp=1797588482`）；0.9.6 已发布。** 主题是 console-hm 手机端可见的判断卡（宿主提问桥，默认 root scope）、默认倒计时 180 秒、取消倒计时后结算旧发现项、续跑冷却弹卡延迟修复、多会话选最新在线会话、恢复提示改「修复中断异常然后继续」；详见 `docs/release-notes/0.9.6.md` 与 `docs/evidence/2026-12-18-0.9.6-release-gates/README.md`。`v0.9.6`（annotated）已推 origin 与 GitHub；`market/index.json` 已回填 0.9.6 真实时间戳；GitHub Release `v0.9.6` 已发布（2026-12-18T10:19:44Z）；已验证 Windows 与 macOS（Mac 由用户 2026-12-18 确认）；历史 GitHub Release `v0.9.5`、`v0.9.4` 仍待用户创建。
+**npm latest 为 `0.9.6`（2026-12-18T10:08:02.098Z，registry.npmjs.org，`gitHead=c526ec7`，`publishTimestamp=1797588482`）；0.9.6 已发布。** 主题是 console-hm 手机端可见的判断卡（宿主提问桥，默认 root scope）、默认倒计时 180 秒、取消倒计时后结算旧发现项、续跑冷却弹卡延迟修复、多会话选最新在线会话、恢复提示改「修复中断异常然后继续」；详见 `docs/release-notes/0.9.6.md` 与 `docs/evidence/2026-12-18-0.9.6-release-gates/README.md`。`v0.9.6`（annotated）已推 origin 与 GitHub；`market/index.json` 已回填 0.9.6 真实时间戳；GitHub Release `v0.9.6` 已发布（2026-12-18T10:19:44Z）；已验证 Windows 与 macOS（Mac 由用户 2026-12-18 确认）；历史 GitHub Release `v0.9.5`（10:23:36Z）、`v0.9.4`（10:25:11Z）也已补建。
 
-**上一版：`0.9.5`（2026-12-17T08:44:22.179Z，registry.npmjs.org，`gitHead=c3325ed`，`publishTimestamp=1797497062`）；0.9.5 已发布。** 主题是输入区接管式判断卡（仿审批卡「等待审批」+ 否 / 是，兼容 notify-me 快捷审批）与备注 / 设置 / 额度修复、打包换行统一 LF；详见 `docs/release-notes/0.9.5.md` 与 `docs/evidence/2026-12-17-0.9.5-release-gates/README.md`。`v0.9.5` 标签已推，`market/index.json` 已回填；GitHub Release 待用户创建。
+**上一版：`0.9.5`（2026-12-17T08:44:22.179Z，registry.npmjs.org，`gitHead=c3325ed`，`publishTimestamp=1797497062`）；0.9.5 已发布。** 主题是输入区接管式判断卡（仿审批卡「等待审批」+ 否 / 是，兼容 notify-me 快捷审批）与备注 / 设置 / 额度修复、打包换行统一 LF；详见 `docs/release-notes/0.9.5.md` 与 `docs/evidence/2026-12-17-0.9.5-release-gates/README.md`。`v0.9.5` 标签已推，`market/index.json` 已回填；GitHub Release 已于 2026-12-18（10:23:36Z）补建。
 
-**更早：`0.9.4`（2026-12-17T03:52:20.510Z，registry.npmjs.org，`gitHead=8f54afa`，`publishTimestamp=1797479540`）；0.9.4 已发布。** 0.9.4 主题是中断判定补齐、扫描可靠性与缓存修复、客户端刷新收敛与安全 P2（见下方 0.9.4 小节与 `docs/release-notes/0.9.4.md`）；`v0.9.4` 标签已推，GitHub Release 待用户创建。
+**更早：`0.9.4`（2026-12-17T03:52:20.510Z，registry.npmjs.org，`gitHead=8f54afa`，`publishTimestamp=1797479540`）；0.9.4 已发布。** 0.9.4 主题是中断判定补齐、扫描可靠性与缓存修复、客户端刷新收敛与安全 P2（见下方 0.9.4 小节与 `docs/release-notes/0.9.4.md`）；`v0.9.4` 标签已推，GitHub Release 已于 2026-12-18（10:25:11Z）补建。
 
 **npm latest 为 `0.9.3`（2026-12-16T09:16:08Z，registry.npmjs.org，`gitHead=d46cc89`）；0.9.3 已发布。** 0.9.3 的主题是去掉常驻轮询（宿主推送流）并增强页面诊断捕获与 P2 加固（见下方 0.9.3 小节与 `docs/release-notes/0.9.3.md`）；发布前门禁（Windows/Mac 341 项测试、打包、干净 profile 3 次启动、推送流运行验证、自动重启 E2E、Windows 手动 UI 走查、Mac 网页端连接/推送流 + 视觉走查）已于 2026-12-16 全部完成（证据 `docs/evidence/2026-12-16-0.9.3-release-gates/`）。`v0.9.3` 标签已推、`market/index.json` 已回填、GitHub Release `v0.9.3` 已发布（2026-12-16T09:19:59Z，https://github.com/LukeYzb/dsh-planbox-dyb/releases/tag/v0.9.3）；剩余 dshmarket 目录平台侧重建（平台每日重建，无需 PR）。仓库长期分支 `main`（含 `0.9.3` 版本分支）；历史在 `archive/*` tag。
 
@@ -24,7 +24,7 @@
 - 门禁：`npm run ci` 通过；测试 **387** 项（宿主 276 = 274 通过 + 2 项 Windows 跳过、客户端 55、生命周期 48、生命周期客户端 2、提问桥单测 6）；Node 20.5 五项测试文件全通过；`verify-pack-eol` 30 个打包文本文件全 LF；本地 pack **37 文件 / 1,101,059 B packed / 1,671,196 B unpacked**，shasum `2c8adeb1…`，sha256 `83589bef…`；干净 `DSH_HOME` + 干净数据目录 tarball 安装后 3 次 `dsh web --port 0 --no-open` 均 `ready (apply generation 1)`（bootId `32128:1797588286284` / `45960:1797588293010` / `32640:1797588299566`），安装版本 0.9.6。
 - 实机验证：Windows root-scope 手机弹卡并点「否」（17:23）与 root-default 手机「否」（17:38）、「是」立即执行并自动续跑（17:40–17:41，`resumed=1 / failed=0`）；macOS 由用户 2026-12-18 确认验证无误（逐项记录待补）；旧 host SIGKILL 按用户决定不作为 host/DSH 层问题处理；手机离线时 root scope 无手机卡（操作前提）。
 - 发布（2026-12-18，本机 `npm publish --ignore-scripts --registry https://registry.npmjs.org --access public`）：`dsh-planbox-dyb@0.9.6`，`publishTimestamp=1797588482`（`2026-12-18T10:08:02.098Z`），`gitHead=c526ec76b418b74621f5ded46253765608551916`，37 文件 / 1,671,196 B unpacked / 1,101,059 B packed，shasum `2c8adeb1c7675c75550804979133f3906226efa9`，`dist-tags.latest=0.9.6`。
-- `v0.9.6`（annotated，对象 `b64feaa49e6681eb2b2aa850ef7a709ab16328cc`，指向 `c526ec7`）已推 origin 与 GitHub；`main` 与 `0.9.6` 分支均为 `c526ec7`；`market/index.json` 发布前预置 0.9.6 条目（包内 `publishTimestamp` 为预估值 `1797587573`），发布后仓库 main 回填真实值 `1797588482`；GitHub Release `v0.9.6` 已由用户创建并发布（2026-12-18T10:19:44Z，https://github.com/LukeYzb/dsh-planbox-dyb/releases/tag/v0.9.6）；历史遗留的 `v0.9.5`、`v0.9.4` 仍待用户网页创建；dshmarket 外部目录重建待观察。
+- `v0.9.6`（annotated，对象 `b64feaa49e6681eb2b2aa850ef7a709ab16328cc`，指向 `c526ec7`）已推 origin 与 GitHub；`main` 与 `0.9.6` 分支均为 `c526ec7`；`market/index.json` 发布前预置 0.9.6 条目（包内 `publishTimestamp` 为预估值 `1797587573`），发布后仓库 main 回填真实值 `1797588482`；GitHub Release `v0.9.6` 已由用户创建并发布（2026-12-18T10:19:44Z，https://github.com/LukeYzb/dsh-planbox-dyb/releases/tag/v0.9.6）；历史遗留的 `v0.9.5`、`v0.9.4` 已由用户补建（10:23:36Z / 10:25:11Z）；dshmarket 外部目录目前仍只到 0.9.5 且描述仍为旧的 60 秒（2026-12-18 核对），待平台重建/外部条目更新。
 - 未覆盖/待办：macOS 验证逐项记录待补；0.9.4 Windows UI 走查与 0.9.5 完整 Windows/Mac UI 走查仍缺；专家验收未单独记录（按用户指示推进发布）；Linux/iOS 未验证。
 
 ## 0.9.5（已发布 2026-12-17T08:44:22Z）
@@ -32,16 +32,16 @@
 - 主题：输入区接管式判断卡（仿审批卡「等待审批」+ 否 / 是，与输入卡同宽，兼容 notify-me Windows Toast「同意 / 拒绝」）、`chatNotice` 设置开关、所有任务可编辑备注、发现项结算与重启额度修复、长回合助手文本边界收窄、打包换行统一 LF + 守卫、死代码清理与 GitHub Actions。
 - 门禁：测试 **376** 项（宿主 276 = 274 + 2 Windows 跳过、客户端 55、生命周期 43、生命周期客户端 2）；Node 20.5 与 Node 24.21 均通过；`npm run ci` 通过；`verify-pack-eol` → 29 个文本文件全 LF；本地 pack 36 文件 / **1,093,243 B packed** / shasum `5777896f…` / sha256 `db5a9387…`；解包后文本文件 0 个 CRLF。
 - 发布（2026-12-17，本机 `npm publish --registry https://registry.npmjs.org --access public --ignore-scripts`）：`dsh-planbox-dyb@0.9.5`，`publishTimestamp=1797497062`（`2026-12-17T08:44:22.179Z`），`gitHead=c3325ed`，shasum `5777896ff2b5a5cc38f83429dc2f05ea3a05daf7`，36 文件 / 1,648,467 B unpacked / 1,093,243 B packed，`dist-tags.latest=0.9.5`；
-- `v0.9.5`（annotated）已推 origin 与 GitHub；`market/index.json` 已回填 0.9.5 条目（`publishTimestamp=1797497062`）；GitHub Release 待用户创建；用户对判断卡 / 通知验证反馈“满意”，完整 Windows / Mac 0.9.5 UI 走查待补。
+- `v0.9.5`（annotated）已推 origin 与 GitHub；`market/index.json` 已回填 0.9.5 条目（`publishTimestamp=1797497062`）；GitHub Release 已于 2026-12-18（10:23:36Z）补建；用户对判断卡 / 通知验证反馈“满意”，完整 Windows / Mac 0.9.5 UI 走查待补。
 - 安全 / 兼容：数据格式向后兼容；0.9.4 用户可直接升级；`chatNotice` 默认仍为 `true`（会话提示），静默模式为显式配置。
 
 ## 0.9.4（已发布 2026-12-17T03:52:20Z）
 
 - 变更：`aborted + disposed` 计入「中断」；`running=true` 超时（默认 30 分钟）判「疑似卡住」；自动继续只处理「发现」项（手动/模型/中断不触发）；修复失效粘性发现遮挡助手触发；SA-1 扫描串行化；running 会话/运行中缓存不复用（`updatedAt` 问题）；SA-10 广播去重忽略 `at`；事件全丢低频有限兜底重扫（默认 5 分钟 × 3 次）；客户端刷新单飞/合并/看门狗/退避等；安全 P2（loopback Origin、读接口守卫、client-error 分桶限流与清洗、plugin.log 权限）；测试 **361** 项（宿主 268 = 266 + 2 跳过、客户端 52、生命周期 39 + 2）。
 - 门禁：`npm test` 361 项全过；`npm run ci` 通过（提交后）；`npm pack` 35 文件 / **1,080,378 B packed** / 1,594,955 B unpacked（shasum `65b48e9e…`）。
-- 发布（2026-12-17，本机 `npm publish --registry https://registry.npmjs.org --access public`）：`dsh-planbox-dyb@0.9.4`，`publishTimestamp=1797479540`（`2026-12-17T03:52:20.510Z`），`gitHead=8f54afa4334d8023379b6c5074eed6359339d9ec`，35 文件 / 1,080,378 B packed / 1,594,955 B unpacked，`shasum=65b48e9ef5d3403da02155d5c5dc1594c0fb14c4`，dist-tags `latest=0.9.4`；标签 `v0.9.4` 已推两远端；`market/index.json` 已回填 0.9.4；GitHub Release 待用户创建。
+- 发布（2026-12-17，本机 `npm publish --registry https://registry.npmjs.org --access public`）：`dsh-planbox-dyb@0.9.4`，`publishTimestamp=1797479540`（`2026-12-17T03:52:20.510Z`），`gitHead=8f54afa4334d8023379b6c5074eed6359339d9ec`，35 文件 / 1,080,378 B packed / 1,594,955 B unpacked，`shasum=65b48e9ef5d3403da02155d5c5dc1594c0fb14c4`，dist-tags `latest=0.9.4`；标签 `v0.9.4` 已推两远端；`market/index.json` 已回填 0.9.4；GitHub Release 已于 2026-12-18（10:25:11Z）补建。
 - 补验（2026-12-17 晚）：干净 profile 本地 tarball 3 次启动通过（Desktop 0.15.1）；Mac 网页端（推送流、bridge-ping、无轮询）通过；Mac 插件 UI 用户确认无误；自动恢复功能链路通过（扫描 0→1 → 倒计时 → 到点复核 → 桌面桥 → 新 boot → resumed=1/failed=0 → 发现项 1→0；旧 host 的 SIGKILL 已确认是 Trae 强制结束，后续一次干净重试因本会话仍 running 触发 5 分钟忙碌超时被取消，属预期保护）；13:52 的启动为手动重启，autoRestarts 无新增。详见 `docs/evidence/2026-12-17-0.9.4-release-gates/README.md` §5。
-- 未覆盖 / 待办：Windows 0.9.4 实机 UI 走查记录仍缺；GitHub Release 待用户创建（API 404）；缺一个排除 Trae 干预且宿主退出码 0 的完整 E2E 样本（可选）；autoResume 仍为 true，验证结束后建议关闭；CRLF 打包差异已在 `main`（0.9.5-dev）修复（`.gitattributes` 固定 LF + `scripts/verify-pack-eol.mjs` 守卫接入 `prepack`/`ci`），0.9.4 已发布不回改（`scripts/planbox-supervise.sh` 工作区 CRLF 有 POSIX 隐患，0.9.3 也存在）。
+- 未覆盖 / 待办：Windows 0.9.4 实机 UI 走查记录仍缺；GitHub Release 已于 2026-12-18（10:25:11Z）补建（不再 404）；缺一个排除 Trae 干预且宿主退出码 0 的完整 E2E 样本（可选）；autoResume 仍为 true，验证结束后建议关闭；CRLF 打包差异已在 `main`（0.9.5-dev）修复（`.gitattributes` 固定 LF + `scripts/verify-pack-eol.mjs` 守卫接入 `prepack`/`ci`），0.9.4 已发布不回改（`scripts/planbox-supervise.sh` 工作区 CRLF 有 POSIX 隐患，0.9.3 也存在）。
 
 ## 0.9.3（已发布 2026-12-16T09:16:08Z）
 

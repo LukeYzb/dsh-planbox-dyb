@@ -336,4 +336,4 @@ Mac 端 2026-12-18 反馈“Win 验证无误、Mac 测试时手机端看不到�
 - main 发布提交 `c526ec7`；annotated tag `v0.9.6` 对象 `b64feaa49e6681eb2b2aa850ef7a709ab16328cc` 已推 origin 与 GitHub；
 - npm `dsh-planbox-dyb@0.9.6` 发布：`2026-12-18T10:08:02.098Z`（`publishTimestamp=1797588482`，`gitHead=c526ec7…`，37 文件 / 1,101,059 B packed / 1,671,196 B unpacked / shasum `2c8adeb1…`）；
 - 最终门禁（测试 387、Node 20.5、CI、pack、干净 profile 3 次启动）、市场索引回填与发布后待办见 `docs/evidence/2026-12-18-0.9.6-release-gates/README.md`；
-- 用户 2026-12-18 确认 mac 设备验证无误（逐项记录待补）；GitHub Release `v0.9.6` 已发布（2026-12-18T10:19:44Z），历史 `v0.9.5`、`v0.9.4` 仍待创建。
+- 用户 2026-12-18 确认 mac 设备验证无误（逐项记录待补）；GitHub Release `v0.9.6` 已发布（2026-12-18T10:19:44Z），历史 `v0.9.5`、`v0.9.4` 也已于 2026-12-18 补建。

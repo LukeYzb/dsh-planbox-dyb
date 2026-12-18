@@ -4,7 +4,7 @@
 
 别让“要重启才生效”的步骤被忘在旧会话里。PlanBox 把重启/中断任务按会话 + 回合收进计划任务，重启后在侧栏面板审核、继续或忽略；扫描会话最后一轮命中触发词 + 异常中断检测。
 
-**状态：`0.9.6` 是 npm latest（2026-12-18T10:08:02Z 发布，`gitHead=c526ec7`，`publishTimestamp=1797588482`）；`v0.9.6` 标签已推 origin 与 GitHub，`market/index.json` 已回填；发布记录见 `RELEASE.md` 的 0.9.6 小节，发布说明见 `docs/release-notes/0.9.6.md`，验证与门禁证据见 `docs/evidence/2026-12-18-0.9.6-host-question-bridge/README.md` 与 `docs/evidence/2026-12-18-0.9.6-release-gates/README.md`；GitHub Release `v0.9.6` 已发布（2026-12-18T10:19:44Z），历史 `v0.9.5`、`v0.9.4` 与 `v0.9.4` Windows UI 记录仍待补。** 插件目录为 `dsh-planbox-dyb/`；最终从 `main` 打包发布。
+**状态：`0.9.6` 是 npm latest（2026-12-18T10:08:02Z 发布，`gitHead=c526ec7`，`publishTimestamp=1797588482`）；`v0.9.6` 标签已推 origin 与 GitHub，`market/index.json` 已回填；发布记录见 `RELEASE.md` 的 0.9.6 小节，发布说明见 `docs/release-notes/0.9.6.md`，验证与门禁证据见 `docs/evidence/2026-12-18-0.9.6-host-question-bridge/README.md` 与 `docs/evidence/2026-12-18-0.9.6-release-gates/README.md`；GitHub Release `v0.9.6`（2026-12-18T10:19:44Z）、`v0.9.5`（10:23:36Z）、`v0.9.4`（10:25:11Z）均已发布，历史 `v0.9.4` Windows UI 记录仍待补。** 插件目录为 `dsh-planbox-dyb/`；最终从 `main` 打包发布。
 
 **平台**：宿主 Windows 桌面端（DSH Desktop 0.15.0 三连自动重启通过）；客户端为 DSH Web（Windows 桌面端 / Mac 浏览器，Mac 网页端已确认）。macOS 宿主已在 DSH Desktop 0.2.3-alpha.3 验证自动重启桥链路（`c13f383`），0.9.6 的 macOS 宿主验证已由用户确认（2026-12-18）；Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。**Desktop 自动重启需 DSH Desktop ≥ 0.2.3-alpha.3（`restartHarness`）；0.2.2-rc.x 降级为“手动重启 + 重启后自动续跑”。**
 
@@ -117,7 +117,7 @@ https://github.com/LukeYzb/dsh-planbox-dyb.git
 
 Don't let restart-required steps sit forgotten in an old session. **PlanBox** turns unfinished work from before a restart into reviewable plan tasks pinned to their session turn. It combines keyword/assistant-tail scanning and interrupted-turn detection; after the restart you review the details, fill a continuation suggestion, resume, or dismiss from the sidebar.
 
-**Status:** `0.9.6` is npm latest (published 2026-12-18T10:08:02Z, `gitHead=c526ec7`, `publishTimestamp=1797588482`); the `v0.9.6` tag is pushed to origin and GitHub, and `market/index.json` is backfilled. Release details are in `RELEASE.md`, release notes in `docs/release-notes/0.9.6.md`, and verification/gate evidence in `docs/evidence/2026-12-18-0.9.6-host-question-bridge/README.md` and `docs/evidence/2026-12-18-0.9.6-release-gates/README.md`; GitHub Release `v0.9.6` is published (2026-12-18T10:19:44Z); the older GitHub Releases `v0.9.5` and `v0.9.4`, and the Windows 0.9.4 UI record, are still pending.
+**Status:** `0.9.6` is npm latest (published 2026-12-18T10:08:02Z, `gitHead=c526ec7`, `publishTimestamp=1797588482`); the `v0.9.6` tag is pushed to origin and GitHub, and `market/index.json` is backfilled. Release details are in `RELEASE.md`, release notes in `docs/release-notes/0.9.6.md`, and verification/gate evidence in `docs/evidence/2026-12-18-0.9.6-host-question-bridge/README.md` and `docs/evidence/2026-12-18-0.9.6-release-gates/README.md`; GitHub Release `v0.9.6` is published (2026-12-18T10:19:44Z); the older GitHub Releases `v0.9.5` (10:23:36Z) and `v0.9.4` (10:25:11Z) are also published; the Windows 0.9.4 UI record is still pending.
 
 **Platform:** host on Windows desktop (DSH Desktop 0.15.0, three consecutive auto-restarts passed); client is DSH Web (Windows desktop / Mac browser, Mac browser confirmed). macOS hosts were verified on DSH Desktop 0.2.3-alpha.3 with the restart bridge chain (`c13f383`); the 0.9.6 macOS host verification was confirmed by the user on 2026-12-18. Linux and iOS/iPadOS are not claimed as verified platforms.
 
