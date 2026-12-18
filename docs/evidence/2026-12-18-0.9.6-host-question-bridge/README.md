@@ -111,3 +111,22 @@ Mac 端 2026-12-18 反馈“Win 验证无误、Mac 测试时手机端看不到�
    `plugin.log` 和 `dsh-console.log` 对应片段继续定位；目前 Windows 上带 agent 的提问可以
    被 console-hm 接住（q-1 收到并回传），而 root-scope 重试在 Windows 上未被 console-hm
    接住；`3561474` 的 root-scope 回退是诊断/兜底，不是 Mac 已验证修复。
+## 7. 手机端弹卡取消链路实测（2026-12-18 11:15 本地，host 68684 / `3561474`）
+
+在 `chatNotice=false`、`restartNoticeSeconds=180` 下，用户发送真实触发消息：
+
+- `03:15:38.459Z` 扫描：发现项 0 → 1；
+- `03:15:39.071Z` PlanBox：`倒计时宿主提问已发出（session=当前会话，console-hm 等外部通道可见）`；
+- `03:15:39.070Z` console-hm：`[mp] 收到提问请求 q-1`；
+- `03:15:39.278Z` console-hm：`提问卡通知已推送「session-f4cdf...」到 1 台设备（cloud）`；
+- 用户确认电脑/手机可见弹卡并点「否」；
+- `03:15:44.475Z` console-hm：`提问 q-1 由手机侧兑现：answers=1`；
+- `03:15:44.479Z` PlanBox：`倒计时提问回答取消（1-1y8t1tl）`；
+- `auto-run.json`：`restartAt=0`、`restartItems=[]`、`ackFingerprint=1-1y8t1tl`。
+
+说明：
+
+- 本次提问**没有触发 root scope 回退日志**，agent scope 路径直接成功；`3561474` 的 root 回退仍作为保留兜底。
+- 本次 `chatNotice=false` 手机卡已可见；**「否」取消链路通过**。
+- 「是」立即执行的手机端路径本轮未点，仍待单独确认。
+- 测试 386 项；本机 console-hm 0.8.2，Mac DSH 0.15.1 / 0.2.3-alpha.4。
