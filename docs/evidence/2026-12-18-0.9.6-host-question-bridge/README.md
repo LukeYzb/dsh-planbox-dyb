@@ -139,7 +139,7 @@ Mac 端 2026-12-18 反馈“Win 验证无误、Mac 测试时手机端看不到�
 - 用户确认手机端看到卡片并点「是」；
 - `03:34:06.890Z` console-hm：`提问 q-1 由手机侧兑现：answers=1`；
 - `03:34:07.781Z` PlanBox `autoRestarts` 新增 `via:desktop` 记录（立即执行，不等到倒计时结束）；
-- `03:34:23.150Z` 旧 host 退出 `code null, signal SIGKILL`，新 boot `70344:1797564863217`；
+- `03:34:23.150Z` 旧 host 退出 `code null, signal SIGKILL`（2026-12-18 用户确认：是用户让 Trae 强制重启；不是 PlanBox/Desktop 自动路径的退出行为），新 boot `70344:1797564863217`；
 - `03:34:26.000Z` 新 boot ready；`resumed=1 / failed=0`；`03:34:37.284Z` 发现项 1 → 0；`ackFingerprint=''`。
 
-结论：**手机端「是」立即执行链路通过**。瞬时重启时旧 host 仍以 SIGKILL 结束（非 code 0），是否需要单独排查待确认；本次功能链路和 `resumed=1` 成功。
+结论：**手机端「是」立即执行链路通过**。旧 host 的 SIGKILL 已确认是 Trae 强制重启造成，不属于 PlanBox 缺陷；本次功能链路和 `resumed=1` 成功。该样本夹带外部强制重启，缺少一次纯自动、旧 host `code 0` 退出的「是」立即执行样本（可选补充）。
