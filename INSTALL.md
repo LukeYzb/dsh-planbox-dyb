@@ -2,7 +2,7 @@
 
 ## 当前发布状态
 
-**`0.8.7` 已发布（npm latest，2026-12-04）。** 推荐直接 `dsh plugin add dsh-planbox-dyb`；也支持从 `main` 分支源码 `link:` 安装（开发/离线）。
+**`0.9.6` 已发布（2026-12-18）。** 推荐直接 `dsh plugin add dsh-planbox-dyb`；也支持从 `main` 分支源码 `link:` 安装（开发/离线）。
 
 发布进展见 [RELEASE.md](./RELEASE.md)。
 
@@ -14,7 +14,7 @@
 | Node | ≥ 20（当前验证环境 26.13.1） |
 | Profile | 已初始化，通常是 `~/.dsh/profiles/web` |
 | 运行时 | **仅 Web**；插件注册了侧栏和面板，headless 下没有这些 UI |
-| 宿主平台 | Windows 桌面端（已实测）；macOS 宿主当前 HEAD 未复验；Linux 未验证，不作为支持承诺 |
+| 宿主平台 | Windows 桌面端（已实测）；macOS 宿主 0.9.6 已由用户验证（2026-12-18）；Linux 未验证，不作为支持承诺 |
 | 客户端平台 | DSH Web（Windows / macOS 浏览器）；iOS/iPadOS 未实机验证 |
 | 网络 | 首次 clone 需要访问 CodeHub；安装本身不需要 registry |
 

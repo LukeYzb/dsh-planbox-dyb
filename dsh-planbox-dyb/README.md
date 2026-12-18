@@ -6,7 +6,9 @@
 
 **默认不会自动续跑，也不会在启动时发消息；面板标题右侧的「自动继续」开关打开后，才会在真人回合结束后、没有会话运行时自动重启并续跑「发现」任务（手动/模型登记与「中断」项不触发）。**
 
-**平台**：宿主 Windows 桌面端（DSH Desktop 0.15.0 三连自动重启通过）；客户端为 DSH Web（Windows 桌面端 / Mac 浏览器）。macOS 宿主已在 DSH Desktop 0.2.3-alpha.3 验证自动重启桥链路（`c13f383`）；Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。
+**开启自动继续后倒计时默认 180 秒；设置 `chatNotice=false`（静默模式）会在电脑端弹判断卡，并在装有 console-hm 时把同一张确认卡推到手机（手机 App 需在线），`chatNotice=true`（默认）仍只在会话里发提示。**
+
+**平台**：宿主 Windows 桌面端（DSH Desktop 0.15.0 三连自动重启通过）；客户端为 DSH Web（Windows 桌面端 / Mac 浏览器）。macOS 宿主已在 DSH Desktop 0.2.3-alpha.3 验证自动重启桥链路（`c13f383`），0.9.6 的 macOS 宿主验证已由用户确认（2026-12-18）；Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。
 
 ## 安装
 
@@ -84,7 +86,7 @@ Restart DSH and refresh the page.
 2. After restarting, open **Plan tasks** at the bottom of the sidebar (the badge shows the count).
 3. Click **Details** to expand the task in place: full brief, turn anchor, next steps, touched files and verification when a snapshot exists. Clicking the row itself still jumps to the session.
 4. Click **Fill** to put a continuation suggestion into the composer without sending it. If the composer already has content, PlanBox asks before appending. When the host does not expose the composer, the suggestion is copied to the clipboard and a copied notice is shown.
-5. Click **Restore interrupted** to send `继续` to **every interrupted task currently listed**; delivered records are removed, and completion is not tracked.
+5. Click **Restore interrupted** to send `修复中断异常然后继续` followed by `(Fix the interruption and continue.)` to **every interrupted task currently listed**; delivered records are removed, and completion is not tracked.
 6. **Dismiss** / **Ignore all** both add a persistent undo step (up to 100); use **Undo** in the footer to restore the last one. Ignore-all no longer asks for confirmation.
 7. Click the gear to edit include and exclude regexes (one regex per line; empty = disabled). They are saved to `~/.dsh/planbox/config.json` and apply on the next scan; jump preflight keeps missing sessions in place and falls back to the latest turn when an anchor is gone.
 
@@ -109,8 +111,8 @@ Tasks from the same session are grouped by turn, oldest to newest. Manual tasks,
 ### Notes
 
 - DSH Web only; no panel in headless mode.
-- Windows desktop host is verified; the Mac Web client is verified by the user. The macOS host auto-restart bridge chain was verified on DSH Desktop 0.2.3-alpha.3 (`c13f383`, 2026-12-10); the current 0.9.2 version has not been re-verified on macOS. Linux and iPadOS are not claimed as verified.
-- Automatic resume is off by default; turn on “Auto-continue” to restart DSH and resume found tasks after a real turn ends while no session is running (manual, model-registered, and interrupted items never trigger it). No task-completion tracking; review progress in the session.
+- Windows desktop host is verified; the Mac Web client is verified by the user. The macOS host auto-restart bridge chain was verified on DSH Desktop 0.2.3-alpha.3 (`c13f383`, 2026-12-10); the 0.9.6 macOS host verification was confirmed by the user on 2026-12-18. Linux and iPadOS are not claimed as verified.
+- Automatic resume is off by default; turn on “Auto-continue” to restart DSH and resume found tasks after a real turn ends while no session is running (manual, model-registered, and interrupted items never trigger it). The countdown defaults to 180 seconds; silent mode (`chatNotice=false`) shows a judgment card in the desktop client and can push the same card to the console-hm phone client while the phone app is online. No task-completion tracking; review progress in the session.
 - Coexists with auto-resume plugins; sessions already resumed automatically are skipped before delivery.
 
 ## 安全与隐私
