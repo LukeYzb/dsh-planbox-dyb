@@ -898,7 +898,11 @@
 			try {
 				const uiSession = clientService("uiSession");
 				if (uiSession !== null && typeof uiSession.registerPendingInteraction === "function") {
-					countdownPendingRegister = uiSession.registerPendingInteraction(() => 0);
+					// 宿主提问桥会让 DSH 原生提问卡也进入 uiSession（priority 1，plan-review 2）；
+					// PlanBox 卡设为 3，桌面继续显示仿审批卡，不被原生提问卡顶掉。
+					countdownPendingRegister = uiSession.registerPendingInteraction((pending) =>
+						pending !== null && typeof pending === "object" && pending.planboxKind === "restart" ? 3 : 0,
+					);
 				}
 			} catch (error) {
 				console.warn("[planbox-dyb] uiSession pending interaction unavailable:", error);

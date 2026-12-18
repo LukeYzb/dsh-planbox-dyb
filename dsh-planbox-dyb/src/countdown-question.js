@@ -9,12 +9,12 @@
  * user-questions/request：console-hm 监听宿主事件，会把它推送/展示到手机端，
  * 手机答案经 waterfall 返回后，再映射为「立即重启 / 取消」动作。
  *
- * 刻意**不带 agent**：
- * - 带 agent 时 DSH Web 客户端也会收到 user-questions/request，并创建原生
- *   提问卡（uiSession pending precedence 1，高于 PlanBox 卡的 0），会和
- *   PlanBox 的 composer 仿审批卡重复/顶掉；
- * - 不带 agent 时走根作用域，DSH Web 客户端没有匹配的会话 scope，不渲染原生卡；
- *   console-hm 的监听器注册在未打作用域标签的上下文中，仍会收到事件。
+ * 调用**必须带 live agent**：
+ * - 不带 agent 的根作用域提问在本机实测 console-hm 收不到（其监听器没被触发）；
+ *   带 agent 才能通过作用域分发送达 console-hm（与工具提问一致）。
+ * - 带 agent 时 DSH Web 客户端也会收到 user-questions/request 并创建原生提问卡
+ *   （uiSession pending precedence 1，plan-review 为 2）；PlanBox 的客户端待交互
+ *   优先级已提高到 3，桌面仍显示 composer 仿审批卡，原生提问卡被最高优先级选择隐藏。
  * - 额外携带 `sessionId`（console-hm 的 sessionIdOf 会优先读它），让手机端
  *   能把问题关联到会话标题；DSH 服务本身不校验这个字段。
  *
@@ -169,6 +169,7 @@ export function createCountdownQuestionBridge(deps = {}) {
       const request = {
         questions: [buildCountdownQuestion({ seconds: Math.max(1, Math.ceil(remainingMs / 1000)), count })],
         signal: entry.controller.signal,
+        ...(options.agent ? { agent: options.agent } : {}),
         // 非 DSH 类型字段；console-hm 的 questionFrame/sessionIdOf 会读取它来关联会话。
         ...(sessionId !== '' ? { sessionId } : {}),
       };

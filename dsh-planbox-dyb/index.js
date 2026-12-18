@@ -2838,16 +2838,59 @@ function countdownQuestionSessionId(items) {
   return '';
 }
 
+/** 取第一个仍在线、可交互（非子智能体）的会话 Agent；宿主提问必须带它才能送达 console-hm。 */
+function countdownQuestionAgent(ctx, items) {
+  let agents = null;
+  try {
+    agents = ctx?.get?.('agents') ?? ctx?.agents ?? null;
+  } catch {
+    agents = null;
+  }
+  if (!agents || typeof agents.get !== 'function') return null;
+  for (const item of Array.isArray(items) ? items : []) {
+    const sessionId = typeof item?.sessionId === 'string' ? item.sessionId : '';
+    if (sessionId === '') continue;
+    let agent = null;
+    try {
+      agent = agents.get(sessionId);
+    } catch {
+      agent = null;
+    }
+    if (!agent) continue;
+    try {
+      if (agent.session?.header?.origin === 'subagent') continue;
+    } catch {
+      /* 读不到 origin 时按普通会话处理 */
+    }
+    return agent;
+  }
+  return null;
+}
+
+let lastQuestionAgentMissDeadline = 0;
+
 /**
  * 静默模式倒计时：在宿主侧发 user-questions/request。console-hm 等宿主侧通道
- * （监听 user-questions/request）会把它推送到手机；本机 Web 客户端不带 agent
- * 时不会渲染原生提问卡，桌面仍由 PlanBox 的 composer 仿审批卡负责。
+ * （监听 user-questions/request）会把它推送到手机。
+ *
+ * 必须带 live agent 才能送达 console-hm（不带 agent 的根作用域提问本机实测收不到）；
+ * 带 agent 时 DSH Web 客户端也会创建原生提问卡，因此 PlanBox 客户端待交互优先级
+ * 已提高到 3（原生提问卡 1、plan-review 2），桌面仍显示 composer 仿审批卡。
  */
 function armCountdownQuestion(ctx, store, items, deadline, now) {
   if (store.config()?.chatNotice !== false) return false;
+  const agent = countdownQuestionAgent(ctx, items);
+  if (!agent) {
+    if (deadline !== lastQuestionAgentMissDeadline) {
+      lastQuestionAgentMissDeadline = deadline;
+      plog(store, '倒计时宿主提问跳过：没有在线可交互的会话 agent（手机端本次看不到确认卡）');
+    }
+    return false;
+  }
   const wasActive = countdownQuestionBridge.active;
   const started = countdownQuestionBridge.start({
     ctx,
+    agent,
     deadline,
     now,
     items,

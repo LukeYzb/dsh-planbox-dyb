@@ -48,9 +48,10 @@ test('buildCountdownQuestion carries the countdown, count and yes/no labels', ()
   assert.equal(question.multiSelect, false);
 });
 
-test('bridge sends one root-scoped host question with sessionId and no agent', async () => {
+test('bridge sends one host question with the live agent, sessionId and question shape', async () => {
   let answer = null;
   const requests = [];
+  const agent = { id: 's-question' };
   const bridge = createCountdownQuestionBridge({ now: () => 1_000 });
   let nowCount = 0;
   let cancelCount = 0;
@@ -61,6 +62,7 @@ test('bridge sends one root-scoped host question with sessionId and no agent', a
         answer = resolve;
       });
     }),
+    agent,
     deadline: 61_000,
     now: 1_000,
     items: [{ sessionId: 's-question' }],
@@ -74,7 +76,7 @@ test('bridge sends one root-scoped host question with sessionId and no agent', a
   assert.equal(started, true);
   assert.equal(bridge.active, true);
   assert.equal(requests.length, 1);
-  assert.equal(requests[0].agent, undefined, '不带 agent，避免桌面原生提问卡重复');
+  assert.equal(requests[0].agent, agent, '带 live agent，console-hm 才会收到宿主提问');
   assert.equal(requests[0].sessionId, 's-question', '供 console-hm 关联会话');
   assert.equal(requests[0].questions[0].id, COUNTDOWN_QUESTION_ID);
   assert.match(requests[0].questions[0].question, /将在 60 秒后自动重启 DSH（1 条待续任务）/);

@@ -9,9 +9,9 @@
 
 - 背景：静默模式（`chatNotice=false`）的倒计时确认卡是 PlanBox 页面合成的待交互（`uiSession.registerPendingInteraction` + `conversation.composer` 接管），只在打开的 DSH Web 页面里渲染；console-hm 手机端只查看宿主级 `approval/request` / `user-questions/request`，所以手机看不到卡、收不到推送；notify-me 的 Windows Toast 是客户端另一条链路，帮不到手机。
 - 新增 `src/countdown-question.js`：倒计时开始时宿主调用 `ctx.userQuestions.ask` 发一条普通提问（“将在 N 秒后自动重启 DSH（X 条待续任务）。现在立即重启吗？”，选项「是 / 否」）；console-hm 的宿主监听会捕获、推送到手机并在手机端显示问答卡。手机答案经 waterfall 返回后映射为「立即重启」（复用 `/api/planbox/restart now` 的执行逻辑）或「取消」（写 ack、清倒计时窗口）。倒计时仍由宿主计时，到点自动执行，不等待回答。
-- 为避免与桌面 composer 卡重复：调用时**不带 agent**（走根作用域，DSH Web 客户端不会创建原生提问卡；console-hm 监听器在未打作用域标签的上下文里，仍会收到事件），并额外携带 `sessionId` 字段供 console-hm 关联会话标题。`chatNotice=true`（默认）模式不参与，仍只发会话提示。
+- 必须带 live agent：初版不带 agent（根作用域提问）在 2026-12-18 08:56 的本机实测中 console-hm 没有收到（`dsh-console.log` 无「收到提问请求」），因此改为从待续会话里取一个在线、非子智能体的 Agent 发问；没有在线 Agent 时跳过并只记一次日志。带 agent 时 DSH Web 客户端也会收到 `user-questions/request` 并创建原生提问卡（uiSession 待交互优先级 1、plan-review 2），所以 PlanBox 的 `registerPendingInteraction` 优先级提高到 3，桌面仍显示 composer 仿审批卡；仍额外携带 `sessionId` 供 console-hm 关联会话标题。`chatNotice=true`（默认）模式不参与，仍只发会话提示。
 - 生命周期：倒计时取消（卡片、手机回答、接口、用户发言）、到点执行、配置关闭、状态清理、插件卸载都会 abort 宿主提问；同一次倒计时只发一次；等待手机回答期间不阻塞巡检。
-- 测试：**382** 项（宿主 276 = 274 通过 + 2 项 Windows 跳过、客户端 55、生命周期 44、生命周期客户端 2、提问桥单测 5）；用 console-hm 0.8.2 的 `subscribeHostEvents` + `createPendingTracker` 本地模拟确认：手机待办帧带 `sessionId`、`question/requested` 推送触发、「是」→ 决定 now、「否」→ cancel。
+- 测试：**383** 项（宿主 276 = 274 通过 + 2 项 Windows 跳过、客户端 55、生命周期 45、生命周期客户端 2、提问桥单测 5）；用 console-hm 0.8.2 的 `subscribeHostEvents` + `createPendingTracker` 本地模拟确认：手机待办帧带 `sessionId`、`question/requested` 推送触发、「是」→ 决定 now、「否」→ cancel；另覆盖无在线 agent 时跳过宿主提问、客户端待交互优先级 3。
 - 状态：仍在 `0.9.6` 分支开发，版本号暂未 bump，未发版；真实手机端与完整 Windows / Mac UI 验证待做。
 
 ### 中断恢复提示改为“修复中断异常然后继续”（2026-12-18）

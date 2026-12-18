@@ -641,7 +641,7 @@ test('chatNotice=false keeps the local card and emits one host question for exte
   assert.ok(state.restartAt > 0, '倒计时状态留给页面渲染仿审批卡');
   assert.equal(asked, 1, '静默模式额外发一个宿主提问供 console-hm 等外部通道使用');
   const request = askRequests[0];
-  assert.equal(request.agent, undefined, '不带 agent：避免 DSH Web 原生提问卡顶掉 composer 卡');
+  assert.equal(request.agent?.id, 's-card', '必须带 live agent，console-hm 才会收到宿主提问');
   assert.equal(request.sessionId, 's-card', 'sessionId 供 console-hm 关联会话标题');
   assert.equal(request.questions.length, 1);
   assert.equal(request.questions[0].id, 'planbox-countdown-restart');
@@ -659,6 +659,9 @@ test('a host-question "否" answer cancels the armed countdown batch', async () 
   let answer = null;
   const ctx = {
     get(name) {
+      if (name === 'agents') {
+        return { get: (sessionId) => (sessionId === 's-phone' ? { id: sessionId } : undefined) };
+      }
       if (name === 'userQuestions') {
         return {
           ask: () =>
@@ -686,6 +689,33 @@ test('a host-question "否" answer cancels the armed countdown batch', async () 
   assert.equal(cleared.requestedFingerprint, '');
   assert.deepEqual(cleared.restartItems, []);
   assert.equal(cleared.ackFingerprint, armed.requestedFingerprint, '同一批任务记入 ack，避免立刻再起倒计时');
+  countdownQuestionBridge.reset();
+});
+
+test('chatNotice=false skips the host question when no live agent is available', async () => {
+  countdownQuestionBridge.reset();
+  let asked = 0;
+  const ctx = {
+    get(name) {
+      if (name === 'userQuestions') {
+        return {
+          ask: () => {
+            asked += 1;
+            return new Promise(() => {});
+          },
+        };
+      }
+      return undefined;
+    },
+    sessionController: { prompt: async () => {} },
+  };
+  const store = tempStore();
+  store.saveConfig({ autoResume: true, chatNotice: false });
+  const items = [{ id: 'scan:no-agent', source: 'scan', sessionId: 's-offline', updatedAt: 1 }];
+  const counted = await autoRestartTick(ctx, store, restartOptions(items, { noticeMs: 60_000 }));
+  assert.equal(counted.action, 'countdown');
+  assert.equal(asked, 0, '没有在线会话 agent 时不发宿主提问（避免手机收到无会话归属的卡）');
+  assert.equal(cancelCountdownForActivity(store), true);
   countdownQuestionBridge.reset();
 });
 

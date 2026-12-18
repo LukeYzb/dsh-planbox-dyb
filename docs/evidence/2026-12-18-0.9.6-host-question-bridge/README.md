@@ -14,7 +14,7 @@
 - 因此手机端没有任何弹卡/推送；60 秒后倒计时照常由宿主执行。
 - notify-me 的 Windows Toast 是另一条客户端链路，不能帮到手机。
 
-## 2. 实现
+## 2. 实现（最终方案）
 
 - 新增 `src/countdown-question.js`：
   - `buildCountdownQuestion`：问题「将在 N 秒后自动重启 DSH（X 条待续任务）。现在立即重启吗？」
@@ -24,26 +24,32 @@
     AbortController、同一 deadline 只发一次。
 - `index.js`：
   - 静默模式倒计时建立/指纹刷新/已 armed 巡检时调用 `armCountdownQuestion`；
+  - 从待续项里选第一个**在线且非 subagent 的会话 Agent**（`ctx.get('agents').get(sessionId)`）；
+    没有在线 Agent 时跳过宿主提问并只记一次日志；
   - 回调：`now` 复用抽取出的 `requestAutoRestartNow`（与 `/api/planbox/restart` 共用）；
     `cancel` 复用 `cancelRestartBatch`；
   - `cancelCountdownForActivity`、`performAutoRestartInner` 停止提问；
   - `/api/planbox/restart` 的 now/cancel 改走同一对 helper。
 - `src/store.js`（`clearRestartState`）与 `src/restart.js`（`clearRestartWindow`、
-  `disposeAutoRestartState`）停止提问；不改变客户端卡与 notify-me 兼容。
-- **不带 agent** 调用 `userQuestions.ask`，并附带 `sessionId`：
-  - 带 agent 时 DSH Web 客户端会收到 `user-questions/request` 并注册原生提问卡
-    （pending precedence 1，高于 PlanBox 的 0），会顶掉/重复 composer 卡；
-  - 不带 agent 时走根作用域；DSH Web 客户端没有会话 scope，不渲染原生卡；
-    console-hm 的监听器是未打作用域标签的上下文，按 `dsh-scope` 规则接收所有事件；
-  - console-hm 的 `sessionIdOf` 优先读 `req.sessionId`，用于推送标题/会话关联；
-  - `chatNotice=true`（默认）不参与。
+  `disposeAutoRestartState`）停止提问。
+- **带 live agent 发问**，并附带 `sessionId`。初版曾**不带 agent**（根作用域提问），
+  2026-12-18 08:56:25 在本机实际倒计时中验证：
+  - PlanBox 日志出现「倒计时宿主提问已发出（console-hm 等外部通道可见）」；
+  - 但 `~/.dsh/dsh-console.log` 没有「[mp] 收到提问请求」记录，console-hm 没收到。
+  - 推断：console-hm 的监听器只挂在作用域分发链上，根作用域提问送不到它。
+  - 因此改为带 live agent，与工具提问走同一作用域分发路径。
+- 带 agent 后 DSH Web 客户端也会收到 `user-questions/request` 并创建原生提问卡
+  （`uiSession` 待交互 precedence：普通提问 1、plan-review 2）；为避免顶掉 PlanBox 的
+  composer 仿审批卡，客户端 `registerPendingInteraction` 优先级提高到 **3**，
+  桌面仍显示 PlanBox 卡；原生提问卡被“每会话最高优先级待交互”隐藏。
+- `chatNotice=true`（默认）不参与本桥，仍只发会话提示。
 
 ## 3. 本地验证
 
-- `npm test`：**382** 项全过
+- `npm test`（改动后）：**383** 项全过
   - 宿主 276（274 通过 + 2 Windows 跳过）
-  - 客户端 55
-  - 生命周期 44（含手机点「否」撤销倒计时、宿主提问发出/取消 abort）
+  - 客户端 55（含待交互优先级 3 断言）
+  - 生命周期 45（含手机点「否」撤销倒计时、宿主提问发出/取消 abort、无在线 agent 跳过）
   - 生命周期客户端 2
   - 提问桥单测 5
 - 用本机 console-hm 0.8.2 的 `subscribeHostEvents` + `createPendingTracker` 做本地模拟：
@@ -52,18 +58,21 @@
   - 触发 `onPending` 推送（kind `question`）；
   - 调 `tracker.resolveQuestion({ rpcId, answers: [{ id, selected: ['是'] }] })`
     后 bridge 回调 `onNow` 执行，tracker 清空。
-- 2026-12-18 09:0x（本地）DSH 宿主仍加载 0.9.5（分支代码尚未重载），真实宿主路径
-  与手机端验证待做。
+- 真机待验证：需重载 0.9.6 分支最新代码再触发一次倒计时。
 
 ## 4. 待做 / 回退方案
 
-- 重载 DSH 后（0.9.6 分支代码）：
-  - 触发静默倒计时，确认 console-hm 日志出现「收到提问请求 q-N」/「提问卡通知已推送」；
-  - 手机端应看到「需要你回答」推送与问答卡，点「是」立即执行、点「否」取消；
-  - 确认桌面仍显示 PlanBox 的 composer 仿审批卡，没有出现原生提问卡；
-  - 若根作用域请求未被 console-hm 接收：改为带 live agent 发问，并把 PlanBox 的
-    `uiSession.registerPendingInteraction` precedence 提高到 > 1，同时处理原生卡隐藏；
-    若手机端不接受无会话/无 agent 提问，则需改为按会话带 agent 提问。
+- 重载后验证：
+  - 触发静默倒计时（随便在会话里触发一次倒计时即可），确认 `~/.dsh/dsh-console.log`
+    出现「收到提问请求」与「提问卡通知已推送」，手机端出现「需要你回答」推送和问答卡；
+  - 手机点「是」立即执行、点「否」撤销；桌面应**只有** PlanBox 的 composer 仿审批卡，
+    不出现原生提问卡；
+  - 若 console-hm 仍收不到带 agent 的提问：需要在 console-hm 侧扩展（支持 PlanBox 状态或
+    通用 pending 源），或检查其监听器的 scope 注册方式，不能靠 PlanBox 单方面修复。
+  - 若桌面同时出现原生提问卡（优先级没起作用）：需进一步降低/隐藏原生卡的
+    `user-questions/request` 展示（例如客户端拦截），或改为复用原生提问卡渲染。
 - 发版前：版本号 bump 0.9.6（package.json / CLIENT_VERSION）、把 0.9.5/0.9.6 写进
   内嵌 `market/index.json` 后再 npm publish（避免 dshmarket 收录继续滞后）、
   更新 release notes / RELEASE / README / 证据、全量测试与打包。
+- 已知限制：没有在线 Agent 的会话不会发宿主提问（手机本次看不到）；console-hm 待办
+  有效期由其 `DSH_MP_PENDING_TTL_MS`（默认 10 分钟）控制；倒计时到点仍以宿主计时为准。

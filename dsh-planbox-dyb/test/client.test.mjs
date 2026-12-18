@@ -719,6 +719,11 @@ test('silent mode renders an approval-style yes/no judgment card', () => {
   assert.match(source, /dpb-bridge-sentinel/, 'overlay 仍用于接桌面桥');
   assert.match(source, /conversation\.composer/, '挂在输入区 composer takeover（与审批卡同位置）');
   assert.match(source, /registerPendingInteraction\(/, '通过 ui-session 发布待交互');
+  assert.match(
+    source,
+    /registerPendingInteraction\(\(pending\) =>[\s\S]{0,220}\? 3 : 0/,
+    'PlanBox 待交互优先级 3，高于原生提问卡（1）与 plan-review（2）',
+  );
   assert.match(source, /kind: "approval"/, '沿用 notify-me 认识的 approval kind');
   assert.match(source, /planboxKind: "restart"/, '用 planboxKind 与真实审批区分');
   assert.match(source, /answer: \(outcome\) =>/, '提供 notify-me 快捷裁决所需的 answer(outcome)');
