@@ -187,3 +187,17 @@ Mac 端 2026-12-18 反馈“Win 验证无误、Mac 测试时手机端看不到�
 - **root scope 能送达 console-hm，手机端弹卡工作**；root-scope 不是导致收不到卡的原因（本次没有 Web 客户端 provider 参与）。
 - **SIGKILL 仍然出现**，因此不应归因于 agent scope/Web provider 链悬挂；这是手机「是」立即执行路径或 DSH Desktop host 优雅退出的独立问题，仍未解决。
 - 后续可在 root/agent 之间选择默认 scope，并单独验证：正常倒计时到点（不应答手机卡）时旧 host 是否也 SIGKILL，以及延迟立即重启是否能改善优雅退出。
+
+## 12. 自然到点自动重启（手机不点击）对照 C（2026-12-18 13:20–13:23 本地，host 73621 → 73825 / `1e6dc51`）
+
+- `05:20:07.876Z` root-scope 宿主提问发出（scope=root）；
+- `05:20:07.875Z` console-hm 收到 `q-1`，推送到 1 台设备；
+- 用户手机**不点击**；`05:23:07.916Z` 倒计时到点复核，执行重启；
+- `05:23:07.919Z` console-hm 上 `q-1` 的 abort 通知；
+- 新 boot `73825`：`resumed=1 / failed=0`；`ackFingerprint=''`；
+- 旧 host `73621` 在 `05:23:24.177Z` 仍以 `code null, signal SIGKILL` 退出（到点后约 16.3 秒）。
+
+结论：
+
+- **自然到点也 SIGKILL**，与手机「是」立即执行无关；问题不是该立即路径特有的。
+- 线索指向：当前 0.9.6 的倒计时宿主提问处于活动/未完成状态时，DSH host 的优雅退出无法在 Desktop 15 秒窗口内完成；需再做一次 **关闭宿主提问** 的对照（chatNotice=true）来确认是否由宿主提问链导致。
