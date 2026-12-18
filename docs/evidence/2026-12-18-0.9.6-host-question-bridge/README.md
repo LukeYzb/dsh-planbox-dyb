@@ -172,3 +172,18 @@ Mac 端 2026-12-18 反馈“Win 验证无误、Mac 测试时手机端看不到�
 - 新 boot `71817:1797566217272`：`resumed=1 / failed=0`，`ackFingerprint=''`；
 - 旧 host `71592` 在 `03:56:57.206Z` 以 `code null, signal SIGKILL` 退出；**用户随后确认本次没有使用 Trae 强制重启**。退出发生在 autoRestarts 后约 15.4 秒，符合 Desktop host 停止的 10 秒优雅 + 5 秒 SIGTERM 后 SIGKILL 上限。
 - 结论：「否」后立即重新出卡、手机「是」立即执行、新 boot 续跑均已通过；**无 Trae 干预时旧 host 仍被 SIGKILL**，因此这是立即执行路径的真实残留问题（不是外部强制），干净 `code 0` 退出未达成。疑似原因：手机回答时宿主提问 provider 链尚未完全收尾，立即重启导致 host 优雅退出未完成；需进一步做 root-scope 或延后重启对照。
+
+## 11. root-scope 对照实验（2026-12-18 13:12–13:13 本地，host 73456 → 73621 / `daf43d3`）
+
+- 倒计时提问改为 **不带 agent 的 root scope**，日志确认：`倒计时宿主提问已发出（scope=root，session=当前会话）`；
+- `05:12:17.245Z` console-hm **收到提问请求 q-1**，`05:12:18.222Z` 推送到 1 台设备；
+- 用户手机点「是」；`05:13:11.483Z` console-hm `answers=1`；
+- `05:13:12.437Z` PlanBox `autoRestarts` 记录 `via:desktop`（立即执行）；
+- 新 boot `73621`：`resumed=1 / failed=0`；`ackFingerprint=''`；
+- 旧 host `73456` 在 `05:13:27.857Z`（autoRestarts 后 15.4 秒）仍以 `code null, signal SIGKILL` 退出。
+
+结论：
+
+- **root scope 能送达 console-hm，手机端弹卡工作**；root-scope 不是导致收不到卡的原因（本次没有 Web 客户端 provider 参与）。
+- **SIGKILL 仍然出现**，因此不应归因于 agent scope/Web provider 链悬挂；这是手机「是」立即执行路径或 DSH Desktop host 优雅退出的独立问题，仍未解决。
+- 后续可在 root/agent 之间选择默认 scope，并单独验证：正常倒计时到点（不应答手机卡）时旧 host 是否也 SIGKILL，以及延迟立即重启是否能改善优雅退出。
