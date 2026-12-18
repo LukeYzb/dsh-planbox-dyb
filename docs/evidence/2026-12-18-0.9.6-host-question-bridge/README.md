@@ -230,3 +230,12 @@ Mac 端 2026-12-18 反馈“Win 验证无误、Mac 测试时手机端看不到�
   - 干净 `DSH_HOME` + 干净数据目录，本地 0.9.6 tarball 安装后 3 次 `dsh web --port 0 --no-open` 启动均 `ready (apply generation 1)`；
   - 干净 profile 插件版本 **0.9.6**，无启动/import 错误。
 - 0.9.6 发布（tag / npm publish / market / GitHub Release）仍未执行；测试配置仍为 `chatNotice=false`、`autoResume=true`、180 秒。
+
+## 15. 6905f0d 最终自验（2026-12-18 16:01 本地）
+
+- 拉取后 HEAD `6905f0d`（默认倒计时 180 秒、agent scope 默认、取消结算修复）；
+- host `76001` 已加载该版本；`chatNotice=false`、`autoResume=true`、`restartNoticeSeconds=180`；
+- `npm test`：**387 项通过**；`npm run ci`：通过；
+- `npm pack`：**37 文件 / 1,107,743 B**，`sha1 09507ee5…`；
+- 干净 `DSH_HOME` + 干净数据目录：tarball 安装后 3 次启动均 `ready (apply generation 1)`，插件版本 `0.9.6`；
+- 当前无活动倒计时、无发现项；未在 Mac 执行发布。
