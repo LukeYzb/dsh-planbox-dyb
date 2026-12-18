@@ -319,3 +319,14 @@ Mac 端 2026-12-18 反馈“Win 验证无误、Mac 测试时手机端看不到�
 - 手机点「否」；`09:38:15.279Z` console-hm `answers=1`；
 - PlanBox 记录 `倒计时提问回答取消（1-tgpflj）`，`restartAt=0`；`09:38:16.529Z` 扫描 `1 → 0`；
 - 无重启；本轮由真实用户消息驱动，无助手触发/无 Trae 干预。
+
+## 22. root 默认版本手机「是」验证（2026-12-18 17:40–17:41 本地，host 79780 → 80060 / `317a737`）
+
+- `09:40:29.195Z` 真实用户消息触发扫描 `0 → 1`；
+- `09:40:32.659Z` 发出宿主提问：`scope=root`；console-hm 收到 `q-2`，`09:40:33.020Z` 推送到 1 台设备；
+- 手机点「是」；`09:41:38.118Z` console-hm `answers=1`；
+- `09:41:38.895Z` PlanBox `autoRestarts` 记录 `via:desktop`、fingerprint `1-ubmeeo`（立即执行）；
+- 新 boot `80060`：`resumed=1 / failed=0`；`ackFingerprint=''`；
+- 旧 host 仍 SIGKILL（按用户决定不作为 host/DSH 层问题处理）。
+
+至此 root 默认版本（d9887ea / 317a737）手机「否」「是」两条路径均验证通过；本轮由真实用户触发消息驱动，无助手触发、无 Trae 干预。
