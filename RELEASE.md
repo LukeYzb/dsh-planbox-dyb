@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-**npm latest 为 `0.9.6`（2026-12-18T10:08:02.098Z，registry.npmjs.org，`gitHead=c526ec7`，`publishTimestamp=1797588482`）；0.9.6 已发布。** 主题是 console-hm 手机端可见的判断卡（宿主提问桥，默认 root scope）、默认倒计时 180 秒、取消倒计时后结算旧发现项、续跑冷却弹卡延迟修复、多会话选最新在线会话、恢复提示改「修复中断异常然后继续」；详见 `docs/release-notes/0.9.6.md` 与 `docs/evidence/2026-12-18-0.9.6-release-gates/README.md`。`v0.9.6`（annotated）已推 origin 与 GitHub；`market/index.json` 已回填 0.9.6 真实时间戳；GitHub Release 待用户创建；已验证 Windows 与 macOS（Mac 由用户 2026-12-18 确认）。
+**npm latest 为 `0.9.6`（2026-12-18T10:08:02.098Z，registry.npmjs.org，`gitHead=c526ec7`，`publishTimestamp=1797588482`）；0.9.6 已发布。** 主题是 console-hm 手机端可见的判断卡（宿主提问桥，默认 root scope）、默认倒计时 180 秒、取消倒计时后结算旧发现项、续跑冷却弹卡延迟修复、多会话选最新在线会话、恢复提示改「修复中断异常然后继续」；详见 `docs/release-notes/0.9.6.md` 与 `docs/evidence/2026-12-18-0.9.6-release-gates/README.md`。`v0.9.6`（annotated）已推 origin 与 GitHub；`market/index.json` 已回填 0.9.6 真实时间戳；GitHub Release `v0.9.6` 已发布（2026-12-18T10:19:44Z）；已验证 Windows 与 macOS（Mac 由用户 2026-12-18 确认）；历史 GitHub Release `v0.9.5`、`v0.9.4` 仍待用户创建。
 
 **上一版：`0.9.5`（2026-12-17T08:44:22.179Z，registry.npmjs.org，`gitHead=c3325ed`，`publishTimestamp=1797497062`）；0.9.5 已发布。** 主题是输入区接管式判断卡（仿审批卡「等待审批」+ 否 / 是，兼容 notify-me 快捷审批）与备注 / 设置 / 额度修复、打包换行统一 LF；详见 `docs/release-notes/0.9.5.md` 与 `docs/evidence/2026-12-17-0.9.5-release-gates/README.md`。`v0.9.5` 标签已推，`market/index.json` 已回填；GitHub Release 待用户创建。
 
@@ -24,7 +24,7 @@
 - 门禁：`npm run ci` 通过；测试 **387** 项（宿主 276 = 274 通过 + 2 项 Windows 跳过、客户端 55、生命周期 48、生命周期客户端 2、提问桥单测 6）；Node 20.5 五项测试文件全通过；`verify-pack-eol` 30 个打包文本文件全 LF；本地 pack **37 文件 / 1,101,059 B packed / 1,671,196 B unpacked**，shasum `2c8adeb1…`，sha256 `83589bef…`；干净 `DSH_HOME` + 干净数据目录 tarball 安装后 3 次 `dsh web --port 0 --no-open` 均 `ready (apply generation 1)`（bootId `32128:1797588286284` / `45960:1797588293010` / `32640:1797588299566`），安装版本 0.9.6。
 - 实机验证：Windows root-scope 手机弹卡并点「否」（17:23）与 root-default 手机「否」（17:38）、「是」立即执行并自动续跑（17:40–17:41，`resumed=1 / failed=0`）；macOS 由用户 2026-12-18 确认验证无误（逐项记录待补）；旧 host SIGKILL 按用户决定不作为 host/DSH 层问题处理；手机离线时 root scope 无手机卡（操作前提）。
 - 发布（2026-12-18，本机 `npm publish --ignore-scripts --registry https://registry.npmjs.org --access public`）：`dsh-planbox-dyb@0.9.6`，`publishTimestamp=1797588482`（`2026-12-18T10:08:02.098Z`），`gitHead=c526ec76b418b74621f5ded46253765608551916`，37 文件 / 1,671,196 B unpacked / 1,101,059 B packed，shasum `2c8adeb1c7675c75550804979133f3906226efa9`，`dist-tags.latest=0.9.6`。
-- `v0.9.6`（annotated，对象 `b64feaa49e6681eb2b2aa850ef7a709ab16328cc`，指向 `c526ec7`）已推 origin 与 GitHub；`main` 与 `0.9.6` 分支均为 `c526ec7`；`market/index.json` 发布前预置 0.9.6 条目（包内 `publishTimestamp` 为预估值 `1797587573`），发布后仓库 main 回填真实值 `1797588482`；GitHub Release `v0.9.6`、历史遗留的 `v0.9.5`、`v0.9.4` 待用户网页创建；dshmarket 外部目录重建待观察。
+- `v0.9.6`（annotated，对象 `b64feaa49e6681eb2b2aa850ef7a709ab16328cc`，指向 `c526ec7`）已推 origin 与 GitHub；`main` 与 `0.9.6` 分支均为 `c526ec7`；`market/index.json` 发布前预置 0.9.6 条目（包内 `publishTimestamp` 为预估值 `1797587573`），发布后仓库 main 回填真实值 `1797588482`；GitHub Release `v0.9.6` 已由用户创建并发布（2026-12-18T10:19:44Z，https://github.com/LukeYzb/dsh-planbox-dyb/releases/tag/v0.9.6）；历史遗留的 `v0.9.5`、`v0.9.4` 仍待用户网页创建；dshmarket 外部目录重建待观察。
 - 未覆盖/待办：macOS 验证逐项记录待补；0.9.4 Windows UI 走查与 0.9.5 完整 Windows/Mac UI 走查仍缺；专家验收未单独记录（按用户指示推进发布）；Linux/iOS 未验证。
 
 ## 0.9.5（已发布 2026-12-17T08:44:22Z）

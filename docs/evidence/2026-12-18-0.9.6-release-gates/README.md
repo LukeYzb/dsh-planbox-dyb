@@ -36,6 +36,6 @@
   - 时间：`2026-12-18T10:08:02.098Z`（`publishTimestamp = 1797588482`），`dist-tags.latest = 0.9.6`；
   - tarball：37 文件 / packed 1,101,059 B / unpacked 1,671,196 B / shasum `2c8adeb1c7675c75550804979133f3906226efa9` / integrity `sha512-dsX2XFVTD5gY4v4CZIUKZ4HM7ozWGLt2bUWY/Ei62mKXpqSZmukBiu6ptXkFTJDXNI/MuOZIE40LtuwwCq6fsA==`；
 - `market/index.json`：发布前已把 0.9.6 写入发布包（`publishTimestamp` 先记为预估值 `1797587573`）；发布后仓库 main 回填真实值 `1797588482`（发布包内保留预估值——`npm publish` 后 tarball 不可修改）；
-- 待用户网页创建 GitHub Release：`v0.9.6`，以及历史遗留的 `v0.9.5`、`v0.9.4`（API 仅显示到 `v0.9.3`）；
+- GitHub Release：`v0.9.6` 已由用户发布（2026-12-18T10:19:44Z，https://github.com/LukeYzb/dsh-planbox-dyb/releases/tag/v0.9.6，API 标记为 latest）；历史遗留的 `v0.9.5`、`v0.9.4` 仍待创建（API 仅显示到 `v0.9.3`）；
 - 发布后仍需观察：dshmarket 外部目录重建（是否已收录 0.9.6）、`awesome-dsh-plugin` 描述是否更新、npm/jsDelivr 索引可访问性；
 - 流程说明：RELEASE.md 的通用门禁列有「专家验收」，本次按用户 2026-12-18 指示直接推进发布，未单独记录专家评审；0.9.4 Windows UI 记录、0.9.5 完整 Windows/Mac UI 走查仍为历史未覆盖项。
