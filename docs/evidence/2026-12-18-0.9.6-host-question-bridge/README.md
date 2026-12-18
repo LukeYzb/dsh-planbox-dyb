@@ -143,3 +143,13 @@ Mac 端 2026-12-18 反馈“Win 验证无误、Mac 测试时手机端看不到�
 - `03:34:26.000Z` 新 boot ready；`resumed=1 / failed=0`；`03:34:37.284Z` 发现项 1 → 0；`ackFingerprint=''`。
 
 结论：**手机端「是」立即执行链路通过**。旧 host 的 SIGKILL 已确认是 Trae 强制重启造成，不属于 PlanBox 缺陷；本次功能链路和 `resumed=1` 成功。该样本夹带外部强制重启，缺少一次纯自动、旧 host `code 0` 退出的「是」立即执行样本（可选补充）。
+
+## 9. 0.9.6 最终包与干净 profile 自验（2026-12-18 11:44 本地，HEAD `06cac39` / code `5abcf08`）
+
+- `npm test`：**386 项通过**；`npm run ci`：通过；
+- `npm pack`：**37 文件**，`shasum 6473a079…`，EOL 守卫 **30 个文本文件全部 LF**；
+- 干净 `DSH_HOME` + 干净 `DSH_PLANBOX_DIR`，本地 0.9.6 tarball 安装后 3 次 `dsh web --port 0 --no-open` 启动：
+  - 均 `ready (apply generation 1)`；
+  - 安装到干净的 plugin 版本为 **0.9.6**；
+  - 无启动/import 错误；
+- 该最终包尚未 npm publish；0.9.6 发布动作（tag、market、GitHub Release）未执行。
