@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { PROCESS_BOOT_ID, readAutoRun, updateState, writeAutoRun } from './store.js';
+import { countdownQuestionBridge } from './countdown-question.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const wakeScript = path.join(here, '..', 'scripts', 'wake-window.ps1');
@@ -41,6 +42,7 @@ export function pushAutoRestart(state, fingerprint, via = 'builtin', now = Date.
 }
 
 export function disposeAutoRestartState() {
+  countdownQuestionBridge.stop('plugin-disposed');
   if (restartRuntime.deadlineTimer !== null) {
     clearTimeout(restartRuntime.deadlineTimer);
     restartRuntime.deadlineTimer = null;
@@ -129,6 +131,7 @@ export function setClearLogger(fn) {
 }
 
 export function clearRestartWindow(store, state, reason = '', options = {}) {
+  countdownQuestionBridge.stop(reason);
   const restartAt = Number(state?.restartAt ?? 0);
   const requested = typeof state?.requestedFingerprint === 'string' ? state.requestedFingerprint : '';
   const bridge = Number(state?.desktopBridge ?? 0);

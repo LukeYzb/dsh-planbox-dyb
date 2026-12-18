@@ -141,6 +141,7 @@ import {
   wakeDesktopWindow,
   setClearLogger,
 } from './src/restart.js';
+import { countdownQuestionBridge } from './src/countdown-question.js';
 export {
   AUTO_RESTART_BUDGET_MS,
   AUTO_RESTART_NOTICE_MS,
@@ -1660,6 +1661,7 @@ export function cancelCountdownForActivity(store) {
   // 保留 restartItems 与 restartBudgetUsed，等下一次新的真人发言再重新判断，
   // 避免「取消 → 立即重起倒计时」。
   updateState(store, { restartAt: 0, requestedFingerprint: '', desktopBridge: 0 });
+  countdownQuestionBridge.stop('user-activity');
   return true;
 }
 
@@ -2564,6 +2566,9 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     state = { ...state, requestedFingerprint: fingerprint };
     writeAutoRun(store, state);
     plog(store, `倒计时进行中，指纹更新为 ${fingerprint}（窗口保留）`);
+    if (store.config()?.chatNotice === false) {
+      armCountdownQuestion(ctx, store, safe, Number(state.restartAt ?? 0) || 0, now);
+    }
   } else if (!alreadyArmed && state.restartBudgetUsed === true) {
     let maxUserSeq = (Array.isArray(safe) ? safe : []).reduce(
       (max, item) => Math.max(max, Number(item.userSeq ?? 0) || 0),
@@ -2669,11 +2674,18 @@ async function autoRestartTickInner(ctx, store, options = {}) {
       // 默认模式保持旧行为，仍只发会话提示。
       if (store.config()?.chatNotice !== false) {
         announceCountdown(ctx, store, fingerprint, safe, { noticeMs, deadline, options });
+      } else {
+        // 同时发一个宿主提问：本机卡仍由 PlanBox 页面渲染；console-hm 等宿主侧
+        // 通道可通过 user-questions/request 把提问展示/推送到手机端。
+        armCountdownQuestion(ctx, store, safe, deadline, now);
       }
       scheduleRestartDeadline(ctx, store, { ...options, items: safe, fingerprint }, deadline);
       return { action: 'countdown', restartAt: deadline, seconds: Math.ceil(noticeMs / 1000) };
     }
     if (now < restartAt) {
+      if (store.config()?.chatNotice === false) {
+        armCountdownQuestion(ctx, store, safe, restartAt, now);
+      }
       return { action: 'countdown', restartAt, seconds: Math.ceil((restartAt - now) / 1000) };
     }
   }
@@ -2817,6 +2829,112 @@ export function rememberBounded(set, key, max = 50) {
   }
   return set;
 }
+/** 取待续项里第一个会话 id（供手机端把提问关联到会话标题）。 */
+function countdownQuestionSessionId(items) {
+  for (const item of Array.isArray(items) ? items : []) {
+    if (typeof item?.sessionId === 'string' && item.sessionId !== '') return item.sessionId;
+  }
+  return '';
+}
+
+/**
+ * 静默模式倒计时：在宿主侧发 user-questions/request。console-hm 等宿主侧通道
+ * （监听 user-questions/request）会把它推送到手机；本机 Web 客户端不带 agent
+ * 时不会渲染原生提问卡，桌面仍由 PlanBox 的 composer 仿审批卡负责。
+ */
+function armCountdownQuestion(ctx, store, items, deadline, now) {
+  if (store.config()?.chatNotice !== false) return false;
+  const wasActive = countdownQuestionBridge.active;
+  const started = countdownQuestionBridge.start({
+    ctx,
+    deadline,
+    now,
+    items,
+    sessionId: countdownQuestionSessionId(items),
+    onNow: () => {
+      const outcome = requestAutoRestartNow(ctx, store);
+      if (outcome.status !== 200) {
+        plog(store, `倒计时提问回答立即重启，但未能执行：${outcome.body?.message ?? ''}`);
+      }
+    },
+    onCancel: () => {
+      const armed = cancelRestartBatch(store, 'question-cancel');
+      plog(store, `倒计时提问回答取消（${armed || '无待撤销指纹'}）`);
+    },
+    onError: (error) => {
+      const code = String(error?.code ?? '');
+      if (code !== 'NO_PROVIDER') {
+        plog(store, `倒计时宿主提问结束：${code || String(error?.message ?? error)}`);
+      }
+    },
+    onIgnored: () => plog(store, '倒计时宿主提问收到无法识别的回答，倒计时继续'),
+  });
+  if (started && !wasActive) plog(store, '倒计时宿主提问已发出（console-hm 等外部通道可见）');
+  return started;
+}
+
+/** 取消当前这一批倒计时并把指纹记入 ack（供卡片 / 手机 / 接口共用）。 */
+function cancelRestartBatch(store, reason = 'cancel') {
+  const state = readAutoRun(store);
+  const armed = String(state.requestedFingerprint ?? '');
+  writeAutoRun(store, {
+    ...state,
+    restartAt: 0,
+    requestedFingerprint: '',
+    desktopBridge: 0,
+    restartItems: [],
+    ackFingerprint: armed !== '' ? armed : String(state.ackFingerprint ?? ''),
+  });
+  countdownQuestionBridge.stop(reason);
+  return armed;
+}
+
+/** 立即执行待执行的倒计时（供接口与宿主提问共用）；返回 { status, body }。 */
+function requestAutoRestartNow(ctx, store) {
+  if (!instanceLeaseOwner(store)) {
+    return {
+      status: 409,
+      body: { ok: false, message: '另一实例持有租约，不能重启 / Another instance holds the lease; restart refused' },
+    };
+  }
+  if (store.config().autoResume !== true) {
+    return {
+      status: 409,
+      body: { ok: false, message: '自动继续已关闭，不能重启 / Auto-continue is off; restart refused' },
+    };
+  }
+  if (inFlight.restart) {
+    return {
+      status: 409,
+      body: { ok: false, message: '已有重启正在执行 / A restart is already in progress' },
+    };
+  }
+  const state = readAutoRun(store);
+  if (Number(state.restartAt ?? 0) === 0) {
+    return {
+      status: 409,
+      body: { ok: false, message: '当前没有待执行的重启 / No pending restart' },
+    };
+  }
+  const fingerprint = String(state.requestedFingerprint ?? '');
+  inFlight.restart = true;
+  countdownQuestionBridge.stop('now');
+  setTimeout(() => {
+    const latest = readAutoRun(store);
+    const stillArmed =
+      Number(latest.restartAt ?? 0) > 0 &&
+      String(latest.requestedFingerprint ?? '') === fingerprint;
+    if (!stillArmed) {
+      inFlight.restart = false;
+      return;
+    }
+    void performAutoRestartInner(ctx, store, latest, { fingerprint }).finally(() => {
+      inFlight.restart = false;
+    });
+  }, 30);
+  return { status: 200, body: { ok: true, action: 'now', desktop: desktopHostDetected() } };
+}
+
 function announceCountdown(ctx, store, fingerprint, items, options = {}) {
   if (fingerprint === '') return;
   const deadline = Number(options.deadline ?? 0) || 0;
@@ -3068,6 +3186,7 @@ async function performAutoRestart(ctx, store, state, options = {}) {
 
 async function performAutoRestartInner(ctx, store, state, options = {}) {
   if (!instanceLeaseOwner(store)) return { action: 'not-owner' };
+  countdownQuestionBridge.stop('executing');
   const fingerprint = String(options.fingerprint ?? '');
   // 重启前在目标会话里留一句提示，方便在会话里看出「这次重启是自动继续触发的」。
   const announceItems =
@@ -3899,50 +4018,14 @@ export function registerRoutes(ctx, store, connection) {
           const body = await request.json().catch(() => ({}));
           const action = body?.action === 'cancel' ? 'cancel' : body?.action === 'now' ? 'now' : '';
           if (action === '') return json(400, { ok: false, message: 'action 必须是 now 或 cancel / action must be now or cancel' });
-          const state = readAutoRun(store);
           if (action === 'cancel') {
             // 取消只压住「这一批」：清倒计时并把指纹记进 ack，避免下一次巡检又弹；
             // 总开关保持开启，用户不必再去手动打开。
-                      const armed = String(state.requestedFingerprint ?? '');
-            writeAutoRun(store, {
-              ...state,
-              restartAt: 0,
-              requestedFingerprint: '',
-              desktopBridge: 0,
-              restartItems: [],
-              ackFingerprint: armed !== '' ? armed : String(state.ackFingerprint ?? ''),
-            });
+            cancelRestartBatch(store, 'restart-api-cancel');
             return json(200, { ok: true, action: 'cancel', autoResume: store.config().autoResume === true });
           }
-          if (!instanceLeaseOwner(store)) {
-            return json(409, { ok: false, message: '另一实例持有租约，不能重启 / Another instance holds the lease; restart refused' });
-          }
-          if (store.config().autoResume !== true) {
-            return json(409, { ok: false, message: '自动继续已关闭，不能重启 / Auto-continue is off; restart refused' });
-          }
-          if (inFlight.restart) {
-            return json(409, { ok: false, message: '已有重启正在执行 / A restart is already in progress' });
-          }
-          if (Number(state.restartAt ?? 0) === 0) {
-            return json(409, { ok: false, message: '当前没有待执行的重启 / No pending restart' });
-          }
-          const fingerprint = String(state.requestedFingerprint ?? '');
-          inFlight.restart = true;
-          setTimeout(() => {
-            // 30ms 等待期间用户可能已取消：执行前重读，仍指向同一批才继续。
-            const latest = readAutoRun(store);
-            const stillArmed =
-              Number(latest.restartAt ?? 0) > 0 &&
-              String(latest.requestedFingerprint ?? '') === fingerprint;
-            if (!stillArmed) {
-              inFlight.restart = false;
-              return;
-            }
-            void performAutoRestartInner(ctx, store, latest, { fingerprint }).finally(() => {
-              inFlight.restart = false;
-            });
-          }, 30);
-          return json(200, { ok: true, action: 'now', desktop: desktopHostDetected() });
+          const outcome = requestAutoRestartNow(ctx, store);
+          return json(outcome.status, outcome.body);
         } catch (error) {
           return json(400, { ok: false, message: String(error?.message ?? error) });
         }

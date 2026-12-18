@@ -1,0 +1,168 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  COUNTDOWN_QUESTION_ID,
+  buildCountdownQuestion,
+  countdownDecisionFromAnswer,
+  createCountdownQuestionBridge,
+} from '../src/countdown-question.js';
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+function fakeCtx(ask) {
+  return {
+    get(name) {
+      return name === 'userQuestions' ? { ask } : undefined;
+    },
+  };
+}
+
+test('countdownDecisionFromAnswer maps yes/no, custom text and empty answers', () => {
+  const answer = (fields) => ({ answers: [{ id: COUNTDOWN_QUESTION_ID, ...fields }] });
+  assert.equal(countdownDecisionFromAnswer(answer({ selected: ['是'] })), 'now');
+  assert.equal(countdownDecisionFromAnswer(answer({ selected: ['否'] })), 'cancel');
+  assert.equal(countdownDecisionFromAnswer(answer({ selected: ['Yes'] })), 'now');
+  assert.equal(countdownDecisionFromAnswer(answer({ selected: ['No'] })), 'cancel');
+  assert.equal(countdownDecisionFromAnswer(answer({ selected: [], custom: '立即重启' })), 'now');
+  assert.equal(countdownDecisionFromAnswer(answer({ selected: [], custom: '不要重启' })), 'cancel');
+  assert.equal(countdownDecisionFromAnswer(answer({ selected: [], custom: 'cancel' })), 'cancel');
+  assert.equal(countdownDecisionFromAnswer(answer({ selected: [] })), '');
+  assert.equal(countdownDecisionFromAnswer({ answers: [] }), '');
+  assert.equal(countdownDecisionFromAnswer(null), '');
+  assert.equal(countdownDecisionFromAnswer(answer({ selected: ['未知选项'] })), 'cancel');
+  assert.equal(countdownDecisionFromAnswer(answer({ selected: ['是', '否'] })), 'cancel');
+  // 问题 id 不匹配时回退到第一条答案，仍能识别手机端回传。
+  assert.equal(
+    countdownDecisionFromAnswer({ answers: [{ id: 'other', selected: ['是'] }] }),
+    'now',
+  );
+});
+
+test('buildCountdownQuestion carries the countdown, count and yes/no labels', () => {
+  const question = buildCountdownQuestion({ seconds: 59.2, count: 2 });
+  assert.equal(question.id, COUNTDOWN_QUESTION_ID);
+  assert.match(question.question, /将在 60 秒后自动重启 DSH（2 条待续任务）/);
+  assert.match(question.question, /DSH will restart automatically in 60s \(2 pending\)/);
+  assert.deepEqual(question.options.map((option) => option.label), ['是', '否']);
+  assert.equal(question.multiSelect, false);
+});
+
+test('bridge sends one root-scoped host question with sessionId and no agent', async () => {
+  let answer = null;
+  const requests = [];
+  const bridge = createCountdownQuestionBridge({ now: () => 1_000 });
+  let nowCount = 0;
+  let cancelCount = 0;
+  const started = bridge.start({
+    ctx: fakeCtx((request) => {
+      requests.push(request);
+      return new Promise((resolve) => {
+        answer = resolve;
+      });
+    }),
+    deadline: 61_000,
+    now: 1_000,
+    items: [{ sessionId: 's-question' }],
+    onNow: () => {
+      nowCount += 1;
+    },
+    onCancel: () => {
+      cancelCount += 1;
+    },
+  });
+  assert.equal(started, true);
+  assert.equal(bridge.active, true);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].agent, undefined, '不带 agent，避免桌面原生提问卡重复');
+  assert.equal(requests[0].sessionId, 's-question', '供 console-hm 关联会话');
+  assert.equal(requests[0].questions[0].id, COUNTDOWN_QUESTION_ID);
+  assert.match(requests[0].questions[0].question, /将在 60 秒后自动重启 DSH（1 条待续任务）/);
+  assert.ok(requests[0].signal instanceof AbortSignal);
+
+  // 同一 deadline 的重复 tick 不会重复发问。
+  assert.equal(
+    bridge.start({ ctx: fakeCtx(() => new Promise(() => {})), deadline: 61_000, now: 2_000, items: [] }),
+    true,
+  );
+  assert.equal(requests.length, 1);
+
+  answer({ answers: [{ id: COUNTDOWN_QUESTION_ID, selected: ['是'] }] });
+  await settle();
+  assert.equal(nowCount, 1);
+  assert.equal(cancelCount, 0);
+  assert.equal(bridge.active, false);
+});
+
+test('bridge maps a phone "否" answer to cancel and ignores late answers after stop', async () => {
+  let answer = null;
+  let request = null;
+  let nowCount = 0;
+  let cancelCount = 0;
+  const bridge = createCountdownQuestionBridge();
+  bridge.start({
+    ctx: fakeCtx((value) => {
+      request = value;
+      return new Promise((resolve) => {
+        answer = resolve;
+      });
+    }),
+    deadline: 10_000,
+    now: 0,
+    items: [{ sessionId: 's-cancel' }],
+    onNow: () => {
+      nowCount += 1;
+    },
+    onCancel: () => {
+      cancelCount += 1;
+    },
+  });
+  answer({ answers: [{ id: COUNTDOWN_QUESTION_ID, selected: ['否'] }] });
+  await settle();
+  assert.equal(nowCount, 0);
+  assert.equal(cancelCount, 1);
+  assert.equal(bridge.active, false);
+
+  // 停止活动提问会 abort；之后迟到的回答不再触发回调。
+  let lateAnswer = null;
+  let lateNow = 0;
+  const second = createCountdownQuestionBridge();
+  second.start({
+    ctx: fakeCtx((value) => {
+      request = value;
+      return new Promise((resolve) => {
+        lateAnswer = resolve;
+      });
+    }),
+    deadline: 20_000,
+    now: 0,
+    items: [],
+    onNow: () => {
+      lateNow += 1;
+    },
+  });
+  assert.equal(second.stop('countdown-cleared'), true);
+  assert.equal(request.signal.aborted, true, '停止时 abort 宿主提问信号');
+  lateAnswer({ answers: [{ id: COUNTDOWN_QUESTION_ID, selected: ['是'] }] });
+  await settle();
+  assert.equal(lateNow, 0, '停止后的迟到回答不触发回调');
+});
+
+test('bridge tolerates a missing answerer and does not retry the same deadline', async () => {
+  let calls = 0;
+  const errors = [];
+  const bridge = createCountdownQuestionBridge();
+  const ctx = fakeCtx(() => {
+    calls += 1;
+    return Promise.reject(Object.assign(new Error('no answerer'), { code: 'NO_PROVIDER' }));
+  });
+  assert.equal(bridge.start({ ctx, deadline: 30_000, now: 0, items: [], onError: (e) => errors.push(e) }), true);
+  await settle();
+  assert.equal(calls, 1);
+  assert.equal(errors[0].code, 'NO_PROVIDER');
+  assert.equal(bridge.active, false);
+  assert.equal(bridge.start({ ctx, deadline: 30_000, now: 1_000, items: [] }), false, '同一 deadline 不反复发问');
+  await settle();
+  assert.equal(calls, 1);
+  assert.equal(bridge.start({ ctx: {}, deadline: 40_000, now: 0, items: [] }), false, '没有 userQuestions 服务时静默跳过');
+});

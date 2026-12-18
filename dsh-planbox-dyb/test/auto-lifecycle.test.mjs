@@ -25,6 +25,7 @@ import {
   releaseAckOnEnable,
   registerRoutes,
 } from '../index.js';
+import { countdownQuestionBridge } from '../src/countdown-question.js';
 
 // auto-run.json 是自动继续的唯一持久状态；测试直接读文件核对，避免依赖内部函数。
 const AUTO_RUN_FILE = 'auto-run.json';
@@ -606,17 +607,20 @@ test('chatNotice=false keeps countdown and restart silent in chat', async () => 
   assert.deepEqual(exits, [0]);
 });
 
-test('chatNotice=false leaves the judgment card to the client (no DSH question, no chat notice)', async () => {
+test('chatNotice=false keeps the local card and emits one host question for external channels', async () => {
+  countdownQuestionBridge.reset();
   const items = [{ id: 'scan:card', source: 'scan', sessionId: 's-card', updatedAt: 1 }];
   const sent = [];
   let asked = 0;
+  const askRequests = [];
   const ctx = {
     get(name) {
       if (name === 'agents') return { get: (id) => (id === 's-card' ? { id } : undefined) };
       if (name === 'userQuestions') {
         return {
-          ask: () => {
+          ask: (request) => {
             asked += 1;
+            askRequests.push(request);
             return new Promise(() => {});
           },
         };
@@ -635,8 +639,54 @@ test('chatNotice=false leaves the judgment card to the client (no DSH question, 
   assert.equal(result.action, 'countdown');
   const state = readAuto(store);
   assert.ok(state.restartAt > 0, '倒计时状态留给页面渲染仿审批卡');
-  assert.equal(asked, 0, '不再调用 DSH 提问卡（通用提问卡样式与审批卡不同）');
+  assert.equal(asked, 1, '静默模式额外发一个宿主提问供 console-hm 等外部通道使用');
+  const request = askRequests[0];
+  assert.equal(request.agent, undefined, '不带 agent：避免 DSH Web 原生提问卡顶掉 composer 卡');
+  assert.equal(request.sessionId, 's-card', 'sessionId 供 console-hm 关联会话标题');
+  assert.equal(request.questions.length, 1);
+  assert.equal(request.questions[0].id, 'planbox-countdown-restart');
+  assert.match(request.questions[0].question, /将在 60 秒后自动重启 DSH（1 条待续任务）/);
+  assert.deepEqual(request.questions[0].options.map((option) => option.label), ['是', '否']);
+  assert.equal(request.questions[0].multiSelect, false);
+  assert.ok(request.signal instanceof AbortSignal, '宿主提问带可撤销的信号');
   assert.deepEqual(sent, [], '静默模式不发会话提示');
+  assert.equal(cancelCountdownForActivity(store), true, '取消倒计时会清理状态');
+  assert.equal(request.signal.aborted, true, '取消倒计时会 abort 宿主提问');
+});
+
+test('a host-question "否" answer cancels the armed countdown batch', async () => {
+  countdownQuestionBridge.reset();
+  let answer = null;
+  const ctx = {
+    get(name) {
+      if (name === 'userQuestions') {
+        return {
+          ask: () =>
+            new Promise((resolve) => {
+              answer = resolve;
+            }),
+        };
+      }
+      return undefined;
+    },
+  };
+  const store = tempStore();
+  store.saveConfig({ autoResume: true, chatNotice: false });
+  const items = [{ id: 'scan:phone-cancel', source: 'scan', sessionId: 's-phone', updatedAt: 1 }];
+  const counted = await autoRestartTick(ctx, store, restartOptions(items, { noticeMs: 60_000 }));
+  assert.equal(counted.action, 'countdown');
+  const armed = readAuto(store);
+  assert.ok(armed.restartAt > 0);
+  assert.equal(typeof answer, 'function', '宿主提问已发出');
+
+  answer({ answers: [{ id: 'planbox-countdown-restart', selected: ['否'] }] });
+  await new Promise((resolve) => setImmediate(resolve));
+  const cleared = readAuto(store);
+  assert.equal(cleared.restartAt, 0, '手机点「否」会撤掉倒计时');
+  assert.equal(cleared.requestedFingerprint, '');
+  assert.deepEqual(cleared.restartItems, []);
+  assert.equal(cleared.ackFingerprint, armed.requestedFingerprint, '同一批任务记入 ack，避免立刻再起倒计时');
+  countdownQuestionBridge.reset();
 });
 
 test('default chatNotice mode still sends the countdown notice in chat', async () => {
