@@ -2165,6 +2165,9 @@ async function autoResumeOnBootInner(ctx, store, options = {}) {
         attempts: 0,
         lastFailure: null,
         lastResumedAt: now,
+        // 记录自动续跑时的真人消息水位：冷却期内若有更新的真人消息（扫描候选项的
+        // userSeq 大于它），说明用户已经重新参与，倒计时不再被冷却挡住。
+        lastResumeUserSeq: Number(readAutoRun(store).restartBudgetUserSeq ?? 0) || 0,
         ackFingerprint: '',
         restartBlocked: false,
         restartItems: [],
@@ -2322,6 +2325,66 @@ const QUIET_TICK_ACTIONS = new Set([
   'silence',
 ]);
 
+let silenceRetryTimer = null;
+
+/** 续跑冷却结束前补一次 tick，避免冷却结束后还要等下一个事件才弹卡。 */
+function scheduleSilenceRetry(store, delayMs) {
+  if (silenceRetryTimer !== null) return;
+  silenceRetryTimer = setTimeout(() => {
+    silenceRetryTimer = null;
+    try {
+      store?.scheduleTick?.();
+    } catch {
+      /* 调度失败不影响倒计时 */
+    }
+  }, Math.max(50, Math.trunc(Number(delayMs) || 0)));
+  silenceRetryTimer.unref?.();
+}
+
+function clearSilenceRetry() {
+  if (silenceRetryTimer === null) return;
+  clearTimeout(silenceRetryTimer);
+  silenceRetryTimer = null;
+}
+
+/** 扫描缓存/粘性发现里的候选项（不改写任何状态）。 */
+function scanCandidatesFromCache(store) {
+  const items = [];
+  try {
+    const cacheItems = store?.scanCache?.value?.items;
+    if (Array.isArray(cacheItems)) items.push(...cacheItems);
+  } catch {
+    /* 缓存不可读时跳过 */
+  }
+  try {
+    const sticky = typeof store?.scanSticky === 'function' ? store.scanSticky() : {};
+    for (const entry of Object.values(sticky ?? {})) {
+      if (entry && entry.item) items.push(entry.item);
+    }
+  } catch {
+    /* 粘性缓存不可读时跳过 */
+  }
+  return items;
+}
+
+/**
+ * 自动续跑冷却期内，判断是否已有「更新的真人消息」：扫描候选项中任一可自动续跑的
+ * 发现项，其 userSeq 大于续跑时的水位（lastResumeUserSeq），说明用户在续跑后又发了
+ * 消息；此时冷却不应再挡住倒计时。
+ */
+function hasNewUserActivitySinceResume(store, state) {
+  const rawBaseline = Number(state?.lastResumeUserSeq);
+  const baseline =
+    Number.isFinite(rawBaseline) && rawBaseline > 0
+      ? rawBaseline
+      : Number(state?.restartBudgetUserSeq ?? 0) || 0;
+  for (const item of scanCandidatesFromCache(store)) {
+    if (!autoEligible(item)) continue;
+    if ((Number(item.userSeq ?? 0) || 0) > baseline) return true;
+  }
+  return false;
+}
+
 export async function autoRestartTick(ctx, store, options = {}) {
   const quiet = options.quiet === true;
   // 判断这一轮是「新起倒计时」还是「重复报告已有倒计时」：后者在 quiet 模式下不写日志。
@@ -2432,7 +2495,13 @@ async function autoRestartTickInner(ctx, store, options = {}) {
   const lastResumedAt = Number(state.lastResumedAt ?? 0);
   if (lastResumedAt > 0 && now - lastResumedAt < AUTO_SILENCE_MS) {
     const queued = typeof store.queue === 'function' ? store.queue() : [];
-    if (queued.length === 0) return { action: 'silence' };
+    if (queued.length === 0 && !hasNewUserActivitySinceResume(store, state)) {
+      // 冷却只挡自动续跑回合自己产生的触发；用户在续跑后又发了消息（候选项的
+      // userSeq 更新）就立即放行。没有新用户消息时，在冷却结束时补一次 tick，
+      // 避免冷却到期后还要等下一个事件才弹卡。
+      scheduleSilenceRetry(store, AUTO_SILENCE_MS - (now - lastResumedAt) + 100);
+      return { action: 'silence' };
+    }
   }
 
   let listed = options.listed;
@@ -4973,6 +5042,7 @@ export function apply(ctx) {
     return () => {
       runTickNow = null;
       quickTick.cancel();
+      clearSilenceRetry();
       if (bootTimer !== null) clearTimeout(bootTimer);
       if (bootRetryTimer !== null) clearTimeout(bootRetryTimer);
       disposeAutoRestartState();

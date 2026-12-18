@@ -46,10 +46,10 @@
 
 ## 3. 本地验证
 
-- `npm test`（改动后）：**383** 项全过
+- `npm test`（本记录更新后）：**384** 项全过
   - 宿主 276（274 通过 + 2 Windows 跳过）
   - 客户端 55（含待交互优先级 3 断言）
-  - 生命周期 45（含手机点「否」撤销倒计时、宿主提问发出/取消 abort、无在线 agent 跳过）
+  - 生命周期 46（含手机点「否」撤销倒计时、宿主提问发出/取消 abort、无在线 agent 跳过、冷却绕过）
   - 生命周期客户端 2
   - 提问桥单测 5
 - 用本机 console-hm 0.8.2 的 `subscribeHostEvents` + `createPendingTracker` 做本地模拟：
@@ -58,19 +58,23 @@
   - 触发 `onPending` 推送（kind `question`）；
   - 调 `tracker.resolveQuestion({ rpcId, answers: [{ id, selected: ['是'] }] })`
     后 bridge 回调 `onNow` 执行，tracker 清空。
-- 真机待验证：需重载 0.9.6 分支最新代码再触发一次倒计时。
+- 真机验证（2026-12-18 09:09，完整重启后的宿主 pid 30884，代码 `d07c220`）：用户确认电脑与手机 console-hm 都看到了弹卡。
+  - 01:09:55.241 PlanBox 日志「倒计时宿主提问已发出」；01:09:55.240 console-hm 日志「[mp] 收到提问请求 q-1」；
+  - 01:10:03 云端推送失败（`no-token`）并回退本机，但手机已通过实时连接看到卡；
+  - 01:10:07 手机侧兑现答案（answers=1），PlanBox 日志「倒计时提问回答取消」，验证了取消链路；
+  - 08:56 那次（旧的不带 agent 版本）：PlanBox 有「倒计时宿主提问已发出」，但 `~/.dsh/dsh-console.log` 没有「收到提问请求」/推送——初版根作用域提问送不到 console-hm。
+- 弹卡延迟（用户反馈“角标出现好一阵子弹卡才出现”）已定位并修复：
+  - 01:09:30.901 扫描发现项 0→1（角标）；01:09:31.427 tick 返回 `silence`；01:09:55.232 才起倒计时；
+  - 根因：启动自动续跑写入 `lastResumedAt`（01:08:49）后的 60 秒 `AUTO_SILENCE_MS` 冷却，且冷却结束时没有安排下一次 tick；
+  - 修复：记录 `lastResumeUserSeq`，扫描缓存候选项 `userSeq` 更大（续跑后用户又发了消息）就立即越过冷却；否则在冷却结束时 `scheduleSilenceRetry` 补一次 tick。新增测试后 **384** 项。
 
 ## 4. 待做 / 回退方案
 
-- 重载后验证：
-  - 触发静默倒计时（随便在会话里触发一次倒计时即可），确认 `~/.dsh/dsh-console.log`
-    出现「收到提问请求」与「提问卡通知已推送」，手机端出现「需要你回答」推送和问答卡；
-  - 手机点「是」立即执行、点「否」撤销；桌面应**只有** PlanBox 的 composer 仿审批卡，
-    不出现原生提问卡；
-  - 若 console-hm 仍收不到带 agent 的提问：需要在 console-hm 侧扩展（支持 PlanBox 状态或
-    通用 pending 源），或检查其监听器的 scope 注册方式，不能靠 PlanBox 单方面修复。
-  - 若桌面同时出现原生提问卡（优先级没起作用）：需进一步降低/隐藏原生卡的
-    `user-questions/request` 展示（例如客户端拦截），或改为复用原生提问卡渲染。
+- 已验证：电脑与手机都能看到弹卡、手机点「否」可撤销。待继续确认：手机点「是」立即执行；桌面没有同时出现原生提问卡（用户目前只反馈看到弹卡）。
+- 若 console-hm 后续收不到带 agent 的提问：需要在 console-hm 侧扩展（支持 PlanBox 状态或
+  通用 pending 源），或检查其监听器的 scope 注册方式，不能靠 PlanBox 单方面修复。
+- 若桌面同时出现原生提问卡（优先级没起作用）：需进一步降低/隐藏原生卡的
+  `user-questions/request` 展示（例如客户端拦截），或改为复用原生提问卡渲染。
 - 发版前：版本号 bump 0.9.6（package.json / CLIENT_VERSION）、把 0.9.5/0.9.6 写进
   内嵌 `market/index.json` 后再 npm publish（避免 dshmarket 收录继续滞后）、
   更新 release notes / RELEASE / README / 证据、全量测试与打包。

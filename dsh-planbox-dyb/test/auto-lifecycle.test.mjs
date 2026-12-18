@@ -367,6 +367,48 @@ test('idle restart honours the exact one-minute cooldown before listing sessions
   assert.deepEqual(exits, [75]);
 });
 
+test('cooldown is bypassed when a newer real user message arrived after the auto-resume', async () => {
+  const now = 10_000_000;
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  seedAuto(store, {
+    lastResumedAt: now - 10_000,
+    lastResumeUserSeq: 50,
+    restartBudgetUserSeq: 50,
+    restartBudgetUsed: true,
+  });
+  store.scanCache = {
+    at: now,
+    value: {
+      items: [
+        {
+          id: 'scan:new-user-activity',
+          source: 'scan',
+          sessionId: 's-new',
+          userSeq: 51,
+          updatedAt: 5,
+          triggerSource: 'assistant',
+        },
+      ],
+    },
+  };
+  let listCalls = 0;
+  const result = await autoRestartTick(
+    {
+      sessionController: {
+        async list() {
+          listCalls += 1;
+          return { items: [] };
+        },
+      },
+    },
+    store,
+    { now, exit: () => {} },
+  );
+  assert.notEqual(result.action, 'silence', '续跑后出现更新的真人消息时不应继续冷却');
+  assert.ok(listCalls > 0, '越过冷却去读取会话列表');
+});
+
 test('the failure attempt cap blocks only a matching failed batch', async () => {
   const now = 10_000_000;
   const items = [{ id: 'scan:capped', sessionId: 'capped', source: 'scan', updatedAt: 5 }];
