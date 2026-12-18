@@ -49,9 +49,9 @@
 - `npm test`（本记录更新后）：**384** 项全过；多会话选目标修复后 **385** 项全过；scope 回退后 **386** 项全过
   - 宿主 276（274 通过 + 2 Windows 跳过）
   - 客户端 55（含待交互优先级 3 断言）
-  - 生命周期 46（含手机点「否」撤销倒计时、宿主提问发出/取消 abort、无在线 agent 跳过、冷却绕过）
+  - 生命周期 47（含手机点「否」撤销倒计时、宿主提问发出/取消 abort、无在线 agent 跳过、冷却绕过、多会话选最新会话）
   - 生命周期客户端 2
-  - 提问桥单测 5
+  - 提问桥单测 6（含 root-scope 回退）
 - 用本机 console-hm 0.8.2 的 `subscribeHostEvents` + `createPendingTracker` 做本地模拟：
   - bridge 发出的请求被 console-hm 认领，`tracker.snapshot().questions[0]` 带
     `sessionId`、问题文案、选项「是 / 否」；
@@ -77,8 +77,37 @@
   通用 pending 源），或检查其监听器的 scope 注册方式，不能靠 PlanBox 单方面修复。
 - 若桌面同时出现原生提问卡（优先级没起作用）：需进一步降低/隐藏原生卡的
   `user-questions/request` 展示（例如客户端拦截），或改为复用原生提问卡渲染。
-- 发版前：版本号 bump 0.9.6（package.json / CLIENT_VERSION）、把 0.9.5/0.9.6 写进
-  内嵌 `market/index.json` 后再 npm publish（避免 dshmarket 收录继续滞后）、
-  更新 release notes / RELEASE / README / 证据、全量测试与打包。
+- 发版前：版本号已在 `0bcbf5d` bump 到 0.9.6（package.json / CLIENT_VERSION）；仍需把
+  0.9.5/0.9.6 写进内嵌 `market/index.json` 后再 npm publish（避免 dshmarket 收录继续滞后）、
+  更新 release notes / RELEASE / README / 证据、全量测试与打包、合并 `main`、打 `v0.9.6` tag。
 - 已知限制：没有在线 Agent 的会话不会发宿主提问（手机本次看不到）；console-hm 待办
   有效期由其 `DSH_MP_PENDING_TTL_MS`（默认 10 分钟）控制；倒计时到点仍以宿主计时为准。
+
+## 5. Mac 设备手机看不到卡的排查顺序
+
+Mac 端 2026-12-18 反馈“Win 验证无误、Mac 测试时手机端看不到弹卡”。先按下面顺序核对
+（目前 Win 真机通过，Mac 尚未通过）：
+
+1. **确认 Mac 实际加载的是 0.9.6 代码**。npm latest 仍是 0.9.5，0.9.6 只在 `0.9.6` 分支
+   （未发布、未合并 `main`）。如果 Mac 是通过 npm / 市场安装的，它没有宿主提问桥，手机
+   不可能看到卡。若是 link/git checkout：确认仓库在 `0.9.6` 最新提交（至少 `0bcbf5d`，
+   当前最新 `3561474`），并且重开过 DSH。
+2. **确认 Mac 的 PlanBox 设置 `chatNotice=false`**（设置里的
+   「在对话里发送倒计时/重启中提示」要关闭）。默认是 `true`：此时倒计时只发会话消息，
+   PlanBox 不显示 composer 卡，也不会发宿主提问，手机自然没有卡。可查 Mac 的
+   `~/.dsh/planbox/config.json` 里的 `chatNotice`。
+3. **确认 Mac 的 console-hm 插件已加载、手机已配对**，再看 Mac 的
+   `~/.dsh/dsh-console.log` 是否出现 `[mp] 收到提问请求` 及 `push:` 结果。
+4. **看 Mac 的 PlanBox 日志 `~/.dsh/planbox/plugin.log`**（0.9.6 的 `3561474` 起有更完整的
+   诊断）：
+   - `倒计时宿主提问已发出（session=...）` → PlanBox 已发送；
+   - `倒计时宿主提问带 agent 未被接受（NO_PROVIDER），改用 root scope 重试` → 带 agent
+     的提问没有被任何应答器（包括 console-hm）接住；之后若出现
+     `倒计时宿主提问未被接管：NO_PROVIDER`，说明 console-hm 没在 Mac 的宿主事件链上；
+   - `倒计时宿主提问跳过：没有在线可交互的会话 agent` → Mac 上该会话没有 live agent；
+   - 若 PlanBox 发了、console-hm 也收到但手机无卡：查 console-hm 的推送/连接日志，
+     或看 App 是否在线（云端推送失败会回退本机，App 后台时可能收不到通知）。
+5. 若第 4 步卡在「带 agent 未被接受 / 未被接管」：需要拿 Mac 上 DSH/console-hm 版本、
+   `plugin.log` 和 `dsh-console.log` 对应片段继续定位；目前 Windows 上带 agent 的提问可以
+   被 console-hm 接住（q-1 收到并回传），而 root-scope 重试在 Windows 上未被 console-hm
+   接住；`3561474` 的 root-scope 回退是诊断/兜底，不是 Mac 已验证修复。
