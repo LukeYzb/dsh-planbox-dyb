@@ -750,7 +750,7 @@ test('a host-question "否" answer cancels the armed countdown batch', async () 
   };
   const store = tempStore();
   store.saveConfig({ autoResume: true, chatNotice: false });
-  const items = [{ id: 'scan:phone-cancel', source: 'scan', sessionId: 's-phone', updatedAt: 1 }];
+  const items = [{ id: 'scan:phone-cancel', source: 'scan', sessionId: 's-phone', updatedAt: 1, userSeq: 7 }];
   const counted = await autoRestartTick(ctx, store, restartOptions(items, { noticeMs: 60_000 }));
   assert.equal(counted.action, 'countdown');
   const armed = readAuto(store);
@@ -764,6 +764,7 @@ test('a host-question "否" answer cancels the armed countdown batch', async () 
   assert.equal(cleared.requestedFingerprint, '');
   assert.deepEqual(cleared.restartItems, []);
   assert.equal(cleared.ackFingerprint, armed.requestedFingerprint, '同一批任务记入 ack，避免立刻再起倒计时');
+  assert.equal(store.scanConsumed()['s-phone'], 7, '手机取消后旧触发项必须结算，避免压住后续助手触发');
   countdownQuestionBridge.reset();
 });
 

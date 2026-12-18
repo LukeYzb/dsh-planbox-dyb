@@ -5,6 +5,12 @@
 
 ## [0.9.6] — 未发布
 
+### 取消倒计时后旧发现项继续压住新触发（2026-12-18）
+
+- 现象：手机点「否」取消后，面板仍显示旧的用户触发发现项；之后助手发送触发句，倒计时/弹卡迟迟不来，只能等事件兜底重扫或用户再发一次触发。
+- 根因：`cancelRestartBatch()` 只写 `ackFingerprint` 并清 `restartItems`，没有结算这批扫描项；旧用户项 `userSeq` 仍在 consumed/pending 水位之上，被 `isStaleScanItem` 判为 live，后续新助手触发被“保留旧用户项”逻辑压住。
+- 修复：`cancelRestartBatch()` 取消时按 `restartItems` 结算（有 userSeq 的 scan/abnormal 项 `markScanConsumed`，无 userSeq 的 `markScanSettled`）；新增回归断言。测试 386 项、CI 通过。
+
 ### 宿主提问 provider/scope 回退与诊断（2026-12-18）
 
 - 现象：手机端仍收不到倒计时卡；PlanBox `倒计时宿主提问已发出`，但 console-hm 无 `收到提问请求`；电脑端 PlanBox 仿审批卡正常（客户端本地渲染）。

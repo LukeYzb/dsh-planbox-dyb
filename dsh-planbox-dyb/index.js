@@ -3002,6 +3002,18 @@ function armCountdownQuestion(ctx, store, items, deadline, now) {
 function cancelRestartBatch(store, reason = 'cancel') {
   const state = readAutoRun(store);
   const armed = String(state.requestedFingerprint ?? '');
+  // 取消的这批任务已经结束，必须把对应的发现项结算掉；否则旧的用户触发项会继续
+  // 占据粘性发现，后续助手触发（或新的用户触发）会被“保留旧用户项”逻辑压住，
+  // 表现为面板一直显示旧任务、新的倒计时迟迟不来。
+  for (const item of Array.isArray(state.restartItems) ? state.restartItems : []) {
+    if ((item?.source !== 'scan' && item?.source !== 'abnormal') || !item?.sessionId) continue;
+    const userSeq = Number(item.userSeq ?? 0) || 0;
+    if (userSeq > 0 && typeof store.markScanConsumed === 'function') {
+      store.markScanConsumed(item.sessionId, userSeq);
+    } else if (typeof store.markScanSettled === 'function') {
+      store.markScanSettled(item.sessionId);
+    }
+  }
   writeAutoRun(store, {
     ...state,
     restartAt: 0,
