@@ -6,6 +6,8 @@ import test, { afterEach } from 'node:test';
 
 // 在 DSH 里跑测试时会继承 Desktop 的环境变量，会让宿主判定把用例带偏，先清干净。
 process.env.DSH_PLANBOX_WAKE_WINDOW = '0';
+// 旧用例主体保留 agent scope 语义；root-scope 对照片段单独设置环境变量。
+process.env.DSH_PLANBOX_QUESTION_SCOPE = 'agent';
 for (const key of ['DSH_DESKTOP_PROFILE', 'DSH_INSTALL_DIR', 'DSH_NODE_EXECUTABLE']) {
   delete process.env[key];
 }
@@ -727,6 +729,43 @@ test('host question prefers the newest live session and pairs agent with its ses
   assert.equal(requests[0].sessionId, 's-new', 'sessionId 必须与所选 agent 来自同一项');
   assert.equal(cancelCountdownForActivity(store), true);
   countdownQuestionBridge.reset();
+});
+
+test('root-scope countdown question omits the agent but keeps the target sessionId', async () => {
+  countdownQuestionBridge.reset();
+  const previous = process.env.DSH_PLANBOX_QUESTION_SCOPE;
+  process.env.DSH_PLANBOX_QUESTION_SCOPE = 'root';
+  try {
+    const requests = [];
+    const ctx = {
+      get(name) {
+        if (name === 'agents') return { get: (id) => ({ id }) };
+        if (name === 'userQuestions') {
+          return {
+            ask: (request) => {
+              requests.push(request);
+              return new Promise(() => {});
+            },
+          };
+        }
+        return undefined;
+      },
+      sessionController: { prompt: async () => {} },
+    };
+    const store = tempStore();
+    store.saveConfig({ autoResume: true, chatNotice: false });
+    const items = [{ id: 'scan:root', source: 'scan', sessionId: 's-root', updatedAt: 1, userSeq: 1 }];
+    const result = await autoRestartTick(ctx, store, restartOptions(items, { noticeMs: 60_000 }));
+    assert.equal(result.action, 'countdown');
+    assert.equal(requests.length, 1);
+    assert.equal('agent' in requests[0], false, 'root scope 请求不能携带 agent');
+    assert.equal(requests[0].sessionId, 's-root', 'sessionId 仍保留，供 console-hm 关联会话');
+    assert.equal(cancelCountdownForActivity(store), true);
+  } finally {
+    if (previous === undefined) delete process.env.DSH_PLANBOX_QUESTION_SCOPE;
+    else process.env.DSH_PLANBOX_QUESTION_SCOPE = previous;
+    countdownQuestionBridge.reset();
+  }
 });
 
 test('a host-question "否" answer cancels the armed countdown batch', async () => {
