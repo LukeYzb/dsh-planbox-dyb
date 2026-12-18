@@ -201,3 +201,19 @@ Mac 端 2026-12-18 反馈“Win 验证无误、Mac 测试时手机端看不到�
 
 - **自然到点也 SIGKILL**，与手机「是」立即执行无关；问题不是该立即路径特有的。
 - 线索指向：当前 0.9.6 的倒计时宿主提问处于活动/未完成状态时，DSH host 的优雅退出无法在 Desktop 15 秒窗口内完成；需再做一次 **关闭宿主提问** 的对照（chatNotice=true）来确认是否由宿主提问链导致。
+
+## 13. 关闭宿主提问对照 D（2026-12-18 13:30–13:33 本地，chatNotice=true，host 73825 → 74063 / `87e587f`）
+
+- 临时将 `chatNotice` 设为 `true`，倒计时仅发会话提示，不发宿主提问；
+- `05:30:25.654Z` 倒计时开始，3 分钟内无手机卡、用户不操作；
+- `05:33:25.689Z` 到点复核，执行重启；
+- console-hm 无提问请求；
+- 新 boot `74063`：`resumed=1 / failed=0`；
+- 旧 host `73825` 在 `05:33:46.278Z` 仍以 `code null, signal SIGKILL` 退出（到点后约 20.6 秒）；
+- 测试后已恢复 `chatNotice=false`。
+
+结论：
+
+- **即使完全没有宿主提问、没有手机卡、没有手机点击，旧 host 仍被 SIGKILL。**
+- 因此 SIGKILL 不是 PlanBox 的提问链、agent/root scope、手机立即执行或倒计时宿主问题导致；它属于当前 Mac 环境/DSH Desktop 自动重启时 host 未在 15 秒窗口内优雅退出的通用问题（Desktop 的 10 秒优雅 + 5 秒 SIGTERM + SIGKILL 上限）。
+- 需要与 DSH Desktop/宿主层确认；PlanBox 功能链路（`resumed=1 / failed=0`）正常。
