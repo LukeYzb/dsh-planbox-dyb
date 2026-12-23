@@ -24,11 +24,15 @@
 - 完整 `npm test`（带子进程权限）：**391 项 = 389 通过 + 2 跳过 + 0 失败**（宿主 276 = 274 通过 + 2 跳过；客户端 58；生命周期 48；生命周期客户端 2；提问桥 7）。受限沙箱下 3 个 host 用例会因禁止子进程报 `spawnSync` EPERM（`icacls` / `DSH Desktop.exe`），属于环境限制，不是断言失败。
 - `node scripts/verify-pack-eol.mjs`：30 个打包文本文件均为 LF。
 - `npm pack --ignore-scripts --dry-run`：37 文件 / 1,102,642 B packed / 1,675,385 B unpacked。
+- 完整 `npm run ci`（2026-12-23，带子进程权限）：通过（`client.js rebuilt`、391 项测试 389 通过 + 2 跳过 + 0 失败、EOL 检查通过、`git diff --quiet client.js` 通过）。
+- 干净 `DSH_HOME`：在隔离临时 home（`.clean-097`，验证后清理）中安装本分支 tarball `dsh-planbox-dyb-0.9.7.tgz` 成功；`plugin --profile web list` 显示 `dsh-planbox-dyb@0.9.7`，`--dump-config` 包含 `planbox-dyb`。连续 3 次 `dsh web --port 0 --no-open` 均输出 `ready (apply generation 1)`：
+  - boot 1：bootId `29080:1797989789368`，URL 端口 49291；
+  - boot 2：bootId `29380:1797989803607`，URL 端口 49304；
+  - boot 3：bootId `26324:1797989807166`，URL 端口 49309。
+  结果页带 token 的地址需鉴权，直接访问 `/api/planbox/state` 返回 401 属预期；启动后已清理临时进程与目录。
 
 ## 发布前仍需完成
 
-- 运行完整 `npm run ci` 并记录结果（`npm test` 已在带子进程权限环境全通过）。
-- 干净 `DSH_HOME` 安装 tarball 与启动复验（发布前门禁）。
 - 经用户最终确认后：合并 `main`、npm publish、annotated tag `v0.9.7`、GitHub Release、market 索引 0.9.7 条目与真实时间戳回填、`CHANGELOG.md`/`docs/release-notes/0.9.7.md`/`CITATION.cff` 等状态从“准备中”改为发布状态。
 - 发布后更新 `RELEASE.md` 当前状态与发布记录。
 

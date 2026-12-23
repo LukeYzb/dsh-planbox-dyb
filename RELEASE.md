@@ -14,9 +14,10 @@
 
 - 分支：`0.9.7`，从 `main` 的 `eefff76` 分出；版本号与 `CLIENT_VERSION` 为 0.9.7。
 - 范围：自定义文本回答的否定解析（P1）、取消批次后扫描缓存失效、倒计时到点后的判断卡文案与 `RestartBanner` 请求/乱序保护、测试环境隔离与对应回归用例；详见 `CHANGELOG.md` 与 `docs/release-notes/0.9.7.md`。
-- 测试：**391** 项全通过（宿主 276 = 274 通过 + 2 项 Windows 跳过、客户端 58、生命周期 48、生命周期客户端 2、提问桥 7）；完整 `npm test` 需要子进程权限（受限环境中 3 个 host 用例会因 sandbox 禁止 spawn 报 EPERM，不是断言失败）。**尚未 npm publish、尚未打 tag**。
+- 测试：**391** 项全通过（宿主 276 = 274 通过 + 2 项 Windows 跳过、客户端 58、生命周期 48、生命周期客户端 2、提问桥 7）；完整 `npm test` 需要子进程权限（受限环境中 3 个 host 用例会因 sandbox 禁止 spawn 报 EPERM，不是断言失败）。`npm run ci` 已通过（2026-12-23，含客户端构建、测试、`verify-pack-eol` 与产物一致性检查）。**尚未 npm publish、尚未打 tag**。
 - 发布材料：三个历史 GitHub Release 的规范化正文在 `docs/release-notes/github/`；awesome-dsh-plugin 的 PR 材料在 `docs/pr/awesome-dsh-plugin/`。
 - 本分支 `npm pack --ignore-scripts --dry-run`：**37 文件 / 1,102,642 B packed / 1,675,385 B unpacked**（发布前以最终构建重新核对）；验证记录见 `docs/evidence/2026-12-23-0.9.7-maintenance/README.md`。
+- 干净 profile：隔离 `DSH_HOME` 安装 0.9.7 tarball 成功（`plugin list`/`dump-config` 显示 `dsh-planbox-dyb@0.9.7`）；连续 3 次 `dsh web --port 0 --no-open` 均输出 `[planbox-dyb] ready (apply generation 1)`（端口 49291 / 49304 / 49309，bootId `29080:1797989789368` / `29380:1797989803607` / `26324:1797989807166`）；临时进程与目录已清理。
 
 ## 0.9.6（已发布 2026-12-18T10:08:02Z）
 
@@ -107,8 +108,8 @@
 
 | 项 | 现状 | 需要 |
 |---|---|---|
-| 干净 profile 的 UI 冒烟 | 0.9.6 已在干净 `DSH_HOME` 安装并 3 次启动（证据见 0.9.6 小节）；0.9.7 待最终门禁 | 0.9.7 发布前复验 |
-| CI | `.github/workflows/ci.yml` 已存在；0.9.7 分支 `npm test` 391 项全通过（389 通过 + 2 跳过） | 发布前运行 `npm run ci` 并记录完整门禁 |
+| 干净 profile 的 UI 冒烟 | 0.9.7 已在干净 `DSH_HOME` 安装并 3 次启动成功（见 0.9.7 小节） | 无（发布后按需真机 UI 走查） |
+| CI | `.github/workflows/ci.yml` 已存在；0.9.7 分支 `npm run ci` 已通过（391 项测试、EOL 与产物一致） | 发布后补记 GitHub Actions 远端结果（如适用） |
 | 外部 GitHub Release 正文 | v0.9.6 / v0.9.5 / v0.9.4 仍含过时的“待创建”行 | 用 `docs/release-notes/github/` 的新正文替换（发布者网页操作） |
 | awesome-dsh-plugin 描述 | 上游仍为 60 秒描述（2026-12-23 核对） | 提交 `docs/pr/awesome-dsh-plugin/` 的单文件 PR |
 | dshmarket 目录 | 2026-12-18 核对仍为 0.9.5 / 旧描述 | 0.9.7 发布前后复查平台重建 |
