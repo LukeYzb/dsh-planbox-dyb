@@ -94,7 +94,7 @@
 | 仓库 About / 项目描述 | GitHub / CodeArts 网页字段 | 网页或 API | ✅ 已设置（发布者维护；本轮未改动） |
 | awesome-dsh-plugin 条目 | 上游 `data/plugins/…yml` | PR | ⏳ 上游页面仍为旧 60 秒文案（2026-12-23 核对）；已准备 PR 材料 |
 | dshmarket 目录 | dsh-plugin-catalog | 平台重建 | ⏳ 待复查；2026-12-18 核对时仍列 0.9.5 与旧描述 |
-| dshmarket 截图 | 仓库 README（raw HEAD） | git push 即生效 | ✅ 6 张 3200×1800（0.9.2 时期界面示意） |
+| dshmarket 截图 | 仓库 README（raw HEAD） | git push 即生效 | ✅ 6 张 3200×1800（0.9.7 时期面板状态示意；模拟数据） |
 | GitHub Release | Releases 页 | 网页/API | ✅ v0.9.4–v0.9.6 已公开；过期待办行需用 `docs/release-notes/github/` 的新正文替换 |
 
 **约定：**
@@ -159,7 +159,7 @@
 - [x] 测试通过（0.9.7 分支：391 项 = 宿主 276（274 通过 + 2 项 Windows 跳过）+ 客户端 58 + 生命周期 48 + 生命周期客户端 2 + 提问桥 7；0.9.6 为 387 项；历史数量见下方 CHANGELOG/版本小节）
 - [x] macOS 上 0.7.0 同样 41 + 11 全过（DSH 0.2.2-rc.5 / Node 24.19.0，`node --check` 通过）
 - [x] CI 工作流已配置（`.github/workflows/ci.yml`）；本地 `npm run ci` 以发布门禁结果为准，远端 Actions 运行结果发布前另核
-- [x] 至少一张面板截图或 GIF（用于 README 和社区目录验证；当前中文 6 张 + 英文 3 张，含设置齿轮与撤回忽略）
+- [x] 至少一张面板截图或 GIF（用于 README 和社区目录验证；当前中文 3 张 + 英文 3 张，含设置齿轮与撤回忽略）
 - [x] 兼容性写清：DSH 版本、Node、仅 Web、iOS 客户端
 - [x] 已知限制、与自动续跑插件的兼容性说明写入文档
 

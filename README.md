@@ -29,7 +29,7 @@
 
 ![PlanBox 面板总览](dsh-planbox-dyb/assets/screenshots/10-normal.zh.png)
 
-*界面示意（0.9.2 时期界面；模拟数据）。*
+*界面示意（0.9.7 时期面板状态；模拟数据，非实机会话截图；不含倒计时判断卡）。*
 
 ## 操作
 
@@ -39,13 +39,13 @@
 
 ![PlanBox 自动重启完成](dsh-planbox-dyb/assets/screenshots/11-success.zh.png)
 
-*界面示意（0.9.2 时期界面；模拟数据）。*
+*界面示意（0.9.7 时期面板状态；模拟数据；自动继续只处理「发现」任务）。*
 
 4. **使用建议**：点「建议」自动生成续跑建议并填入输入框，不发送；输入框已有内容时先确认是否追加。拿不到输入框接口时（当前 DSH 桌面端即如此）退化为复制到剪贴板，并给出「已复制」提示。
 
 ![PlanBox 续跑失败兜底](dsh-planbox-dyb/assets/screenshots/12-failure.zh.png)
 
-*界面示意（0.9.2 时期界面；模拟数据）。*
+*界面示意（0.9.7 时期面板状态；模拟数据；失败提示在展开行内显示）。*
 
 5. **中断恢复**：点「中断恢复」会给当前面板里**所有异常中断的任务**逐条发送一句「修复中断异常然后继续」（附英文）；投递成功后登记项删除、扫描/中断项写入忽略记录，不跟踪完成状态。
 6. **忽略与撤回**：单条「忽略」或「全部忽略」都会进入撤回栈，不再弹全部忽略确认；点底部「撤回」恢复上一步，最多保留 100 步。发现项被忽略后隐藏，直到出现新的重启要求或你撤回忽略；中断项隐藏到该会话再次异常。
@@ -131,14 +131,14 @@ Don't let restart-required steps sit forgotten in an old session. **PlanBox** tu
 
 ![Plan tasks overview](dsh-planbox-dyb/assets/screenshots/10-normal.en.png)
 
-*Interface illustration (0.9.2-era UI; synthetic data).*
+*Interface illustration (0.9.7-era panel states; synthetic data, not a real session capture; countdown judgment card not shown).*
 
 ![Auto-restart completed](dsh-planbox-dyb/assets/screenshots/11-success.en.png)
 
-*Interface illustration (0.9.2-era UI; synthetic data).*
+*Interface illustration (0.9.7-era panel states; synthetic data; auto-continue only handles “Found” tasks).*
 
 ![Resume failure fallback](dsh-planbox-dyb/assets/screenshots/12-failure.en.png)
 
-*Interface illustration (0.9.2-era UI; synthetic data).*
+*Interface illustration (0.9.7-era panel states; synthetic data; the failure notice is inline when the row is expanded).*
 
 The other documents in this repository are currently in Chinese.
