@@ -2864,6 +2864,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
         })),
         // 本轮用户发言的重启额度已用掉：再要重启需用户继续说一句话。
         restartBudgetUsed: true,
+        restartBudgetAt: now,
         // 记住占用额度时的真人消息 seq：事件收不到时靠它判断「用户是否又说了一句」。
         restartBudgetUserSeq: (Array.isArray(safe) ? safe : []).reduce(
           (max, item) => Math.max(max, Number(item.userSeq ?? 0) || 0),
@@ -2896,6 +2897,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     writeAutoRun(store, {
       ...immediate,
       restartBudgetUsed: true,
+      restartBudgetAt: now,
       restartBudgetUserSeq: (Array.isArray(safe) ? safe : []).reduce(
         (max, item) => Math.max(max, Number(item.userSeq ?? 0) || 0),
         Number(immediate.restartBudgetUserSeq ?? 0) || 0,
@@ -5027,7 +5029,13 @@ export function apply(ctx) {
               console.log('[planbox-dyb] 用户继续对话，撤掉倒计时');
               // 叫停的这句发言也消耗本轮额度：推进预算水位，避免事件/兜底把它当成新的一轮立刻再起倒计时。
               rememberRestartBudgetSeq(store, Number(event.seq ?? 0) || 0);
-            } else if (releaseRestartBudgetForUser(store, Number(event.seq ?? 0) || 0)) {
+            } else if (
+              releaseRestartBudgetForUser(
+                store,
+                Number(event.seq ?? 0) || 0,
+                Number(event.time ?? 0) || Date.now(),
+              )
+            ) {
               console.log('[planbox-dyb] 用户新发言，重置重启额度');
             }
             }

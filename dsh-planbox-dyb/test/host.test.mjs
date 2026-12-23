@@ -7151,6 +7151,36 @@ test('a new real user message releases the per-turn restart budget when no count
   assert.equal(releaseRestartBudgetForUser(store, 160), false, '额度未占用时无需重置');
 });
 
+test('a cross-session real user event releases the budget after the budget timestamp', () => {
+  const store = tempStore();
+  updateState(store, {
+    restartBudgetUsed: true,
+    restartBudgetUserSeq: 38994,
+    restartBudgetAt: 1000,
+  });
+  assert.equal(
+    releaseRestartBudgetForUser(store, 6339, 1001),
+    true,
+    '新会话音序较小，但事件时间晚于预算时间，应释放额度',
+  );
+});
+
+test('a legacy budget without a timestamp releases on the next real user event', () => {
+  const store = tempStore();
+  updateState(store, { restartBudgetUsed: true, restartBudgetUserSeq: 38994 });
+  assert.equal(releaseRestartBudgetForUser(store, 6339, 1001), true);
+});
+
+test('an old real user event before the budget timestamp does not release the budget', () => {
+  const store = tempStore();
+  updateState(store, {
+    restartBudgetUsed: true,
+    restartBudgetUserSeq: 10,
+    restartBudgetAt: 1000,
+  });
+  assert.equal(releaseRestartBudgetForUser(store, 11, 900), false);
+});
+
 test('rememberRestartBudgetSeq advances the seq watermark without releasing the budget', () => {
   const store = tempStore();
   updateState(store, { restartBudgetUsed: true, restartBudgetUserSeq: 100 });

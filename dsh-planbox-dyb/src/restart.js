@@ -157,15 +157,30 @@ export function clearRestartWindow(store, state, reason = '', options = {}) {
  * 让残留的发现项（例如手动重启后还没被消费的那条）能重新进入倒计时。
  * 有倒计时在走时由 cancelCountdownForActivity 处理并保留额度，避免「取消 → 立刻再弹」。
  * @param {object} store - 持久存储。
- * @param {number} seq - 这句真人消息的 seq。
+ * @param {number} seq - 这句真人消息的 seq（仅在没有事件时间时作为兼容兜底）。
+ * @param {number} [at] - 这句真人消息的事件时间（epoch ms）；跨会话的 seq 不可比较。
  * @returns {boolean} 是否真的重置了。
  */
-export function releaseRestartBudgetForUser(store, seq) {
+export function releaseRestartBudgetForUser(store, seq, at = 0) {
   const state = readAutoRun(store);
   if (state.restartBudgetUsed !== true) return false;
   const next = Number(seq) || 0;
-  if (next <= 0 || next <= (Number(state.restartBudgetUserSeq ?? 0) || 0)) return false;
-  writeAutoRun(store, { ...state, restartBudgetUsed: false, restartBudgetUserSeq: next });
+  const eventAt = Number(at) || 0;
+  const budgetAt = Number(state.restartBudgetAt ?? 0) || 0;
+  if (budgetAt > 0 && eventAt > 0) {
+    // 预算占用之后的新真人消息才算新一轮；旧事件重放不能白白释放额度。
+    if (eventAt <= budgetAt) return false;
+  } else if (budgetAt === 0 && eventAt > 0) {
+    // 兼容旧状态：没有预算时间戳时，任何新到达的真实消息都按新一轮处理。
+    // 旧实现拿全局 restartBudgetUserSeq 比较不同会话的 seq，低 seq 的新会话会永久卡住。
+  } else if (next <= 0 || next <= (Number(state.restartBudgetUserSeq ?? 0) || 0)) {
+    return false;
+  }
+  writeAutoRun(store, {
+    ...state,
+    restartBudgetUsed: false,
+    restartBudgetUserSeq: Math.max(Number(state.restartBudgetUserSeq ?? 0) || 0, next),
+  });
   return true;
 }
 
