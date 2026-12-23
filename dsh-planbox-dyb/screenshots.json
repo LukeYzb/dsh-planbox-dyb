@@ -1,6 +1,6 @@
 {
-  "version": 2,
-  "uiCommit": "b79ad2f",
+  "version": 3,
+  "uiCommit": "daca70d",
   "zh": [
     {
       "file": "assets/screenshots/10-normal.zh.png",
@@ -8,8 +8,8 @@
       "lang": "zh",
       "width": 3200,
       "height": 1800,
-      "uiCommit": "b79ad2f",
-      "bytes": 223644
+      "uiCommit": "daca70d",
+      "bytes": 235327
     },
     {
       "file": "assets/screenshots/11-success.zh.png",
@@ -17,8 +17,8 @@
       "lang": "zh",
       "width": 3200,
       "height": 1800,
-      "uiCommit": "b79ad2f",
-      "bytes": 146512
+      "uiCommit": "daca70d",
+      "bytes": 138876
     },
     {
       "file": "assets/screenshots/12-failure.zh.png",
@@ -26,8 +26,8 @@
       "lang": "zh",
       "width": 3200,
       "height": 1800,
-      "uiCommit": "b79ad2f",
-      "bytes": 151010
+      "uiCommit": "daca70d",
+      "bytes": 164742
     }
   ],
   "en": [
@@ -37,8 +37,8 @@
       "lang": "en",
       "width": 3200,
       "height": 1800,
-      "uiCommit": "b79ad2f",
-      "bytes": 214770
+      "uiCommit": "daca70d",
+      "bytes": 220453
     },
     {
       "file": "assets/screenshots/11-success.en.png",
@@ -46,8 +46,8 @@
       "lang": "en",
       "width": 3200,
       "height": 1800,
-      "uiCommit": "b79ad2f",
-      "bytes": 145057
+      "uiCommit": "daca70d",
+      "bytes": 134267
     },
     {
       "file": "assets/screenshots/12-failure.en.png",
@@ -55,8 +55,8 @@
       "lang": "en",
       "width": 3200,
       "height": 1800,
-      "uiCommit": "b79ad2f",
-      "bytes": 139803
+      "uiCommit": "daca70d",
+      "bytes": 155419
     }
   ]
 }
