@@ -3031,6 +3031,14 @@ function cancelRestartBatch(store, reason = 'cancel') {
     ackFingerprint: armed !== '' ? armed : String(state.ackFingerprint ?? ''),
   });
   countdownQuestionBridge.stop(reason);
+  // 取消只结算了 auto-run 里的这一批；/pending 的无刷新读取可能仍拿着取消前的
+  // 扫描缓存直到 SCAN_TTL_MS 到期，界面就会继续显示已取消的旧项。失效扫描结果，
+  // 让下一次读取重新收集（逐会话缓存保留，避免把没变化的会话全部重读一遍）。
+  try {
+    if (typeof store.invalidateScan === 'function') store.invalidateScan({ keepSessions: true });
+  } catch {
+    /* 缓存失效失败不阻塞取消 */
+  }
   return armed;
 }
 

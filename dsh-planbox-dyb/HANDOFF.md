@@ -10,8 +10,8 @@ git fetch origin
 git switch main
 git pull --ff-only
 
-# 版本开发（当前 0.9.4）：版本分支 -> 测试 -> 合并回 main
-git switch 0.9.4
+# 版本开发（当前 0.9.7 准备中）：版本分支 -> 测试 -> 最终确认后合并回 main
+git switch 0.9.7
 # ... 修改并跑 npm test ...
 
 # 小修：短命分支 -> 测试 -> 合回 main
@@ -24,17 +24,17 @@ git push origin main
 
 ## 快照信息
 
-- 插件：`dsh-planbox-dyb` 0.9.4（已发布 2026-12-17；npm latest 0.9.4；`v0.9.4`；MIT）：中断判定补齐、自动链只处理「发现」、粘性发现修复、SA-1/缓存/SA-10、事件兜底、客户端与安全 P2
-- 分支：`main`（长期/发布，= 0.9.4）+ `0.9.4`（已发布，合并回 `main`）+ `0.9.3`（保留）；0.9.3 以前的 `0.9.0`/`0.9.1`/`0.9.2` 分支已从本地与两个远端删除，历史在 `v0.9.x` / `archive/*` tag；`win-legacy` 为最初原型分支，保留
+- 插件：`dsh-planbox-dyb` 0.9.7（维护补丁准备中）；npm latest 仍为 0.9.6（已发布 2026-12-18；`v0.9.6`；MIT）；0.9.7 修复自定义回答否定解析、取消后缓存失效、倒计时到点判断卡/横幅刷新与测试隔离
+- 分支：`main`（长期/发布，当前包含 0.9.6）+ `0.9.7`（维护补丁，未发布）+ `0.9.6`（已发布，tag `v0.9.6`）；更早分支以标签/远端为准
 - 验证环境：以 `RELEASE.md` 最近一次实机结果为准（Windows 桌面端 + Mac 网页端由用户验证）
-- 测试：`npm test`（宿主 268 = 266 通过 + 2 跳过、客户端 52、生命周期 39 + 2，共 361；含 `96261df` 测试 relaunch 隔离修复）
-- 干净 profile：0.8.7 npm 安装与截图资源已验证；0.9.0 发布后复验
+- 测试：`npm test`（0.9.7 分支：宿主 276 = 274 通过 + 2 跳过、客户端 58、生命周期 48、生命周期客户端 2、提问桥 7，共 391；0.9.6 发布版为 387）
+- 干净 profile：0.9.6 发布记录为干净 `DSH_HOME` 安装并 3 次启动成功；0.9.7 需在发布前完成最终门禁
 - 未包含：`node_modules`、`~/.dsh/profiles`、`~/.dsh/planbox` 数据、会话日志
 
 ## 仓库与分支
 
-- CodeArts（IPD 项目 `dsh-planbox-dyb`）：`git@github.com:LukeYzb/dsh-planbox-dyb.git`
-- 版本开发走版本分支（当前 `0.9.4`），测试通过后合并回 `main`；小修走短命 `feat/*` 分支（0.9.0–0.9.2 分支已删除，`0.9.3` 保留）
+- GitHub：`git@github.com:LukeYzb/dsh-planbox-dyb.git`；华为云 CodeArts（IPD 项目 `dsh-planbox-dyb`）为 `origin` 远端
+- 版本开发走版本分支（当前 `0.9.7`），测试通过并获最终确认后合并回 `main`；小修走短命 `feat/*` 分支
 - 普通使用/发布取 `main`；验证结果记录到 `RELEASE.md`
 
 ## 安装

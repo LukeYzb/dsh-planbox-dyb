@@ -138,7 +138,7 @@ Remove-Item "$env:USERPROFILE\.dsh\planbox" -Recurse -Force
 ## 常见问题
 
 **`dsh plugin add` 报 registry 不可达**  
-先确认网络和 registry 配置；也可以按上面的源码方式安装。npm latest 为 `0.8.7`，`0.9.0` 开发中。
+先确认网络和 registry 配置；也可以按上面的源码方式安装。当前 npm latest 为 `0.9.6`，0.9.7 维护补丁正在准备中。
 
 **profile 里出现两个同名条目 / 链接指向旧目录**  
 检查 `dependencies` 和 `node_modules` 是否都指向当前仓库的 `dsh-planbox-dyb/`。旧版本可能指向仓库根目录，重跑安装脚本即可修正。
@@ -147,7 +147,7 @@ Remove-Item "$env:USERPROFILE\.dsh\planbox" -Recurse -Force
 这是 DSH 工作区 ACL 问题，不是插件问题；按 DSH 的 ACL 诊断流程处理。
 
 **重启后 UI 还是旧文案**  
-确认 DSH 真的重启了，并且浏览器没有缓存旧 client bundle；看控制台是否有 `[planbox-dyb] client v0.9.0`（应与 `package.json` 版本一致）。
+确认 DSH 真的重启了，并且浏览器没有缓存旧 client bundle；看控制台是否有 `[planbox-dyb] client v0.9.6`（应与当前 `package.json` 版本一致）。
 
 **安装后 headless 模式没有面板**  
 正常：插件只支持 Web profile。

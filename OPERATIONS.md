@@ -40,7 +40,7 @@
 
 `dismissed.json`：`{ "<sessionId>": <timestamp> }`。会话 `updatedAt` 超过该时间后忽略自动失效。
 
-`config.json`：`{ "version": 5, "autoResume": false, "idleMinutes": 0, "injectPolicy": true, "keywords": [...], "excludeKeywords": [...] }`，由面板齿轮与 `/api/planbox/config` 字段级合并写入；`keywords`/`excludeKeywords` 每行一个正则；**清空即一个都不要**（面板「恢复默认」可回到默认正则）；旧的 `autoRestartLimit` 只作为开启信号迁移。
+`config.json`：`{ "version": 5, "autoResume": false, "idleMinutes": 0, "injectPolicy": true, "chatNotice": true, "restartNoticeSeconds": 180, "keywords": [...], "excludeKeywords": [...] }`，由面板齿轮与 `/api/planbox/config` 字段级合并写入；`keywords`/`excludeKeywords` 每行一个正则；**清空即一个都不要**（面板「恢复默认」可回到默认正则）；旧的 `autoRestartLimit` 只作为开启信号迁移。
 
 `undo.json`：最近 100 步忽略记录，每步保存被删除的登记项和忽略前状态；「全部忽略」不再二次确认，和单条忽略一样可撤回。
 
@@ -58,6 +58,7 @@
 | `DSH_PLANBOX_STALE_RUNNING_MINUTES` | `30` | 会话 `running=true` 但超过该分钟没有任何新事件时，按疑似卡住列为「中断」；`0` 关闭 |
 | `DSH_PLANBOX_FALLBACK_SCAN_MINUTES` | `5` | 完全收不到 `session/event` 与 `api-session/status` 时，兜底全量重扫的间隔分钟数；`0` 关闭 |
 | `DSH_PLANBOX_FALLBACK_SCAN_MAX` | `3` | 一次事件静默期内最多兜底重扫次数（重新收到事件即清零）；`0` 关闭 |
+| `DSH_PLANBOX_QUESTION_SCOPE` | `root` | 倒计时宿主机提问的作用域；默认不带 agent（root），`agent` 可切回带在线 agent 的对照路径（无 provider 时回退 root 一次） |
 
 ## 最后一轮扫描（用户与助手同一套规则）
 
@@ -107,7 +108,7 @@
 
 ## 日志与排查
 
-- 浏览器控制台：`[planbox-dyb] client v0.9.2`（应与 `package.json` 版本一致）；
+- 浏览器控制台：`[planbox-dyb] client v0.9.6`（应与当前 `package.json`/`CLIENT_VERSION` 版本一致；0.9.7 发布后随版本更新）；
 - 宿主日志：DSH 启动终端或启动器保存的 host 日志；
 - 工具：模型只能调用只读的 `planbox_list`；`planbox_resume` / `planbox_defer` 都不注册给模型，恢复与登记只走浏览器侧栏。
 
@@ -133,10 +134,10 @@
 
 ## 兼容性
 
-- 0.8.7 在 Windows 上测试 **55 + 18** 全过；0.8.6 已发布版为 55 + 18；0.8.4 发布版为 52 + 18；0.8.3 发布版为 47 + 13；0.7.0 在 macOS 上 41 + 11；
+- 0.9.6 发布门禁与 0.9.7 准备阶段的测试数、平台记录见 `RELEASE.md` 对应小节；历史版本的测试数量不再在此重复。
 - DSH 仍是 developer preview，`sessionController`、slots、`uiWorkspace` 都可能变化；升级 DSH 后先跑两套测试；
 - 仅 Web profile；headless 没有侧栏/面板；
-- 宿主 Windows 桌面端已实测；macOS 宿主已在当前 HEAD 复验；Linux 未验证；客户端为 DSH Web，iOS/iPadOS 未实机验证；
+- 宿主 Windows 桌面端已实测；macOS 0.9.6 宿主已验证通过（用户确认，2026-12-18）；Linux 未验证；客户端为 DSH Web，iOS/iPadOS 未实机验证；
 - 与自动续跑插件可以共存；自动续跑过的会话不再列为异常中断，恢复前也会复核并跳过已继续的会话。
 
 ## 备份与迁移
@@ -158,9 +159,9 @@
 
 | 维度 | 状态 |
 |---|---|
-| macOS + Web/CLI | 当前 `64535be` 已在 macOS 复验（289 项）（Windows 实测 295 项） |
-| Windows + Desktop | 代码路径已覆盖；**待 Windows 实机复验当前 HEAD** |
-| macOS Desktop | 未验证 |
+| macOS + Web/CLI | macOS 宿主 0.9.6 已验证通过（用户确认，2026-12-18）；Web 客户端可用 |
+| Windows + Desktop | 0.9.6 已验证；0.9.7 发布前完成最终门禁 |
+| macOS Desktop | 0.9.6 已验证通过；自动重启桥链路已在 DSH Desktop 0.2.3-alpha.3 验证 |
 | Linux / iOS | 不在承诺内 |
 | 中文 / 英文 | 客户端词表齐全；工具、API、续跑提示、列表标签双语 |
 | 其他语言 | DSH locale 回退链末端为 `en`，回退英文而非中文 |
@@ -177,7 +178,7 @@
 - 只回溯最近 7 天的异常中断（可调）；
 - 面板不再周期轮询：刷新由宿主推送流、打开/切回、操作与忙碌后补拉触发；顶部横幅由推送/焦点唤醒（失败 1s→30s 退避），不参与重启判断；状态/列表也能手动刷新；
 - 自动重启只换 Harness 子进程，壳（Electron 主进程）不退出；重启后 Windows 通知区域可能短暂留下旧托盘图标，鼠标划过即消失——这是系统托盘缓存，进程树里没有残留（2026-12-10 实测：壳 PID 不变、旧 Harness/子进程都已退出、窗口仍只有一个）；
-- `0.9.6` 是 npm latest（2026-12-18T10:08:02Z，`gitHead=c526ec7`）；`v0.9.6` 标签已推、`market/index.json` 已回填；GitHub Release `v0.9.6`（以及历史 `v0.9.5`、`v0.9.4`）待用户创建；0.9.6 证据见 `docs/evidence/2026-12-18-0.9.6-host-question-bridge/README.md` 与 `docs/evidence/2026-12-18-0.9.6-release-gates/README.md`；0.9.4 的 Windows UI 记录与 0.9.5 完整 UI 走查仍待补。
+- `0.9.6` 是 npm latest（2026-12-18T10:08:02Z，`gitHead=c526ec7`）；`v0.9.6` 标签已推、`market/index.json` 已回填；GitHub Release `v0.9.6`（以及历史 `v0.9.5`、`v0.9.4`）已发布；0.9.6 证据见 `docs/evidence/2026-12-18-0.9.6-host-question-bridge/README.md` 与 `docs/evidence/2026-12-18-0.9.6-release-gates/README.md`；0.9.7 维护补丁正在准备，尚未发布；历史缺口与外部目录状态见 `RELEASE.md`。
 
 ## Windows 数据目录 ACL（实测记录）
 

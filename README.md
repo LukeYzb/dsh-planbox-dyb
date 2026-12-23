@@ -4,14 +4,14 @@
 
 别让“要重启才生效”的步骤被忘在旧会话里。PlanBox 把重启/中断任务按会话 + 回合收进计划任务，重启后在侧栏面板审核、继续或忽略；扫描会话最后一轮命中触发词 + 异常中断检测。
 
-**状态：`0.9.6` 是 npm latest（2026-12-18T10:08:02Z 发布，`gitHead=c526ec7`，`publishTimestamp=1797588482`）；`v0.9.6` 标签已推 origin 与 GitHub，`market/index.json` 已回填；发布记录见 `RELEASE.md` 的 0.9.6 小节，发布说明见 `docs/release-notes/0.9.6.md`，验证与门禁证据见 `docs/evidence/2026-12-18-0.9.6-host-question-bridge/README.md` 与 `docs/evidence/2026-12-18-0.9.6-release-gates/README.md`；GitHub Release `v0.9.6`（2026-12-18T10:19:44Z）、`v0.9.5`（10:23:36Z）、`v0.9.4`（10:25:11Z）均已发布，历史 `v0.9.4` Windows UI 记录仍待补。** 插件目录为 `dsh-planbox-dyb/`；最终从 `main` 打包发布。
+**状态：`0.9.6` 是 npm latest（2026-12-18T10:08:02Z 发布，`gitHead=c526ec7`，`publishTimestamp=1797588482`）；`v0.9.6` 标签已推 origin 与 GitHub，`market/index.json` 已回填；发布记录见 `RELEASE.md` 的 0.9.6 小节，发布说明见 `docs/release-notes/0.9.6.md`，验证与门禁证据见 `docs/evidence/2026-12-18-0.9.6-host-question-bridge/README.md` 与 `docs/evidence/2026-12-18-0.9.6-release-gates/README.md`；GitHub Release `v0.9.6`（2026-12-18T10:19:44Z）、`v0.9.5`（10:23:36Z）、`v0.9.4`（10:25:11Z）均已发布。** 0.9.7 维护补丁正在 `0.9.7` 分支准备，尚未发布。插件目录为 `dsh-planbox-dyb/`；最终从 `main` 打包发布。
 
 **平台**：宿主 Windows 桌面端（DSH Desktop 0.15.0 三连自动重启通过）；客户端为 DSH Web（Windows 桌面端 / Mac 浏览器，Mac 网页端已确认）。macOS 宿主已在 DSH Desktop 0.2.3-alpha.3 验证自动重启桥链路（`c13f383`），0.9.6 的 macOS 宿主验证已由用户确认（2026-12-18）；Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。**Desktop 自动重启需 DSH Desktop ≥ 0.2.3-alpha.3（`restartHarness`）；0.2.2-rc.x 降级为“手动重启 + 重启后自动续跑”。**
 
 ## 它做什么 / 不做什么
 
 - 做：重启前提醒、计划队列、异常中断检测、续跑建议、人工恢复/忽略；
-- 做（可关，0.9.1 起）：**自动继续**——真人回合结束后，若没有会话仍在运行、且有「发现」任务，则自动重启 DSH 并续跑；只处理系统扫描发现的「发现」项（会话里命中触发词），**手动登记、模型登记与异常「中断」项都不参与自动重启与自动续跑**；每轮用户发言最多自动重启一次，你继续对话会刷新这次额度；插件代发的消息带不可见标记，不会被当作用户发言；
+- 做（可关，0.9.0 起）：**自动继续**——真人回合结束后，若没有会话仍在运行、且有「发现」任务，则自动重启 DSH 并续跑；只处理系统扫描发现的「发现」项（会话里命中触发词），**手动登记、模型登记与异常「中断」项都不参与自动重启与自动续跑**；每轮用户发言最多自动重启一次，你继续对话会刷新这次额度；插件代发的消息带不可见标记，不会被当作用户发言；默认倒计时 180 秒，可在 `config.json` 调整。静默模式（`chatNotice=false`）在输入区显示「是 / 否」判断卡；配合 console-hm 时同一确认卡会推送到手机（手机 App 需在线，且会话需有在线 Agent）；
 - 不做：任务状态跟踪、子代理/后台任务/goal 恢复、跨工具会话导入。
 
 **中断恢复**只对异常中断项发一句「修复中断异常然后继续」（附英文），投递成功后登记项删除、扫描/中断项写入忽略记录（会话更新前不再出现）；不跟踪任务是否完成，进度由用户自己审核。这是与自动续跑插件最大的区别。
@@ -29,7 +29,7 @@
 
 ![PlanBox 面板总览](dsh-planbox-dyb/assets/screenshots/10-normal.zh.png)
 
-*界面示意（模拟数据）。*
+*界面示意（0.9.2 时期界面；模拟数据）。*
 
 ## 操作
 
@@ -39,13 +39,13 @@
 
 ![PlanBox 自动重启完成](dsh-planbox-dyb/assets/screenshots/11-success.zh.png)
 
-*界面示意（模拟数据）。*
+*界面示意（0.9.2 时期界面；模拟数据）。*
 
 4. **使用建议**：点「建议」自动生成续跑建议并填入输入框，不发送；输入框已有内容时先确认是否追加。拿不到输入框接口时（当前 DSH 桌面端即如此）退化为复制到剪贴板，并给出「已复制」提示。
 
 ![PlanBox 续跑失败兜底](dsh-planbox-dyb/assets/screenshots/12-failure.zh.png)
 
-*界面示意（模拟数据）。*
+*界面示意（0.9.2 时期界面；模拟数据）。*
 
 5. **中断恢复**：点「中断恢复」会给当前面板里**所有异常中断的任务**逐条发送一句「修复中断异常然后继续」（附英文）；投递成功后登记项删除、扫描/中断项写入忽略记录，不跟踪完成状态。
 6. **忽略与撤回**：单条「忽略」或「全部忽略」都会进入撤回栈，不再弹全部忽略确认；点底部「撤回」恢复上一步，最多保留 100 步。发现项被忽略后隐藏，直到出现新的重启要求或你撤回忽略；中断项隐藏到该会话再次异常。
@@ -72,6 +72,7 @@
 
 | 分支 | 用途 | 当前版本 |
 |---|---|---|
+| `0.9.7` | 0.9.7 维护补丁分支（从 `main` 的 `eefff76` 分出；尚未发布） | 0.9.7（开发中） |
 | `0.9.6` | 0.9.6 版本分支（从 `main` 的 `ca4980c` 分出；发布 tag `v0.9.6`；已合并回 `main`） | 0.9.6（已发布） |
 | `0.9.5` | 0.9.5 版本分支（从 `main` 的 `c3325ed` 分出；发布 tag `v0.9.5`；已合并回 `main`） | 0.9.5（已发布） |
 | `0.9.4` | 0.9.4 版本分支（从 `main` 的 `9ef1bb3` 分出；已完成并合并回 `main`，发布 tag `v0.9.4`） | 0.9.4（已发布） |
@@ -99,11 +100,10 @@ git switch -c feat/<主题>
 
 ## 远端
 
-华为云 CodeArts（IPD 项目 `dsh-planbox-dyb`）：
+- GitHub（`github`）：`git@github.com:LukeYzb/dsh-planbox-dyb.git`
+- 华为云 CodeArts（`origin`）：`git@codehub.devcloud.cn-north-4.huaweicloud.com:b4473ce753cd4612a33af528532fd6c3/dsh-planbox-dyb.git`
 
-```
-https://github.com/LukeYzb/dsh-planbox-dyb.git
-```
+GitHub 网页地址：https://github.com/LukeYzb/dsh-planbox-dyb
 
 ## 不要提交
 
@@ -117,28 +117,28 @@ https://github.com/LukeYzb/dsh-planbox-dyb.git
 
 Don't let restart-required steps sit forgotten in an old session. **PlanBox** turns unfinished work from before a restart into reviewable plan tasks pinned to their session turn. It combines keyword/assistant-tail scanning and interrupted-turn detection; after the restart you review the details, fill a continuation suggestion, resume, or dismiss from the sidebar.
 
-**Status:** `0.9.6` is npm latest (published 2026-12-18T10:08:02Z, `gitHead=c526ec7`, `publishTimestamp=1797588482`); the `v0.9.6` tag is pushed to origin and GitHub, and `market/index.json` is backfilled. Release details are in `RELEASE.md`, release notes in `docs/release-notes/0.9.6.md`, and verification/gate evidence in `docs/evidence/2026-12-18-0.9.6-host-question-bridge/README.md` and `docs/evidence/2026-12-18-0.9.6-release-gates/README.md`; GitHub Release `v0.9.6` is published (2026-12-18T10:19:44Z); the older GitHub Releases `v0.9.5` (10:23:36Z) and `v0.9.4` (10:25:11Z) are also published; the Windows 0.9.4 UI record is still pending.
+**Status:** `0.9.6` is npm latest (published 2026-12-18T10:08:02Z, `gitHead=c526ec7`, `publishTimestamp=1797588482`); the `v0.9.6` tag is pushed to origin and GitHub, and `market/index.json` is backfilled. Release details are in `RELEASE.md`, release notes in `docs/release-notes/0.9.6.md`, and verification/gate evidence in `docs/evidence/2026-12-18-0.9.6-host-question-bridge/README.md` and `docs/evidence/2026-12-18-0.9.6-release-gates/README.md`; GitHub Release `v0.9.6` is published (2026-12-18T10:19:44Z); the older GitHub Releases `v0.9.5` (10:23:36Z) and `v0.9.4` (10:25:11Z) are also published. The 0.9.7 maintenance patch is being prepared on the `0.9.7` branch and is not released yet.
 
 **Platform:** host on Windows desktop (DSH Desktop 0.15.0, three consecutive auto-restarts passed); client is DSH Web (Windows desktop / Mac browser, Mac browser confirmed). macOS hosts were verified on DSH Desktop 0.2.3-alpha.3 with the restart bridge chain (`c13f383`); the 0.9.6 macOS host verification was confirmed by the user on 2026-12-18. Linux and iOS/iPadOS are not claimed as verified platforms.
 
 ### What it does / does not do
 
 - **Does:** pre-restart reminders, a plan queue, interrupted-turn detection, continuation suggestions, manual resume and dismiss.
-- **Does (optional, off by default):** the “Auto-continue” switch restarts DSH and resumes **found** tasks (keyword-triggered scan items) after a real turn ends (while no session is running), at most once per user message; sending another message refreshes that budget. Manual, model-registered, and interrupted items never trigger auto-restart.
+- **Does (optional, off by default, since 0.9.0):** the “Auto-continue” switch restarts DSH and resumes **found** tasks (keyword-triggered scan items) after a real turn ends (while no session is running), at most once per user message; sending another message refreshes that budget. Manual, model-registered, and interrupted items never trigger auto-restart. The default countdown is 180 seconds and is configurable in `config.json`. In silent mode (`chatNotice=false`) a Yes/No card appears in the composer; with console-hm the same confirmation can be delivered to the phone (the phone app and an agent for the session must be online).
 - **Does not:** send messages automatically when DSH starts unless Auto-continue is on, track task completion, recover subagents/background tasks/goals, or import sessions from other tools.
 
-**Resume interrupted** sends one "continue" message per interrupted item and deletes the record after delivery. It does not track completion; that is the main difference from auto-resume plugins.
+**Resume interrupted** sends the message 「修复中断异常然后继续 / Fix the interruption and continue.」 for an interrupted item and deletes the record after delivery. It does not track completion; that is the main difference from auto-resume plugins.
 
 ![Plan tasks overview](dsh-planbox-dyb/assets/screenshots/10-normal.en.png)
 
-*Interface illustration (synthetic data).*
+*Interface illustration (0.9.2-era UI; synthetic data).*
 
 ![Auto-restart completed](dsh-planbox-dyb/assets/screenshots/11-success.en.png)
 
-*Interface illustration (synthetic data).*
+*Interface illustration (0.9.2-era UI; synthetic data).*
 
 ![Resume failure fallback](dsh-planbox-dyb/assets/screenshots/12-failure.en.png)
 
-*Interface illustration (synthetic data).*
+*Interface illustration (0.9.2-era UI; synthetic data).*
 
 The other documents in this repository are currently in Chinese.

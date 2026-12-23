@@ -1,5 +1,7 @@
 # 0.9.5 发布门禁与准备记录（2026-12-17）
 
+> 更新（2026-12-18）：GitHub Release `v0.9.5` 已补建；下文“待用户创建/待补”均为发布当时记录。
+
 分支：`main`；工作目录：`dsh-planbox-dyb/`；状态：**已发布（2026-12-17T08:44:22Z）**。
 
 ## 1. 代码与测试
@@ -31,7 +33,7 @@
 
 ## 4. 待办 / 未覆盖
 
-- **已发布**：npm publish、`v0.9.5` tag（origin + GitHub）、`market/index.json` 回填均已完成；**GitHub Release `v0.9.5` 待用户创建**（无 gh CLI / token）；
+- **已发布**：npm publish、`v0.9.5` tag（origin + GitHub）、`market/index.json` 回填均已完成；GitHub Release `v0.9.5` 已于 2026-12-18 补建；
 - 用户对判断卡 / 通知验证反馈“满意”（2026-12-17 16:13 倒计时后约 10 秒内完成点击）；完整 Windows / Mac 0.9.5 UI 走查待补；
 - Windows/Mac 实机 UI 对新判断卡与 0.9.5 的完整走查未做（0.9.4 Windows UI 记录也仍缺）；
 - `userSeq=0` 且会话事件接口不可用时的 `user-limit` 边界保留；

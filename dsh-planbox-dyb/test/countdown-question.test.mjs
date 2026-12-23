@@ -39,6 +39,29 @@ test('countdownDecisionFromAnswer maps yes/no, custom text and empty answers', (
   );
 });
 
+test('custom answers reject negations before matching positive words', () => {
+  const answer = (custom) => ({ answers: [{ id: COUNTDOWN_QUESTION_ID, selected: [], custom }] });
+  for (const custom of [
+    'not now',
+    'do not restart',
+    "don't restart",
+    'no, wait',
+    '这个不太好',
+    '重启不太方便',
+    '先不重启',
+    '不要重启',
+    'no restart',
+    'cancel',
+  ]) {
+    assert.equal(countdownDecisionFromAnswer(answer(custom)), 'cancel', `否定/拒绝回答应取消：${custom}`);
+  }
+  for (const custom of ['是', '好的', '可以', '立即重启', '现在重启吧', '好的，立即重启', 'yes', 'ok', 'okay', 'YES, restart now', 'restart now']) {
+    assert.equal(countdownDecisionFromAnswer(answer(custom)), 'now', `明确肯定回答应批准：${custom}`);
+  }
+  assert.equal(countdownDecisionFromAnswer(answer('稍后再看')), 'cancel', '无法识别的自定义回答默认取消');
+  assert.equal(countdownDecisionFromAnswer(answer('')), '', '空自定义回答不动作');
+});
+
 test('buildCountdownQuestion carries the countdown, count and yes/no labels', () => {
   const question = buildCountdownQuestion({ seconds: 59.2, count: 2 });
   assert.equal(question.id, COUNTDOWN_QUESTION_ID);

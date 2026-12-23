@@ -1739,3 +1739,35 @@ test('panel styles follow light/dark theme tokens', () => {
   assert.ok(source.includes('body[data-ds-dark-theme]'), '必须有深色主题变量');
   assert.ok(source.includes('--dpb-error'), '必须有主题变量');
 });
+
+test('restart banner timer stops once the deadline is in the past', () => {
+  const { module } = loadClientModule();
+  const delay = module.__test?.restartBannerDelay;
+  assert.equal(typeof delay, 'function');
+  assert.equal(delay(500, 1_000), 0, '已过期不再排定时器');
+  assert.equal(delay(1_000, 1_000), 0, '到点不再每 500ms 重排');
+  assert.equal(delay(1_001, 1_000), 801, '临近到点只唤醒一次');
+  assert.equal(delay(5_000, 1_000), 4_800, '未来到点保持一次性唤醒');
+});
+
+test('restart banner latest-response gate rejects slow earlier responses', () => {
+  const { module } = loadClientModule();
+  const makeGate = module.__test?.createLatestGate;
+  assert.equal(typeof makeGate, 'function');
+  const gate = makeGate();
+  const older = gate.begin();
+  const newer = gate.begin();
+  assert.equal(gate.isLatest(older), false, '慢的旧响应不得覆盖较新的状态');
+  assert.equal(gate.isLatest(newer), true);
+  const latest = gate.begin();
+  assert.equal(gate.isLatest(newer), false, '更新的请求开始后旧请求失效');
+  assert.equal(gate.isLatest(latest), true);
+});
+
+test('delayed countdown copy is available for both locales', () => {
+  assert.ok(source.includes('countdownDelayedTitle'), '必须包含倒计时到点后的提示文案');
+  assert.ok(source.includes('倒计时已到点'), '中文提示必须存在');
+  assert.ok(source.includes('The countdown has ended'), '英文提示必须存在');
+  const { module } = loadClientModule();
+  assert.match(String(module.__test?.EN?.countdownDelayedTitle ?? ''), /countdown has ended/i);
+});

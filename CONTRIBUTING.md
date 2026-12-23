@@ -29,12 +29,13 @@ Signed-off-by: Your Name <you@example.com>
 ## 提交前检查
 
 ```bash
-node --check index.js
-node --check client.js
-node test/host.test.mjs
-node test/client.test.mjs
+cd dsh-planbox-dyb
+npm test            # 5 个测试文件，当前 0.9.7 分支 391 项
+npm run ci          # 构建客户端、测试、EOL 与产物一致性
 npm pack --dry-run
 ```
+
+根目录 `test/` 是旧原型测试，不用于当前插件；当前测试全部在 `dsh-planbox-dyb/test/` 下。
 
 请同时说明：
 

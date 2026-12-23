@@ -14,7 +14,7 @@ window.__ModuleLoader__.load({
 
 		const NS = "planbox";
 		const API = "/api/planbox";
-		const CLIENT_VERSION = "0.9.6";
+		const CLIENT_VERSION = "0.9.7";
 
 		const FALLBACK = {
 			open: "计划箱",
@@ -46,6 +46,7 @@ window.__ModuleLoader__.load({
 			autoRestarting: "已请求重启，正在重启…",
 			countdownApprovalHeader: "等待审批",
 			countdownApprovalTitle: "将在 {seconds} 秒后自动重启 DSH（{count} 条待续任务）。现在立即重启吗？",
+			countdownDelayedTitle: "倒计时已到点，会在当前回合结束后自动重启 DSH（{count} 条待续任务）。现在立即重启吗？",
 			countdownYes: "是",
 			countdownNo: "否",
 			countdownCanceling: "取消中…",
@@ -165,6 +166,7 @@ window.__ModuleLoader__.load({
 			autoRestarting: "Restart requested; restarting…",
 			countdownApprovalHeader: "Waiting for approval",
 			countdownApprovalTitle: "DSH will restart automatically in {seconds}s ({count} pending). Restart now?",
+			countdownDelayedTitle: "The countdown has ended; DSH will restart automatically after the current turn ({count} pending). Restart now?",
 			countdownYes: "Yes",
 			countdownNo: "No",
 			countdownCanceling: "Canceling…",
@@ -2868,7 +2870,9 @@ window.__ModuleLoader__.load({
 				return () => window.clearInterval(timer);
 			}, [pending?.key]);
 			if (pending === null || typeof pending !== "object") return null;
-			const seconds = Math.max(0, Math.ceil((Number(pending.deadline ?? 0) - now) / 1000));
+			const deadline = Number(pending.deadline ?? 0);
+			const seconds = Math.max(0, Math.ceil((deadline - now) / 1000));
+			const delayed = deadline > 0 && deadline <= now;
 			const run = async (kind, action) => {
 				if (busy !== null || typeof action !== "function") return;
 				setBusy(kind);
@@ -2898,7 +2902,10 @@ window.__ModuleLoader__.load({
 						h(
 							"div",
 							{ className: "dpb-approval-title" },
-							t("countdownApprovalTitle", { seconds, count: Number(pending.count) || 0 }),
+							t(delayed ? "countdownDelayedTitle" : "countdownApprovalTitle", {
+								seconds,
+								count: Number(pending.count) || 0,
+							}),
 						),
 					),
 					actionError === null
@@ -2936,6 +2943,26 @@ window.__ModuleLoader__.load({
 			);
 		}
 
+		// 倒计时到点但宿主仍在等当前回合结束时，返回 0：不再用定时器反复请求 /state，
+		// 改为等宿主推送 changed 或页面重新可见时刷新。
+		function restartBannerDelay(at, now = Date.now()) {
+			const deadline = Number(at) || 0;
+			if (!(deadline > now)) return 0;
+			return Math.max(500, deadline - now + 800);
+		}
+
+		// 请求序号；慢的旧 /state 响应不得覆盖较新的结果（例如取消后又被旧响应复活卡片）。
+		function createLatestGate() {
+			let current = 0;
+			return {
+				begin: () => {
+					current += 1;
+					return current;
+				},
+				isLatest: (token) => token === current,
+			};
+		}
+
 		function RestartBanner(props) {
 			const t = typeof props?.t === "function" ? props.t : fallbackT();
 			const [auto, setAuto] = React.useState(null);
@@ -2946,13 +2973,16 @@ window.__ModuleLoader__.load({
 				let retryTimer = null;
 				let retryDelay = 1_000;
 				let at = 0;
+				const gate = createLatestGate();
 				const schedule = () => {
 					if (!alive || timer !== null || at <= 0) return;
+					const delay = restartBannerDelay(at);
+					if (delay <= 0) return;
 					// 只在倒计时临近时唤醒一次，不做常驻轮询。
 					timer = window.setTimeout(() => {
 						timer = null;
 						void load();
-					}, Math.max(500, at - Date.now() + 800));
+					}, delay);
 				};
 				const scheduleRetry = () => {
 					if (!alive || retryTimer !== null) return;
@@ -2963,10 +2993,11 @@ window.__ModuleLoader__.load({
 					retryDelay = Math.min(retryDelay * 2, 30_000);
 				};
 				const load = async () => {
+					const token = gate.begin();
 					pingBridge();
 					try {
 						const data = await request(`${API}/state`);
-						if (!alive) return;
+						if (!alive || !gate.isLatest(token)) return;
 						if (typeof data?.bootId === "string") announceBoot(data.bootId);
 						at = Number(data.restartAt) || 0;
 						hostDesktopHint = data.desktop === true;
@@ -2990,6 +3021,7 @@ window.__ModuleLoader__.load({
 						retryDelay = 1_000;
 					} catch {
 						/* 宿主不可达：退避重试（1s→2s→…→30s），不再按已过期 at 每 500ms 重排 */
+						if (!alive || !gate.isLatest(token)) return;
 						scheduleRetry();
 						return;
 					}
@@ -3106,6 +3138,7 @@ window.__ModuleLoader__.load({
 			if (silentCountdown) {
 				const restartAt = Number(auto?.restartAt ?? 0);
 				const seconds = Math.max(0, Math.ceil((restartAt - now) / 1000));
+				const delayed = restartAt > 0 && restartAt <= now;
 				return ReactDOM.createPortal(
 					h(
 						"div",
@@ -3125,7 +3158,10 @@ window.__ModuleLoader__.load({
 								h(
 									"div",
 									{ className: "dpb-approval-title" },
-									t("countdownApprovalTitle", { seconds, count: Number(auto?.restartCount) || 0 }),
+									t(delayed ? "countdownDelayedTitle" : "countdownApprovalTitle", {
+										seconds,
+										count: Number(auto?.restartCount) || 0,
+									}),
 								),
 							),
 							actionError === null
@@ -3743,6 +3779,8 @@ window.__ModuleLoader__.load({
 			apply,
 			__test: {
 				AutoResumeAction,
+				restartBannerDelay,
+				createLatestGate,
 				parseStreamChunk,
 				startPlanboxStream,
 				stopPlanboxStream,

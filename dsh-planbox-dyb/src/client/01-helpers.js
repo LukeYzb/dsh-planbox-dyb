@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({
 
 		const NS = "planbox";
 		const API = "/api/planbox";
-		const CLIENT_VERSION = "0.9.6";
+		const CLIENT_VERSION = "0.9.7";
 
 		const FALLBACK = {
 			open: "计划箱",
@@ -47,6 +47,7 @@ window.__ModuleLoader__.load({
 			autoRestarting: "已请求重启，正在重启…",
 			countdownApprovalHeader: "等待审批",
 			countdownApprovalTitle: "将在 {seconds} 秒后自动重启 DSH（{count} 条待续任务）。现在立即重启吗？",
+			countdownDelayedTitle: "倒计时已到点，会在当前回合结束后自动重启 DSH（{count} 条待续任务）。现在立即重启吗？",
 			countdownYes: "是",
 			countdownNo: "否",
 			countdownCanceling: "取消中…",
@@ -166,6 +167,7 @@ window.__ModuleLoader__.load({
 			autoRestarting: "Restart requested; restarting…",
 			countdownApprovalHeader: "Waiting for approval",
 			countdownApprovalTitle: "DSH will restart automatically in {seconds}s ({count} pending). Restart now?",
+			countdownDelayedTitle: "The countdown has ended; DSH will restart automatically after the current turn ({count} pending). Restart now?",
 			countdownYes: "Yes",
 			countdownNo: "No",
 			countdownCanceling: "Canceling…",

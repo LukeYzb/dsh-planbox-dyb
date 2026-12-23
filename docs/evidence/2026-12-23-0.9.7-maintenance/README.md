@@ -1,0 +1,39 @@
+# 0.9.7 维护补丁验证记录（2026-12-23）
+
+分支：`0.9.7`（从 `main` 的 `eefff76` 分出）；版本：`package.json` / `CLIENT_VERSION` 均为 0.9.7。
+
+## 范围
+
+- P1：`src/countdown-question.js` 的自定义文本回答解析——全句否定优先、肯定词仅接受明确组合，未知/空回答保持取消/不动作；新增回归用例。
+- P2：`cancelRestartBatch` 取消后使扫描缓存失效（保留逐会话缓存），避免 `/pending` 继续返回已取消旧项。
+- P2：`RestartBanner` 截止时间已过后不再排 500ms 定时器；加载加请求序号，忽略慢的旧响应；静默判断卡（输入区与浮层）到点后显示等待当前回合结束文案；对应的纯逻辑测试与双语文案断言。
+- 测试隔离：清理外部 `DSH_PLANBOX_QUESTION_SCOPE`；agent scope 用例使用 `try/finally` 恢复环境。
+
+## 验证结果
+
+- 语法检查：`node --check index.js`、`node --check client.js`、`node --check src/countdown-question.js` 通过。
+- 构建：`node scripts/build-client.mjs` 通过（4 片段重建 `client.js`）。
+- Node 24.21 非宿主测试：
+  - `test/countdown-question.test.mjs`：7 通过；
+  - `test/auto-lifecycle.test.mjs`：48 通过；
+  - `test/client.test.mjs`：58 通过；
+  - `test/auto-lifecycle-client.test.mjs`：2 通过；
+  - 合计 **115 通过、0 失败**。
+- 环境隔离复核：在外部设置 `DSH_PLANBOX_QUESTION_SCOPE=agent` 时运行 `test/auto-lifecycle.test.mjs`，仍为 48 通过。
+- Node 20.5：上述 4 个测试文件均退出码 0（pass 计数未打印，按退出码记录）。
+- 完整 `npm test`（带子进程权限）：**391 项 = 389 通过 + 2 跳过 + 0 失败**（宿主 276 = 274 通过 + 2 跳过；客户端 58；生命周期 48；生命周期客户端 2；提问桥 7）。受限沙箱下 3 个 host 用例会因禁止子进程报 `spawnSync` EPERM（`icacls` / `DSH Desktop.exe`），属于环境限制，不是断言失败。
+- `node scripts/verify-pack-eol.mjs`：30 个打包文本文件均为 LF。
+- `npm pack --ignore-scripts --dry-run`：37 文件 / 1,102,642 B packed / 1,675,385 B unpacked。
+
+## 发布前仍需完成
+
+- 运行完整 `npm run ci` 并记录结果（`npm test` 已在带子进程权限环境全通过）。
+- 干净 `DSH_HOME` 安装 tarball 与启动复验（发布前门禁）。
+- 经用户最终确认后：合并 `main`、npm publish、annotated tag `v0.9.7`、GitHub Release、market 索引 0.9.7 条目与真实时间戳回填、`CHANGELOG.md`/`docs/release-notes/0.9.7.md`/`CITATION.cff` 等状态从“准备中”改为发布状态。
+- 发布后更新 `RELEASE.md` 当前状态与发布记录。
+
+## 未纳入本补丁的 P2（后续评估）
+
+- 流式请求体上限、脱敏规则补全、其他 POST 的大小/字段上限。
+- tick 的 scanEpoch 复查、在飞扫描共享、`userSeq=0` 兜底、单飞硬超时、未登记定时器 dispose 等宿主架构项。
+- 完整 UI 行为测试基础设施、截图重渲。

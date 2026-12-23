@@ -35,15 +35,22 @@ const REJECT_WORDS = new Set([
   'no', 'n', 'cancel', 'reject', 'rejected', 'deny', 'denied', 'stop',
 ]);
 
+// 自定义回答安全优先：先识别全句中的否定（中英文），再只接受由明确肯定词组成的回答；
+// 其余一律按取消处理，绝不因为自定义文本里含“now/restart/好”等片段就立即重启。
+const CUSTOM_NEGATIVE_CN = /(?:不|别|勿|取消|拒绝|算了|不用|不必|没必要|没空|暂不|先不)/;
+const CUSTOM_NEGATIVE_EN =
+  /\b(?:no|nope|not|don't|dont|do not|doesn't|does not|never|stop|cancel|reject|rejected|deny|denied|decline|abort|cannot|can't|cant|won't)\b/i;
+const CUSTOM_APPROVE =
+  /^(?:(?:是的?|好的?|行|可以|同意|允许(?:一次)?|立即|立刻|马上|现在|重启|确定|确认|ok|okay|yes|y|restart|now|approve|allow|allowed-once|goahead|confirm))+$/i;
+
 function customDecision(text) {
-  const value = String(text ?? '').trim();
-  if (value === '') return '';
-  if (/^(?:否|不|别|暂不|先不|不用|取消|拒绝|no\b|nope|cancel|stop|reject|deny)/i.test(value)) return 'cancel';
-  if (/不(?:要|用)?重启|别重启|不要|取消/.test(value)) return 'cancel';
-  if (/是|立即|立刻|现在|重启|同意|允许|可以|好|yes\b|y\b|restart|now|approve|allow|ok/i.test(value)) {
-    return 'now';
-  }
-  return 'cancel';
+  const raw = String(text ?? '').trim().toLowerCase();
+  if (raw === '') return '';
+  if (CUSTOM_NEGATIVE_CN.test(raw) || CUSTOM_NEGATIVE_EN.test(raw)) return 'cancel';
+  const compact = raw
+    .replace(/[\s,.;:!?，。；：！？、"'“”‘’()（）]+/gu, '')
+    .replace(/[吧啊呀呢了嘛哦]+$/u, '');
+  return CUSTOM_APPROVE.test(compact) ? 'now' : 'cancel';
 }
 
 /**

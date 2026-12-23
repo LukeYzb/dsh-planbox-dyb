@@ -10,7 +10,7 @@
 > 压在宿主把最后一条消息推给界面的时刻。这类 0.9.1 也有，0.9.2 用「延后 600ms + 不清缓存 + 强制重读」缓解；
 > 机理未经受控复现，14:06:35→14:06:45 只有**一轮**干净复验。
 
-## 1. 时间线（本地 UTC+8，证据在 `%APPDATA%\dsh-desktop\logs\harness.log`）
+## 1. 时间线（本地 UTC+8；`%APPDATA%\dsh-desktop\logs\harness.log` 为 UTC，按 +8 换算）
 
 | 时间 | 事件 | 证据 |
 |---|---|---|
@@ -20,7 +20,7 @@
 | 13:42:49.163 | 你重启 DSH（`Harness process exited (code 0)`） | harness.log |
 | 13:43:02 | 新进程 pid 31716；重启后回答出现 | `ready (apply generation 1)` |
 | 13:51:47.413 | **我在你那一轮里写 `index.js`** → 同进程热重载 | `ready (apply generation 2)`（pid 33532） |
-| 13:53:35.459 | 页面重建客户端模块图失败，弹出崩溃框 | `[desktop-plugin] graph (client): client-modules: dsh-planbox-dyb import failed`；`crash-2026-12-15T05-53-35-467Z-web-boot.log` |
+| 13:53:35.459 | 页面重建客户端模块图失败，弹出崩溃框 | `[desktop-plugin] graph (client): client-modules: dsh-planbox-dyb import failed`；`crash-2026-12-15T05-53-35-467Z-web-boot.log`（该文件现已被日志轮转清理） |
 | 13:53:49 → 13:54:00 | 退出、重启（pid 40032） | harness.log |
 | 13:58:34 | 又是写 `index.js` → 同进程热重载（**此前漏记**） | `ready (apply generation 2)`（pid 40032） |
 | 14:01:39 / 14:03:26 | 继续写 `index.js` → `apply generation 3` / `4` | harness.log |
@@ -46,16 +46,17 @@
         - 'F:/AI-deepseek/插件开发 - 搜索和布局调整'
   ```
 - 线上确认跑的是**真实** `@deepseek-ai/dsh-hmr`（`cordis_inspect` 查到的 `hmr` 服务有 `watchConfig` /
-  `getLinked` / `reconcileProfile`；desktop fallback 实现没有 `watchConfig` / `reconcileProfile` / `runExclusive`，
-  但它也有 `getLinked`——原文写「连 getLinked 也没有」不准确）。它用 chokidar 监听 `root` 下所有 ESM 文件：
+  `getLinked` / `reconcileProfile`；desktop fallback 实现有 `reconcileProfile` / `runExclusive` /
+  `registerConfig`，没有 `watchConfig` / `getLinked`）。它用 chokidar 监听 `root` 下所有 ESM 文件：
   保存 `index.js` / `src/*.js` → `partialReload` → 插件在**正在进行的回合**里被重建（同进程
   `generation+1`、新 `instanceId`）。
+- 注意：`apply generation N` 递增本身不能单独证明模块热重载；2026-12-18 有未发生热重载时 generation 仍递增的反例。
 - 订阅 `session/event` 的插件重建后，正在流式输出的会话推送断了：回答不显示、或先显示后消失、
   界面停在工具进度行；客户端重建模块图时还会偶发 `client-modules: … import failed` 崩溃框
   （13:53:35 那次）。
 - 这一类是开发环境 + 我的操作造成的：npm 安装的插件文件不会变，也不会边聊边改；**正常安装不会触发这一类**。
-  但 13:53 的 `client-modules … import failed` 崩溃文件只有泛化错误（无底层 import 异常/渲染器 console 细节）；
-  历史同类 7 次里 4 次在热重载后 1–3 分钟、1 次约 6 分钟、2 次距最近热重载 12/23 分钟 → 热重载是相关因素，
+  但 13:53 的 `client-modules … import failed` 崩溃文件记录时只有泛化错误（无底层 import 异常/渲染器 console 细节），
+  且该文件现已被日志轮转清理，无法再复核；历史同类 7 次（含本次）里 4 次在热重载后 1–3 分钟、1 次约 6 分钟、2 次距最近热重载 12/23 分钟 → 热重载是相关因素，
   **不能证明这次必然是它**，也不能证明普通安装不会发生（干净 profile 验证待做）。
 - 另：`web` profile（`%APPDATA%\dsh-desktop\harness\profiles\web` 与 `~/.dsh/profiles/web`）仍保留两个本地仓库的
   `hmr.root`，本次只改了 desktop profile；切到 web profile 本地开发仍会热重载。

@@ -9,6 +9,8 @@ process.env.DSH_PLANBOX_WAKE_WINDOW = '0';
 for (const key of ['DSH_DESKTOP_PROFILE', 'DSH_INSTALL_DIR', 'DSH_NODE_EXECUTABLE']) {
   delete process.env[key];
 }
+// 提问 scope 由各用例显式指定；外部 shell 若导出该变量，不应影响默认 root 的断言。
+delete process.env.DSH_PLANBOX_QUESTION_SCOPE;
 // 生命周期测试同样禁止真实 relaunch，避免测试运行器被当成 DSH 重启目标。
 process.env.DSH_PLANBOX_DISABLE_RELAUNCH = '1';
 
@@ -700,37 +702,40 @@ test('host question prefers the newest live session and pairs agent with its ses
   countdownQuestionBridge.reset();
   const previousScope = process.env.DSH_PLANBOX_QUESTION_SCOPE;
   process.env.DSH_PLANBOX_QUESTION_SCOPE = 'agent';
-  const items = [
-    { id: 'scan:old', source: 'scan', sessionId: 's-old', updatedAt: 1, userSeq: 1 },
-    { id: 'scan:new', source: 'scan', sessionId: 's-new', updatedAt: 2, userSeq: 2 },
-  ];
-  const requests = [];
-  const ctx = {
-    get(name) {
-      if (name === 'agents') return { get: (id) => ({ id }) };
-      if (name === 'userQuestions') {
-        return {
-          ask: (request) => {
-            requests.push(request);
-            return new Promise(() => {});
-          },
-        };
-      }
-      return undefined;
-    },
-    sessionController: { prompt: async () => {} },
-  };
-  const store = tempStore();
-  store.saveConfig({ autoResume: true, chatNotice: false });
-  const result = await autoRestartTick(ctx, store, restartOptions(items, { noticeMs: 60_000 }));
-  assert.equal(result.action, 'countdown');
-  assert.equal(requests.length, 1);
-  assert.equal(requests[0].agent?.id, 's-new', '应选择最近的待续会话 agent，避免把卡发到旧会话');
-  assert.equal(requests[0].sessionId, 's-new', 'sessionId 必须与所选 agent 来自同一项');
-  assert.equal(cancelCountdownForActivity(store), true);
-  if (previousScope === undefined) delete process.env.DSH_PLANBOX_QUESTION_SCOPE;
-  else process.env.DSH_PLANBOX_QUESTION_SCOPE = previousScope;
-  countdownQuestionBridge.reset();
+  try {
+    const items = [
+      { id: 'scan:old', source: 'scan', sessionId: 's-old', updatedAt: 1, userSeq: 1 },
+      { id: 'scan:new', source: 'scan', sessionId: 's-new', updatedAt: 2, userSeq: 2 },
+    ];
+    const requests = [];
+    const ctx = {
+      get(name) {
+        if (name === 'agents') return { get: (id) => ({ id }) };
+        if (name === 'userQuestions') {
+          return {
+            ask: (request) => {
+              requests.push(request);
+              return new Promise(() => {});
+            },
+          };
+        }
+        return undefined;
+      },
+      sessionController: { prompt: async () => {} },
+    };
+    const store = tempStore();
+    store.saveConfig({ autoResume: true, chatNotice: false });
+    const result = await autoRestartTick(ctx, store, restartOptions(items, { noticeMs: 60_000 }));
+    assert.equal(result.action, 'countdown');
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].agent?.id, 's-new', '应选择最近的待续会话 agent，避免把卡发到旧会话');
+    assert.equal(requests[0].sessionId, 's-new', 'sessionId 必须与所选 agent 来自同一项');
+    assert.equal(cancelCountdownForActivity(store), true);
+  } finally {
+    if (previousScope === undefined) delete process.env.DSH_PLANBOX_QUESTION_SCOPE;
+    else process.env.DSH_PLANBOX_QUESTION_SCOPE = previousScope;
+    countdownQuestionBridge.reset();
+  }
 });
 
 test('root-scope countdown question omits the agent but keeps the target sessionId', async () => {
@@ -798,6 +803,11 @@ test('a host-question "否" answer cancels the armed countdown batch', async () 
   assert.ok(armed.restartAt > 0);
   assert.equal(typeof answer, 'function', '宿主提问已发出');
 
+  store.scanCache = {
+    at: Date.now(),
+    value: { items: [...items], scannedAt: Date.now() },
+  };
+  const epochBefore = Number(store.scanEpoch ?? 0);
   answer({ answers: [{ id: 'planbox-countdown-restart', selected: ['否'] }] });
   await new Promise((resolve) => setImmediate(resolve));
   const cleared = readAuto(store);
@@ -806,6 +816,8 @@ test('a host-question "否" answer cancels the armed countdown batch', async () 
   assert.deepEqual(cleared.restartItems, []);
   assert.equal(cleared.ackFingerprint, armed.requestedFingerprint, '同一批任务记入 ack，避免立刻再起倒计时');
   assert.equal(store.scanConsumed()['s-phone'], 7, '手机取消后旧触发项必须结算，避免压住后续助手触发');
+  assert.equal(store.scanCache, null, '取消后扫描缓存必须失效，不能继续返回已取消的旧项');
+  assert.ok(Number(store.scanEpoch ?? 0) > epochBefore, '取消后扫描代际递增，旧结果不再被复用');
   countdownQuestionBridge.reset();
 });
 

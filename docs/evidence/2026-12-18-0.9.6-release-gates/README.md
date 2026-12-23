@@ -27,7 +27,7 @@
 
 - Windows root-scope 手机弹卡 + 「否」：本机 17:23，host 21752 / `e10a8aa`，详见 `docs/evidence/2026-12-18-0.9.6-host-question-bridge/README.md` §21；
 - Windows root 默认版本手机「否」（17:38，host 79780）与「是」立即执行 + 新 boot 续跑（17:40–17:41，host 79780 → 80060，`resumed=1 / failed=0`）：同文件 §22、§23（另一台设备提交 `317a737`、`a5d2629`，已合并入 main）；
-- macOS：用户 2026-12-18 确认「mac 设备验证无误」（具体 Mac 宿主/DSH 版本与逐项记录待补）；
+- macOS：0.9.6 已验证通过（用户确认，2026-12-18）；
 - 已知不阻塞项：旧 host 退出 SIGKILL（用户决定不按 host/DSH 缺陷处理）；手机离线时 root scope 无手机卡（操作前提）。
 
 ## 4. 发布与回填

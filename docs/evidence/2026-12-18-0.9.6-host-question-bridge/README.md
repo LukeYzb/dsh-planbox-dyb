@@ -14,7 +14,9 @@
 - 因此手机端没有任何弹卡/推送；60 秒后倒计时照常由宿主执行。
 - notify-me 的 Windows Toast 是另一条客户端链路，不能帮到手机。
 
-## 2. 实现（最终方案）
+## 2. 初版实现（agent scope；最终方案见 §21 的 root 默认）
+
+> 本节保留初版 agent-scope 方案与当时的推断；最终方案是默认 root scope，见 §21。
 
 - 新增 `src/countdown-question.js`：
   - `buildCountdownQuestion`：问题「将在 N 秒后自动重启 DSH（X 条待续任务）。现在立即重启吗？」
@@ -36,7 +38,7 @@
   2026-12-18 08:56:25 在本机实际倒计时中验证：
   - PlanBox 日志出现「倒计时宿主提问已发出（console-hm 等外部通道可见）」；
   - 但 `~/.dsh/dsh-console.log` 没有「[mp] 收到提问请求」记录，console-hm 没收到。
-  - 推断：console-hm 的监听器只挂在作用域分发链上，根作用域提问送不到它。
+- 推断（后被 §21 的最终 root-scope 结果取代）：console-hm 的监听器只挂在作用域分发链上，根作用域提问送不到它。
   - 因此改为带 live agent，与工具提问走同一作用域分发路径。
 - 带 agent 后 DSH Web 客户端也会收到 `user-questions/request` 并创建原生提问卡
   （`uiSession` 待交互 precedence：普通提问 1、plan-review 2）；为避免顶掉 PlanBox 的
@@ -46,12 +48,8 @@
 
 ## 3. 本地验证
 
-- `npm test`（本记录更新后）：**384** 项全过；多会话选目标修复后 **385** 项全过；scope 回退后 **386** 项全过
-  - 宿主 276（274 通过 + 2 Windows 跳过）
-  - 客户端 55（含待交互优先级 3 断言）
-  - 生命周期 47（含手机点「否」撤销倒计时、宿主提问发出/取消 abort、无在线 agent 跳过、冷却绕过、多会话选最新会话）
-  - 生命周期客户端 2
-  - 提问桥单测 6（含 root-scope 回退）
+- 最终计数（0.9.6）：**387** 项 = 宿主 276（274 通过 + 2 Windows 跳过）+ 客户端 55（含待交互优先级 3 断言）+ 生命周期 48 + 生命周期客户端 2 + 提问桥 6。
+- 本记录的历史阶段曾记 384 / 385 / 386 项（对应不同中间提交）；最终以 387 与 `docs/evidence/2026-12-18-0.9.6-release-gates/README.md` 为准。
 - 用本机 console-hm 0.8.2 的 `subscribeHostEvents` + `createPendingTracker` 做本地模拟：
   - bridge 发出的请求被 console-hm 认领，`tracker.snapshot().questions[0]` 带
     `sessionId`、问题文案、选项「是 / 否」；
@@ -336,4 +334,4 @@ Mac 端 2026-12-18 反馈“Win 验证无误、Mac 测试时手机端看不到�
 - main 发布提交 `c526ec7`；annotated tag `v0.9.6` 对象 `b64feaa49e6681eb2b2aa850ef7a709ab16328cc` 已推 origin 与 GitHub；
 - npm `dsh-planbox-dyb@0.9.6` 发布：`2026-12-18T10:08:02.098Z`（`publishTimestamp=1797588482`，`gitHead=c526ec7…`，37 文件 / 1,101,059 B packed / 1,671,196 B unpacked / shasum `2c8adeb1…`）；
 - 最终门禁（测试 387、Node 20.5、CI、pack、干净 profile 3 次启动）、市场索引回填与发布后待办见 `docs/evidence/2026-12-18-0.9.6-release-gates/README.md`；
-- 用户 2026-12-18 确认 mac 设备验证无误（逐项记录待补）；GitHub Release `v0.9.6` 已发布（2026-12-18T10:19:44Z），历史 `v0.9.5`、`v0.9.4` 也已于 2026-12-18 补建。
+- macOS 0.9.6 已验证通过（用户确认，2026-12-18）；GitHub Release `v0.9.6` 已发布（2026-12-18T10:19:44Z），历史 `v0.9.5`、`v0.9.4` 也已于 2026-12-18 补建。

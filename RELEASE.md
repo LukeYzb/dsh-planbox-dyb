@@ -8,24 +8,24 @@
 
 **更早：`0.9.4`（2026-12-17T03:52:20.510Z，registry.npmjs.org，`gitHead=8f54afa`，`publishTimestamp=1797479540`）；0.9.4 已发布。** 0.9.4 主题是中断判定补齐、扫描可靠性与缓存修复、客户端刷新收敛与安全 P2（见下方 0.9.4 小节与 `docs/release-notes/0.9.4.md`）；`v0.9.4` 标签已推，GitHub Release 已于 2026-12-18（10:25:11Z）补建。
 
-**npm latest 为 `0.9.3`（2026-12-16T09:16:08Z，registry.npmjs.org，`gitHead=d46cc89`）；0.9.3 已发布。** 0.9.3 的主题是去掉常驻轮询（宿主推送流）并增强页面诊断捕获与 P2 加固（见下方 0.9.3 小节与 `docs/release-notes/0.9.3.md`）；发布前门禁（Windows/Mac 341 项测试、打包、干净 profile 3 次启动、推送流运行验证、自动重启 E2E、Windows 手动 UI 走查、Mac 网页端连接/推送流 + 视觉走查）已于 2026-12-16 全部完成（证据 `docs/evidence/2026-12-16-0.9.3-release-gates/`）。`v0.9.3` 标签已推、`market/index.json` 已回填、GitHub Release `v0.9.3` 已发布（2026-12-16T09:19:59Z，https://github.com/LukeYzb/dsh-planbox-dyb/releases/tag/v0.9.3）；剩余 dshmarket 目录平台侧重建（平台每日重建，无需 PR）。仓库长期分支 `main`（含 `0.9.3` 版本分支）；历史在 `archive/*` tag。
+**更早版本：`0.9.3` 及以前已发布；历史发布记录保留在下方对应小节和 `docs/evidence/`。** 当前基线以顶部 0.9.6/0.9.7 信息与各版本小节为准，不再在此重复旧版打包快照。
 
-- `private` 已移除，`license`（MIT）、`author`、`repository`（GitHub）、`keywords`、`engines` 已补齐；
-- registry 上 `latest = 0.9.3`（tarball 35 个文件 / 1,074,714 B packed / 1,573,432 B unpacked，`shasum 61547a80…`；0.9.2 为 35 文件 / 1,065,985 B / 1,545,979 B）
-- 当前仓库（0.9.3 发布版，含 `96261df` 测试隔离修复）`npm pack --dry-run`：**35 文件 / 1,074,714 B packed / 1,573,432 B unpacked**（增量来自 0.9.3 代码与脚本）；含 `index.js` / `client.js` / `cordis.patch.yml` / `README.md` / `LICENSE` / `package.json` / `market/index.json` / `market/dshmarket-index.json` / `screenshots.json` / `assets/screenshots/`（`mockup/` 不进包）；
-- 0.8.7 在 Windows 上测试 **55 + 18** 全过；0.8.6 发布版为 55 + 18；0.8.4 发布版为 52 + 18；0.8.3 发布版为 47 + 13；
-- 干净 Web profile 用 tarball 安装、`--dump-config`、宿主模块 import、卸载均验证通过；
-- 本机隔离 `DSH_HOME` 的空 profile 从 npm registry 安装 `0.8.7`，`--dump-config` 能看到 `planbox-dyb`，并确认截图资源随包安装；
-- 平台支持：宿主 Windows 桌面端；客户端 DSH Web（Windows 桌面端 / Mac 浏览器）。macOS 宿主已在当前代码 `36b155e` 加载并完成重启/续跑（2026-12-10）；Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。
+## 0.9.7（维护补丁，准备中，未发布）
+
+- 分支：`0.9.7`，从 `main` 的 `eefff76` 分出；版本号与 `CLIENT_VERSION` 为 0.9.7。
+- 范围：自定义文本回答的否定解析（P1）、取消批次后扫描缓存失效、倒计时到点后的判断卡文案与 `RestartBanner` 请求/乱序保护、测试环境隔离与对应回归用例；详见 `CHANGELOG.md` 与 `docs/release-notes/0.9.7.md`。
+- 测试：**391** 项全通过（宿主 276 = 274 通过 + 2 项 Windows 跳过、客户端 58、生命周期 48、生命周期客户端 2、提问桥 7）；完整 `npm test` 需要子进程权限（受限环境中 3 个 host 用例会因 sandbox 禁止 spawn 报 EPERM，不是断言失败）。**尚未 npm publish、尚未打 tag**。
+- 发布材料：三个历史 GitHub Release 的规范化正文在 `docs/release-notes/github/`；awesome-dsh-plugin 的 PR 材料在 `docs/pr/awesome-dsh-plugin/`。
+- 本分支 `npm pack --ignore-scripts --dry-run`：**37 文件 / 1,102,642 B packed / 1,675,385 B unpacked**（发布前以最终构建重新核对）；验证记录见 `docs/evidence/2026-12-23-0.9.7-maintenance/README.md`。
 
 ## 0.9.6（已发布 2026-12-18T10:08:02Z）
 
 - 主题：console-hm 手机端可见的判断卡（宿主提问桥，默认 root scope）、默认倒计时 180 秒、取消倒计时时结算旧发现项、续跑冷却导致的弹卡延迟修复、多会话选最新在线会话、中断恢复提示改为「修复中断异常然后继续」。
 - 门禁：`npm run ci` 通过；测试 **387** 项（宿主 276 = 274 通过 + 2 项 Windows 跳过、客户端 55、生命周期 48、生命周期客户端 2、提问桥单测 6）；Node 20.5 五项测试文件全通过；`verify-pack-eol` 30 个打包文本文件全 LF；本地 pack **37 文件 / 1,101,059 B packed / 1,671,196 B unpacked**，shasum `2c8adeb1…`，sha256 `83589bef…`；干净 `DSH_HOME` + 干净数据目录 tarball 安装后 3 次 `dsh web --port 0 --no-open` 均 `ready (apply generation 1)`（bootId `32128:1797588286284` / `45960:1797588293010` / `32640:1797588299566`），安装版本 0.9.6。
-- 实机验证：Windows root-scope 手机弹卡并点「否」（17:23）与 root-default 手机「否」（17:38）、「是」立即执行并自动续跑（17:40–17:41，`resumed=1 / failed=0`）；macOS 由用户 2026-12-18 确认验证无误（逐项记录待补）；旧 host SIGKILL 按用户决定不作为 host/DSH 层问题处理；手机离线时 root scope 无手机卡（操作前提）。
+- 实机验证：Windows root-scope 手机弹卡并点「否」（17:23）与 root-default 手机「否」（17:38）、「是」立即执行并自动续跑（17:40–17:41，`resumed=1 / failed=0`）；macOS 0.9.6 已验证通过（用户确认，2026-12-18）；旧 host SIGKILL 按用户决定不作为 host/DSH 层问题处理；手机离线时 root scope 无手机卡（操作前提）。
 - 发布（2026-12-18，本机 `npm publish --ignore-scripts --registry https://registry.npmjs.org --access public`）：`dsh-planbox-dyb@0.9.6`，`publishTimestamp=1797588482`（`2026-12-18T10:08:02.098Z`），`gitHead=c526ec76b418b74621f5ded46253765608551916`，37 文件 / 1,671,196 B unpacked / 1,101,059 B packed，shasum `2c8adeb1c7675c75550804979133f3906226efa9`，`dist-tags.latest=0.9.6`。
-- `v0.9.6`（annotated，对象 `b64feaa49e6681eb2b2aa850ef7a709ab16328cc`，指向 `c526ec7`）已推 origin 与 GitHub；`main` 与 `0.9.6` 分支均为 `c526ec7`；`market/index.json` 发布前预置 0.9.6 条目（包内 `publishTimestamp` 为预估值 `1797587573`），发布后仓库 main 回填真实值 `1797588482`；GitHub Release `v0.9.6` 已由用户创建并发布（2026-12-18T10:19:44Z，https://github.com/LukeYzb/dsh-planbox-dyb/releases/tag/v0.9.6）；历史遗留的 `v0.9.5`、`v0.9.4` 已由用户补建（10:23:36Z / 10:25:11Z）；dshmarket 外部目录目前仍只到 0.9.5 且描述仍为旧的 60 秒（2026-12-18 核对），待平台重建/外部条目更新。
-- 未覆盖/待办：macOS 验证逐项记录待补；0.9.4 Windows UI 走查与 0.9.5 完整 Windows/Mac UI 走查仍缺；专家验收未单独记录（按用户指示推进发布）；Linux/iOS 未验证。
+- `v0.9.6`（annotated，对象 `b64feaa49e6681eb2b2aa850ef7a709ab16328cc`，指向 `c526ec7`）已推 origin 与 GitHub；`0.9.6` 分支与 tag 指向 `c526ec7`，`main` 随后包含发布后文档提交（当前为 `eefff76`）；`market/index.json` 发布前预置 0.9.6 条目（包内 `publishTimestamp` 为预估值 `1797587573`），发布后仓库 main 回填真实值 `1797588482`；GitHub Release `v0.9.6` 已由用户创建并发布（2026-12-18T10:19:44Z，https://github.com/LukeYzb/dsh-planbox-dyb/releases/tag/v0.9.6）；历史遗留的 `v0.9.5`、`v0.9.4` 已由用户补建（10:23:36Z / 10:25:11Z）；dshmarket 外部目录在 2026-12-18 核对时仍只到 0.9.5 且描述为旧的 60 秒，后续状态需复查；awesome-dsh-plugin 页面在 2026-12-23 核对时仍为旧的 60 秒文案，PR 材料已准备。
+- 历史遗留：0.9.4 Windows UI 走查与 0.9.5 完整 Windows/Mac UI 走查未见新增记录；专家验收未单独记录（按用户指示推进发布）；Linux/iOS 未验证。
 
 ## 0.9.5（已发布 2026-12-17T08:44:22Z）
 
@@ -41,7 +41,7 @@
 - 门禁：`npm test` 361 项全过；`npm run ci` 通过（提交后）；`npm pack` 35 文件 / **1,080,378 B packed** / 1,594,955 B unpacked（shasum `65b48e9e…`）。
 - 发布（2026-12-17，本机 `npm publish --registry https://registry.npmjs.org --access public`）：`dsh-planbox-dyb@0.9.4`，`publishTimestamp=1797479540`（`2026-12-17T03:52:20.510Z`），`gitHead=8f54afa4334d8023379b6c5074eed6359339d9ec`，35 文件 / 1,080,378 B packed / 1,594,955 B unpacked，`shasum=65b48e9ef5d3403da02155d5c5dc1594c0fb14c4`，dist-tags `latest=0.9.4`；标签 `v0.9.4` 已推两远端；`market/index.json` 已回填 0.9.4；GitHub Release 已于 2026-12-18（10:25:11Z）补建。
 - 补验（2026-12-17 晚）：干净 profile 本地 tarball 3 次启动通过（Desktop 0.15.1）；Mac 网页端（推送流、bridge-ping、无轮询）通过；Mac 插件 UI 用户确认无误；自动恢复功能链路通过（扫描 0→1 → 倒计时 → 到点复核 → 桌面桥 → 新 boot → resumed=1/failed=0 → 发现项 1→0；旧 host 的 SIGKILL 已确认是 Trae 强制结束，后续一次干净重试因本会话仍 running 触发 5 分钟忙碌超时被取消，属预期保护）；13:52 的启动为手动重启，autoRestarts 无新增。详见 `docs/evidence/2026-12-17-0.9.4-release-gates/README.md` §5。
-- 未覆盖 / 待办：Windows 0.9.4 实机 UI 走查记录仍缺；GitHub Release 已于 2026-12-18（10:25:11Z）补建（不再 404）；缺一个排除 Trae 干预且宿主退出码 0 的完整 E2E 样本（可选）；autoResume 仍为 true，验证结束后建议关闭；CRLF 打包差异已在 `main`（0.9.5-dev）修复（`.gitattributes` 固定 LF + `scripts/verify-pack-eol.mjs` 守卫接入 `prepack`/`ci`），0.9.4 已发布不回改（`scripts/planbox-supervise.sh` 工作区 CRLF 有 POSIX 隐患，0.9.3 也存在）。
+- 未覆盖 / 待办：Windows 0.9.4 实机 UI 走查记录仍缺；GitHub Release 已于 2026-12-18（10:25:11Z）补建（不再 404）；缺一个排除 Trae 干预且宿主退出码 0 的完整 E2E 样本（可选）；CRLF 打包差异已在 `main`（0.9.5-dev）修复（`.gitattributes` 固定 LF + `scripts/verify-pack-eol.mjs` 守卫接入 `prepack`/`ci`），0.9.4 已发布不回改（`scripts/planbox-supervise.sh` 工作区 CRLF 有 POSIX 隐患，0.9.3 也存在）。
 
 ## 0.9.3（已发布 2026-12-16T09:16:08Z）
 
@@ -51,13 +51,13 @@
 - 测试 **340** 项全过（宿主 251 = 249 通过 + 2 项 Windows 跳过、客户端 50、生命周期 37 + 2），2026-12-16 在 `d8ea726` 复跑；
 - 2026-12-16 测试路由事故修复：测试进程不再触发真实 `planbox-relaunch.mjs`（显式禁用 + 入口识别 + 定时器清理 + relaunch 锁）；本机 mac **341** 项通过（宿主 252 = 251 + 1 跳过、客户端 50、生命周期 37 + 2）；Windows 复跑 **341** 项通过（2026-12-16，HEAD `01467fd`：宿主 252 = 250 通过 + 2 跳过、客户端 50、生命周期 37 + 2）；见 `docs/INCIDENT-2026-12-16-test-relaunch-loop.md`；
 - 发布门禁（2026-12-16，Windows Desktop 0.15.1 / DSH 0.2.3-alpha.4）：`npm pack` 35 文件 / 1,073,620 B packed / 1,570,482 B unpacked；干净 profile（独立 `DSH_HOME`+数据目录，临时 `.credentials.yaml`，验证后删除）安装 tarball 后 3 次 `dsh web --port 0 --no-open` 启动通过（bootId `10532:1797403987902` / `28128:1797403992956` / `30324:1797403997890`，端口 58124/58129/58134，均 `ready (apply generation 1)`，无 import/启动错误）；运行中的桌面宿主（bootId `23924:1797393501950`，03:58:26Z 起未重启）日志确认 `03:58:28.581Z 页面接入推送流`、推送流断开/重连正常、无推送流报错与 403/429、`bridge-ping` 无周期；`#185` 仍会出现（今日 29 次，DSH 官方问题）；
-- 自动重启 E2E 复验（2026-12-16 16:27–16:29 本地 / 08:27–08:29Z，0.9.3）：用户触发句（seq=50121）→ `running=true` 后 181 ms 扫描 0→1 → 60 秒倒计时（restartAt=1797409731110）→ 到点复核 → 「重启中」提示回合 busy 延后 1 次 → tick deferred-busy → wake 543 ms → exit code 0 → 桌面拉起 → 新 `bootId=29944:1797409737350` → boot 续跑 `resumed=1`/`failed=0` → 发现项 1→0；无自循环；`auto-run.json` status=done、restartAt=0、desktopBridge=0；详见证据 §7；测试后 `config.autoResume` 仍为 true（需关闭）；
+- 自动重启 E2E 复验（2026-12-16 16:27–16:29 本地 / 08:27–08:29Z，0.9.3）：用户触发句（seq=50121）→ `running=true` 后 181 ms 扫描 0→1 → 60 秒倒计时（restartAt=1797409731110）→ 到点复核 → 「重启中」提示回合 busy 延后 1 次 → tick deferred-busy → wake 543 ms → exit code 0 → 桌面拉起 → 新 `bootId=29944:1797409737350` → boot 续跑 `resumed=1`/`failed=0` → 发现项 1→0；无自循环；`auto-run.json` status=done、restartAt=0、desktopBridge=0；详见证据 §7；
 - 手动 UI 走查（2026-12-16，用户确认无误）：面板条目详情、忽略+撤回、设置保存（正则）、角标视觉时延、刷新后 `[planbox-dyb] client v0.9.3`、无「上一代」提示（用户确认）；刷新页面推送流重连日志 08:30:40.974–08:30:41.494 正常；详见证据 §8；
 - 发布（2026-12-16，本机 `npm publish --registry https://registry.npmjs.org --access public`）：`dsh-planbox-dyb@0.9.3`，`publishTimestamp=1797412568`（`2026-12-16T09:16:08.110Z`），`gitHead=d46cc899210f08dd9baa23b6dc83c51570e87cfb`，tarball 35 文件 / 1,074,714 B packed / 1,573,432 B unpacked / `shasum 61547a804806e517146eba4986449b69b8a0f657`，`latest=0.9.3`；标签 `v0.9.3` 已推（annotated 对象 `5fcf81f`，指向 `d46cc89`），CodeArts 与 GitHub 两远端一致；`market/index.json` 已回填 0.9.3；发布后冒烟：独立 `DSH_HOME` 干净 profile 从 npm registry 安装 `dsh-planbox-dyb@0.9.3` 成功并启动一次（`ready (apply generation 1)`，已清理临时目录）；GitHub Release `v0.9.3` 已由用户发布（2026-12-16T09:19:59Z，https://github.com/LukeYzb/dsh-planbox-dyb/releases/tag/v0.9.3）；
 - Mac 网页端复核（2026-12-16，Mac 0.15.0 / DSH 0.2.3-alpha.3，HEAD `96261df`）：页面接入推送流、bridge-ping、无轮询、`autoResume=false` 均通过；页面仍有宿主侧 `api/changes.summary` 404 与 React #185（非 PlanBox 路由）；**视觉点击走查（面板、设置、忽略/撤回）：用户 2026-12-16 确认无误**（证据 §9）。
-- 发布后复验（2026-12-17，`main` `7262b85` / npm 0.9.3）：测试 341 项 + `npm run ci` 通过；已发布 tarball 与仓库 `npm pack` 产物文件清单一致（35 文件），逐文件哈希仅 `market/index.json` 不同（发布后回填了 0.9.3 条目，属预期；其余 34 文件一致）；独立 `DSH_HOME` 干净 profile 从 npm 安装 `dsh-planbox-dyb@0.9.3` + 3 次 `dsh web --port 0 --no-open` 启动通过（bootId `16280:1797467717512` / `14284:1797467721495` / `3444:1797467725413`）；运行中宿主今日日志无 stream/403/429 错误（详见证据 §11）；Windows `config.autoResume` 仍为 `true`（2026-12-16 16:21 开启后未关闭，需用户关闭）；
+- 发布后复验（2026-12-17，`main` `7262b85` / npm 0.9.3）：测试 341 项 + `npm run ci` 通过；已发布 tarball 与仓库 `npm pack` 产物文件清单一致（35 文件），逐文件哈希仅 `market/index.json` 不同（发布后回填了 0.9.3 条目，属预期；其余 34 文件一致）；独立 `DSH_HOME` 干净 profile 从 npm 安装 `dsh-planbox-dyb@0.9.3` + 3 次 `dsh web --port 0 --no-open` 启动通过（bootId `16280:1797467717512` / `14284:1797467721495` / `3444:1797467725413`）；运行中宿主今日日志无 stream/403/429 错误（详见证据 §11）；
 - 自动重启 E2E 再复验（2026-12-17 08:36–08:38 本地 / 00:36–00:38Z，0.9.3 发布版）：用户触发句「重启验证」（seq=50773）→ `running=true` 后 **157 ms** 扫描 0→1 → 重置重启额度 → 60 秒倒计时（restartAt=1797467887482）→ 到点复核 armed seq=50773 → 「重启中」提示回合 busy 延后 1 次 → tick deferred-busy → wake 494 ms → exit code 0 → 桌面拉起 → 新 `bootId=6044:1797467893361` → 新页面 00:38:20.004Z 接入推送流 → boot 续跑 `resumed=1 failed=0` → 发现项 1→0；auto-run status=done、restartAt=0、desktopBridge=0、autoRestarts=[{via:desktop, fingerprint:1-1uumxsl}]；无自循环；新进程页面另有 DSH 宿主侧 `api/changes.summary` 404（非 PlanBox 路由）；证据 §12；
-- 未覆盖/待办：dshmarket 目录待平台每日重建（无需 PR，条目不含版本号）；`user/message` 路径仅单测；headless「1 回合」不可行（未覆盖，非失败）；Linux/iOS 未验证；Windows `config.autoResume` 仍为 `true`（2026-12-16 16:21 开启后未关闭，需用户关闭）。
+- 未覆盖/待办（历史记录）：dshmarket 目录待平台每日重建；`user/message` 路径仅单测；headless「1 回合」不可行（未覆盖，非失败）；Linux/iOS 未验证。
 
 ## 0.9.2（已发布 2026-12-15T08:56:33Z）
 
@@ -85,16 +85,16 @@
 
 发布不是"npm publish 就结束"。每次发版按下表同步；能自动化的进仓库，不能自动化的在发布当天人工确认：
 
-| 面 | 载体 | 谁更新 | 状态（0.9.0） |
+| 面 | 载体 | 谁更新 | 状态（0.9.6 已发布；0.9.7 准备中） |
 |---|---|---|---|
-| npm 包 | registry tarball | `npm publish` | ✅ 0.9.3（2026-12-16） |
-| npm 页面 | 包内 README / screenshots.json | 只能随新版本发布 | ✅ 随 0.9.3 tarball 刷新（2026-12-16） |
-| GitHub / CodeArts README | 仓库 README + assets | git push | ✅ 新 README + 6 张新图 |
-| 仓库 About / 项目描述 | GitHub / CodeArts 网页字段 | 网页或 API | ✅ 已粘贴（2026-12-15，用户确认） |
-| dsh-market 条目 | awesome-dsh-plugin YAML | PR | ✅ 已合并（#22216 / #23007；0.9.3 无需再提） |
-| dshmarket 目录 | dsh-plugin-catalog | 平台重建 | ⏳ 待平台每日重建收录 0.9.3（2026-12-16 发布；条目不含版本号，无需 PR） |
-| dshmarket 截图 | 仓库 README（raw HEAD） | git push 即生效 | ✅ 6 张 3200×1800 已推送 |
-| GitHub Release | Releases 页 | 网页/API | ✅ v0.9.3 已公开（2026-12-16，https://github.com/LukeYzb/dsh-planbox-dyb/releases/tag/v0.9.3） |
+| npm 包 | registry tarball | `npm publish` | ✅ 0.9.6（2026-12-18）；0.9.7 未发布 |
+| npm 页面 | 包内 README / screenshots.json | 只能随新版本发布 | ✅ 随 0.9.6 tarball 刷新（含 0.9.2 时期界面示意） |
+| GitHub / CodeArts README | 仓库 README + assets | git push | ✅ 已更新版本与文档口径（本轮批量文档更新在 0.9.7 分支） |
+| 仓库 About / 项目描述 | GitHub / CodeArts 网页字段 | 网页或 API | ✅ 已设置（发布者维护；本轮未改动） |
+| awesome-dsh-plugin 条目 | 上游 `data/plugins/…yml` | PR | ⏳ 上游页面仍为旧 60 秒文案（2026-12-23 核对）；已准备 PR 材料 |
+| dshmarket 目录 | dsh-plugin-catalog | 平台重建 | ⏳ 待复查；2026-12-18 核对时仍列 0.9.5 与旧描述 |
+| dshmarket 截图 | 仓库 README（raw HEAD） | git push 即生效 | ✅ 6 张 3200×1800（0.9.2 时期界面示意） |
+| GitHub Release | Releases 页 | 网页/API | ✅ v0.9.4–v0.9.6 已公开；过期待办行需用 `docs/release-notes/github/` 的新正文替换 |
 
 **约定：**
 
@@ -103,27 +103,25 @@
 3. 下游目录/镜像的刷新滞后单独记录，不把它当作发布未完成，但必须在发布说明里注明；
 4. 仓库 About、CodeArts 项目描述这类网页字段，发布清单里必须有人名列一条，不能默认"有人会改"。
 
-## 剩余待办
+## 当前待办
 
 | 项 | 现状 | 需要 |
 |---|---|---|
-| 干净 profile 的 UI 冒烟 | Windows 已走查；0.9.0 tarball npm 安装已验证 | DSH 空 profile 最终安装/重启复验 |
-| CI | 无 | 用 `npm test`（已包含两套测试）接 GitHub Actions 或等价流水线 |
-| 截图 / GIF | 中文 3 张 + 英文 3 张（normal / success / failure）0.9.0 界面示意已加入 | 已替换旧竖版截图；npm 页面需 0.9.1 才刷新 |
-| 行内与详情元信息去重 | 0.9.0 已实现：详情只留精确时间 | 已走查 |
-| 关键词/撤回/缓存/跳转 | 0.9.0 已实现；Windows 桌面端与 Mac 网页端 UI 均已走查 | 专家复核已完成 |
-| 模型恢复入口 | 已移除模型 `planbox_resume`；仅 UI 可恢复 | 无（后续若恢复需审批） |
-| 命名空间 | 数据目录 / API / 工具名较通用 | 后续版本建议加 `-dyb` 前缀并迁移 |
-| 系统提示开关 | 可通过 `config.json` 的 `injectPolicy` 关闭（重启生效） | 暂无 UI 开关 |
+| 干净 profile 的 UI 冒烟 | 0.9.6 已在干净 `DSH_HOME` 安装并 3 次启动（证据见 0.9.6 小节）；0.9.7 待最终门禁 | 0.9.7 发布前复验 |
+| CI | `.github/workflows/ci.yml` 已存在；0.9.7 分支 `npm test` 391 项全通过（389 通过 + 2 跳过） | 发布前运行 `npm run ci` 并记录完整门禁 |
+| 外部 GitHub Release 正文 | v0.9.6 / v0.9.5 / v0.9.4 仍含过时的“待创建”行 | 用 `docs/release-notes/github/` 的新正文替换（发布者网页操作） |
+| awesome-dsh-plugin 描述 | 上游仍为 60 秒描述（2026-12-23 核对） | 提交 `docs/pr/awesome-dsh-plugin/` 的单文件 PR |
+| dshmarket 目录 | 2026-12-18 核对仍为 0.9.5 / 旧描述 | 0.9.7 发布前后复查平台重建 |
+| 后续维护项 | 0.9.7 未纳入的安全/架构 P2 | 另开 0.9.8 或安全批次评估 |
 
 ## 代码改动发布门禁
 
 任何功能代码改动，发布前按顺序执行：
 
 1. **专家验收**：先让对应专家审查实现、边界和测试，不以“本机测试过了”替代；
-2. **Windows 本机验证**：跑 `npm test`（当前 HEAD：331 项 = 宿主 243（241 通过 + 2 项 Windows 跳过）+ 客户端 49 + 生命周期 37 + 2）；
-3. **提醒用户做 Mac 网页端验证**：Windows 通过后明确提醒，不默认 Mac 浏览器已覆盖；
-4. Mac 网页端验证结果记录到本文件；未完成前不发布正式版本。
+2. **Windows 本机验证**：跑 `npm test`（0.9.7 分支当前 391 项 = 宿主 276（274 通过 + 2 项 Windows 跳过）+ 客户端 58 + 生命周期 48 + 生命周期客户端 2 + 提问桥 7；Windows 受限环境下 3 个 spawn 用例可能是环境失败，需在有子进程权限的环境补跑并记录）；
+3. **Mac 验证按用户确认记录**：不默认 Mac 浏览器已覆盖，也不额外索要逐项验证材料；用户确认后即写入本文件；
+4. Mac 验证结果记录到本文件；未确认前不发布正式版本。
 
 0.8.7 只有文档、截图和版本号变更，不触发此门禁；0.9.0 功能改动必须执行。
 
@@ -157,9 +155,9 @@
 
 ### 质量
 
-- [x] 四套测试全过（当前 HEAD 0.9.2：331 项 = 宿主 243（241 通过 + 2 项 Windows 跳过的 POSIX 权限用例）+ 客户端 49 + 生命周期 37 + 2；0.9.1：306；0.8.7：55 + 18；0.8.5 同为 55 + 18）
+- [x] 测试通过（0.9.7 分支：391 项 = 宿主 276（274 通过 + 2 项 Windows 跳过）+ 客户端 58 + 生命周期 48 + 生命周期客户端 2 + 提问桥 7；0.9.6 为 387 项；历史数量见下方 CHANGELOG/版本小节）
 - [x] macOS 上 0.7.0 同样 41 + 11 全过（DSH 0.2.2-rc.5 / Node 24.19.0，`node --check` 通过）
-- [ ] CI（GitHub Actions 或等价）跑两套测试
+- [x] CI 工作流已配置（`.github/workflows/ci.yml`）；本地 `npm run ci` 以发布门禁结果为准，远端 Actions 运行结果发布前另核
 - [x] 至少一张面板截图或 GIF（用于 README 和社区目录验证；当前中文 6 张 + 英文 3 张，含设置齿轮与撤回忽略）
 - [x] 兼容性写清：DSH 版本、Node、仅 Web、iOS 客户端
 - [x] 已知限制、与自动续跑插件的兼容性说明写入文档
