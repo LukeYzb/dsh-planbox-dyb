@@ -950,7 +950,7 @@ test('a lower-seq real user message in another session releases the old budget',
     sessionId: 'new-session',
     triggerSource: 'assistant',
     userSeq: 6339,
-    updatedAt: 10_000_050,
+    updatedAt: 10_019_000,
   };
   const ctx = {
     sessionController: {
@@ -979,6 +979,62 @@ test('a lower-seq real user message in another session releases the old budget',
   });
   assert.equal(result.action, 'countdown', '跨会话低 seq 的新真人消息也应释放额度');
   assert.equal(readAuto(store).restartBudgetAt, 10_000_200, '新一轮预算记录当前时间');
+});
+
+test('budget fallback reads deep enough when a long active turn follows the user message', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  seedAuto(store, {
+    restartBudgetUsed: true,
+    restartBudgetUserSeq: 38994,
+    restartBudgetAt: 10_000_000,
+  });
+  const item = {
+    id: 'scan:long-turn',
+    source: 'scan',
+    sessionId: 'long-turn',
+    triggerSource: 'assistant',
+    userSeq: 6339,
+    updatedAt: 10_000_050,
+  };
+  const records = [
+    {
+      type: 'event',
+      event: {
+        seq: 6340,
+        type: 'user/message',
+        time: 10_019_000,
+        data: { source: { kind: 'user' }, content: [{ type: 'text', text: '新消息' }] },
+      },
+    },
+  ];
+  for (let i = 0; i < 60; i += 1) {
+    records.push({
+      type: 'event',
+      event: {
+        seq: 6341 + i,
+        type: 'assistant/message',
+        time: 10_019_001 + i,
+        data: { content: [{ type: 'text', text: `步骤 ${i}` }] },
+      },
+    });
+  }
+  const ctx = {
+    sessionController: {
+      events: async (request) => ({
+        records: records.slice(-(Number(request?.maxMessages ?? 40) || 40)),
+      }),
+    },
+  };
+  const result = await autoRestartTick(ctx, store, {
+    now: 10_020_000,
+    listed: { items: [{ sessionId: 'long-turn', running: false, updatedAt: 10_019_000 }] },
+    pending: { items: [item] },
+    resumable: [item],
+    noticeMs: 60_000,
+    exit: () => {},
+  });
+  assert.equal(result.action, 'countdown', '真实用户消息在 40 条之前时仍应被尾部兜底读到');
 });
 
 test('legacy permission seqs migrate to a spent budget', async () => {

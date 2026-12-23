@@ -208,6 +208,8 @@ const RECENT_SESSION_MS = 3_000;
 const SCAN_MAX_SESSIONS = 80;
 /** 额度兜底的会话尾部读取最小间隔：避免用户没说话时每个 tick 都读一次事件。 */
 const BUDGET_FALLBACK_MIN_MS = 15_000;
+/** 预算兜底读取会话尾部的消息数；长回合可能把真实用户消息推到 40 条之前。 */
+const BUDGET_FALLBACK_EVENT_MESSAGES = 200;
 let lastBudgetFallbackAt = 0;
 let lastBudgetTimeFallbackAt = 0;
 /** 扫描时并发读取会话尾部的路数。 */
@@ -2799,7 +2801,10 @@ async function autoRestartTickInner(ctx, store, options = {}) {
         for (const summary of summaries) {
           try {
             const page = await ctx.sessionController.events(
-              { address: { kind: 'session', sessionId: summary.sessionId }, maxMessages: 40 },
+              {
+                address: { kind: 'session', sessionId: summary.sessionId },
+                maxMessages: BUDGET_FALLBACK_EVENT_MESSAGES,
+              },
               signal,
             );
             const tail = tailMessages(page?.records ?? []);
@@ -2845,7 +2850,7 @@ async function autoRestartTickInner(ctx, store, options = {}) {
           if (sessionId === '') continue;
           try {
             const page = await ctx.sessionController.events(
-              { address: { kind: 'session', sessionId }, maxMessages: 40 },
+              { address: { kind: 'session', sessionId }, maxMessages: BUDGET_FALLBACK_EVENT_MESSAGES },
               signal,
             );
             const latest = Number(tailMessages(page?.records ?? []).lastRealUserSeq ?? 0) || 0;
