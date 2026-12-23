@@ -310,6 +310,7 @@
 								}),
 							});
 						}
+						setNotice(Number(data.resumed) > 0 ? t("resumePendingNotice") : null);
 						// 成功的记录宿主已删除/忽略，客户端同步移除。
 						const failedIds = new Set(failed.map((item) => item.id));
 						const done = new Set(wanted.filter((id) => !failedIds.has(id)));

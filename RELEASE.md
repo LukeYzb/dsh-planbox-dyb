@@ -13,11 +13,11 @@
 ## 0.9.7（维护补丁，准备中，未发布）
 
 - 分支：`0.9.7`，从 `main` 的 `eefff76` 分出；版本号与 `CLIENT_VERSION` 为 0.9.7。
-- 范围：自定义文本回答的否定解析（P1）、取消批次后扫描缓存失效、倒计时到点后的判断卡文案与 `RestartBanner` 请求/乱序保护、测试环境隔离与对应回归用例；详见 `CHANGELOG.md` 与 `docs/release-notes/0.9.7.md`。
-- 测试：**391** 项全通过（宿主 276 = 274 通过 + 2 项 Windows 跳过、客户端 58、生命周期 48、生命周期客户端 2、提问桥 7）；完整 `npm test` 需要子进程权限（受限环境中 3 个 host 用例会因 sandbox 禁止 spawn 报 EPERM，不是断言失败）。`npm run ci` 已通过（2026-12-23，含客户端构建、测试、`verify-pack-eol` 与产物一致性检查）。**尚未 npm publish、尚未打 tag**。
+- 范围：自定义文本回答的否定解析（P1）、取消批次后扫描缓存失效、倒计时到点后的判断卡文案与 `RestartBanner` 请求/乱序保护、测试环境隔离，以及异常中断恢复的 attempt/回合级状态机修复与回归用例；详见 `CHANGELOG.md` 与 `docs/release-notes/0.9.7.md`。
+- 测试清单：**396** 项（宿主 281 = 279 通过 + 2 项 Windows 跳过、客户端 58、生命周期 48、生命周期客户端 2、提问桥 7）。恢复状态机修复后的受限环境运行：host 276 通过 + 3 个 spawn 环境失败 + 2 跳过，非宿主 115 通过；带子进程权限的完整 `npm test` 与 `npm run ci` 需在提交后复跑并记录（不能把 e216f10 时的 391 项/CI 结果当作本次修复后的最终门禁）。**尚未 npm publish、尚未打 tag**。
 - 发布材料：三个历史 GitHub Release 的规范化正文在 `docs/release-notes/github/`；awesome-dsh-plugin 的 PR 材料在 `docs/pr/awesome-dsh-plugin/`。
-- 本分支 `npm pack --ignore-scripts --dry-run`：**37 文件 / 1,102,642 B packed / 1,675,385 B unpacked**（发布前以最终构建重新核对）；验证记录见 `docs/evidence/2026-12-23-0.9.7-maintenance/README.md`。
-- 干净 profile：隔离 `DSH_HOME` 安装 0.9.7 tarball 成功（`plugin list`/`dump-config` 显示 `dsh-planbox-dyb@0.9.7`）；连续 3 次 `dsh web --port 0 --no-open` 均输出 `[planbox-dyb] ready (apply generation 1)`（端口 49291 / 49304 / 49309，bootId `29080:1797989789368` / `29380:1797989803607` / `26324:1797989807166`）；临时进程与目录已清理。
+- 本分支 `npm pack --ignore-scripts --dry-run`：**37 文件 / 1,104,666 B packed / 1,682,240 B unpacked**（含恢复状态机修复后构建；发布前以最终构建重新核对）；验证记录见 `docs/evidence/2026-12-23-0.9.7-maintenance/README.md`。
+- 干净 profile（恢复状态机修复前的 e216f10 构建）：隔离 `DSH_HOME` 安装 0.9.7 tarball 成功（`plugin list`/`dump-config` 显示 `dsh-planbox-dyb@0.9.7`）；连续 3 次 `dsh web --port 0 --no-open` 均输出 `[planbox-dyb] ready (apply generation 1)`（端口 49291 / 49304 / 49309，bootId `29080:1797989789368` / `29380:1797989803607` / `26324:1797989807166`）；临时进程与目录已清理。修复后的最终构建需在发布前复验。
 
 ## 0.9.6（已发布 2026-12-18T10:08:02Z）
 

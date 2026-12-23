@@ -12,6 +12,7 @@ const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 import {
   abnormalWindowMs,
+  activeAbnormalAttempt,
   anchorOf,
   autoNoticeVisible,
   announceManualRestart,
@@ -61,6 +62,7 @@ import {
   hardenDataDir,
   latestTurnOf,
   normalizeConfig,
+  noteAbnormalAttemptTurnStart,
   isSafeRegexSource,
   normalizeSnapshot,
   lastUserText,
@@ -70,6 +72,7 @@ import {
   restorePendingRestart,
   renameWithRetry,
   resumeSelected,
+  settleAbnormalAttempt,
   sendPrompt,
   suggestionFor,
   updateState,
@@ -198,6 +201,11 @@ function turnStartEvent() {
     type: 'event',
     event: { type: 'turn/start', seq: 4, time: Date.now(), data: { turn: 2 } },
   };
+}
+
+/** 指定回合号与时间的回合事件，用于恢复 attempt 的结算测试。 */
+function turnEvent(type, turn, seq, time, extra = {}) {
+  return { type: 'event', event: { type, seq, time, data: { turn, ...extra } } };
 }
 
 function fakeHost(options = {}) {
@@ -1387,33 +1395,164 @@ test('scan consumption only settles after a completed turn', async () => {
   assert.equal(store.scanPending().settle, undefined);
 });
 
-test('abnormal resume settles the scanned task instead of resurrecting it', async () => {
+test('abnormal resume hides while pending and reappears when its target turn is interrupted', async () => {
   const now = 10_000;
   const sessions = [{ sessionId: 'abn', updatedAt: now, blank: false, running: false, projections: { values: { title: '中断会话' } } }];
-  const { ctx } = fakeHost({
-    sessions,
-    events: {
-      abn: [turnStartEvent(), userEvent('先跑这个', { kind: 'user' }, now - 500)],
-    },
-  });
+  const records = [turnStartEvent(), userEvent('先跑这个', { kind: 'user' }, now - 500)];
+  const { ctx, prompts } = fakeHost({ sessions, events: { abn: records } });
   const store = tempStore();
   const first = await scanCandidates(ctx, store, { refresh: true, now });
   assert.equal(first.items.length, 1);
-  assert.equal(first.items[0].source, 'abnormal');
-  assert.ok(Number(first.items[0].userSeq) > 0, 'abnormal 项也要带用户消息 seq');
+  const item = first.items[0];
+  assert.equal(item.source, 'abnormal');
+  assert.equal(item.turn, 2);
+  assert.ok(Number(item.userSeq) > 0, 'abnormal 项也要带用户消息 seq');
 
-  await resumeSelected(ctx, store, { ids: [first.items[0].id] });
-  assert.equal(store.scanPending().abn?.seq, Number(first.items[0].userSeq), '续跑后应挂起等待回合结算');
-  // 续跑会推进会话 updatedAt；挂起项仍然要抑制 abnormal，不能复活。
+  const resumed = await resumeSelected(ctx, store, { ids: [item.id] });
+  assert.equal(resumed.resumed, 1);
+  assert.equal(prompts.length, 1);
+  assert.ok(activeAbnormalAttempt(store, 'abn'), '投递后应登记恢复 attempt');
+  assert.equal(store.dismissed().abn, undefined, '异常恢复不得写手动忽略记录');
+  assert.equal(store.scanPending().abn, undefined, '异常恢复不再按旧 userSeq 挂起');
+
   sessions[0].updatedAt = now + 1_000;
   const pendingScan = await scanCandidates(ctx, store, { refresh: true, now: now + 2_000 });
-  assert.equal(pendingScan.items.some((item) => item.sessionId === 'abn'), false, '挂起期间 abnormal 不能复活');
+  assert.equal(pendingScan.items.some((entry) => entry.sessionId === 'abn'), false, '等待结果期间隐藏');
 
-  store.settleScanPending('abn', true);
-  assert.equal(store.scanConsumed().abn, Number(first.items[0].userSeq));
-  sessions[0].updatedAt = now + 2_000;
-  const second = await scanCandidates(ctx, store, { refresh: true, now: now + 3_000 });
-  assert.equal(second.items.some((item) => item.sessionId === 'abn'), false, '已结算的 abnormal 项不能再出现');
+  // 模拟目标回合 3 开始并再次中断；旧回合的 completed 不得结算本次恢复。
+  noteAbnormalAttemptTurnStart(store, 'abn', 3);
+  assert.equal(settleAbnormalAttempt(store, 'abn', 2, true), null, '旧回合结束不能结算本次恢复');
+  assert.ok(activeAbnormalAttempt(store, 'abn'), 'attempt 仍在等待目标回合');
+  records.push(turnEvent('turn/start', 3, 5, now + 2_500));
+  records.push(turnEvent('turn/end', 3, 6, now + 3_000, { reason: { kind: 'interrupted' } }));
+  sessions[0].updatedAt = now + 3_000;
+  const settled = settleAbnormalAttempt(store, 'abn', 3, false, now + 3_000);
+  assert.ok(settled, '目标回合结束应结算 attempt');
+  assert.equal(settled.completed, false);
+  assert.equal(activeAbnormalAttempt(store, 'abn'), null);
+
+  const next = await scanCandidates(ctx, store, { refresh: true, now: now + 4_000 });
+  const again = next.items.find((entry) => entry.sessionId === 'abn');
+  assert.ok(again, '失败/中断后中断项应重新出现');
+  assert.equal(again.source, 'abnormal');
+  assert.equal(again.userSeq, item.userSeq, 'userSeq 未变化也要重新出现');
+  assert.equal(again.turn, 3);
+});
+
+test('abnormal resume does not resurrect after its target turn completes, but a later interruption still shows', async () => {
+  const now = 10_000;
+  const sessions = [{ sessionId: 'abn2', updatedAt: now, blank: false, running: false, projections: { values: { title: '完成会话' } } }];
+  const records = [turnStartEvent(), userEvent('完成检查', { kind: 'user' }, now - 500)];
+  const { ctx } = fakeHost({ sessions, events: { abn2: records } });
+  const store = tempStore();
+  const first = await scanCandidates(ctx, store, { refresh: true, now });
+  const item = first.items.find((entry) => entry.sessionId === 'abn2');
+  assert.ok(item);
+  await resumeSelected(ctx, store, { ids: [item.id] });
+  assert.ok(activeAbnormalAttempt(store, 'abn2'));
+
+  records.push(turnEvent('turn/start', 3, 5, now + 2_500));
+  records.push(turnEvent('turn/end', 3, 6, now + 3_000, { reason: { kind: 'completed' } }));
+  noteAbnormalAttemptTurnStart(store, 'abn2', 3);
+  assert.ok(settleAbnormalAttempt(store, 'abn2', 3, true, now + 3_000));
+  assert.equal(activeAbnormalAttempt(store, 'abn2'), null);
+  sessions[0].updatedAt = now + 3_000;
+  const completedScan = await scanCandidates(ctx, store, { refresh: true, now: now + 4_000 });
+  assert.equal(
+    completedScan.items.some((entry) => entry.sessionId === 'abn2'),
+    false,
+    '正常完成后不应复活',
+  );
+
+  // 同一句真实用户消息之后再次中断：即使历史上已有同 seq 的 consumed，
+  // abnormal 也不能被旧 userSeq 记账永久遮住。
+  store.markScanConsumed('abn2', Number(item.userSeq));
+  records.push(turnEvent('turn/start', 4, 7, now + 4_500));
+  records.push(turnEvent('turn/end', 4, 8, now + 5_000, { reason: { kind: 'error' } }));
+  sessions[0].updatedAt = now + 5_000;
+  const later = await scanCandidates(ctx, store, { refresh: true, now: now + 6_000 });
+  const again = later.items.find((entry) => entry.sessionId === 'abn2');
+  assert.ok(again, '新中断不应被旧 consumedAt 或旧 attempt 抑制');
+  assert.equal(again.turn, 4);
+});
+
+test('abnormal resume attempt is refused while a prior attempt is still awaiting its turn', async () => {
+  const now = 10_000;
+  const sessions = [{ sessionId: 'dup', updatedAt: now, blank: false, running: false, projections: { values: { title: '重复恢复' } } }];
+  const records = [turnStartEvent(), userEvent('先跑这个', { kind: 'user' }, now - 500)];
+  const { ctx, prompts } = fakeHost({ sessions, events: { dup: records } });
+  const store = tempStore();
+  const first = await scanCandidates(ctx, store, { refresh: true, now });
+  const item = first.items[0];
+  const one = await resumeSelected(ctx, store, { ids: [item.id], now });
+  assert.equal(one.resumed, 1);
+  assert.ok(activeAbnormalAttempt(store, 'dup', now));
+  const two = await resumeSelected(ctx, store, { ids: [item.id], now });
+  assert.equal(two.resumed, 0);
+  assert.equal(two.failed, 1);
+  assert.match(two.results[0].error, /等待该回合结果/);
+  assert.equal(prompts.length, 1, '等待回合结果时不得重复投递');
+});
+
+test('abnormal resume attempt expires as unknown after the pending TTL', async () => {
+  const now = 10_000;
+  const sessions = [{ sessionId: 'ttl', updatedAt: now, blank: false, running: false, projections: { values: { title: '超时恢复' } } }];
+  const records = [turnStartEvent(), userEvent('先跑这个', { kind: 'user' }, now - 500)];
+  const { ctx } = fakeHost({ sessions, events: { ttl: records } });
+  const store = tempStore();
+  const first = await scanCandidates(ctx, store, { refresh: true, now });
+  const item = first.items[0];
+  await resumeSelected(ctx, store, { ids: [item.id], now });
+  assert.ok(activeAbnormalAttempt(store, 'ttl', now));
+
+  const afterTtl = now + 121 * 60_000;
+  const next = await scanCandidates(ctx, store, { refresh: true, now: afterTtl });
+  assert.ok(next.items.some((entry) => entry.sessionId === 'ttl'), 'attempt 超时后应按未知释放');
+  assert.equal(activeAbnormalAttempt(store, 'ttl', afterTtl), null);
+});
+
+test('abnormal resume with userSeq=0 hides while pending and reappears after interruption', async () => {
+  const now = 10_000;
+  const sessions = [{ sessionId: 'no-user', updatedAt: now, blank: false, running: false, projections: { values: { title: '无用户消息' } } }];
+  const records = [turnStartEvent()];
+  const { ctx } = fakeHost({ sessions, events: { 'no-user': records } });
+  const store = tempStore();
+  const first = await scanCandidates(ctx, store, { refresh: true, now });
+  const item = first.items.find((entry) => entry.sessionId === 'no-user');
+  assert.ok(item);
+  assert.equal(item.source, 'abnormal');
+  assert.equal(Number(item.userSeq), 0);
+
+  await resumeSelected(ctx, store, { ids: [item.id], now });
+  assert.ok(activeAbnormalAttempt(store, 'no-user', now));
+  sessions[0].updatedAt = now + 1_000;
+  const pendingScan = await scanCandidates(ctx, store, { refresh: true, now: now + 2_000 });
+  assert.equal(pendingScan.items.some((entry) => entry.sessionId === 'no-user'), false, 'userSeq=0 也要等待并隐藏');
+
+  records.push(turnEvent('turn/start', 3, 5, now + 2_500));
+  records.push(turnEvent('turn/end', 3, 6, now + 3_000, { reason: { kind: 'interrupted' } }));
+  noteAbnormalAttemptTurnStart(store, 'no-user', 3);
+  assert.ok(settleAbnormalAttempt(store, 'no-user', 3, false, now + 3_000));
+  sessions[0].updatedAt = now + 3_000;
+  const next = await scanCandidates(ctx, store, { refresh: true, now: now + 4_000 });
+  assert.ok(next.items.some((entry) => entry.sessionId === 'no-user'), 'userSeq=0 的恢复失败也应重新出现');
+});
+
+test('a new host store does not inherit an in-memory recovery attempt', async () => {
+  const now = 10_000;
+  const sessions = [{ sessionId: 'restart', updatedAt: now, blank: false, running: false, projections: { values: { title: '进程退出' } } }];
+  const records = [turnStartEvent(), userEvent('先跑这个', { kind: 'user' }, now - 500)];
+  const { ctx } = fakeHost({ sessions, events: { restart: records } });
+  const store = tempStore();
+  const first = await scanCandidates(ctx, store, { refresh: true, now });
+  const item = first.items[0];
+  await resumeSelected(ctx, store, { ids: [item.id], now });
+  assert.ok(activeAbnormalAttempt(store, 'restart', now));
+
+  const nextHost = createStore({ dataDir: store.dataDir });
+  assert.equal(activeAbnormalAttempt(nextHost, 'restart', now), null, '新进程没有旧 attempt');
+  const next = await scanCandidates(ctx, nextHost, { refresh: true, now: now + 2_000 });
+  assert.ok(next.items.some((entry) => entry.sessionId === 'restart'), '宿主退出后中断项应重新出现');
 });
 
 test('legacy dedupe files migrate into processed.json', () => {
@@ -1879,7 +2018,15 @@ test('collectPending puts registered tasks first and keeps manual/auto records s
 });
 
 test('resumeSelected prompts every task, removes queue entries and dismisses scans', async () => {
-  const { ctx, prompts } = fakeHost();
+  const { ctx, prompts } = fakeHost({
+    events: {
+      // s1 要是“发现”项而不是异常中断项：已正常结束的回合里命中关键词。
+      s1: [
+        userEvent('这个等重启后继续', { kind: 'user' }, 1_000),
+        turnEvent('turn/end', 1, 3, 2_000, { reason: { kind: 'completed' } }),
+      ],
+    },
+  });
   const store = tempStore();
   deferTask(store, { sessionId: 'queue-1', title: '队列任务', prompt: '从第二步继续' });
   store.scanCache = null;
@@ -3102,7 +3249,8 @@ test('a single resume resolves the target without a full rescan', async () => {
   assert.equal(prompts[0].sessionId, 's1');
   assert.equal(listCalls, 2); // 解析 id 与取会话各一次，不做全量扫描
   assert.equal(eventCalls, 2); // 解析 id + 读目标会话；不做 80 会话全扫
-  assert.ok(store.dismissed().s1 > 0);
+  assert.equal(store.dismissed().s1, undefined, '异常恢复不再写忽略记录');
+  assert.ok(activeAbnormalAttempt(store, 's1'), '异常恢复应登记 attempt');
 });
 
 test('a second resume for the same session reports busy instead of reusing the first result', async () => {
@@ -3633,7 +3781,8 @@ test('resume consumes both kinds of records in batch', async () => {
   assert.equal(result.resumed, 2);
 
   assert.equal(store.queue().length, 0); // 登记项被删除
-  assert.ok(store.dismissed().e1 > 0); // 异常项写入忽略记录
+  assert.equal(store.dismissed().e1, undefined, '异常项不再写手动忽略记录');
+  assert.ok(activeAbnormalAttempt(store, 'e1'), '异常项应登记恢复 attempt');
 });
 
 test('by-id resume applies the built-in exclusion keywords', async () => {

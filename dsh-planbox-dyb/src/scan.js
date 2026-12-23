@@ -283,7 +283,7 @@ export function latestEventTime(records) {
 }
 
 export function tailTurnState(records) {
-  const result = { kind: 'none', cause: '', open: false, message: '', at: 0 };
+  const result = { kind: 'none', cause: '', open: false, message: '', at: 0, turn: 0 };
   if (!Array.isArray(records)) return result;
   const ranges = rewindRanges(records);
   for (let index = records.length - 1; index >= 0; index -= 1) {
@@ -294,6 +294,7 @@ export function tailTurnState(records) {
     if (event.type === 'turn/end') {
       const reason = event.data?.reason ?? {};
       result.kind = typeof reason.kind === 'string' ? reason.kind : 'unknown';
+      result.turn = Number(event.data?.turn ?? 0) || 0;
       // aborted 的子原因（user/parent/disposed/legacy/hook）：宿主销毁/重启/插件重放是 disposed，
       // 用户主动停止是 user。只把这层子原因带出来，具体是否算异常交给 isAbnormalTurn 判断。
       result.cause = typeof reason.reason?.kind === 'string' ? reason.reason.kind : '';
@@ -307,6 +308,7 @@ export function tailTurnState(records) {
       result.cause = '';
       result.open = true;
       result.at = Number(event.time ?? record.time ?? 0) || 0;
+      result.turn = Number(event.data?.turn ?? 0) || 0;
       return result;
     }
   }
@@ -408,6 +410,7 @@ export function detectCandidate(summary, tail, turn, options) {
       prompt: '',
       anchor: normalizeAnchor(options.anchor),
       updatedAt: Number(summary.updatedAt ?? options.now),
+      turn: Number(turn.turn ?? 0) || 0,
       running: false,
       // 续跑 abnormal 项后也要按同一条用户消息结算，避免重新扫成 scan 项。
       userSeq: Number(tail.lastRealUserSeq ?? 0) || 0,

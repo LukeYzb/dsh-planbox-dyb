@@ -8,6 +8,7 @@
 - P2：`cancelRestartBatch` 取消后使扫描缓存失效（保留逐会话缓存），避免 `/pending` 继续返回已取消旧项。
 - P2：`RestartBanner` 截止时间已过后不再排 500ms 定时器；加载加请求序号，忽略慢的旧响应；静默判断卡（输入区与浮层）到点后显示等待当前回合结束文案；对应的纯逻辑测试与双语文案断言。
 - 测试隔离：清理外部 `DSH_PLANBOX_QUESTION_SCOPE`；agent scope 用例使用 `try/finally` 恢复环境。
+- 恢复状态机：异常中断恢复改用内存 attempt（与目标回合绑定），识别旧/无关 turn/end 不结算；失败、中断、TTL 或宿主退出后释放并重新显示；正常完成后旧缓存中断项不再被 2 分钟保底复活；异常恢复不再写 dismissed 或按 userSeq 记 consumed。新增 5 个 host 回归用例，并更新原有 4 个相关断言。
 
 ## 验证结果
 
@@ -21,11 +22,12 @@
   - 合计 **115 通过、0 失败**。
 - 环境隔离复核：在外部设置 `DSH_PLANBOX_QUESTION_SCOPE=agent` 时运行 `test/auto-lifecycle.test.mjs`，仍为 48 通过。
 - Node 20.5：上述 4 个测试文件均退出码 0（pass 计数未打印，按退出码记录）。
-- 完整 `npm test`（带子进程权限）：**391 项 = 389 通过 + 2 跳过 + 0 失败**（宿主 276 = 274 通过 + 2 跳过；客户端 58；生命周期 48；生命周期客户端 2；提问桥 7）。受限沙箱下 3 个 host 用例会因禁止子进程报 `spawnSync` EPERM（`icacls` / `DSH Desktop.exe`），属于环境限制，不是断言失败。
+- 恢复状态机修复前（e216f10）的 `npm test`：391 项 = 389 通过 + 2 跳过 + 0 失败；当时 `npm run ci` 通过。
+- 恢复状态机修复后：受限环境 `node test/host.test.mjs` 为 **281 项：276 通过 + 3 个 spawn EPERM + 2 跳过**（3 个环境失败为 `icacls` / `DSH Desktop.exe`，不是断言失败）；非宿主 4 个文件仍为 **115 通过**（客户端 58、生命周期 48、生命周期客户端 2、提问桥 7）。当前总计 **396** 项；带子进程权限的完整 `npm test`/`npm run ci` 与最终打包/干净 profile 需在提交后复跑。
 - `node scripts/verify-pack-eol.mjs`：30 个打包文本文件均为 LF。
-- `npm pack --ignore-scripts --dry-run`：37 文件 / 1,102,642 B packed / 1,675,385 B unpacked。
-- 完整 `npm run ci`（2026-12-23，带子进程权限）：通过（`client.js rebuilt`、391 项测试 389 通过 + 2 跳过 + 0 失败、EOL 检查通过、`git diff --quiet client.js` 通过）。
-- 干净 `DSH_HOME`：在隔离临时 home（`.clean-097`，验证后清理）中安装本分支 tarball `dsh-planbox-dyb-0.9.7.tgz` 成功；`plugin --profile web list` 显示 `dsh-planbox-dyb@0.9.7`，`--dump-config` 包含 `planbox-dyb`。连续 3 次 `dsh web --port 0 --no-open` 均输出 `ready (apply generation 1)`：
+- 恢复状态机修复后 `npm pack --ignore-scripts --dry-run`：37 文件 / **1,104,666 B packed / 1,682,240 B unpacked**。
+- `npm run ci`（恢复状态机修复前的 e216f10，带子进程权限）：通过（`client.js rebuilt`、391 项测试 389 通过 + 2 跳过 + 0 失败、EOL 检查通过、`git diff --quiet client.js` 通过）；修复后的版本需要重新运行完整门禁。
+- 干净 `DSH_HOME`（恢复状态机修复前的 e216f10 构建）：在隔离临时 home（`.clean-097`，验证后清理）中安装本分支 tarball `dsh-planbox-dyb-0.9.7.tgz` 成功；`plugin --profile web list` 显示 `dsh-planbox-dyb@0.9.7`，`--dump-config` 包含 `planbox-dyb`。连续 3 次 `dsh web --port 0 --no-open` 均输出 `ready (apply generation 1)`：
   - boot 1：bootId `29080:1797989789368`，URL 端口 49291；
   - boot 2：bootId `29380:1797989803607`，URL 端口 49304；
   - boot 3：bootId `26324:1797989807166`，URL 端口 49309。

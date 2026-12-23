@@ -81,6 +81,7 @@ window.__ModuleLoader__.load({
 			resumeConfirmText: "将向 {n} 个中断会话投递“修复中断异常然后继续 / Fix the interruption and continue.”，可能产生模型调用费用。",
 			resumeConfirmCancel: "取消",
 			resumeConfirmOk: "全部恢复",
+			resumePendingNotice: "恢复消息已发送，正在等待本轮结果；异常中断项未正常完成时会重新出现。",
 			fillCopied: "已复制续跑建议，粘贴到输入框即可",
 			defaultPrefix: "默认：{value}",
 			defaultKeywords: "留空 = 不启用「发现」",
@@ -202,6 +203,7 @@ window.__ModuleLoader__.load({
 			resumeConfirmText: "This will send “Fix the interruption and continue.” to {n} interrupted sessions and may incur model calls and cost.",
 			resumeConfirmCancel: "Cancel",
 			resumeConfirmOk: "Resume all",
+			resumePendingNotice: "Recovery message sent; waiting for this turn's result. Interrupted items reappear if the turn does not finish normally.",
 			fillCopied: "Suggestion copied — paste it into the composer",
 			defaultPrefix: "Defaults: {value}",
 			defaultKeywords: "Empty = no “Found” tasks",
@@ -2156,6 +2158,7 @@ window.__ModuleLoader__.load({
 								}),
 							});
 						}
+						setNotice(Number(data.resumed) > 0 ? t("resumePendingNotice") : null);
 						// 成功的记录宿主已删除/忽略，客户端同步移除。
 						const failedIds = new Set(failed.map((item) => item.id));
 						const done = new Set(wanted.filter((id) => !failedIds.has(id)));

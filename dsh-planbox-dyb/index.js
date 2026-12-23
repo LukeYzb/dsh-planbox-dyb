@@ -800,17 +800,122 @@ function startScanTracked(ctx, store, options) {
 }
 
 /**
+ * 异常中断的恢复尝试只在当前进程内存里登记：宿主重启后旧回合不再有结果，
+ * 下次扫描自然会重新看到该中断项。attempt 只用于隐藏“已投递、尚未等到回合结果”的项。
+ */
+const abnormalResumeAttempts = new WeakMap();
+
+/** 等待回合结果的 attempt 最长保留时间；超过后按未知结果释放，避免永久隐藏。 */
+function abnormalAttemptTtlMs() {
+  const raw = Number(process.env.DSH_PLANBOX_PENDING_TTL_MINUTES ?? 120);
+  const minutes = Number.isFinite(raw) && raw > 0 ? raw : 120;
+  return minutes * 60_000;
+}
+
+function abnormalAttemptMap(store) {
+  let map = abnormalResumeAttempts.get(store);
+  if (!map) {
+    map = new Map();
+    abnormalResumeAttempts.set(store, map);
+  }
+  return map;
+}
+
+/** 仍在等待回合结果的异常中断恢复；过期视为结果未知并释放。 */
+export function activeAbnormalAttempt(store, sessionId, now = Date.now()) {
+  if (typeof sessionId !== 'string' || sessionId === '') return null;
+  const map = abnormalAttemptMap(store);
+  const attempt = map.get(sessionId);
+  if (!attempt) return null;
+  const sentAt = Number(attempt.sentAt ?? 0) || 0;
+  if (sentAt > 0 && now - sentAt > abnormalAttemptTtlMs()) {
+    map.delete(sessionId);
+    return null;
+  }
+  return attempt;
+}
+
+function activeAbnormalAttempts(store, now = Date.now()) {
+  const result = {};
+  for (const sessionId of [...abnormalAttemptMap(store).keys()]) {
+    const attempt = activeAbnormalAttempt(store, sessionId, now);
+    if (attempt) result[sessionId] = attempt;
+  }
+  return result;
+}
+
+function beginAbnormalAttempt(store, item, now = Date.now()) {
+  const stamp = Number(now);
+  const attempt = {
+    id: randomUUID(),
+    itemId: String(item.id ?? ''),
+    sessionId: String(item.sessionId ?? ''),
+    baseTurn: Number(item.turn ?? item.anchor?.turn ?? 0) || 0,
+    targetTurn: 0,
+    sentAt: Number.isFinite(stamp) && stamp > 0 ? stamp : Date.now(),
+  };
+  if (attempt.sessionId !== '') abnormalAttemptMap(store).set(attempt.sessionId, attempt);
+  return attempt;
+}
+
+function abandonAbnormalAttempt(store, attempt) {
+  if (!attempt || !attempt.sessionId) return;
+  const map = abnormalAttemptMap(store);
+  if (map.get(attempt.sessionId)?.id === attempt.id) map.delete(attempt.sessionId);
+}
+
+/** 收到 turn/start：记录该恢复尝试的目标回合；更早的回合结束不会结算它。 */
+export function noteAbnormalAttemptTurnStart(store, sessionId, turn) {
+  if (typeof sessionId !== 'string' || sessionId === '') return;
+  const attempt = abnormalAttemptMap(store).get(sessionId);
+  const nextTurn = Number(turn) || 0;
+  if (!attempt || nextTurn <= 0) return;
+  if (nextTurn > attempt.baseTurn && (attempt.targetTurn === 0 || nextTurn < attempt.targetTurn)) {
+    attempt.targetTurn = nextTurn;
+  }
+}
+
+/**
+ * 结算异常恢复尝试：只有目标回合的 turn/end 才能结算，旧回合或无关回合忽略。
+ * completed=false 时只释放 attempt，不写 dismissed/consumed，后续扫描会重新产出中断项。
+ */
+export function settleAbnormalAttempt(store, sessionId, turn, completed, eventTime = 0) {
+  if (typeof sessionId !== 'string' || sessionId === '') return null;
+  const map = abnormalAttemptMap(store);
+  const attempt = map.get(sessionId);
+  if (!attempt) return null;
+  const nextTurn = Number(turn) || 0;
+  if (nextTurn > 0) {
+    if (attempt.targetTurn > 0) {
+      if (nextTurn !== attempt.targetTurn) return null;
+    } else if (nextTurn <= attempt.baseTurn) {
+      return null;
+    }
+  } else {
+    const at = Number(eventTime) || 0;
+    if (!(at > 0 && at >= Number(attempt.sentAt ?? 0) - 1_000)) return null;
+  }
+  map.delete(sessionId);
+  return { ...attempt, turn: nextTurn, completed: completed === true };
+}
+
+/**
  * 扫描项是否已失效：被忽略，或同一句用户消息已经续跑/挂起等待结算。
  * 失效的项还要从粘性发现里清掉——否则一次旧用户触发会继续压住之后的助手尾句触发。
  * @param {object} item - 扫描发现的候选项（scan / abnormal）。
- * @param {{ dismissedNow: object, consumedNow: object, settledNow: object, pendingNow: object }} state - 结算状态。
+ * @param {{ dismissedNow: object, consumedNow: object, settledNow: object, pendingNow: object, resumeAttemptsNow?: object }} state - 结算状态。
  * @returns {boolean} 是否应被过滤。
  */
 function isStaleScanItem(item, state) {
   if (!item || typeof item !== 'object') return true;
   const ignoredAt = Number(state?.dismissedNow?.[item.sessionId] ?? 0);
   if (ignoredAt > 0 && Number(item.updatedAt ?? 0) <= ignoredAt) return true;
-  if (item.source !== 'scan' && item.source !== 'abnormal') return false;
+  // 异常中断不按 userSeq 结算：同一句用户消息可以反复被中断；只有本进程内的恢复
+  // attempt 尚未结束时隐藏，失败/中断/重启后由 attempt 释放重新显示。
+  if (item.source === 'abnormal') {
+    return Boolean(state?.resumeAttemptsNow?.[item.sessionId]);
+  }
+  if (item.source !== 'scan') return false;
   const userSeq = Number(item.userSeq ?? 0) || 0;
   const settledAt = Number(state?.settledNow?.[item.sessionId]?.at ?? 0) || 0;
   if (userSeq > 0) {
@@ -871,7 +976,8 @@ async function scanSessions(ctx, store, options = {}) {
     if (at > 0 && now - at > SCAN_PENDING_TTL_MS) continue;
     pendingNow[sessionId] = seq;
   }
-  const liveState = { dismissedNow, consumedNow, settledNow, pendingNow };
+  const resumeAttemptsNow = activeAbnormalAttempts(store, now);
+  const liveState = { dismissedNow, consumedNow, settledNow, pendingNow, resumeAttemptsNow };
 
   try {
     const listed = await ctx.sessionController.list({}, controller);
@@ -933,11 +1039,12 @@ async function scanSessions(ctx, store, options = {}) {
           );
           const records = page?.records;
           const tail = tailMessages(records);
+          const turnState = tailTurnState(records);
           const excluded = regexListMatches(tail.lastRealUserText, keywordConfig.excludeKeywords);
           const item = detectCandidate(
             summary,
             tail,
-            tailTurnState(records),
+            turnState,
             {
               hint: options.hint ?? store.scanHint?.[summary.sessionId] ?? null,
               dismissed: dismissedNow,
@@ -978,10 +1085,16 @@ async function scanSessions(ctx, store, options = {}) {
           // 中断项仍沿用 2 分钟 prior 保底：异常窗口内的瞬时抖动不把中断项抹掉。
           if (keep === null) {
             const prior = cached?.item;
+            const stillAbnormal = isAbnormalTurn(turnState);
+            const priorTurn = Number(prior?.turn ?? 0) || 0;
+            const currentTurn = Number(turnState.turn ?? 0) || 0;
             if (
               prior &&
               prior.source === 'abnormal' &&
               !excluded &&
+              // 新的回合已经开始/已经完成时，旧缓存里的中断项不能再借 2 分钟保底复活。
+              stillAbnormal &&
+              (priorTurn === 0 || currentTurn === 0 || priorTurn === currentTurn) &&
               now - Number(prior.updatedAt ?? 0) <= 2 * 60_000
             ) {
               keep = prior;
@@ -1396,8 +1509,18 @@ export async function resumeSelected(ctx, store, options = {}) {
       });
       continue;
     }
+    if (item.source === 'abnormal' && activeAbnormalAttempt(store, item.sessionId, options.now)) {
+      results.push({
+        id: item.id,
+        source: item.source,
+        ok: false,
+        error: '上次恢复已发送，正在等待该回合结果，请稍后再试。 / The previous recovery is still awaiting its turn result.',
+      });
+      continue;
+    }
 
     resumingSessions.add(item.sessionId);
+    const attempt = item.source === 'abnormal' ? beginAbnormalAttempt(store, item, options.now) : null;
     try {
       await sendPromptWithActiveRetry(
         ctx.sessionController,
@@ -1409,21 +1532,28 @@ export async function resumeSelected(ctx, store, options = {}) {
         },
         { timeoutMs: 45_000, signal: options.signal, label: 'resume' },
       );
-      // 投递成功即消费记录：登记项删掉，扫描/异常项写忽略记录。不跟踪后续状态。
-      if (item.source === 'queue') queueIds.push(item.id);
-      else dismissedSessions.push({ sessionId: item.sessionId, at: item.updatedAt });
-      // 投递成功只挂起：回合正常结束（turn/end completed）才正式记账；
-      // 失败/中断会放开，任务还能重新被扫出来。
-      if ((item.source === 'scan' || item.source === 'abnormal') && Number(item.userSeq ?? 0) > 0) {
-        store.markScanPending(item.sessionId, item.userSeq);
-      } else if (item.source === 'scan' && typeof store.markScanSettled === 'function') {
-        // 没有 userSeq 的助手触发项：立刻按时间水位结算，续跑后不再残留。
-        store.markScanSettled(item.sessionId);
+      if (item.source === 'abnormal') {
+        // 异常中断项由 attempt 隐藏；不写 dismissed，也不按 userSeq 记 consumed。
+        // 失败/中断/宿主退出后 attempt 释放，后续扫描会重新产出该项。
+        if (typeof store.undismiss === 'function') store.undismiss(item.sessionId);
+      } else if (item.source === 'queue') {
+        // 手动登记项现行设计仍是投递成功即出队。
+        queueIds.push(item.id);
+      } else {
+        // 关键词扫描项沿用原逻辑：隐藏（dismissed）挂起，正常完成才按 userSeq 记账。
+        dismissedSessions.push({ sessionId: item.sessionId, at: item.updatedAt });
+        if (Number(item.userSeq ?? 0) > 0) {
+          store.markScanPending(item.sessionId, item.userSeq);
+        } else if (typeof store.markScanSettled === 'function') {
+          // 没有 userSeq 的助手触发项：立刻按时间水位结算，续跑后不再残留。
+          store.markScanSettled(item.sessionId);
+        }
       }
       doneIds.add(item.id);
       doneSessions.add(item.sessionId);
       results.push({ id: item.id, source: item.source, ok: true });
     } catch (error) {
+      abandonAbnormalAttempt(store, attempt);
       results.push({
         id: item.id,
         source: item.source,
@@ -4918,7 +5048,23 @@ export function apply(ctx) {
             }
             return;
           }
+          if (event?.type === 'turn/start') {
+            if (sessionId !== '') {
+              noteAbnormalAttemptTurnStart(store, sessionId, Number(event?.data?.turn ?? 0) || 0);
+            }
+            return;
+          }
           if (event?.type !== 'turn/end') return;
+          // 先结算异常恢复 attempt（只认同一次尝试的目标回合），再结算 scan 挂起。
+          if (sessionId !== '') {
+            settleAbnormalAttempt(
+              store,
+              sessionId,
+              Number(event?.data?.turn ?? 0) || 0,
+              event?.data?.reason?.kind === 'completed',
+              Number(event?.time ?? 0) || 0,
+            );
+          }
           // 结算挂起的 scan 记账：正常结束才算已消费，失败/中断则放回可扫描。
           if (sessionId !== '' && typeof store.settleScanPending === 'function') {
             store.settleScanPending(sessionId, event?.data?.reason?.kind === 'completed');
