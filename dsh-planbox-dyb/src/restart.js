@@ -185,6 +185,22 @@ export function releaseRestartBudgetForUser(store, seq, at = 0) {
 }
 
 /**
+ * 旧状态没有 restartBudgetAt 时，以加载时刻作为新基线。之后任何会话的新真人
+ * 消息都会晚于该时间，可被事件路径或会话尾部兜底识别为新一轮。
+ * @param {object} store - 持久存储。
+ * @param {number} [now] - 当前时间（epoch ms）。
+ * @returns {number} 新写入的预算时间（0 表示不需要迁移）。
+ */
+export function ensureRestartBudgetTimestamp(store, now = Date.now()) {
+  const state = readAutoRun(store);
+  if (state.restartBudgetUsed !== true) return 0;
+  if (Number(state.restartBudgetAt ?? 0) > 0) return 0;
+  const stamp = Number(now) || Date.now();
+  writeAutoRun(store, { ...state, restartBudgetAt: stamp });
+  return stamp;
+}
+
+/**
  * 用户发言把当前倒计时叫停时，把这条消息的 seq 记进额度水位：
  * 本轮额度保持已用，但后续兜底比较不会把它当成「新的一轮发言」而立刻重新起倒计时。
  * @param {object} store - 持久存储。

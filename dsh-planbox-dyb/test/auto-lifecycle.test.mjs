@@ -936,6 +936,51 @@ test('a newer real user message refreshes the budget without session events', as
   assert.equal(again.action, 'countdown', 'seq 前进后额度应自动刷新');
 });
 
+test('a lower-seq real user message in another session releases the old budget', async () => {
+  const store = tempStore();
+  store.saveConfig({ autoResume: true });
+  seedAuto(store, {
+    restartBudgetUsed: true,
+    restartBudgetUserSeq: 38994,
+    restartBudgetAt: 10_000_000,
+  });
+  const item = {
+    id: 'scan:cross-session',
+    source: 'scan',
+    sessionId: 'new-session',
+    triggerSource: 'assistant',
+    userSeq: 6339,
+    updatedAt: 10_000_050,
+  };
+  const ctx = {
+    sessionController: {
+      events: async () => ({
+        records: [
+          {
+            type: 'event',
+            event: {
+              seq: 6340,
+              type: 'user/message',
+              time: 10_000_100,
+              data: { source: { kind: 'user' }, content: [{ type: 'text', text: '新消息' }] },
+            },
+          },
+        ],
+      }),
+    },
+  };
+  const result = await autoRestartTick(ctx, store, {
+    now: 10_000_200,
+    listed: { items: [{ sessionId: 'new-session', running: false, updatedAt: 10_000_150 }] },
+    pending: { items: [item] },
+    resumable: [item],
+    noticeMs: 60_000,
+    exit: () => {},
+  });
+  assert.equal(result.action, 'countdown', '跨会话低 seq 的新真人消息也应释放额度');
+  assert.equal(readAuto(store).restartBudgetAt, 10_000_200, '新一轮预算记录当前时间');
+});
+
 test('legacy permission seqs migrate to a spent budget', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });

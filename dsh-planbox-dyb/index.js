@@ -132,6 +132,7 @@ import {
   BRIDGE_STALE_MS,
   clearRestartWindow,
   disposeAutoRestartState,
+  ensureRestartBudgetTimestamp,
   pushAutoRestart,
   rememberRestartBudgetSeq,
   releaseRestartBudgetForUser,
@@ -148,6 +149,7 @@ export {
   BRIDGE_STALE_MS,
   clearRestartWindow,
   disposeAutoRestartState,
+  ensureRestartBudgetTimestamp,
   pushAutoRestart,
   rememberRestartBudgetSeq,
   releaseRestartBudgetForUser,
@@ -207,6 +209,7 @@ const SCAN_MAX_SESSIONS = 80;
 /** 额度兜底的会话尾部读取最小间隔：避免用户没说话时每个 tick 都读一次事件。 */
 const BUDGET_FALLBACK_MIN_MS = 15_000;
 let lastBudgetFallbackAt = 0;
+let lastBudgetTimeFallbackAt = 0;
 /** 扫描时并发读取会话尾部的路数。 */
 const SCAN_CONCURRENCY = 6;
 /** 异常中断默认只回溯 7 天，避免历史 error/interrupted 会话永远堆在面板里。 */
@@ -2774,7 +2777,54 @@ async function autoRestartTickInner(ctx, store, options = {}) {
       (max, item) => Math.max(max, Number(item.userSeq ?? 0) || 0),
       0,
     );
+    let budgetReleasedByTime = false;
+    const budgetAt = Number(state.restartBudgetAt ?? 0) || 0;
     if (
+      budgetAt > 0 &&
+      typeof ctx?.sessionController?.events === 'function' &&
+      now - lastBudgetTimeFallbackAt >= BUDGET_FALLBACK_MIN_MS
+    ) {
+      // 事件投递不可靠时的跨会话兜底：预算占用后，任意会话尾部出现更新的真实
+      // 用户消息，都算新一轮，不能拿不同会话的 userSeq 互相比较。
+      const summaries = (Array.isArray(listed?.items) ? listed.items : [])
+        .filter(
+          (summary) =>
+            typeof summary?.sessionId === 'string' &&
+            summary.sessionId !== '' &&
+            (!(Number(summary.updatedAt ?? 0) > 0) || Number(summary.updatedAt) > budgetAt),
+        );
+      if (summaries.length > 0) {
+        lastBudgetTimeFallbackAt = now;
+        const signal = withTimeout(options.signal, 8_000);
+        for (const summary of summaries) {
+          try {
+            const page = await ctx.sessionController.events(
+              { address: { kind: 'session', sessionId: summary.sessionId }, maxMessages: 40 },
+              signal,
+            );
+            const tail = tailMessages(page?.records ?? []);
+            if (Number(tail.lastRealUserAt ?? 0) > budgetAt) {
+              maxUserSeq = Math.max(maxUserSeq, Number(tail.lastRealUserSeq ?? 0) || 0);
+              budgetReleasedByTime = true;
+              break;
+            }
+          } catch {
+            /* 单个会话读失败就跳过，继续检查其他会话 */
+          }
+        }
+      }
+    }
+    if (budgetReleasedByTime) {
+      state = {
+        ...state,
+        restartBudgetUsed: false,
+        restartBudgetUserSeq: Math.max(Number(state.restartBudgetUserSeq ?? 0) || 0, maxUserSeq),
+      };
+      writeAutoRun(store, state);
+      plog(store, '检测到预算后的新真人发言（会话尾部核对），重置重启额度');
+    }
+    if (
+      !budgetReleasedByTime &&
       maxUserSeq <= (Number(state.restartBudgetUserSeq ?? 0) || 0) &&
       typeof ctx?.sessionController?.events === 'function' &&
       now - lastBudgetFallbackAt >= BUDGET_FALLBACK_MIN_MS
@@ -2806,13 +2856,15 @@ async function autoRestartTickInner(ctx, store, options = {}) {
         }
       }
     }
-    if (maxUserSeq > (Number(state.restartBudgetUserSeq ?? 0) || 0)) {
-      state = { ...state, restartBudgetUsed: false, restartBudgetUserSeq: maxUserSeq };
-      writeAutoRun(store, state);
-      plog(store, `检测到新一轮真人发言（seq=${maxUserSeq}），重置重启额度`);
-    } else {
-      clearRestartWindow(store, readAutoRun(store), 'user-limit', { keepItems: true });
-      return { action: 'user-limit' };
+    if (!budgetReleasedByTime) {
+      if (maxUserSeq > (Number(state.restartBudgetUserSeq ?? 0) || 0)) {
+        state = { ...state, restartBudgetUsed: false, restartBudgetUserSeq: maxUserSeq };
+        writeAutoRun(store, state);
+        plog(store, `检测到新一轮真人发言（seq=${maxUserSeq}），重置重启额度`);
+      } else {
+        clearRestartWindow(store, readAutoRun(store), 'user-limit', { keepItems: true });
+        return { action: 'user-limit' };
+      }
     }
   }
   const exit = options.exit ?? ctx.get?.('appExit');
@@ -4893,6 +4945,8 @@ export function apply(ctx) {
   }
   // 上一轮由桥发起的重启标记必须在新进程启动时清掉，否则新页面一读到就会再重启一次。
   clearStaleBridge(store);
+  // 旧版本预算没有时间戳：以本次加载为基线，之后任意会话的新真人消息都算新一轮。
+  ensureRestartBudgetTimestamp(store);
   // 轮次开始立即撤倒计时；真实用户回合结束立即补一次巡检，不依赖周期。
   let runTickNow = null;
   const quickTick = createQuickTickScheduler((quiet) => runTickNow?.(quiet));

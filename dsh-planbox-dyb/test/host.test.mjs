@@ -76,6 +76,7 @@ import {
   sendPrompt,
   suggestionFor,
   updateState,
+  ensureRestartBudgetTimestamp,
   rememberRestartBudgetSeq,
   releaseRestartBudgetForUser,
   rewindRanges,
@@ -7179,6 +7180,16 @@ test('an old real user event before the budget timestamp does not release the bu
     restartBudgetAt: 1000,
   });
   assert.equal(releaseRestartBudgetForUser(store, 11, 900), false);
+});
+
+test('a legacy budget gets a load-time timestamp baseline', () => {
+  const store = tempStore();
+  updateState(store, { restartBudgetUsed: true, restartBudgetUserSeq: 38994 });
+  assert.equal(ensureRestartBudgetTimestamp(store, 5000), 5000);
+  assert.equal(ensureRestartBudgetTimestamp(store, 6000), 0, '已有时间戳不重复迁移');
+  const state = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
+  assert.equal(state.restartBudgetAt, 5000);
+  assert.equal(state.restartBudgetUsed, true);
 });
 
 test('rememberRestartBudgetSeq advances the seq watermark without releasing the budget', () => {
