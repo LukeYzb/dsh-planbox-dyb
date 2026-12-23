@@ -14,7 +14,7 @@
 - 做（可关，0.9.0 起）：**自动继续**——真人回合结束后，若没有会话仍在运行、且有「发现」任务，则自动重启 DSH 并续跑；只处理系统扫描发现的「发现」项（会话里命中触发词），**手动登记、模型登记与异常「中断」项都不参与自动重启与自动续跑**；每轮用户发言最多自动重启一次，你继续对话会刷新这次额度；插件代发的消息带不可见标记，不会被当作用户发言；默认倒计时 180 秒，可在 `config.json` 调整。静默模式（`chatNotice=false`）在输入区显示「是 / 否」判断卡；配合 console-hm 时同一确认卡会推送到手机（手机 App 需在线，且会话需有在线 Agent）；
 - 不做：任务状态跟踪、子代理/后台任务/goal 恢复、跨工具会话导入。
 
-**中断恢复**只对异常中断项发一句「修复中断异常然后继续」（附英文），投递成功后登记项删除、扫描/中断项写入忽略记录（会话更新前不再出现）；不跟踪任务是否完成，进度由用户自己审核。这是与自动续跑插件最大的区别。
+**中断恢复**只对异常中断项发一句「修复中断异常然后继续」（附英文），并把这次恢复尝试绑定到目标回合：等待结果期间该项隐藏；目标回合再次中断、失败、宿主退出或等待超过 120 分钟时重新出现；目标回合正常结束后不再出现。它不再写入手动忽略记录，也不按旧真实用户消息的 seq 消费；扫描/关键词项仍沿用原有结算方式。中断恢复不跟踪整个任务的最终完成度，进度仍由用户自己审核。这是与自动续跑插件最大的区别。
 
 
 ## 功能一览
@@ -47,7 +47,7 @@
 
 *界面示意（0.9.7 时期面板状态；模拟数据；失败提示在展开行内显示）。*
 
-5. **中断恢复**：点「中断恢复」会给当前面板里**所有异常中断的任务**逐条发送一句「修复中断异常然后继续」（附英文）；投递成功后登记项删除、扫描/中断项写入忽略记录，不跟踪完成状态。
+5. **中断恢复**：点「中断恢复」会给当前面板里**所有异常中断的任务**逐条发送一句「修复中断异常然后继续」（附英文）。投递成功后该项先隐藏并等待目标回合；再次中断、失败、宿主退出或等待超时（默认 120 分钟）会重新出现，目标回合正常结束后不再出现。手动登记项在投递成功后出队；不跟踪整个任务的完成状态。
 6. **忽略与撤回**：单条「忽略」或「全部忽略」都会进入撤回栈，不再弹全部忽略确认；点底部「撤回」恢复上一步，最多保留 100 步。发现项被忽略后隐藏，直到出现新的重启要求或你撤回忽略；中断项隐藏到该会话再次异常。
 7. **设置**：点齿轮配置「纳入 / 排除」，每行一个正则；纳入任一命中即登记「发现」，排除任一命中则不登记；无效正则会在保存时提示。排除词只阻止「新触发」，不会撤销已经列出的发现项。默认数据目录为 `~/.dsh/planbox/config.json`，可用 `DSH_PLANBOX_DIR` 覆盖数据目录。
 
@@ -127,7 +127,7 @@ Don't let restart-required steps sit forgotten in an old session. **PlanBox** tu
 - **Does (optional, off by default, since 0.9.0):** the “Auto-continue” switch restarts DSH and resumes **found** tasks (keyword-triggered scan items) after a real turn ends (while no session is running), at most once per user message; sending another message refreshes that budget. Manual, model-registered, and interrupted items never trigger auto-restart. The default countdown is 180 seconds and is configurable in `config.json`. In silent mode (`chatNotice=false`) a Yes/No card appears in the composer; with console-hm the same confirmation can be delivered to the phone (the phone app and an agent for the session must be online).
 - **Does not:** send messages automatically when DSH starts unless Auto-continue is on, track task completion, recover subagents/background tasks/goals, or import sessions from other tools.
 
-**Resume interrupted** sends the message 「修复中断异常然后继续 / Fix the interruption and continue.」 for an interrupted item and deletes the record after delivery. It does not track completion; that is the main difference from auto-resume plugins.
+**Resume interrupted** sends 「修复中断异常然后继续 / Fix the interruption and continue.」 for each interrupted item and hides the item while its turn result is pending. If the target turn is interrupted or fails again, if the host exits, or if the pending attempt times out after 120 minutes, the item reappears; it stays hidden after a normal completion. Resuming no longer writes a manual dismissal or consumes the item by the old user-message seq. It does not track the whole task's completion; that is the main difference from auto-resume plugins.
 
 ![Plan tasks overview](dsh-planbox-dyb/assets/screenshots/10-normal.en.png)
 

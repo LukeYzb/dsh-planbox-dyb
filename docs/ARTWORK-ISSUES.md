@@ -8,12 +8,12 @@
 
 - 文件：`dsh-planbox-dyb/assets/screenshots/` 下的 6 张面板图（`10-normal` / `11-success` / `12-failure` × `zh` / `en`，3200×1800）。
 - 生成源：[mockup/market-v2/pure6.html](../dsh-planbox-dyb/mockup/market-v2/pure6.html)；生成说明见 [mockup/market-v2/README.md](../dsh-planbox-dyb/mockup/market-v2/README.md)。
-- 元数据：[screenshots.json](../dsh-planbox-dyb/screenshots.json)（`version: 2`）。
-- 使用位置：根 [README.md](../README.md) 与包内 [dsh-planbox-dyb/README.md](../dsh-planbox-dyb/README.md)；当前两处均标注为“0.9.2 时期界面的模拟示意”。
+- 元数据：[screenshots.json](../dsh-planbox-dyb/screenshots.json)（`version: 3`，`uiCommit=daca70d`）。
+- 使用位置：根 [README.md](../README.md) 与包内 [dsh-planbox-dyb/README.md](../dsh-planbox-dyb/README.md)；当前两处均标注为“0.9.7 时期面板状态的模拟示意”。
 
 **不属于本记录**：awesome-dsh-plugin 条目 YAML 的“60 秒”描述是上游**文本字段**，不是作图问题。
 
-## 已核对的问题
+## 初版核对的问题（已修复，保留追溯）
 
 1. **缺少每行的可编辑备注框。** 0.9.5 起每个任务行都有备注输入区；6 张图只有摘要文字，没有输入框。当前实现见 [01-helpers.js](../dsh-planbox-dyb/src/client/01-helpers.js) 的 `Row`（`dpb-note-input`）。
 2. **行内按钮与当前交互不一致。** [10-normal.zh.png](../dsh-planbox-dyb/assets/screenshots/10-normal.zh.png) 的中断行和 [12-failure.zh.png](../dsh-planbox-dyb/assets/screenshots/12-failure.zh.png) 的发现行仍画蓝色「继续」；当前行内只有「建议 / 详情 / 忽略」，中断恢复统一由底部的「中断恢复」批量按钮触发。

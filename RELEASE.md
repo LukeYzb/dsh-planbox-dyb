@@ -13,11 +13,12 @@
 ## 0.9.7（维护补丁，准备中，未发布）
 
 - 分支：`0.9.7`，从 `main` 的 `eefff76` 分出；版本号与 `CLIENT_VERSION` 为 0.9.7。
-- 范围：自定义文本回答的否定解析（P1）、取消批次后扫描缓存失效、倒计时到点后的判断卡文案与 `RestartBanner` 请求/乱序保护、测试环境隔离，以及异常中断恢复的 attempt/回合级状态机修复与回归用例；详见 `CHANGELOG.md` 与 `docs/release-notes/0.9.7.md`。
-- 测试清单：**396** 项（宿主 281 = 279 通过 + 2 项 Windows 跳过、客户端 58、生命周期 48、生命周期客户端 2、提问桥 7）。恢复状态机修复后的受限环境运行：host 276 通过 + 3 个 spawn 环境失败 + 2 跳过，非宿主 115 通过；带子进程权限的完整 `npm test` 与 `npm run ci` 需在提交后复跑并记录（不能把 e216f10 时的 391 项/CI 结果当作本次修复后的最终门禁）。**尚未 npm publish、尚未打 tag**。
+- 范围：自定义文本回答的否定解析（P1）、取消批次后扫描缓存失效、倒计时到点后的判断卡文案与 `RestartBanner` 请求/乱序保护、测试环境隔离、异常中断恢复的 attempt/回合级状态机修复、跨会话重启额度按事件时间释放与更深尾部核对，以及 0.9.7 时期 6 张面板截图重渲；详见 `CHANGELOG.md` 与 `docs/release-notes/0.9.7.md`。
+- 测试清单：**402** 项（宿主 285 = 283 通过 + 2 项 Windows 跳过、客户端 58、生命周期 50、生命周期客户端 2、提问桥 7）。2026-12-23 全量 `npm run ci`（带子进程权限）通过：客户端重建、测试、EOL 与产物一致性检查均通过。**尚未 npm publish、尚未打 tag**。
 - 发布材料：三个历史 GitHub Release 的规范化正文在 `docs/release-notes/github/`；awesome-dsh-plugin 的 PR 材料在 `docs/pr/awesome-dsh-plugin/`。
-- 本分支 `npm pack --ignore-scripts --dry-run`：**37 文件 / 1,104,666 B packed / 1,682,240 B unpacked**（含恢复状态机修复后构建；发布前以最终构建重新核对）；验证记录见 `docs/evidence/2026-12-23-0.9.7-maintenance/README.md`。
+- 本分支 `npm pack --ignore-scripts --dry-run`：**37 文件 / 1,136,342 B packed / 1,715,028 B unpacked**（含截图与跨会话预算修复后的构建；发布前以最终构建重新核对）；验证记录见 `docs/evidence/2026-12-23-0.9.7-maintenance/README.md`。
 - 干净 profile（恢复状态机修复前的 e216f10 构建）：隔离 `DSH_HOME` 安装 0.9.7 tarball 成功（`plugin list`/`dump-config` 显示 `dsh-planbox-dyb@0.9.7`）；连续 3 次 `dsh web --port 0 --no-open` 均输出 `[planbox-dyb] ready (apply generation 1)`（端口 49291 / 49304 / 49309，bootId `29080:1797989789368` / `29380:1797989803607` / `26324:1797989807166`）；临时进程与目录已清理。修复后的最终构建需在发布前复验。
+- 实机：用户确认 2026-12-23 已在 Mac 设备完成 0.9.7 验证，并重渲 6 张 3200×1800 面板截图（中英各 3 张，`screenshots.json` version 3）；跨会话重启预算修复的实机过程记录在 `docs/evidence/2026-12-23-0.9.7-maintenance/README.md`。
 
 ## 0.9.6（已发布 2026-12-18T10:08:02Z）
 
@@ -89,7 +90,7 @@
 | 面 | 载体 | 谁更新 | 状态（0.9.6 已发布；0.9.7 准备中） |
 |---|---|---|---|
 | npm 包 | registry tarball | `npm publish` | ✅ 0.9.6（2026-12-18）；0.9.7 未发布 |
-| npm 页面 | 包内 README / screenshots.json | 只能随新版本发布 | ✅ 随 0.9.6 tarball 刷新（含 0.9.2 时期界面示意） |
+| npm 页面 | 包内 README / screenshots.json | 只能随新版本发布 | ⏳ 当前 npm 0.9.6 仍含 0.9.2 时期界面示意；0.9.7 发布后随 tarball 刷新为 0.9.7 面板图 |
 | GitHub / CodeArts README | 仓库 README + assets | git push | ✅ 已更新版本与文档口径（本轮批量文档更新在 0.9.7 分支） |
 | 仓库 About / 项目描述 | GitHub / CodeArts 网页字段 | 网页或 API | ✅ 已设置（发布者维护；本轮未改动） |
 | awesome-dsh-plugin 条目 | 上游 `data/plugins/…yml` | PR | ⏳ 上游页面仍为旧 60 秒文案（2026-12-23 核对）；已准备 PR 材料 |
@@ -108,8 +109,8 @@
 
 | 项 | 现状 | 需要 |
 |---|---|---|
-| 干净 profile 的 UI 冒烟 | 0.9.7 已在干净 `DSH_HOME` 安装并 3 次启动成功（见 0.9.7 小节） | 无（发布后按需真机 UI 走查） |
-| CI | `.github/workflows/ci.yml` 已存在；0.9.7 分支 `npm run ci` 已通过（391 项测试、EOL 与产物一致） | 发布后补记 GitHub Actions 远端结果（如适用） |
+| 干净 profile 的 UI 冒烟 | 已有 e216f10 构建在干净 `DSH_HOME` 安装并 3 次启动成功的记录；当前最终构建尚未复验 | 发布前用最终构建复验三启动 |
+| CI | `.github/workflows/ci.yml` 已存在；0.9.7 分支 `npm run ci` 已通过（2026-12-23，402 项测试、EOL 与产物一致；测试时 HEAD `05ba17c`） | 发布后补记 GitHub Actions 远端结果（如适用） |
 | 外部 GitHub Release 正文 | v0.9.6 / v0.9.5 / v0.9.4 仍含过时的“待创建”行 | 用 `docs/release-notes/github/` 的新正文替换（发布者网页操作） |
 | awesome-dsh-plugin 描述 | 上游仍为 60 秒描述（2026-12-23 核对） | 提交 `docs/pr/awesome-dsh-plugin/` 的单文件 PR |
 | dshmarket 目录 | 2026-12-18 核对仍为 0.9.5 / 旧描述 | 0.9.7 发布前后复查平台重建 |
@@ -120,7 +121,7 @@
 任何功能代码改动，发布前按顺序执行：
 
 1. **专家验收**：先让对应专家审查实现、边界和测试，不以“本机测试过了”替代；
-2. **Windows 本机验证**：跑 `npm test`（0.9.7 分支当前 391 项 = 宿主 276（274 通过 + 2 项 Windows 跳过）+ 客户端 58 + 生命周期 48 + 生命周期客户端 2 + 提问桥 7；Windows 受限环境下 3 个 spawn 用例可能是环境失败，需在有子进程权限的环境补跑并记录）；
+2. **Windows 本机验证**：跑 `npm test`（0.9.7 分支当前 402 项 = 宿主 285（283 通过 + 2 项 Windows 跳过）+ 客户端 58 + 生命周期 50 + 生命周期客户端 2 + 提问桥 7；带子进程权限的全量 `npm run ci` 已通过）；
 3. **Mac 验证按用户确认记录**：不默认 Mac 浏览器已覆盖，也不额外索要逐项验证材料；用户确认后即写入本文件；
 4. Mac 验证结果记录到本文件；未确认前不发布正式版本。
 
@@ -156,7 +157,7 @@
 
 ### 质量
 
-- [x] 测试通过（0.9.7 分支：391 项 = 宿主 276（274 通过 + 2 项 Windows 跳过）+ 客户端 58 + 生命周期 48 + 生命周期客户端 2 + 提问桥 7；0.9.6 为 387 项；历史数量见下方 CHANGELOG/版本小节）
+- [x] 测试通过（0.9.7 分支：402 项 = 宿主 285（283 通过 + 2 项 Windows 跳过）+ 客户端 58 + 生命周期 50 + 生命周期客户端 2 + 提问桥 7；0.9.6 为 387 项；历史数量见下方 CHANGELOG/版本小节）
 - [x] macOS 上 0.7.0 同样 41 + 11 全过（DSH 0.2.2-rc.5 / Node 24.19.0，`node --check` 通过）
 - [x] CI 工作流已配置（`.github/workflows/ci.yml`）；本地 `npm run ci` 以发布门禁结果为准，远端 Actions 运行结果发布前另核
 - [x] 至少一张面板截图或 GIF（用于 README 和社区目录验证；当前中文 3 张 + 英文 3 张，含设置齿轮与撤回忽略）

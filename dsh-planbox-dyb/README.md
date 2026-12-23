@@ -26,7 +26,7 @@ dsh plugin --profile web add dsh-planbox-dyb
 2. **打开面板**：重启 DSH 后，打开侧栏底部的「计划箱」。面板按会话分组，手动、发现、中断任务按回合从旧到新排列；最近点开过的会话排在最前。
 3. **查看详情**：点行内「详情」，详情会在当前行展开，不会跳走。行内显示「第 N 轮」锚点与相对时间，详情底部只显示精确时间；带结构化快照的任务还会显示下一步、涉及文件、验证命令和上次失败命令。点整行仍然跳转到对应会话。
 4. **使用建议**：点「建议」，插件会自动生成续跑建议并填入输入框，但不会发送。输入框已有内容时，会先确认是否从下一行追加；拿不到输入框接口时（当前 DSH 桌面端即如此），退化为复制到剪贴板并提示「已复制」。
-5. **中断恢复**：点「中断恢复」后，插件会给当前面板里**所有异常中断的任务**逐条发送一句「修复中断异常然后继续」（附英文），让对应会话先修复中断异常、再接着往下走。投递成功的登记项会删除、扫描/中断项写入忽略记录；不跟踪任务是否完成。
+5. **中断恢复**：点「中断恢复」后，插件会给当前面板里**所有异常中断的任务**逐条发送一句「修复中断异常然后继续」（附英文），让对应会话先修复中断异常、再接着往下走。投递成功后该项先隐藏并等待目标回合：再次中断、失败、宿主退出或等待超时（默认 120 分钟）会重新出现，目标回合正常结束后不再出现；不跟踪整个任务的完成状态。
 6. **忽略与撤回**：点「忽略」删除单条；点「全部忽略」直接清空当前列表，不再二次确认。两种操作都会进入撤回栈，点底部「撤回」恢复上一步，最多保留 100 步。
 7. **设置关键词**：点面板右上角齿轮，编辑「纳入」和「排除」，每行一个正则；纳入命中即登记「发现」，排除命中则不登记；无效正则会提示。默认写入 `~/.dsh/planbox/config.json`，可用 `DSH_PLANBOX_DIR` 覆盖数据目录；旧版默认词会在读取时自动迁移，用户自定义词保留。
 
@@ -57,7 +57,7 @@ dsh plugin --profile web add dsh-planbox-dyb
 - **忽略**：删除这一条；发现项隐藏到出现新的重启要求或你撤回忽略，中断项隐藏到该会话再次异常，两种都可用「撤回忽略」恢复。
 - **全部忽略**：直接清空当前列表，不再二次确认；同样进入撤回栈。
 - **撤回**：恢复最近一次忽略操作，最多 100 步。
-- **中断恢复**：只处理「中断」，每项发一句「修复中断异常然后继续」（附英文）；发送成功后登记项删除、扫描/中断项写入忽略记录，不跟踪后续进度。
+- **中断恢复**：只处理「中断」，每项发一句「修复中断异常然后继续」（附英文）；投递后等待目标回合结果，失败/再次中断/宿主退出/超时会重新出现，正常结束后不再出现；不跟踪整个任务的最终完成度。
 - **设置**：维护纳入/排除正则，保存到本地 `config.json`。
 
 ## 注意
@@ -86,7 +86,7 @@ Restart DSH and refresh the page.
 2. After restarting, open **Plan tasks** at the bottom of the sidebar (the badge shows the count).
 3. Click **Details** to expand the task in place: full brief, turn anchor, next steps, touched files and verification when a snapshot exists. Clicking the row itself still jumps to the session.
 4. Click **Fill** to put a continuation suggestion into the composer without sending it. If the composer already has content, PlanBox asks before appending. When the host does not expose the composer, the suggestion is copied to the clipboard and a copied notice is shown.
-5. Click **Restore interrupted** to send `修复中断异常然后继续` followed by `(Fix the interruption and continue.)` to **every interrupted task currently listed**; delivered records are removed, and completion is not tracked.
+5. Click **Restore interrupted** to send `修复中断异常然后继续` followed by `(Fix the interruption and continue.)` to **every interrupted task currently listed**. Each restored item is hidden while its turn result is pending; it reappears if the target turn is interrupted or fails again, if the host exits, or if the wait times out (120 minutes by default), and stays hidden after a normal completion. Overall task completion is not tracked.
 6. **Dismiss** / **Ignore all** both add a persistent undo step (up to 100); use **Undo** in the footer to restore the last one. Ignore-all no longer asks for confirmation.
 7. Click the gear to edit include and exclude regexes (one regex per line; empty = disabled). They are saved to `~/.dsh/planbox/config.json` and apply on the next scan; jump preflight keeps missing sessions in place and falls back to the latest turn when an anchor is gone.
 
