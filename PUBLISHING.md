@@ -1,6 +1,6 @@
 # 发布到 dsh-market（及官方 Discover）
 
-本文是操作手册。**当前 npm latest 为 `0.9.7`**（2026-12-24T02:06:50Z，`gitHead=af2abc0`，`v0.9.7` 标签已推 origin 与 GitHub，`market/index.json` 已回填）；GitHub Release `v0.9.7` 已发布（2026-12-24T03:01:23Z）。dshmarket / `dsh-plugin-catalog` 由平台每日重建（约 07:00–07:40 UTC），版本与安装信息从 npm 读取；**awesome-dsh-plugin 的条目描述仍停留在旧 60 秒文案，描述更新 PR #26006 已提交、待合并**。
+本文是操作手册。**当前 npm latest 为 `0.9.8`**（2026-12-24T05:34:30Z，`gitHead=9921d6e`，`v0.9.8` 标签已推 origin 与 GitHub，`market/index.json` 已回填）；GitHub Release `v0.9.8` 正文见 `docs/release-notes/github/v0.9.8.md`（待发布），v0.9.7 及更早版本已发布。dshmarket / `dsh-plugin-catalog` 由平台每日重建（约 07:00–07:40 UTC），版本与安装信息从 npm 读取；**awesome-dsh-plugin 的条目描述仍停留在旧 60 秒文案，描述更新 PR #26006 已提交、待合并**。
 
 **发布完成定义**：npm 包、仓库 README/截图、GitHub Release 三项必须完成；dsh-market / awesome-dsh-plugin 条目、npm 页面、dshmarket 目录、仓库 About/项目描述属于下游同步面，延迟或人工字段必须在 `RELEASE.md` 的同步表里单独记录，不能默认已完成。
 
@@ -8,7 +8,7 @@
 
 | 项 | 状态 | 说明 |
 |---|---|---|
-| npm 包 | ✅ 已发布 `0.9.7`（latest，2026-12-24T02:06:50Z；上一版 0.9.6 为 2026-12-18） | 再发新版需要 **granular access token**（read and write）；classic token 现在会被 403 拒绝 |
+| npm 包 | ✅ 已发布 `0.9.8`（latest，2026-12-24T05:34:30Z；上一版 0.9.7 为同日） | 再发新版需要 **granular access token**（read and write）；classic token 现在会被 403 拒绝 |
 | `engines.dsh` | ✅ 已声明 `>=0.2.2-rc.1 <0.3.0` | 市场卡片据此显示兼容性 |
 | Desktop 自动重启 | ⚠️ 需 DSH Desktop ≥ `0.2.3-alpha.3`（preload `restartHarness`） | `0.2.2-rc.x` 只支持「手动重启 + 重启后自动续跑」 |
 | 平台适配 | ✅ 无需额外处理 | 见文末「平台兼容」 |
@@ -93,7 +93,7 @@ console.log('ok');
 
 ```bash
 npm view dsh-planbox-dyb version dist.unpackedSize
-dsh plugin --profile web add dsh-planbox-dyb@0.9.7   # 空 profile 冒烟
+dsh plugin --profile web add dsh-planbox-dyb@0.9.8   # 空 profile 冒烟
 dsh --profile web --dump-config | grep planbox-dyb
 ```
 
