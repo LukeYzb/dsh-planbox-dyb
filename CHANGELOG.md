@@ -3,6 +3,12 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号用语义化：
 开发中的改动记在 `-dev` 下，两台设备以版本号判断对方装的是哪一份。
 
+## [0.9.8] — 未发布
+
+### 维护补丁（2026-12-24）
+
+- **Node 20 CI 失败修复**：`startScanTracked` 的扫描硬超时守卫定时器此前调用 `unref()`，在 Node 20 的 `node:test` 下测试进程提前收尾，`host.test.mjs` 挂起用例被判取消并连坐取消后续用例（退出码 1）。移除该 `unref()`（`tracked.finally()` 已有 `clearTimeout`），Node 20 五个测试文件与 Node 24 `npm run ci` 全部通过；GitHub Actions Node 20/24 矩阵恢复 success。分析见 `docs/evidence/2026-12-24-0.9.7-ci-node20-failure/README.md`。
+
 ## [0.9.7] — 2026-12-24
 
 ### 界面截图更新（2026-12-23）

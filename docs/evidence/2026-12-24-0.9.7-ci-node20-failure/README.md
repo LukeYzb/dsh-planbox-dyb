@@ -1,6 +1,6 @@
 # 0.9.7 GitHub Actions Node 20 测试失败分析（2026-12-24）
 
-结论：邮件里的失败是 `0.9.7`（`af2abc0`）在 GitHub Actions 的 **Node 20 矩阵 job** 上因测试硬超时守卫把定时器 `unref()` 导致 `node:test` 提前收尾（事件循环耗尽、用例被取消、退出码 1）；Node 24 的两个 job 均通过。本次只记录结论，不改代码。
+结论：邮件里的失败是 `0.9.7`（`af2abc0`）在 GitHub Actions 的 **Node 20 矩阵 job** 上因测试硬超时守卫把定时器 `unref()` 导致 `node:test` 提前收尾（事件循环耗尽、用例被取消、退出码 1）；Node 24 的两个 job 均通过。最小修复已于 2026-12-24 实施（提交 `2e00e73`），见文末「修复（已实施）」。
 
 ## 现象
 
@@ -43,11 +43,9 @@ const tracked = Promise.race([work, guard]).catch(() => null);
 
 - 仅影响 Node 20 自动化测试环境（GitHub Actions 的 node 20 矩阵 job）；Node 24 的 CI job 全部通过。未观察到用户侧运行故障。
 
-## 修复方向（未实施，仅记录）
+## 修复（已实施，2026-12-24）
 
-- 最小修复：删除 `dsh-planbox-dyb/index.js:813` 的 `timer?.unref?.();`。`tracked.finally()` 中已有 `if (timer !== null) clearTimeout(timer)`，不会泄漏定时器；守卫在测试场景中也能真正撑住事件循环直到触发。
-- 或者：如果决定不再支持 Node 20，从 `.github/workflows/ci.yml` 的 matrix 去掉 `20` 并同步 `dsh-planbox-dyb/package.json` 的 `engines.node`；另注意 GitHub runner 对 `actions/checkout@v4`、`actions/setup-node@v4` 在 Node 20 上的弃用警告是独立警告，不是本次失败原因。
-
-## 记录说明
-
-- 本次除新增本证据文件外，未改动任何代码或其它文件。
+- 已删除 `dsh-planbox-dyb/index.js` 中 `startScanTracked` 守卫定时器的 `timer?.unref?.();`（提交 `2e00e73 fix(0.9.7): keep hard-timeout guard ref'd for Node 20 tests`，只改 1 行）；`tracked.finally()` 中的 `clearTimeout(timer)` 保持不变，不会泄漏定时器；守卫在测试场景中也能真正撑住事件循环直到触发。
+- 本机 Node 20.5.0：`host.test.mjs` 289 项 = 287 通过 + 2 跳过 + 0 失败 + 0 cancelled，其余四个测试文件 58 / 53 / 2 / 7 全部通过；Node 24.21.0：`npm run ci` 409 项通过、EOL 30 个文本文件全 LF。
+- GitHub Actions run `51514424025`（`2e00e73`）：ubuntu/windows × node 20/24 四个 job 全部 success（此前 `af2abc0` 的 run `51486723070` 为 failure）。
+- 该修复已并入 `main` 并随 0.9.8 发布。原「修复方向」中未采用的备选（从 CI matrix 去掉 Node 20）不再需要；GitHub runner 对 `actions/checkout@v4`、`actions/setup-node@v4` 在 Node 20 上的弃用警告是独立警告，不是本次失败原因。
