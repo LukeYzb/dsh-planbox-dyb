@@ -810,7 +810,6 @@ function startScanTracked(ctx, store, options) {
       else store.scanEpoch = (store.scanEpoch ?? 0) + 1;
       resolve(null);
     }, Math.max(1, hardTimeoutMs));
-    timer?.unref?.();
   });
   const tracked = Promise.race([work, guard]).catch(() => null);
   store.scanRefresh = tracked;
