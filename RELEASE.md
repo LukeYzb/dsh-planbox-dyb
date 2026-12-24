@@ -2,7 +2,9 @@
 
 ## 当前状态
 
-**npm latest 为 `0.9.6`（2026-12-18T10:08:02.098Z，registry.npmjs.org，`gitHead=c526ec7`，`publishTimestamp=1797588482`）；0.9.6 已发布。** 主题是 console-hm 手机端可见的判断卡（宿主提问桥，默认 root scope）、默认倒计时 180 秒、取消倒计时后结算旧发现项、续跑冷却弹卡延迟修复、多会话选最新在线会话、恢复提示改「修复中断异常然后继续」；详见 `docs/release-notes/0.9.6.md` 与 `docs/evidence/2026-12-18-0.9.6-release-gates/README.md`。`v0.9.6`（annotated）已推 origin 与 GitHub；`market/index.json` 已回填 0.9.6 真实时间戳；GitHub Release `v0.9.6` 已发布（2026-12-18T10:19:44Z）；已验证 Windows 与 macOS（Mac 由用户 2026-12-18 确认）；历史 GitHub Release `v0.9.5`（10:23:36Z）、`v0.9.4`（10:25:11Z）也已补建。
+**npm latest 为 `0.9.7`（2026-12-24T02:06:50.050Z，registry.npmjs.org，`gitHead=af2abc0`，`publishTimestamp=1798078010`）；0.9.7 已发布。** 0.9.7 是维护补丁（自定义文本否定解析、异常中断恢复状态机、跨会话重启额度、取消倒计时后残留与误重启、`RestartBanner`、安全加固与 6 张面板截图重渲）；详见 `docs/release-notes/0.9.7.md` 与 `docs/evidence/2026-12-23-0.9.7-maintenance/README.md`。`v0.9.7`（annotated）已推 origin 与 GitHub；`market/index.json` 已回填真实时间戳；GitHub Release `v0.9.7` 已发布（2026-12-24T03:01:23Z）；awesome-dsh-plugin 描述更新 PR #26006 已打开、待合并；Mac 与 Windows 均已实机验证。
+
+**上一版：`0.9.6`（2026-12-18T10:08:02.098Z，registry.npmjs.org，`gitHead=c526ec7`，`publishTimestamp=1797588482`）；0.9.6 已发布。** 主题是 console-hm 手机端可见的判断卡（宿主提问桥，默认 root scope）、默认倒计时 180 秒、取消倒计时后结算旧发现项、续跑冷却弹卡延迟修复、多会话选最新在线会话、恢复提示改「修复中断异常然后继续」；详见 `docs/release-notes/0.9.6.md` 与 `docs/evidence/2026-12-18-0.9.6-release-gates/README.md`。`v0.9.6`（annotated）已推 origin 与 GitHub；`market/index.json` 已回填 0.9.6 真实时间戳；GitHub Release `v0.9.6` 已发布（2026-12-18T10:19:44Z）；已验证 Windows 与 macOS（Mac 由用户 2026-12-18 确认）；历史 GitHub Release `v0.9.5`（10:23:36Z）、`v0.9.4`（10:25:11Z）也已补建。
 
 **上一版：`0.9.5`（2026-12-17T08:44:22.179Z，registry.npmjs.org，`gitHead=c3325ed`，`publishTimestamp=1797497062`）；0.9.5 已发布。** 主题是输入区接管式判断卡（仿审批卡「等待审批」+ 否 / 是，兼容 notify-me 快捷审批）与备注 / 设置 / 额度修复、打包换行统一 LF；详见 `docs/release-notes/0.9.5.md` 与 `docs/evidence/2026-12-17-0.9.5-release-gates/README.md`。`v0.9.5` 标签已推，`market/index.json` 已回填；GitHub Release 已于 2026-12-18（10:23:36Z）补建。
 
@@ -95,10 +97,10 @@
 | npm 页面 | 包内 README / screenshots.json | 只能随新版本发布 | ✅ 随 0.9.7 tarball 刷新为 0.9.7 面板图（6 张 3200×1800，模拟数据） |
 | GitHub / CodeArts README | 仓库 README + assets | git push | ✅ 已随 0.9.7 发布与回填推送到 `main` |
 | 仓库 About / 项目描述 | GitHub / CodeArts 网页字段 | 网页或 API | ✅ 已设置（发布者维护；本轮未改动） |
-| awesome-dsh-plugin 条目 | 上游 `data/plugins/…yml` | PR | ⏳ 上游页面仍为旧 60 秒文案（2026-12-23 核对）；已准备 PR 材料 |
-| dshmarket 目录 | dsh-plugin-catalog | 平台重建 | ⏳ 待复查；2026-12-18 核对时仍列 0.9.5 与旧描述 |
+| awesome-dsh-plugin 条目 | 上游 `data/plugins/…yml` | PR | ⏳ PR #26006 已提交、待合并（60 → 180 秒文案，2026-12-24） |
+| dshmarket 目录 | dsh-plugin-catalog | 平台重建 | ⏳ 2026-12-24 核对仍列 0.9.6 与旧描述；等 PR 合并 + 平台重建后复查 |
 | dshmarket 截图 | 仓库 README（raw HEAD） | git push 即生效 | ✅ 6 张 3200×1800（0.9.7 时期面板状态示意；模拟数据） |
-| GitHub Release | Releases 页 | 网页/API | ⏳ v0.9.7 正文已备（`docs/release-notes/github/v0.9.7.md`），待在 GitHub 发布；v0.9.4–v0.9.6 已公开 |
+| GitHub Release | Releases 页 | 网页/API | ✅ v0.9.7 已发布（2026-12-24T03:01:23Z）；v0.9.4–v0.9.6 已公开 |
 
 **约定：**
 
@@ -113,9 +115,9 @@
 |---|---|---|
 | 干净 profile 的 UI 冒烟 | 最终构建已在隔离 `DSH_HOME` 安装并 3 次启动成功（bootId `29344:1798075443045` / `30328:1798075446992` / `30032:1798075450863`，端口 50972 / 50974 / 50979） | 无（发布后按需真机 UI 走查） |
 | CI | `.github/workflows/ci.yml` 已存在；0.9.7 分支与 `main` 的 `npm run ci` 已通过（2026-12-24，409 项测试、EOL 与产物一致） | 发布后补记 GitHub Actions 远端结果（如适用） |
-| 外部 GitHub Release 正文 | v0.9.7 待发布；v0.9.6 / v0.9.5 / v0.9.4 仍含过时的“待创建”行 | 用 `docs/release-notes/github/` 的新正文创建/替换（发布者网页操作） |
-| awesome-dsh-plugin 描述 | 上游仍为 60 秒描述（2026-12-23 核对） | 提交 `docs/pr/awesome-dsh-plugin/` 的单文件 PR |
-| dshmarket 目录 | 2026-12-18 核对仍为 0.9.5 / 旧描述 | 0.9.7 已发布，复查平台重建是否收录 0.9.7 与新描述 |
+| 外部 GitHub Release 正文 | v0.9.7 已发布；v0.9.6 / v0.9.5 / v0.9.4 仍含过时的“待创建”行 | v0.9.7 无待办；历史三版可选替换为 `docs/release-notes/github/` 的新正文 |
+| awesome-dsh-plugin 描述 | PR #26006 已提交、待合并（2026-12-24） | 等上游合并后复查页面文案 |
+| dshmarket 目录 | 2026-12-24 核对仍为 0.9.6 / 旧描述 | 等 PR 合并与平台每日重建后复查 0.9.7 与新描述 |
 | 后续维护项 | 0.9.7 未纳入的安全/架构 P2 | 另开 0.9.8 或安全批次评估 |
 
 ## 代码改动发布门禁

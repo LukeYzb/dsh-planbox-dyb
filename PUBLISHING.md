@@ -1,6 +1,6 @@
 # 发布到 dsh-market（及官方 Discover）
 
-本文是操作手册。**当前 npm latest 为 `0.9.7`**（2026-12-24T02:06:50Z，`gitHead=af2abc0`，`v0.9.7` 标签已推 origin 与 GitHub，`market/index.json` 已回填）；GitHub Release `v0.9.7` 正文见 `docs/release-notes/github/v0.9.7.md`（待发布）。dshmarket / `dsh-plugin-catalog` 由平台每日重建（约 07:00–07:40 UTC），版本与安装信息从 npm 读取；**awesome-dsh-plugin 的条目描述仍停留在旧 60 秒文案，本轮已准备更新描述的单文件 PR（`docs/pr/awesome-dsh-plugin/`）**。
+本文是操作手册。**当前 npm latest 为 `0.9.7`**（2026-12-24T02:06:50Z，`gitHead=af2abc0`，`v0.9.7` 标签已推 origin 与 GitHub，`market/index.json` 已回填）；GitHub Release `v0.9.7` 已发布（2026-12-24T03:01:23Z）。dshmarket / `dsh-plugin-catalog` 由平台每日重建（约 07:00–07:40 UTC），版本与安装信息从 npm 读取；**awesome-dsh-plugin 的条目描述仍停留在旧 60 秒文案，描述更新 PR #26006 已提交、待合并**。
 
 **发布完成定义**：npm 包、仓库 README/截图、GitHub Release 三项必须完成；dsh-market / awesome-dsh-plugin 条目、npm 页面、dshmarket 目录、仓库 About/项目描述属于下游同步面，延迟或人工字段必须在 `RELEASE.md` 的同步表里单独记录，不能默认已完成。
 

@@ -42,7 +42,7 @@
 
 - `npm publish` 成功：`dsh-planbox-dyb@0.9.7`，`publishTimestamp=1798078010`（2026-12-24T02:06:50.050Z），`gitHead=af2abc049f44f9013a367ebf082bd05476465224`，shasum `afbff47de48f5ccb878870623c29745f87436c45`，unpacked 1,546,232 B，37 文件；`dist-tags.latest=0.9.7`。
 - 0.9.7 已合并 `main`；annotated tag `v0.9.7`（对象 `4539ea6…`）指向 `af2abc0`，随 `main` 推送 origin 与 GitHub；`market/index.json` 已回填真实 `publishTimestamp=1798078010`。
-- 仍待外部同步：GitHub Release `v0.9.7` 正文（`docs/release-notes/github/v0.9.7.md`）需在 GitHub 发布；awesome-dsh-plugin 描述 PR 材料已准备、尚未提交；dshmarket / dsh-plugin-catalog 需复查平台重建结果。
+- 外部同步（2026-12-24）：GitHub Release `v0.9.7` 已由用户在网页发布（`releases.atom` 时间 2026-12-24T03:01:23Z，正文含 0.9.7 维护补丁说明）；awesome-dsh-plugin 描述更新 PR #26006 已打开（分支 `LukeYzb:0.9.7-dsh-planbox-description`，单文件 60 → 180 秒）；dshmarket / dsh-plugin-catalog 同日核对仍列 0.9.6 与旧描述，等 PR 合并与平台重建后复查。
 
 ## 已处理 / 仍未纳入的 P2（2026-12-24 复核）
 
