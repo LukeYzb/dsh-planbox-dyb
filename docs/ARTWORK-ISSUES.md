@@ -1,14 +1,14 @@
 # 作图问题记录（界面截图）
 
-> **状态**：已完成（2026-12-23），面板图范围；不并入 0.9.7 的恢复修复，也不作为 0.9.7 发布门禁。
+> **状态**：已完成（2026-12-23；2026-12-24 复核修订），面板图范围；不并入 0.9.7 的恢复修复，也不作为 0.9.7 发布门禁。
 > **记录日期**：2026-12-23
-> **核对基线**：`0.9.7` 分支；截图源 `daca70d`；截图元数据 `uiCommit=daca70d`、`version: 3`（2026-12-23 重渲）。
+> **核对基线**：`0.9.7` 分支；截图源 `3e42fbb`；截图元数据 `uiCommit=3e42fbb`、`version: 4`（2026-12-24 重渲）。
 
 ## 范围
 
 - 文件：`dsh-planbox-dyb/assets/screenshots/` 下的 6 张面板图（`10-normal` / `11-success` / `12-failure` × `zh` / `en`，3200×1800）。
 - 生成源：[mockup/market-v2/pure6.html](../dsh-planbox-dyb/mockup/market-v2/pure6.html)；生成说明见 [mockup/market-v2/README.md](../dsh-planbox-dyb/mockup/market-v2/README.md)。
-- 元数据：[screenshots.json](../dsh-planbox-dyb/screenshots.json)（`version: 3`，`uiCommit=daca70d`）。
+- 元数据：[screenshots.json](../dsh-planbox-dyb/screenshots.json)（`version: 4`，`uiCommit=3e42fbb`）。
 - 使用位置：根 [README.md](../README.md) 与包内 [dsh-planbox-dyb/README.md](../dsh-planbox-dyb/README.md)；当前两处均标注为“0.9.7 时期面板状态的模拟示意”。
 
 **不属于本记录**：awesome-dsh-plugin 条目 YAML 的“60 秒”描述是上游**文本字段**，不是作图问题。
@@ -49,3 +49,11 @@
 - `screenshots.json` 升级为 `version: 3`，`uiCommit=daca70d`，尺寸与字节数与 6 张新图一致。
 - `mockup/market-v2/pure6/` 旧备用图已替换为同源 3200×1800 的新版本；`mockup/market-v2/README.md` 已同步状态说明。
 - `RELEASE.md` 的当前截图数量修正为中文 3 张 + 英文 3 张；根/包 README 图注更新为 0.9.7 时期面板状态示意。
+
+## 复核修订（2026-12-24）
+
+- 前端复核发现新图仍有四处与当前面板不一致：标题仍为“计划任务”并带数量角标；恢复提示用的是旧蓝色条；分组行重复显示条目标题；normal 的 meta 顺序与当前相反。本轮已修正 `pure6.html` 并重渲 6 张 3200×1800 图：
+  - 标题改为“计划箱 / PlanBox”，去掉数量角标；分组标题增加条数；分组行仅显示标签，备注输入框保留；
+  - 恢复提示改用当前 `.dpb-notice` 的琥珀色样式；
+  - 元信息统一为“回合锚点在前、相对时间在后”；
+  - 同步更新 `screenshots.json`（version 4、`uiCommit=3e42fbb`）、`mockup/market-v2/README.md` 与 `pure6/` 备份图。

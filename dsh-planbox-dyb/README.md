@@ -32,7 +32,7 @@ dsh plugin --profile web add dsh-planbox-dyb
 
 ## 界面示意
 
-以下为 0.9.7 时期面板状态的模拟数据示意（2026-12-23 重渲），不是实机会话截图。自动继续只处理「发现」任务；倒计时判断卡等 composer 状态不在此面板示意内；失败提示仅在展开行内显示。
+以下为 0.9.7 时期面板状态的模拟数据示意（2026-12-24 重渲），不是实机会话截图。自动继续只处理「发现」任务；倒计时判断卡等 composer 状态不在此面板示意内；失败提示仅在展开行内显示。
 
 ![面板总览](assets/screenshots/10-normal.zh.png)
 
@@ -92,7 +92,7 @@ Restart DSH and refresh the page.
 
 ### Interface illustration
 
-Synthetic illustrations of 0.9.7-era panel states (re-rendered 2026-12-23), not a real session capture. Auto-continue only handles “Found” tasks; composer states such as the countdown judgment card are not shown; failure hints appear inline when a row is expanded.
+Synthetic illustrations of 0.9.7-era panel states (re-rendered 2026-12-24), not a real session capture. Auto-continue only handles “Found” tasks; composer states such as the countdown judgment card are not shown; failure hints appear inline when a row is expanded.
 
 ![Plan tasks overview](assets/screenshots/10-normal.en.png)
 
