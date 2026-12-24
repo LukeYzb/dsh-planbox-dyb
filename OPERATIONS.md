@@ -179,7 +179,7 @@
 - 只回溯最近 7 天的异常中断（可调）；
 - 面板不再周期轮询：刷新由宿主推送流、打开/切回、操作与忙碌后补拉触发；顶部横幅由推送/焦点唤醒（失败 1s→30s 退避），不参与重启判断；状态/列表也能手动刷新；
 - 自动重启只换 Harness 子进程，壳（Electron 主进程）不退出；重启后 Windows 通知区域可能短暂留下旧托盘图标，鼠标划过即消失——这是系统托盘缓存，进程树里没有残留（2026-12-10 实测：壳 PID 不变、旧 Harness/子进程都已退出、窗口仍只有一个）；
-- `0.9.8` 是 npm latest（2026-12-24T05:34:30Z，`gitHead=9921d6e`）；`v0.9.8` 标签与 `market/index.json` 已回填；`0.9.7`（含「否 / 是」双路径与 Windows 实机记录，证据见 `docs/evidence/2026-12-23-0.9.7-maintenance/README.md`）与更早 `0.9.6`、`0.9.5`、`0.9.4` 已发布；0.9.8 的 Node 20 CI 修复分析见 `docs/evidence/2026-12-24-0.9.7-ci-node20-failure/README.md`；GitHub Release `v0.9.8` 待发布；历史缺口与外部目录状态见 `RELEASE.md`。
+- `0.9.8` 是 npm latest（2026-12-24T05:34:30Z，`gitHead=9921d6e`）；`v0.9.8` 标签与 `market/index.json` 已回填；`0.9.7`（含「否 / 是」双路径与 Windows 实机记录，证据见 `docs/evidence/2026-12-23-0.9.7-maintenance/README.md`）与更早 `0.9.6`、`0.9.5`、`0.9.4` 已发布；0.9.8 的 Node 20 CI 修复分析见 `docs/evidence/2026-12-24-0.9.7-ci-node20-failure/README.md`；GitHub Release `v0.9.8` 已发布（2026-12-24T06:02:05Z）；历史缺口与外部目录状态见 `RELEASE.md`。
 
 ## Windows 数据目录 ACL（实测记录）
 
