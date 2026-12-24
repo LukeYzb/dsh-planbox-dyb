@@ -38,12 +38,11 @@
   三次 stderr 仅有无害的 `windows-hide-console` 提示；结果页 token 地址鉴权属预期；临时进程已停止、临时目录验证后清理。
 - 用户实机确认：2026-12-23 已在 Mac 设备完成 0.9.7 验证（具体范围与对应提交未逐项记录）；跨会话重启额度修复的实机过程见文末。
 
-## 发布前仍需完成
+## 发布与回填（2026-12-24 已完成）
 
-- 合并 `main`、npm publish、annotated tag `v0.9.7`、GitHub Release、market 索引 0.9.7 真实时间戳回填、`CHANGELOG.md`/`docs/release-notes/0.9.7.md`/`CITATION.cff` 等状态从“准备中”改为发布状态。
-- npm 发布凭据：2026-12-24 两次 `npm publish` 均被 registry 以 401/404 拒绝（本地 token 疑似过期），需在 npm 重新登录/刷新 token 后再发布。
-- 发布后更新 `RELEASE.md` 当前状态与发布记录。
-- 提交 awesome-dsh-plugin 描述 PR（当前做准备材料，尚未提交）；截图/列表更新后需复查 dshmarket 平台重建结果。
+- `npm publish` 成功：`dsh-planbox-dyb@0.9.7`，`publishTimestamp=1798078010`（2026-12-24T02:06:50.050Z），`gitHead=af2abc049f44f9013a367ebf082bd05476465224`，shasum `afbff47de48f5ccb878870623c29745f87436c45`，unpacked 1,546,232 B，37 文件；`dist-tags.latest=0.9.7`。
+- 0.9.7 已合并 `main`；annotated tag `v0.9.7`（对象 `4539ea6…`）指向 `af2abc0`，随 `main` 推送 origin 与 GitHub；`market/index.json` 已回填真实 `publishTimestamp=1798078010`。
+- 仍待外部同步：GitHub Release `v0.9.7` 正文（`docs/release-notes/github/v0.9.7.md`）需在 GitHub 发布；awesome-dsh-plugin 描述 PR 材料已准备、尚未提交；dshmarket / dsh-plugin-catalog 需复查平台重建结果。
 
 ## 已处理 / 仍未纳入的 P2（2026-12-24 复核）
 

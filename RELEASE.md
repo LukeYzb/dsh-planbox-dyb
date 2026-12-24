@@ -10,11 +10,13 @@
 
 **更早版本：`0.9.3` 及以前已发布；历史发布记录保留在下方对应小节和 `docs/evidence/`。** 当前基线以顶部 0.9.6/0.9.7 信息与各版本小节为准，不再在此重复旧版打包快照。
 
-## 0.9.7（维护补丁，准备中，未发布）
+## 0.9.7（已发布 2026-12-24T02:06:50Z）
 
 - 分支：`0.9.7`，从 `main` 的 `eefff76` 分出；版本号与 `CLIENT_VERSION` 为 0.9.7。
 - 范围：自定义文本回答的否定解析（P1）、取消批次后扫描缓存失效、倒计时到点后的判断卡文案与 `RestartBanner` 请求/乱序保护、测试环境隔离、异常中断恢复的 attempt/回合级状态机修复、跨会话重启额度按事件时间释放与更深尾部核对、取消倒计时后预算时间基线修复、扫描代际复查与硬超时、到点跨会话核对、前端细节与安全请求体/脱敏加固，以及 0.9.7 时期 6 张面板截图重渲；详见 `CHANGELOG.md` 与 `docs/release-notes/0.9.7.md`。
-- 测试清单：**409** 项（宿主 289 = 287 通过 + 2 项 Windows 跳过、客户端 58、生命周期 53、生命周期客户端 2、提问桥 7）。2026-12-24 全量 `npm run ci`（带子进程权限）在 `3e42fbb` 与最终文档提交 `8c5db80` 均通过：客户端重建、测试、EOL 与产物一致性检查均通过；Node 20.5 四个非宿主测试文件 7 / 53 / 58 / 2 通过。**尚未 npm publish、尚未打 tag**（npm 发布凭据 2026-12-24 两次发布均被 401/404 拒绝，疑似 token 过期，需重新登录后发布）。
+- 测试清单：**409** 项（宿主 289 = 287 通过 + 2 项 Windows 跳过、客户端 58、生命周期 53、生命周期客户端 2、提问桥 7）。2026-12-24 全量 `npm run ci`（带子进程权限）在 `3e42fbb`、`8c5db80` 与合并后的 `main`（`af2abc0`）均通过：客户端重建、测试、EOL 与产物一致性检查均通过；Node 20.5 四个非宿主测试文件 7 / 53 / 58 / 2 通过。
+- 发布（2026-12-24，本机 `npm publish --ignore-scripts --registry https://registry.npmjs.org --access public`）：`dsh-planbox-dyb@0.9.7`，`publishTimestamp=1798078010`（`2026-12-24T02:06:50.050Z`），`gitHead=af2abc049f44f9013a367ebf082bd05476465224`，37 文件 / 1,546,232 B unpacked / 964,094 B packed，shasum `afbff47de48f5ccb878870623c29745f87436c45`，`dist-tags.latest=0.9.7`。此前本地 `~/.npmrc` 的 npm token 曾过期（两次 401/404）；用户重新生成 granular access token 后 `npm whoami` 通过再发布。
+- `main` 已快进到 `0.9.7`（`af2abc0`）；annotated tag `v0.9.7`（对象 `4539ea6108ad48d1bb1b276f2a7a851069bdc209`，指向 `af2abc0`）已推 origin 与 GitHub；`0.9.7` 分支与 `main` 指向 `af2abc0`，回填文档随后提交到 `main`；`market/index.json` 发布前预置 0.9.7 条目（包内 `publishTimestamp` 为预估值 `1798072952`），发布后 `main` 回填真实值 `1798078010`。
 - 发布材料：三个历史 GitHub Release 的规范化正文在 `docs/release-notes/github/`；awesome-dsh-plugin 的 PR 材料在 `docs/pr/awesome-dsh-plugin/`。
 - 本分支 `npm pack --ignore-scripts --dry-run`（`8c5db80`）：**37 文件 / 964,094 B packed / 1,546,232 B unpacked**（tarball sha256 `2abef671604f81ba7465c2a09afe2fd560124cd693bf889ad2f1458321f4898a`；含 `market/index.json` 0.9.7 预置条目及其打包时间戳预估值）；验证记录见 `docs/evidence/2026-12-23-0.9.7-maintenance/README.md`。
 - 干净 profile（2026-12-24 最终构建 `8c5db80`，DSH CLI 0.2.3-alpha.4）：隔离 `DSH_HOME` 安装 0.9.7 tarball 成功（`plugin --profile web list` 显示 `dsh-planbox-dyb@0.9.7`，`--dump-config` 含 `planbox-dyb`）；连续 3 次 `dsh web --port 0 --no-open` 均输出 `[planbox-dyb] ready (apply generation 1)`（端口 50972 / 50974 / 50979，bootId `29344:1798075443045` / `30328:1798075446992` / `30032:1798075450863`）；临时进程与目录已清理。此前 `b6ae216` 构建同样 3 次通过（bootId `22880:1798072991202` / `26672:1798073003814` / `268:1798073008099`）。
@@ -87,16 +89,16 @@
 
 发布不是"npm publish 就结束"。每次发版按下表同步；能自动化的进仓库，不能自动化的在发布当天人工确认：
 
-| 面 | 载体 | 谁更新 | 状态（0.9.6 已发布；0.9.7 准备中） |
+| 面 | 载体 | 谁更新 | 状态（0.9.7 已发布） |
 |---|---|---|---|
-| npm 包 | registry tarball | `npm publish` | ✅ 0.9.6（2026-12-18）；0.9.7 未发布 |
-| npm 页面 | 包内 README / screenshots.json | 只能随新版本发布 | ⏳ 当前 npm 0.9.6 仍含 0.9.2 时期界面示意；0.9.7 发布后随 tarball 刷新为 0.9.7 面板图 |
-| GitHub / CodeArts README | 仓库 README + assets | git push | ✅ 已更新版本与文档口径（本轮批量文档更新在 0.9.7 分支） |
+| npm 包 | registry tarball | `npm publish` | ✅ 0.9.7（2026-12-24，latest）；0.9.6 为上一版 |
+| npm 页面 | 包内 README / screenshots.json | 只能随新版本发布 | ✅ 随 0.9.7 tarball 刷新为 0.9.7 面板图（6 张 3200×1800，模拟数据） |
+| GitHub / CodeArts README | 仓库 README + assets | git push | ✅ 已随 0.9.7 发布与回填推送到 `main` |
 | 仓库 About / 项目描述 | GitHub / CodeArts 网页字段 | 网页或 API | ✅ 已设置（发布者维护；本轮未改动） |
 | awesome-dsh-plugin 条目 | 上游 `data/plugins/…yml` | PR | ⏳ 上游页面仍为旧 60 秒文案（2026-12-23 核对）；已准备 PR 材料 |
 | dshmarket 目录 | dsh-plugin-catalog | 平台重建 | ⏳ 待复查；2026-12-18 核对时仍列 0.9.5 与旧描述 |
 | dshmarket 截图 | 仓库 README（raw HEAD） | git push 即生效 | ✅ 6 张 3200×1800（0.9.7 时期面板状态示意；模拟数据） |
-| GitHub Release | Releases 页 | 网页/API | ✅ v0.9.4–v0.9.6 已公开；过期待办行需用 `docs/release-notes/github/` 的新正文替换 |
+| GitHub Release | Releases 页 | 网页/API | ⏳ v0.9.7 正文已备（`docs/release-notes/github/v0.9.7.md`），待在 GitHub 发布；v0.9.4–v0.9.6 已公开 |
 
 **约定：**
 
@@ -109,11 +111,11 @@
 
 | 项 | 现状 | 需要 |
 |---|---|---|
-| 干净 profile 的 UI 冒烟 | 当前最终构建已在隔离 `DSH_HOME` 安装并 3 次启动成功（bootId `22880:1798072991202` / `26672:1798073003814` / `268:1798073008099`） | 无（发布后按需真机 UI 走查） |
-| CI | `.github/workflows/ci.yml` 已存在；0.9.7 分支 `npm run ci` 已通过（2026-12-24，409 项测试、EOL 与产物一致；代码 HEAD `3e42fbb`） | 发布后补记 GitHub Actions 远端结果（如适用） |
-| 外部 GitHub Release 正文 | v0.9.6 / v0.9.5 / v0.9.4 仍含过时的“待创建”行 | 用 `docs/release-notes/github/` 的新正文替换（发布者网页操作） |
+| 干净 profile 的 UI 冒烟 | 最终构建已在隔离 `DSH_HOME` 安装并 3 次启动成功（bootId `29344:1798075443045` / `30328:1798075446992` / `30032:1798075450863`，端口 50972 / 50974 / 50979） | 无（发布后按需真机 UI 走查） |
+| CI | `.github/workflows/ci.yml` 已存在；0.9.7 分支与 `main` 的 `npm run ci` 已通过（2026-12-24，409 项测试、EOL 与产物一致） | 发布后补记 GitHub Actions 远端结果（如适用） |
+| 外部 GitHub Release 正文 | v0.9.7 待发布；v0.9.6 / v0.9.5 / v0.9.4 仍含过时的“待创建”行 | 用 `docs/release-notes/github/` 的新正文创建/替换（发布者网页操作） |
 | awesome-dsh-plugin 描述 | 上游仍为 60 秒描述（2026-12-23 核对） | 提交 `docs/pr/awesome-dsh-plugin/` 的单文件 PR |
-| dshmarket 目录 | 2026-12-18 核对仍为 0.9.5 / 旧描述 | 0.9.7 发布前后复查平台重建 |
+| dshmarket 目录 | 2026-12-18 核对仍为 0.9.5 / 旧描述 | 0.9.7 已发布，复查平台重建是否收录 0.9.7 与新描述 |
 | 后续维护项 | 0.9.7 未纳入的安全/架构 P2 | 另开 0.9.8 或安全批次评估 |
 
 ## 代码改动发布门禁
