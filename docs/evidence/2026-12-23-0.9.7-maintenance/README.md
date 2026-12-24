@@ -10,7 +10,11 @@
 - 测试隔离：清理外部 `DSH_PLANBOX_QUESTION_SCOPE`；agent scope 用例使用 `try/finally` 恢复环境。
 - 恢复状态机：异常中断恢复改用内存 attempt（与目标回合绑定），识别旧/无关 turn/end 不结算；失败、中断、TTL 或宿主退出后释放并重新显示；正常完成后旧缓存中断项不再被 2 分钟保底复活；异常恢复不再写 dismissed 或按 userSeq 记 consumed。新增 5 个 host 回归用例，并更新原有 4 个相关断言。
 - 跨会话重启额度：预算记录增加 `restartBudgetAt`；真人消息按事件时间晚于预算时间释放，不再跨会话比较 `userSeq`；`session/event` 丢失时扫描所有会话尾部（最多 200 条消息）核对；旧预算在加载时补齐时间基线。
-- 界面截图：0.9.7 时期 6 张 3200×1800 面板截图（中英各 3 张）重渲，`screenshots.json` 升至 version 3、`uiCommit=daca70d`；详见 `docs/ARTWORK-ISSUES.md` 与 `dsh-planbox-dyb/mockup/market-v2/README.md`。
+- 取消倒计时回归修复：用户叫停发言与状态回落取消都推进 `restartBudgetAt` 和 seq 水位，避免时间兜底把叫停消息当成新一轮；补同会话/跨会话取消、更晚新消息和 apply 事件接线用例。
+- 扫描与到点核对：tick 挂倒计时前复查 `scanEpoch`；全量扫描增加 60 秒硬超时；到点/状态回落按预算时间跨会话检查用户发言；预算时间兜底写盘前重读。
+- 客户端细节：恢复等待提示只在 abnormal 项恢复成功后显示；`RestartBanner` focus/visibility 500ms 去重；宿主侧倒计时待交互 title 改为动态读取。
+- 安全加固：`/api/planbox/client-error` 按实际读取字节限制正文（覆盖 chunked/无 Content-Length）；脱敏扩展 `Authorization: Token`、`X-Api-Key`、JSON 敏感字段；日志清理 Unicode 行分隔/双向控制字符。
+- 界面截图：完成两轮复核修订，`screenshots.json` 升至 version 4、`uiCommit=3e42fbb`（6 张 3200×1800，中英各 3 张）；详见 `docs/ARTWORK-ISSUES.md` 与 `dsh-planbox-dyb/mockup/market-v2/README.md`。
 
 ## 验证结果
 
@@ -18,34 +22,32 @@
 - 构建：`node scripts/build-client.mjs` 通过（4 片段重建 `client.js`）。
 - Node 24.21 非宿主测试：
   - `test/countdown-question.test.mjs`：7 通过；
-  - `test/auto-lifecycle.test.mjs`：50 通过；
+  - `test/auto-lifecycle.test.mjs`：53 通过；
   - `test/client.test.mjs`：58 通过；
   - `test/auto-lifecycle-client.test.mjs`：2 通过；
-  - 合计 **117 通过、0 失败**。
-- 环境隔离复核：在外部设置 `DSH_PLANBOX_QUESTION_SCOPE=agent` 时运行 `test/auto-lifecycle.test.mjs`，仍为 50 通过。
-- Node 20.5：上述 4 个测试文件均退出码 0（7 / 50 / 58 / 2 通过）。
-- 完整 `npm run ci`（2026-12-23，带子进程权限，分支 HEAD 05ba17c）：通过；测试 **402 项 = 400 通过 + 2 项 Windows 跳过 + 0 失败**（宿主 285 = 283 通过 + 2 跳过、客户端 58、生命周期 50、生命周期客户端 2、提问桥 7）；包含客户端重建、EOL 检查与 `client.js` 产物一致性检查。
+  - 合计 **120 通过、0 失败**。
+- 环境隔离复核：在外部设置 `DSH_PLANBOX_QUESTION_SCOPE=agent` 时运行 `test/auto-lifecycle.test.mjs`，仍为 53 通过。
+- Node 20.5：上述 4 个测试文件均退出码 0（7 / 53 / 58 / 2 通过）。
+- 完整 `npm run ci`（2026-12-24，带子进程权限，代码 HEAD `3e42fbb`）：通过；测试 **409 项 = 407 通过 + 2 项 Windows 跳过 + 0 失败**（宿主 289 = 287 通过 + 2 跳过、客户端 58、生命周期 53、生命周期客户端 2、提问桥 7）；包含客户端重建、EOL 检查与 `client.js` 产物一致性检查。
 - `node scripts/verify-pack-eol.mjs`：30 个打包文本文件均为 LF。
-- 当前（含截图与跨会话预算修复）`npm pack --ignore-scripts --dry-run`：37 文件 / **1,136,342 B packed / 1,715,028 B unpacked**。
-- 干净 `DSH_HOME`（恢复状态机修复前的 e216f10 构建）：在隔离临时 home（`.clean-097`，验证后清理）中安装本分支 tarball `dsh-planbox-dyb-0.9.7.tgz` 成功；`plugin --profile web list` 显示 `dsh-planbox-dyb@0.9.7`，`--dump-config` 包含 `planbox-dyb`。连续 3 次 `dsh web --port 0 --no-open` 均输出 `ready (apply generation 1)`：
-  - boot 1：bootId `29080:1797989789368`，URL 端口 49291；
-  - boot 2：bootId `29380:1797989803607`，URL 端口 49304；
-  - boot 3：bootId `26324:1797989807166`，URL 端口 49309。
-  结果页带 token 的地址需鉴权，直接访问 `/api/planbox/state` 返回 401 属预期；启动后已清理临时进程与目录。
-- 用户实机确认：2026-12-23 已在 Mac 设备完成 0.9.7 验证；跨会话重启额度修复的实机过程见文末。
+- 最终 `npm pack --ignore-scripts --dry-run`：37 文件 / **964,094 B packed / 1,546,232 B unpacked**；实际 tarball `dsh-planbox-dyb-0.9.7.tgz` 964,094 bytes，sha256 `2abef671604f81ba7465c2a09afe2fd560124cd693bf889ad2f1458321f4898a`（含 `market/index.json` 0.9.7 预置条目）。
+- 干净 `DSH_HOME`（2026-12-24 最终构建，DSH CLI 0.2.3-alpha.4）：在隔离临时 home 中安装上述 tarball 成功；`plugin --profile web list` 显示 `dsh-planbox-dyb@0.9.7`，`--dump-config` 包含 `planbox-dyb`。连续 3 次 `dsh web --port 0 --no-open` 均输出 `ready (apply generation 1)`：
+  - boot 1：bootId `22880:1798072991202`，端口 63497；
+  - boot 2：bootId `26672:1798073003814`，端口 63506；
+  - boot 3：bootId `268:1798073008099`，端口 63513。
+  三次 stderr 仅有无害的 `windows-hide-console` 提示；结果页 token 地址鉴权属预期；临时进程已停止、临时目录验证后清理。
+- 用户实机确认：2026-12-23 已在 Mac 设备完成 0.9.7 验证（具体范围与对应提交未逐项记录）；跨会话重启额度修复的实机过程见文末。
 
 ## 发布前仍需完成
 
-- 最终构建的干净 `DSH_HOME` 三启动复验与最终打包复核（现有干净 profile 记录来自 e216f10 构建）。
-- 经用户最终确认后：合并 `main`、npm publish、annotated tag `v0.9.7`、GitHub Release、market 索引 0.9.7 条目与真实时间戳回填、`CHANGELOG.md`/`docs/release-notes/0.9.7.md`/`CITATION.cff` 等状态从“准备中”改为发布状态。
+- 合并 `main`、npm publish、annotated tag `v0.9.7`、GitHub Release、market 索引 0.9.7 真实时间戳回填、`CHANGELOG.md`/`docs/release-notes/0.9.7.md`/`CITATION.cff` 等状态从“准备中”改为发布状态。
 - 发布后更新 `RELEASE.md` 当前状态与发布记录。
 - 提交 awesome-dsh-plugin 描述 PR（当前做准备材料，尚未提交）；截图/列表更新后需复查 dshmarket 平台重建结果。
 
-## 未纳入本补丁的 P2（后续评估）
+## 已处理 / 仍未纳入的 P2（2026-12-24 复核）
 
-- 流式请求体上限、脱敏规则补全、其他 POST 的大小/字段上限。
-- tick 的 scanEpoch 复查、在飞扫描共享、`userSeq=0` 兜底、单飞硬超时、未登记定时器 dispose 等宿主架构项。
-- 完整 UI 行为测试基础设施。
+- 已处理：取消倒计时时间基线、`scanEpoch` 复查、扫描 60 秒硬超时、到点跨会话核对、预算兜底重读、`/client-error` 流式正文上限、脱敏扩展与 Unicode 日志清理、恢复提示仅 abnormal、`RestartBanner` 刷新去重、动态 pending title、截图复核重渲。
+- 仍未纳入（记录到 0.9.8 或后续）：`running=false` 状态回落仍可能为插件注入回合触发 tick/scan（自循环未完全消除）；abnormal attempt 的 apply 级事件接线仍以 helper 单测为主，缺完整集成测试；其余 POST 路由未统一流式正文上限，读接口/SSE/`bridge-ping` 缺速率或连接上限；日志 PII 脱敏仍为规则型；未登记定时器 dispose 与完整 UI 行为测试基础设施未做。
 
 ## 跨会话重启预算修复实机验证（2026-12-23 17:54–17:57 本地）
 
