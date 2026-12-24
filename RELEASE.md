@@ -14,11 +14,11 @@
 
 - 分支：`0.9.7`，从 `main` 的 `eefff76` 分出；版本号与 `CLIENT_VERSION` 为 0.9.7。
 - 范围：自定义文本回答的否定解析（P1）、取消批次后扫描缓存失效、倒计时到点后的判断卡文案与 `RestartBanner` 请求/乱序保护、测试环境隔离、异常中断恢复的 attempt/回合级状态机修复、跨会话重启额度按事件时间释放与更深尾部核对、取消倒计时后预算时间基线修复、扫描代际复查与硬超时、到点跨会话核对、前端细节与安全请求体/脱敏加固，以及 0.9.7 时期 6 张面板截图重渲；详见 `CHANGELOG.md` 与 `docs/release-notes/0.9.7.md`。
-- 测试清单：**409** 项（宿主 289 = 287 通过 + 2 项 Windows 跳过、客户端 58、生命周期 53、生命周期客户端 2、提问桥 7）。2026-12-24 全量 `npm run ci`（带子进程权限，代码 HEAD `3e42fbb`）通过：客户端重建、测试、EOL 与产物一致性检查均通过；Node 20.5 四个非宿主测试文件 7 / 53 / 58 / 2 通过。**尚未 npm publish、尚未打 tag**。
+- 测试清单：**409** 项（宿主 289 = 287 通过 + 2 项 Windows 跳过、客户端 58、生命周期 53、生命周期客户端 2、提问桥 7）。2026-12-24 全量 `npm run ci`（带子进程权限）在 `3e42fbb` 与最终文档提交 `8c5db80` 均通过：客户端重建、测试、EOL 与产物一致性检查均通过；Node 20.5 四个非宿主测试文件 7 / 53 / 58 / 2 通过。**尚未 npm publish、尚未打 tag**（npm 发布凭据 2026-12-24 两次发布均被 401/404 拒绝，疑似 token 过期，需重新登录后发布）。
 - 发布材料：三个历史 GitHub Release 的规范化正文在 `docs/release-notes/github/`；awesome-dsh-plugin 的 PR 材料在 `docs/pr/awesome-dsh-plugin/`。
-- 本分支 `npm pack --ignore-scripts --dry-run`：**37 文件 / 964,094 B packed / 1,546,232 B unpacked**（最终构建；含 `market/index.json` 0.9.7 预置条目及其打包时间戳预估值）；验证记录见 `docs/evidence/2026-12-23-0.9.7-maintenance/README.md`。
-- 干净 profile（2026-12-24 最终构建，tarball sha256 `2abef671604f81ba7465c2a09afe2fd560124cd693bf889ad2f1458321f4898a`）：隔离 `DSH_HOME` 安装 0.9.7 tarball 成功（`plugin --profile web list` 显示 `dsh-planbox-dyb@0.9.7`，`--dump-config` 含 `planbox-dyb`）；连续 3 次 `dsh web --port 0 --no-open` 均输出 `[planbox-dyb] ready (apply generation 1)`（端口 63497 / 63506 / 63513，bootId `22880:1798072991202` / `26672:1798073003814` / `268:1798073008099`）；DSH CLI 版本 0.2.3-alpha.4；临时进程与目录已清理。
-- 实机：用户确认 2026-12-23 已在 Mac 设备完成 0.9.7 验证（具体范围与对应提交未逐项记录），并重渲面板截图；跨会话重启预算修复的实机过程记录在 `docs/evidence/2026-12-23-0.9.7-maintenance/README.md`。
+- 本分支 `npm pack --ignore-scripts --dry-run`（`8c5db80`）：**37 文件 / 964,094 B packed / 1,546,232 B unpacked**（tarball sha256 `2abef671604f81ba7465c2a09afe2fd560124cd693bf889ad2f1458321f4898a`；含 `market/index.json` 0.9.7 预置条目及其打包时间戳预估值）；验证记录见 `docs/evidence/2026-12-23-0.9.7-maintenance/README.md`。
+- 干净 profile（2026-12-24 最终构建 `8c5db80`，DSH CLI 0.2.3-alpha.4）：隔离 `DSH_HOME` 安装 0.9.7 tarball 成功（`plugin --profile web list` 显示 `dsh-planbox-dyb@0.9.7`，`--dump-config` 含 `planbox-dyb`）；连续 3 次 `dsh web --port 0 --no-open` 均输出 `[planbox-dyb] ready (apply generation 1)`（端口 50972 / 50974 / 50979，bootId `29344:1798075443045` / `30328:1798075446992` / `30032:1798075450863`）；临时进程与目录已清理。此前 `b6ae216` 构建同样 3 次通过（bootId `22880:1798072991202` / `26672:1798073003814` / `268:1798073008099`）。
+- 实机：Mac 设备 2026-12-24 09:05–09:16 完成最终代码（`b6ae216` / `e874b7d` / `8c5db80`）真实触发 → countdown → root 宿主提问 → console-hm 手机推卡 → 点「是」自动重启并 `resumed=1 / failed=0`，以及「否」取消不重启双路径验证；Windows 设备 2026-12-24 08:48–09:00 记录到扫描发现、会话尾部预算重置、root 提问发出、桌面桥自动重启（`autoRestarts via:desktop`，`1-b6rygt` / `1-14gai4g`）、新 boot `23784:1798073940429` `resumed=1 / failed=0`、发现项归零；Windows 尚未单独复测「否」取消路径（Mac 已覆盖）。详见 `docs/evidence/2026-12-23-0.9.7-maintenance/README.md`。
 
 ## 0.9.6（已发布 2026-12-18T10:08:02Z）
 

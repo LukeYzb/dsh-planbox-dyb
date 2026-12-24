@@ -41,6 +41,7 @@
 ## 发布前仍需完成
 
 - 合并 `main`、npm publish、annotated tag `v0.9.7`、GitHub Release、market 索引 0.9.7 真实时间戳回填、`CHANGELOG.md`/`docs/release-notes/0.9.7.md`/`CITATION.cff` 等状态从“准备中”改为发布状态。
+- npm 发布凭据：2026-12-24 两次 `npm publish` 均被 registry 以 401/404 拒绝（本地 token 疑似过期），需在 npm 重新登录/刷新 token 后再发布。
 - 发布后更新 `RELEASE.md` 当前状态与发布记录。
 - 提交 awesome-dsh-plugin 描述 PR（当前做准备材料，尚未提交）；截图/列表更新后需复查 dshmarket 平台重建结果。
 
@@ -75,3 +76,19 @@
 - 「否」路径：`01:14:24.268Z` 检测到预算后的新真人发言，`01:14:24.271Z` 进入 countdown 并发出 `q-1`；console-hm `01:14:24.270Z` 收到请求并推送；`01:14:57.422Z` 手机 `answers=1`；PlanBox `01:14:57.427Z` 记录 `倒计时提问回答取消（1-19y1bv1）`；`01:14:57.518Z` 发现项 `1 → 0`；`restartAt=0`，没有重启。
 - 「是」路径：`01:15:21.778Z` 扫描发现项 `0 → 1`；`01:15:22.398Z` 重置额度；`01:15:22.400Z` 进入 countdown 并发出 `q-2`；console-hm `01:15:22.399Z` 收到请求（推送命中 2 秒冷却，本次未另推）；`01:16:16.239Z` 手机 `answers=1`；`01:16:18.342Z` 旧 host 退出 `code 0`；新 boot `57831` 加载最终代码与 console-hm 0.9.3，`resumed=1 / failed=0`。
 - 结论：最终 0.9.7 的「否」取消不重启与「是」立即重启两条路径均通过实机验证。
+
+## Windows 最终代码验证（2026-12-24，8c5db80）
+
+- 仓库：本地 `0.9.7` 拉取到 `8c5db80`（含 Mac 的 `e874b7d`、`8c5db80` 两个文档提交；代码与 `3e42fbb` / `b6ae216` 相同）。
+- 自动门禁（Windows，Node 24.21，带子进程权限）：
+  - `npm run ci` 通过：**409 项 = 407 通过 + 2 项 Windows 跳过 + 0 失败**（宿主 289 = 287 通过 + 2 跳过、客户端 58、生命周期 53、生命周期客户端 2、提问桥 7），EOL 30 个文本文件全部 LF；
+  - Node 20.5 非宿主 4 个测试文件通过（7 / 53 / 58 / 2）；
+  - `npm pack`：37 文件 / **964,094 B packed / 1,546,232 B unpacked**，tarball sha256 `2abef671604f81ba7465c2a09afe2fd560124cd693bf889ad2f1458321f4898a`（与 b6ae216 一致，文档提交未改变包内容）；
+  - 干净 `DSH_HOME`（DSH CLI 0.2.3-alpha.4）：安装上述 tarball，`plugin --profile web list` 显示 `dsh-planbox-dyb@0.9.7`；连续 3 次 `dsh web --port 0 --no-open` 均输出 `ready (apply generation 1)`：bootId `29344:1798075443045`（端口 50972）/ `30328:1798075446992`（端口 50974）/ `30032:1798075450863`（端口 50979）；临时进程已停止、临时目录已清理。
+- Windows 实机日志（2026-12-24 08:48–09:00 本地，`~/.dsh/planbox/plugin.log` 与 `harness.log`）：
+  - `00:48:56.416Z` 发出 `scope=root` 宿主提问（console-hm 等外部通道可见），`tick {"action":"countdown"}`（bootId `5668:1798070813171`）；
+  - `00:58:56.102Z` 扫描发现项 `1 → 2`；`00:58:56.767Z` `检测到预算后的新真人发言（会话尾部核对），重置重启额度`；`00:58:56.774Z` 再次发出 `scope=root` 宿主提问并进入 countdown（bootId `23588:1798073375928`）；
+  - `00:58:58.967Z` `wake-window start`，`00:58:59.445Z` `wake-window ok 478ms`；新 boot `23784:1798073940429` 于 `00:59:05.266Z` `ready (apply generation 1)`；
+  - `auto-run.json`：`autoRestarts` 两条 `via=desktop`（`at=1798073374631 / fp=1-b6rygt`、`at=1798073939444 / fp=1-14gai4g`）；`lastResumedAt=1798073959903`，`resumed=1 / failed=0`，`status=done`；
+  - `00:59:20.269Z` 发现项 `2 → 1`，`01:00:02.808Z` `1 → 0`。当前宿主 bootId `28920:1798076860139`。
+- 说明：Windows 这轮日志记录的是「是」自动重启路径；「否」取消不重启路径由 Mac 侧 09:14–09:16 实机验证覆盖，Windows 侧尚未单独点一次「否」。
