@@ -9,7 +9,7 @@
 
 ## 本地验证
 
-- `cd dsh-planbox-dyb && npm test`：当前 0.9.7 分支 391 项（宿主 276 = 274 通过 + 2 项 Windows 跳过的 POSIX 权限用例、客户端 58、生命周期 48、生命周期客户端 2、提问桥 7）；
+- `cd dsh-planbox-dyb && npm test`：当前 0.9.7 分支 409 项（宿主 289 = 287 通过 + 2 项 Windows 跳过的 POSIX 权限用例、客户端 58、生命周期 53、生命周期客户端 2、提问桥 7）；
 - `cd dsh-planbox-dyb && npm run ci`（构建 client.js、测试、EOL 守卫与产物一致性）；
 - 单独检查：`node --check dsh-planbox-dyb/index.js` 与 `node --check dsh-planbox-dyb/client.js`；
 - 提交前保持 `git status` 干净。

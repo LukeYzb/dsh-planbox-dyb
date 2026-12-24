@@ -30,7 +30,7 @@ Signed-off-by: Your Name <you@example.com>
 
 ```bash
 cd dsh-planbox-dyb
-npm test            # 5 个测试文件，当前 0.9.7 分支 391 项
+npm test            # 5 个测试文件，当前 0.9.7 分支 409 项
 npm run ci          # 构建客户端、测试、EOL 与产物一致性
 npm pack --dry-run
 ```

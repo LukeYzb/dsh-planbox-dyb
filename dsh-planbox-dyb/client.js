@@ -2158,10 +2158,13 @@ window.__ModuleLoader__.load({
 								}),
 							});
 						}
-						setNotice(Number(data.resumed) > 0 ? t("resumePendingNotice") : null);
 						// 成功的记录宿主已删除/忽略，客户端同步移除。
 						const failedIds = new Set(failed.map((item) => item.id));
 						const done = new Set(wanted.filter((id) => !failedIds.has(id)));
+						const hadAbnormal = (Array.isArray(data.results) ? data.results : []).some(
+							(result) => result && result.ok !== false && result.source === "abnormal",
+						);
+						setNotice(hadAbnormal ? t("resumePendingNotice") : null);
 						setItems((previous) => previous.filter((item) => !done.has(item.id)));
 						setPinnedId((current) => (current !== null && done.has(current) ? null : current));
 					} catch (cause) {
@@ -2826,10 +2829,6 @@ window.__ModuleLoader__.load({
 			}
 			for (const [key, spec] of wanted.entries()) {
 				if (countdownPendingRemovers.has(key)) continue;
-				const title = fallbackT()("countdownApprovalTitle", {
-					seconds: Math.max(1, Math.ceil((spec.deadline - Date.now()) / 1000)),
-					count: spec.count,
-				});
 				const pending = {
 					// notify-me 的 Windows 快捷裁决只认 DSH 原生审批：kind 必须是 'approval'，
 					// 并且对象要有 answer('allowed-once' | 'rejected') 和可读的 title 字段。
@@ -2838,7 +2837,17 @@ window.__ModuleLoader__.load({
 					planboxKind: "restart",
 					key,
 					sessionId: spec.sessionId,
-					title,
+					// 用 getter 而不是注册时定格的字符串：宿主推迟到点展示/快捷键读取时会拿到最新标题，
+					// 过了 deadline 则切到“倒计时已到点”的延迟文案。
+					get title() {
+						const now = Date.now();
+						const delayed = now >= spec.deadline;
+						const seconds = Math.max(1, Math.ceil((spec.deadline - now) / 1000));
+						return fallbackT()(delayed ? "countdownDelayedTitle" : "countdownApprovalTitle", {
+							seconds,
+							count: spec.count,
+						});
+					},
 					deadline: spec.deadline,
 					count: spec.count,
 					cancel: () => postRestartAction("cancel"),
@@ -3032,8 +3041,13 @@ window.__ModuleLoader__.load({
 				};
 				void load();
 				const onChanged = () => void load();
+				let lastVisibleLoadAt = 0;
 				const onVisible = () => {
-					if (document.visibilityState === "visible") void load();
+					if (document.visibilityState !== "visible") return;
+					const now = Date.now();
+					if (now - lastVisibleLoadAt < 500) return;
+					lastVisibleLoadAt = now;
+					void load();
 				};
 				window.addEventListener("dsh-planbox-dyb:changed", onChanged);
 				document.addEventListener("visibilitychange", onVisible);

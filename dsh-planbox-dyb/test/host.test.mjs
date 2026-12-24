@@ -22,6 +22,7 @@ import {
   autoResumeOnBoot,
   autoRestartTick,
   userSpokeSince,
+  userSpokeDetailsSince,
   classifyAnchors,
   clearStaleBridge,
   createEventLossFallback,
@@ -1158,6 +1159,123 @@ test('apply wires per-session forced scans, delayed turn-end scans and cleanup',
     else process.env.DSH_PLANBOX_DIR = before;
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
+});
+
+test('apply wires user/message cancellation to the budget time baseline', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'planbox-budget-wire-'));
+  const before = process.env.DSH_PLANBOX_DIR;
+  process.env.DSH_PLANBOX_DIR = dataDir;
+  const handlers = [];
+  const disposers = [];
+  try {
+    const ctx = {
+      get() {
+        return undefined;
+      },
+      connection: {
+        fetch: {
+          register() {
+            return () => {};
+          },
+        },
+      },
+      tools: {
+        register() {
+          return () => {};
+        },
+      },
+      on(event, handler) {
+        const entry = { event, handler, removed: false };
+        handlers.push(entry);
+        return () => {
+          entry.removed = true;
+        };
+      },
+      effect(fn) {
+        const dispose = fn();
+        if (typeof dispose === 'function') disposers.push(dispose);
+        return dispose;
+      },
+      logger: { warn() {}, info() {} },
+      sessionController: {
+        async list() {
+          return { items: [] };
+        },
+        async events() {
+          return { records: [], hasMore: false };
+        },
+        async search() {
+          return { items: [], hasMore: false };
+        },
+        async prompt() {
+          return { accepted: true };
+        },
+      },
+    };
+    const emit = (event, ...args) => {
+      for (const entry of handlers) {
+        if (entry.event !== event || entry.removed) continue;
+        entry.handler(...args);
+      }
+    };
+    apply(ctx);
+    const now = 50_000_000;
+    fs.writeFileSync(
+      path.join(dataDir, 'auto-run.json'),
+      JSON.stringify({
+        restartAt: now + 60_000,
+        restartBootId: PROCESS_BOOT_ID,
+        restartBudgetUsed: true,
+        restartBudgetAt: now - 10_000,
+        restartBudgetUserSeq: 5,
+        restartItems: [{ sessionId: 's1', source: 'scan', userSeq: 10 }],
+      }),
+      'utf8',
+    );
+    emit(
+      'session/event',
+      { id: 's1' },
+      {
+        type: 'user/message',
+        seq: 11,
+        time: now + 5_000,
+        data: { source: { kind: 'user' }, content: [{ type: 'text', text: '取消' }] },
+      },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const state = JSON.parse(fs.readFileSync(path.join(dataDir, 'auto-run.json'), 'utf8'));
+    assert.equal(state.restartAt, 0, '用户消息应取消倒计时');
+    assert.equal(state.restartBudgetUsed, true, '叫停不退还本轮额度');
+    assert.equal(state.restartBudgetUserSeq, 11);
+    assert.equal(state.restartBudgetAt, now + 5_000, '叫停消息同步推进预算时间基线');
+  } finally {
+    for (const dispose of disposers) {
+      try {
+        dispose();
+      } catch {
+        /* 忽略清理异常 */
+      }
+    }
+    if (before === undefined) delete process.env.DSH_PLANBOX_DIR;
+    else process.env.DSH_PLANBOX_DIR = before;
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('a hung scan is released by the hard timeout', async () => {
+  const { ctx } = fakeHost({
+    sessions: [
+      { sessionId: 'hung', updatedAt: 1_000, blank: false, running: false, projections: { values: { title: '挂起' } } },
+    ],
+    events: { hung: [userEvent('等重启后继续')] },
+  });
+  ctx.sessionController.events = () => new Promise(() => {});
+  const store = tempStore();
+  const started = Date.now();
+  const result = await scanCandidates(ctx, store, { refresh: true, now: 2_000, scanTimeoutMs: 25 });
+  assert.equal(result, null, '超时返回空结果而不是永久等待');
+  assert.ok(Date.now() - started < 2_000, '硬超时应快速释放调用方');
+  assert.equal(store.scanRefresh, null, '单飞槽位被释放');
 });
 
 test('a scan started before an invalidation is not reused for the fresh request', async () => {
@@ -4711,6 +4829,73 @@ test('userSpokeSince detects a newer real user message', async () => {
   assert.equal(await userSpokeSince({}, { restartItems: [{ sessionId: 's1', userSeq: 10 }] }), false);
 });
 
+test('userSpokeDetailsSince returns the seq and event time that canceled the countdown', async () => {
+  const ctx = {
+    sessionController: {
+      events: async () => ({
+        records: [
+          {
+            type: 'event',
+            event: {
+              type: 'user/message',
+              seq: 11,
+              time: 2345,
+              data: { content: [{ type: 'text', text: '我取消' }] },
+            },
+          },
+        ],
+      }),
+    },
+  };
+  assert.deepEqual(await userSpokeDetailsSince(ctx, { restartItems: [{ sessionId: 's1', userSeq: 10 }] }), {
+    spoke: true,
+    seq: 11,
+    at: 2345,
+  });
+  assert.deepEqual(await userSpokeDetailsSince(ctx, { restartItems: [{ sessionId: 's1', userSeq: 11 }] }), {
+    spoke: false,
+    seq: 0,
+    at: 0,
+  });
+});
+
+test('userSpokeDetailsSince detects a cross-session user message after the budget baseline', async () => {
+  const calls = [];
+  const ctx = {
+    sessionController: {
+      list: async () => ({
+        items: [
+          { sessionId: 'armed', running: false, updatedAt: 1_000 },
+          { sessionId: 'other', running: false, updatedAt: 6_000 },
+        ],
+      }),
+      events: async (request) => {
+        const id = request?.address?.sessionId;
+        calls.push(id);
+        if (id === 'other') {
+          return {
+            records: [
+              {
+                type: 'event',
+                event: {
+                  type: 'user/message',
+                  seq: 7,
+                  time: 6_000,
+                  data: { source: { kind: 'user' }, content: [{ type: 'text', text: '另一会话又发言' }] },
+                },
+              },
+            ],
+          };
+        }
+        return { records: [] };
+      },
+    },
+  };
+  const state = { restartItems: [{ sessionId: 'armed', userSeq: 10 }], restartBudgetAt: 5_000 };
+  assert.deepEqual(await userSpokeDetailsSince(ctx, state), { spoke: true, seq: 7, at: 6_000 });
+  assert.deepEqual(calls.sort(), ['armed', 'other'], '倒计时绑定会话查完后，再按预算时间查有更新的其他会话');
+});
+
 test('deadline cancels the restart when the user keeps talking', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
@@ -7013,10 +7198,37 @@ test('client-error strips newlines, enforces size limits and isolates kind rate 
   let log = fs.readFileSync(path.join(store.dataDir, 'plugin.log'), 'utf8');
   assert.match(log, /boom FAKE LINE/, '换行被折叠为空格');
   assert.doesNotMatch(log, /\nFAKE LINE/, '不能向日志注入伪行');
+  const sensitive = await post({
+    kind: 'error',
+    message: 'X-Api-Key: header-secret; {"apiKey":"json-secret"}\u2028STILL SAME LINE',
+    stack: 'Authorization: Token token-secret',
+  });
+  assert.equal(sensitive.status, 200);
+  log = fs.readFileSync(path.join(store.dataDir, 'plugin.log'), 'utf8');
+  assert.doesNotMatch(log, /header-secret/, 'X-Api-Key 头值不能原文落盘');
+  assert.doesNotMatch(log, /json-secret/, 'JSON 对象里的敏感字段值不能原文落盘');
+  assert.doesNotMatch(log, /token-secret/, 'Authorization: Token 不能原文落盘');
+  assert.doesNotMatch(log, /[\u2028\u202e]/, 'Unicode 行分隔/双向控制字符必须清除');
 
   const big = 'x'.repeat(20_000);
   const tooBig = await post(big, { 'content-length': String(big.length) });
   assert.equal(tooBig.status, 413, '超过 16KB 的请求体被拒');
+  const chunked = new Request('http://localhost/api/planbox/client-error', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: new ReadableStream({
+      start(controller) {
+        controller.enqueue(
+          new TextEncoder().encode(JSON.stringify({ kind: 'error', message: 'y'.repeat(20_000), stack: '' })),
+        );
+        controller.close();
+      },
+    }),
+    duplex: 'half',
+  });
+  assert.equal(chunked.headers.get('content-length'), null, '流式请求没有 Content-Length');
+  const chunkedResult = await handler.fetch(chunked);
+  assert.equal(chunkedResult.status, 413, '没有 Content-Length 的超大正文也必须被拒');
 
   for (let i = 0; i < 35; i += 1) await post({ kind: 'focus', message: `focus ${i}` });
   const errorAfterFocusFlood = await (await post({ kind: 'error', message: 'still logged' })).json();
@@ -7194,13 +7406,15 @@ test('a legacy budget gets a load-time timestamp baseline', () => {
 
 test('rememberRestartBudgetSeq advances the seq watermark without releasing the budget', () => {
   const store = tempStore();
-  updateState(store, { restartBudgetUsed: true, restartBudgetUserSeq: 100 });
+  updateState(store, { restartBudgetUsed: true, restartBudgetUserSeq: 100, restartBudgetAt: 1000 });
   assert.equal(rememberRestartBudgetSeq(store, 90), false, '旧 seq 不推进');
-  assert.equal(rememberRestartBudgetSeq(store, 120), true, '新 seq 推进水位');
+  assert.equal(rememberRestartBudgetSeq(store, 90, 900), false, '旧的 seq 与时间都不推进');
+  assert.equal(rememberRestartBudgetSeq(store, 120, 2000), true, '新 seq 与时间推进水位');
   const state = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
   assert.equal(state.restartBudgetUsed, true, '额度保持已用');
   assert.equal(state.restartBudgetUserSeq, 120);
-  assert.equal(releaseRestartBudgetForUser(store, 120), false, '同一句发言不会再释放额度');
+  assert.equal(state.restartBudgetAt, 2000, '时间基线同步推进到叫停消息');
+  assert.equal(releaseRestartBudgetForUser(store, 120, 2000), false, '同一句发言不会再释放额度');
 });
 
 test('pruneNotes removes only notes whose session no longer exists', () => {

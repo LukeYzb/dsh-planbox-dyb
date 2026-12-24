@@ -205,13 +205,24 @@ export function ensureRestartBudgetTimestamp(store, now = Date.now()) {
  * 本轮额度保持已用，但后续兜底比较不会把它当成「新的一轮发言」而立刻重新起倒计时。
  * @param {object} store - 持久存储。
  * @param {number} seq - 这句真人消息的 seq。
- * @returns {boolean} 是否推进了水位。
+ * @param {number} [at] - 这句真人消息的事件时间（epoch ms）；同时推进预算时间基线，
+ *   避免同一句叫停发言被后续时间兜底当成新一轮。
+ * @returns {boolean} 是否推进了水位或时间基线。
  */
-export function rememberRestartBudgetSeq(store, seq) {
+export function rememberRestartBudgetSeq(store, seq, at = 0) {
   const state = readAutoRun(store);
   const next = Number(seq) || 0;
-  if (next <= 0 || next <= (Number(state.restartBudgetUserSeq ?? 0) || 0)) return false;
-  writeAutoRun(store, { ...state, restartBudgetUserSeq: next });
+  const eventAt = Number(at) || 0;
+  const currentSeq = Number(state.restartBudgetUserSeq ?? 0) || 0;
+  const currentAt = Number(state.restartBudgetAt ?? 0) || 0;
+  const nextSeq = Math.max(currentSeq, next);
+  const nextAt = Math.max(currentAt, eventAt);
+  if (nextSeq <= currentSeq && nextAt <= currentAt) return false;
+  writeAutoRun(store, {
+    ...state,
+    restartBudgetUserSeq: nextSeq,
+    restartBudgetAt: nextAt,
+  });
   return true;
 }
 

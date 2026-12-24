@@ -179,7 +179,10 @@ function instanceTag(store) {
  */
 function plog(store, text) {
   // 日志永远单行：避免换行/控制字符向 harness.log / plugin.log 注入伪行。
-  const line = String(text).replace(/[\r\n\u0000-\u001f\u007f]+/g, ' ');
+  const line = String(text).replace(
+    /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]+/g,
+    ' ',
+  );
   try {
     console.log(`[planbox-dyb] ${line}`);
   } catch {
@@ -206,10 +209,14 @@ const SCAN_PERSIST_TTL_MS = 10 * 60 * 1000;
 const RECENT_SESSION_MS = 3_000;
 /** 单次扫描最多冷读多少个最近会话（按更新时间倒序）。 */
 const SCAN_MAX_SESSIONS = 80;
+/** 单次全量扫描的硬超时：宿主 events/list 偶发不 resolve 时释放单飞，避免后续扫描永久排队。 */
+const SCAN_HARD_TIMEOUT_MS = 60_000;
 /** 额度兜底的会话尾部读取最小间隔：避免用户没说话时每个 tick 都读一次事件。 */
 const BUDGET_FALLBACK_MIN_MS = 15_000;
-/** 预算兜底读取会话尾部的消息数；长回合可能把真实用户消息推到 40 条之前。 */
-const BUDGET_FALLBACK_EVENT_MESSAGES = 200;
+  /** 预算兜底读取会话尾部的消息数；长回合可能把真实用户消息推到 40 条之前。 */
+  const BUDGET_FALLBACK_EVENT_MESSAGES = 200;
+  /** 到点/状态回落时跨会话核对用户发言的会话上限，避免大 profile 全量串行读取。 */
+  const DEADLINE_FALLBACK_MAX_SESSIONS = 80;
 let lastBudgetFallbackAt = 0;
 let lastBudgetTimeFallbackAt = 0;
 /** 扫描时并发读取会话尾部的路数。 */
@@ -552,7 +559,7 @@ async function queueItemsWithDetails(ctx, store, options = {}) {
  * 这是自动发现的唯一入口；模型登记工具已移除，登记只剩面板手动入口。
  * @param {object} ctx - 宿主上下文（需要 sessionController）。
  * @param {ReturnType<typeof createStore>} store - 持久存储。
- * @param {{ refresh?: boolean, reuseSessions?: boolean, forceSessions?: string[], signal?: AbortSignal, now?: number }} [options] - 扫描选项。
+ * @param {{ refresh?: boolean, reuseSessions?: boolean, forceSessions?: string[], signal?: AbortSignal, now?: number, scanTimeoutMs?: number }} [options] - 扫描选项。
  * @returns {Promise<{ items: object[], scannedAt: number, scanError?: string }>} 扫描结果。
  */
 export async function scanCandidates(ctx, store, options = {}) {
@@ -790,11 +797,27 @@ function startScanTracked(ctx, store, options) {
   ) {
     return store.scanRefresh;
   }
-  const tracked = Promise.resolve(scanSessions(ctx, store, options)).catch(() => null);
+  const hardTimeoutMs =
+    Number(options?.scanTimeoutMs) > 0 ? Number(options.scanTimeoutMs) : SCAN_HARD_TIMEOUT_MS;
+  // 必须同步调用 scanSessions：它一进入就捕获 scanEpoch；若延后到微任务，
+  // 调用方在返回后立即失效扫描时，旧请求会被错误地当成新一代扫描。
+  const work = Promise.resolve(scanSessions(ctx, store, options)).catch(() => null);
+  let timer = null;
+  const guard = new Promise((resolve) => {
+    timer = setTimeout(() => {
+      // 超时后推进代际：迟到的扫描结果不会再写回缓存/粘性状态。
+      if (typeof store.invalidateScan === 'function') store.invalidateScan();
+      else store.scanEpoch = (store.scanEpoch ?? 0) + 1;
+      resolve(null);
+    }, Math.max(1, hardTimeoutMs));
+    timer?.unref?.();
+  });
+  const tracked = Promise.race([work, guard]).catch(() => null);
   store.scanRefresh = tracked;
   store.scanRefreshEpoch = epoch;
   store.scanRefreshOptions = options;
   tracked.finally(() => {
+    if (timer !== null) clearTimeout(timer);
     if (store.scanRefresh === tracked) {
       store.scanRefresh = null;
       store.scanRefreshEpoch = null;
@@ -2578,6 +2601,7 @@ export async function autoRestartTick(ctx, store, options = {}) {
 }
 
 async function autoRestartTickInner(ctx, store, options = {}) {
+  const epochAtStart = store.scanEpoch ?? 0;
   const config = store.config();
   if (config.autoResume !== true) {
     clearRestartState(store);
@@ -2820,10 +2844,12 @@ async function autoRestartTickInner(ctx, store, options = {}) {
       }
     }
     if (budgetReleasedByTime) {
+      // await 期间可能有并发取消/重启状态写入：落盘前重读，避免用旧快照覆盖。
+      const latest = readAutoRun(store);
       state = {
-        ...state,
+        ...latest,
         restartBudgetUsed: false,
-        restartBudgetUserSeq: Math.max(Number(state.restartBudgetUserSeq ?? 0) || 0, maxUserSeq),
+        restartBudgetUserSeq: Math.max(Number(latest.restartBudgetUserSeq ?? 0) || 0, maxUserSeq),
       };
       writeAutoRun(store, state);
       plog(store, '检测到预算后的新真人发言（会话尾部核对），重置重启额度');
@@ -2902,6 +2928,12 @@ async function autoRestartTickInner(ctx, store, options = {}) {
       ) {
         clearRestartWindow(store, latest, 'already-handled');
         return { action: 'already-handled' };
+      }
+      // await 期间扫描代际变化（例如用户又发言触发 invalidateScan）：这批 pending 已过期，
+      // 不能再挂倒计时或执行重启；让调度器在下一个合并窗口按最新状态重算。
+      if ((store.scanEpoch ?? 0) !== epochAtStart) {
+        if (typeof store.scheduleTick === 'function') store.scheduleTick();
+        return { action: 'scan-changed' };
       }
       const deadline = now + noticeMs;
       writeAutoRun(store, {
@@ -2997,33 +3029,82 @@ async function autoRestartTickInner(ctx, store, options = {}) {
  */
 
 /**
- * 到点前核对：会话尾部最后一条真人消息的 seq 是否比占用额度时更靠后。
- * 事件不可用的宿主上，这是「用户优先」的唯一保障；读不到会话时返回 false（按原计划执行）。
+ * 到点前核对：会话尾部最后一条真人消息是否比占用额度时更靠后。
+ * 先查倒计时绑定的会话（按 seq），再按预算时间跨会话扫描有更新的会话（事件丢失时的兜底）。
+ * 读不到会话时返回未发现用户发言（按原计划执行）。
  * @param {object} ctx - 宿主上下文（需要 sessionController）。
  * @param {object} state - auto-run 状态快照。
- * @returns {Promise<boolean>} 用户是否在倒计时期间又说过话。
+ * @returns {Promise<{ spoke: boolean, seq: number, at: number }>} 最新匹配消息的 seq 与事件时间。
  */
-export async function userSpokeSince(ctx, state, options = {}) {
+export async function userSpokeDetailsSince(ctx, state, options = {}) {
   const controller = ctx?.sessionController;
-  if (typeof controller?.events !== 'function') return false;
+  if (typeof controller?.events !== 'function') return { spoke: false, seq: 0, at: 0 };
   const items = Array.isArray(state?.restartItems) ? state.restartItems : [];
-  if (items.length === 0) return false;
+  const result = { spoke: false, seq: 0, at: 0 };
+  if (items.length === 0) return result;
+  const checked = new Set();
   const signal = withTimeout(options.signal, 8_000);
   for (const item of items) {
     const sessionId = typeof item?.sessionId === 'string' ? item.sessionId : '';
     const armedSeq = Number(item?.userSeq ?? 0) || 0;
     if (sessionId === '' || armedSeq <= 0) continue;
+    checked.add(sessionId);
     try {
       const page = await controller.events(
         { address: { kind: 'session', sessionId }, maxMessages: 40 },
         signal,
       );
-      if (Number(tailMessages(page?.records ?? []).lastRealUserSeq ?? 0) > armedSeq) return true;
+      const tail = tailMessages(page?.records ?? []);
+      const seq = Number(tail.lastRealUserSeq ?? 0) || 0;
+      if (seq > armedSeq) {
+        result.spoke = true;
+        result.seq = Math.max(result.seq, seq);
+        result.at = Math.max(result.at, Number(tail.lastRealUserAt ?? 0) || 0);
+      }
     } catch {
       /* 单个会话读失败就跳过，不拦这次重启 */
     }
   }
-  return false;
+  const budgetAt = Number(state?.restartBudgetAt ?? 0) || 0;
+  if (budgetAt > 0 && typeof controller.list === 'function') {
+    let listed = null;
+    try {
+      listed = await controller.list({}, signal);
+    } catch {
+      /* 列会话失败时只保留 armed-session 的 seq 兜底 */
+    }
+    let scanned = 0;
+    for (const summary of Array.isArray(listed?.items) ? listed.items : []) {
+      if (scanned >= DEADLINE_FALLBACK_MAX_SESSIONS) break;
+      const sessionId = typeof summary?.sessionId === 'string' ? summary.sessionId : '';
+      if (sessionId === '' || checked.has(sessionId)) continue;
+      const updatedAt = Number(summary?.updatedAt ?? 0) || 0;
+      // summary.updatedAt 只在用户/提示词消息推进；提示词消息最终会被 tailMessages 排除。
+      if (updatedAt > 0 && updatedAt <= budgetAt) continue;
+      checked.add(sessionId);
+      scanned += 1;
+      try {
+        const page = await controller.events(
+          { address: { kind: 'session', sessionId }, maxMessages: 40 },
+          signal,
+        );
+        const tail = tailMessages(page?.records ?? []);
+        const at = Number(tail.lastRealUserAt ?? 0) || 0;
+        if (at > budgetAt) {
+          result.spoke = true;
+          result.seq = Math.max(result.seq, Number(tail.lastRealUserSeq ?? 0) || 0);
+          result.at = Math.max(result.at, at);
+        }
+      } catch {
+        /* 单个会话读失败就继续检查其他会话 */
+      }
+    }
+  }
+  return result;
+}
+
+export async function userSpokeSince(ctx, state, options = {}) {
+  return (await userSpokeDetailsSince(ctx, state, options)).spoke;
 }
 
 function scheduleRestartDeadline(ctx, store, options, deadline) {
@@ -3747,6 +3828,63 @@ function json(status, payload) {
   });
 }
 
+const CLIENT_ERROR_BODY_LIMIT = 16_384;
+
+function payloadTooLargeError() {
+  const error = new Error('请求体过大 / payload too large');
+  error.code = 'PLANBOX_PAYLOAD_TOO_LARGE';
+  return error;
+}
+
+/**
+ * 在真正读取正文时限制字节数：Content-Length 可缺失/被 chunked 绕过，不能只看请求头。
+ * 读取 Web ReadableStream 时到达上限立即 cancel；没有流接口（测试 mock）时退回 text()。
+ * @param {Request|object} request - 宿主传入的请求对象。
+ * @param {number} maxBytes - 最大 UTF-8 字节数。
+ * @returns {Promise<object>} 解析后的 JSON；空正文返回空对象。
+ */
+async function readJsonWithin(request, maxBytes) {
+  const declared = Number(request.headers?.get?.('content-length') ?? NaN);
+  if (Number.isFinite(declared) && declared > maxBytes) throw payloadTooLargeError();
+  if (request.body && typeof request.body.getReader === 'function') {
+    const reader = request.body.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const bytes = value instanceof Uint8Array ? value : new Uint8Array(value ?? 0);
+        total += bytes.byteLength;
+        if (total > maxBytes) {
+          try {
+            await reader.cancel();
+          } catch {
+            /* 取消失败不影响拒绝本次请求 */
+          }
+          throw payloadTooLargeError();
+        }
+        chunks.push(Buffer.from(bytes));
+      }
+    } finally {
+      try {
+        reader.releaseLock?.();
+      } catch {
+        /* 忽略释放异常 */
+      }
+    }
+    if (chunks.length === 0) return {};
+    const text = Buffer.concat(chunks).toString('utf8');
+    return text.trim() === '' ? {} : JSON.parse(text);
+  }
+  if (typeof request.text === 'function') {
+    const text = await request.text();
+    if (Buffer.byteLength(text, 'utf8') > maxBytes) throw payloadTooLargeError();
+    return text.trim() === '' ? {} : JSON.parse(text);
+  }
+  return await request.json();
+}
+
 /**
  * 注册浏览器接口。
  * @param {object} ctx - 宿主上下文。
@@ -4082,18 +4220,24 @@ export function registerRoutes(ctx, store, connection) {
           return json(403, { ok: false, message: '只允许本机回环来源 / loopback origin required' });
         }
         try {
-          const contentLength = Number(request.headers?.get?.('content-length') ?? NaN);
-          if (Number.isFinite(contentLength) && contentLength > 16_384) {
-            return json(413, { ok: false, message: '请求体过大 / payload too large' });
+          let body = {};
+          try {
+            body = await readJsonWithin(request, CLIENT_ERROR_BODY_LIMIT);
+          } catch (error) {
+            // 解析失败沿用旧行为按空对象处理；超限必须拒绝，不能吞掉。
+            if (error?.code === 'PLANBOX_PAYLOAD_TOO_LARGE') throw error;
           }
-          const body = await request.json().catch(() => ({}));
           const kind =
             String(body?.kind ?? 'error')
               .toLowerCase()
               .replace(/[^a-z0-9_-]/g, '')
               .slice(0, 16) || 'error';
           // 脱敏 + 截断 + 去控制字符（P2）：诊断上报不能把凭据原文或换行注入写进日志。
-          const cleanText = (value) => String(value ?? '').replace(/[\r\n\u0000-\u001f\u007f]/g, ' ');
+          const cleanText = (value) =>
+            String(value ?? '').replace(
+              /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g,
+              ' ',
+            );
           const message = cleanText(scrubSecrets(String(body?.message ?? ''))).slice(0, 800);
           const stack = cleanText(scrubSecrets(String(body?.stack ?? ''))).replace(/\s+/g, ' ').slice(0, 8000);
           if (!allowClientError(kind)) {
@@ -4102,6 +4246,9 @@ export function registerRoutes(ctx, store, connection) {
           plog(store, `界面脚本错误（${kind}）：${message}${stack === '' ? '' : ` | ${stack}`}`);
           return json(200, { ok: true });
         } catch (error) {
+          if (error?.code === 'PLANBOX_PAYLOAD_TOO_LARGE') {
+            return json(413, { ok: false, message: '请求体过大 / payload too large' });
+          }
           return json(400, { ok: false, message: String(error?.message ?? error) });
         }
       },
@@ -5028,8 +5175,13 @@ export function apply(ctx) {
             void (async () => {
               const state = readAutoRun(store);
               if (Number(state.restartAt ?? 0) <= 0) return;
-              const spoke = await userSpokeSince(ctx, state).catch(() => false);
-              if (spoke && cancelCountdownForActivity(store)) {
+              const spoke = await userSpokeDetailsSince(ctx, state).catch(() => ({
+                spoke: false,
+                seq: 0,
+                at: 0,
+              }));
+              if (spoke.spoke && cancelCountdownForActivity(store)) {
+                rememberRestartBudgetSeq(store, spoke.seq, spoke.at || Date.now());
                 console.log('[planbox-dyb] running=false 兜底检测到用户已发言，撤掉倒计时');
               }
             })();
@@ -5087,7 +5239,11 @@ export function apply(ctx) {
             if (cancelCountdownForActivity(store)) {
               console.log('[planbox-dyb] 用户继续对话，撤掉倒计时');
               // 叫停的这句发言也消耗本轮额度：推进预算水位，避免事件/兜底把它当成新的一轮立刻再起倒计时。
-              rememberRestartBudgetSeq(store, Number(event.seq ?? 0) || 0);
+              rememberRestartBudgetSeq(
+                store,
+                Number(event.seq ?? 0) || 0,
+                Number(event.time ?? 0) || Date.now(),
+              );
             } else if (
               releaseRestartBudgetForUser(
                 store,

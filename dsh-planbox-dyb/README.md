@@ -119,6 +119,6 @@ Tasks from the same session are grouped by turn, oldest to newest. Manual tasks,
 
 - 默认向**所有会话**注入 `planbox-dyb:policy` 系统提示，用于约定登记/重启语义；
 - 不需要时可在 `~/.dsh/planbox/config.json` 写入 `"injectPolicy": false`，**重启 DSH 后生效**；
-- 数据仅落本地 `~/.dsh/planbox`（可用 `DSH_PLANBOX_DIR` 覆盖），目录 0700、文件 0600，不访问外部网络；
+- 数据仅落本地 `~/.dsh/planbox`（可用 `DSH_PLANBOX_DIR` 覆盖），目录 0700、文件 0600（Windows 由 ACL 管理），不访问外部网络；诊断日志 `plugin.log` 可能包含界面报错文本，分享前请先脱敏；
 - 自动继续默认关闭；开启前会确认可能产生模型调用费用；开启后真人回合结束、且无会话运行时，只有「发现」任务会起 180 秒倒计时并自动重启续跑（手动/模型登记与「中断」项不触发）；每轮用户发言最多一次，你继续对话会刷新额度；插件代发的消息带不可见标记，不会被当作用户发言；
 - 模型登记工具已移除：自动发现只靠扫描「发现 / 中断」，手动登记走面板「加入计划任务」。

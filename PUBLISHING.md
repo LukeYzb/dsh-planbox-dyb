@@ -2,7 +2,7 @@
 
 本文是操作手册。**当前 npm latest 为 `0.9.6`**（2026-12-18T10:08:02Z，`gitHead=c526ec7`，`v0.9.6` 标签与 GitHub Release 均已发布）；0.9.7 维护补丁正在准备、尚未发布。dshmarket / `dsh-plugin-catalog` 由平台每日重建（约 07:00–07:40 UTC），版本与安装信息从 npm 读取；**awesome-dsh-plugin 的条目描述仍停留在旧 60 秒文案，本轮已准备更新描述的单文件 PR（`docs/pr/awesome-dsh-plugin/`）**。
 
-**发布完成定义**：npm 包、仓库 README/截图、dsh-market 条目、GitHub Release 四项完成；npm 页面、dshmarket 目录、仓库 About/项目描述属于"同步面"，延迟或人工字段必须在 `RELEASE.md` 的同步表里单独记录，不能默认已完成。
+**发布完成定义**：npm 包、仓库 README/截图、GitHub Release 三项必须完成；dsh-market / awesome-dsh-plugin 条目、npm 页面、dshmarket 目录、仓库 About/项目描述属于下游同步面，延迟或人工字段必须在 `RELEASE.md` 的同步表里单独记录，不能默认已完成。
 
 ## 0. 先决条件
 
@@ -85,7 +85,7 @@ console.log('ok');
 
 插件没有按操作系统分支的代码：宿主半只用 `os.homedir()`、`path` 等可移植 API，客户端半是普通 Web 组件。
 
-- **桌面端宿主**：同一份 npm 包支持 Windows；macOS 0.9.6 已验证通过（用户确认，2026-12-18），Linux 未实机验证，不作兼容承诺。客户端为 DSH Web；源码安装时 Windows 用 `install-target.ps1`，其余用 `apply-profile.mjs`；
+- **桌面端宿主**：同一份 npm 包支持 Windows；macOS 0.9.6 已验证通过（用户确认，2026-12-18）；0.9.7 由用户确认（2026-12-23，范围未逐项记录），Linux 未实机验证，不作兼容承诺。客户端为 DSH Web；源码安装时 Windows 用 `install-target.ps1`，其余用 `apply-profile.mjs`；
 - **客户端**：DSH Web；iOS/iPadOS 未实机验证，不作兼容承诺；
 - **DSH 版本**：`engines.dsh` 已声明；低版本缺失的接口有降级（composer 接口不可用时「建议」退化为复制到剪贴板）。
 
@@ -93,7 +93,7 @@ console.log('ok');
 
 ```bash
 npm view dsh-planbox-dyb version dist.unpackedSize
-dsh plugin --profile web add dsh-planbox-dyb@0.9.6   # 空 profile 冒烟
+dsh plugin --profile web add dsh-planbox-dyb@0.9.7   # 空 profile 冒烟
 dsh --profile web --dump-config | grep planbox-dyb
 ```
 

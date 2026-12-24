@@ -737,7 +737,12 @@ test('silent mode renders an approval-style yes/no judgment card', () => {
     /outcome === "rejected"[\s\S]{0,80}?postRestartAction\("cancel"\)/,
     '拒绝 = 取消',
   );
-  assert.match(source, /const title = fallbackT\(\)\("countdownApprovalTitle"/, '给 Toast 正文提供 title');
+  assert.match(source, /get title\(\)/, '给 Toast 正文提供动态 title');
+  assert.match(
+    source,
+    /fallbackT\(\)\(delayed \? "countdownDelayedTitle" : "countdownApprovalTitle"/,
+    '到点后标题切换延迟文案',
+  );
   assert.match(source, /restartSessions/, '按待续会话挂卡片');
   assert.match(source, /pendingInteraction\.planboxKind === "restart"/, 'composer chain 只接管自己的待交互');
   assert.match(source, /className: "dpb-approval-overlay"/, '无 ui-session 时退回页面浮层');

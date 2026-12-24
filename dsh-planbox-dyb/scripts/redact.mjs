@@ -31,6 +31,15 @@ const RULES = [
   [/\b(?:AKIA|ASIA|ABIA|ACCA)[A-Z0-9]{16}\b/g, 'AKIA***'],
   // Basic 认证头（base64 里可能就是 用户名:密码）
   [/(\bAuthorization\s*:\s*Basic\s+)[A-Za-z0-9+/=]{8,}/gi, '$1***'],
+  // 其他认证方案（例如 Authorization: Token xxx）
+  [/(\bAuthorization\s*:\s*)(?!Basic\b|Bearer\b)[A-Za-z][A-Za-z0-9_-]*\s+[^\s"']+/gi, '$1***'],
+  // 常见自定义认证头
+  [/(\bX-(?:Api-Key|Auth-Token|Access-Token)\s*:\s*)[^\s"']+/gi, '$1***'],
+  // JSON / 键值对形态的敏感字段（保留键名，替换值）
+  [
+    /(["']?(?:access[_-]?token|refresh[_-]?token|id[_-]?token|api[_-]?key|apikey|client[_-]?secret|secret|password|passwd|token)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,}]+)/gi,
+    '$1***',
+  ],
   // 环境变量/配置里的 *_TOKEN= / *_SECRET= / *_API_KEY= / *_ACCESS_CODE= / *_PASSWORD=
   [/(\b[A-Za-z0-9_]*(?:TOKEN|SECRET|API_?KEY|ACCESS_?CODE|PASSWORD)\s*=)[^\s"'<>]+/gi, '$1***'],
   // 中文形态：访问码/口令/令牌/密码：xxx

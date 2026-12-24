@@ -310,10 +310,13 @@
 								}),
 							});
 						}
-						setNotice(Number(data.resumed) > 0 ? t("resumePendingNotice") : null);
 						// 成功的记录宿主已删除/忽略，客户端同步移除。
 						const failedIds = new Set(failed.map((item) => item.id));
 						const done = new Set(wanted.filter((id) => !failedIds.has(id)));
+						const hadAbnormal = (Array.isArray(data.results) ? data.results : []).some(
+							(result) => result && result.ok !== false && result.source === "abnormal",
+						);
+						setNotice(hadAbnormal ? t("resumePendingNotice") : null);
 						setItems((previous) => previous.filter((item) => !done.has(item.id)));
 						setPinnedId((current) => (current !== null && done.has(current) ? null : current));
 					} catch (cause) {

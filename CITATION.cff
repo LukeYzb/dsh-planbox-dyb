@@ -6,7 +6,7 @@ type: software
 authors:
   - family-names: "Yu"
     given-names: "Zhibin"
-version: 0.9.6
+version: 0.9.7
 license: MIT
 url: "https://github.com/LukeYzb/dsh-planbox-dyb"
 repository-code: "https://github.com/LukeYzb/dsh-planbox-dyb"
