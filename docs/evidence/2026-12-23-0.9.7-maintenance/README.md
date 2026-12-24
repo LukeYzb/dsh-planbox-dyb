@@ -60,3 +60,11 @@
   - 手机点「是」；`09:57:34.546Z` console-hm `answers=1`；`09:57:35.066Z` `autoRestarts via:desktop`；
   - 旧 host 退出 `code 0`；新 boot `37596`：`resumed=2 / failed=0`；`09:57:46.146Z` 发现项 `2 → 0`。
 - 结论：此前 `userSeq=38994` 的旧会话预算阻塞新会话、以及长回合尾部读取过浅的问题均已修复并通过实机验证。
+
+## 最终代码实机验证（2026-12-24 09:05 本地，3e42fbb / b6ae216）
+
+- 代码：host `56519` 已加载最终提交 `b6ae216`；chatNotice=false，autoResume=true，180 秒，root scope。
+- 用户发真实触发后：`01:05:23.370Z` 扫描发现项 `0 → 1`；`01:05:24.000Z` 命中预算后的新真人发言并重置额度；`01:05:24.003Z` 进入 countdown 并发出 `scope=root` 宿主提问。
+- 宿主提问链路：`01:05:24.002Z` console-hm `收到提问请求 q-1`；`01:05:24.334Z` 推送到 1 台设备（cloud）；`01:05:56.763Z` 手机侧 `answers=1`。
+- 自动重启：`01:05:57.664Z` 旧 host 退出 `code 0`；`autoRestarts via:desktop`（fingerprint `1-18ya4gf`）；新 boot `57331` 为最终代码，`resumed=1 / failed=0`。
+- 结论：最终 0.9.7 代码在 Mac 上完成真实触发 → 预算释放 → 宿主问询 → 手机点「是」→ 自动重启 → boot 续跑成功 → 旧 host 干净退出。
