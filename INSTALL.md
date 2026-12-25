@@ -138,7 +138,7 @@ Remove-Item "$env:USERPROFILE\.dsh\planbox" -Recurse -Force
 ## 常见问题
 
 **`dsh plugin add` 报 registry 不可达**  
-先确认网络和 registry 配置；也可以按上面的源码方式安装。当前 npm latest 为 `0.9.8`（0.9.7 的 Node 20 测试修复补丁）。
+先确认网络和 registry 配置；也可以按上面的源码方式安装。当前 npm latest 为 `0.9.9`（倒计时「否」改为取消但保留；宿主提问失败重试与提问监听诊断）。
 
 **profile 里出现两个同名条目 / 链接指向旧目录**  
 检查 `dependencies` 和 `node_modules` 是否都指向当前仓库的 `dsh-planbox-dyb/`。旧版本可能指向仓库根目录，重跑安装脚本即可修正。

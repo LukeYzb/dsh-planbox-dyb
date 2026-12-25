@@ -2,7 +2,9 @@
 
 ## 当前状态
 
-**npm latest 为 `0.9.8`（2026-12-24T05:34:30.480Z，registry.npmjs.org，`gitHead=9921d6e`，`publishTimestamp=1798090470`）；0.9.8 已发布。** 0.9.8 是 0.9.7 的维护补丁：仅移除 `startScanTracked` 硬超时守卫定时器的 `unref()`，修复 Node 20 的 `node:test` 提前收尾、`host.test.mjs` 用例被取消（退出码 1）的问题；功能与 0.9.7 相同。详见 `docs/release-notes/0.9.8.md` 与 `docs/evidence/2026-12-24-0.9.7-ci-node20-failure/README.md`。`v0.9.8`（annotated）已推 origin 与 GitHub；`market/index.json` 已回填真实时间戳；GitHub Release `v0.9.8` 已发布（2026-12-24T06:02:05Z）；GitHub Actions run `51514424025`（`2e00e73`）Node 20/24 四 job 全部 success。
+**npm latest 为 `0.9.9`（2026-12-25T09:04:14.930Z，registry.npmjs.org，`gitHead=3b3c222`，`publishTimestamp=1798189454`）；0.9.9 已发布。** 0.9.9 的主要变更是倒计时「否」改为取消但保留：点「否」只撤销当前窗口，发现项保留，下一句真人消息后按新一轮重新判断并再次倒计时；同时修复宿主提问收到空回答/`NO_PROVIDER` 后不重试的问题，补充提问监听顺序诊断，并记录 console-hm 0.9.3 的监听生命周期问题。详见 `docs/release-notes/0.9.9.md` 与 `docs/evidence/2026-12-25-0.9.9-console-hm-listener/README.md`。`v0.9.9`（annotated，对象 `bfb33f01fbad3f0085f128e23845177df7b1eeff`）已推 origin 与 GitHub；`market/index.json` 已回填真实时间戳；GitHub Release `v0.9.9` 已发布（2026-12-25T09:07:42Z）；GitHub Actions run `51760147759`（main）与 `51760147544`（0.9.9）四 job 全部 success；dshmarket 上游条目 PR #26006 已合并，公开目录待平台按 npm 重建后刷新。
+
+**上一版：`0.9.8`（2026-12-24T05:34:30.480Z，registry.npmjs.org，`gitHead=9921d6e`，`publishTimestamp=1798090470`）；0.9.8 已发布。** 0.9.8 是 0.9.7 的维护补丁：仅移除 `startScanTracked` 硬超时守卫定时器的 `unref()`，修复 Node 20 的 `node:test` 提前收尾、`host.test.mjs` 用例被取消（退出码 1）的问题；功能与 0.9.7 相同。详见 `docs/release-notes/0.9.8.md` 与 `docs/evidence/2026-12-24-0.9.7-ci-node20-failure/README.md`。`v0.9.8`（annotated）已推 origin 与 GitHub；`market/index.json` 已回填真实时间戳；GitHub Release `v0.9.8` 已发布（2026-12-24T06:02:05Z）；GitHub Actions run `51514424025`（`2e00e73`）Node 20/24 四 job 全部 success。
 
 **上一版：`0.9.7`（2026-12-24T02:06:50.050Z，registry.npmjs.org，`gitHead=af2abc0`，`publishTimestamp=1798078010`）；0.9.7 已发布。** 0.9.7 是维护补丁（自定义文本否定解析、异常中断恢复状态机、跨会话重启额度、取消倒计时后残留与误重启、`RestartBanner`、安全加固与 6 张面板截图重渲）；详见 `docs/release-notes/0.9.7.md` 与 `docs/evidence/2026-12-23-0.9.7-maintenance/README.md`。`v0.9.7`（annotated）已推 origin 与 GitHub；`market/index.json` 已回填真实时间戳；GitHub Release `v0.9.7` 已发布（2026-12-24T03:01:23Z）；awesome-dsh-plugin 描述更新 PR #26006 已打开、待合并；Mac 与 Windows 均已实机验证。
 
@@ -12,7 +14,18 @@
 
 **更早：`0.9.4`（2026-12-17T03:52:20.510Z，registry.npmjs.org，`gitHead=8f54afa`，`publishTimestamp=1797479540`）；0.9.4 已发布。** 0.9.4 主题是中断判定补齐、扫描可靠性与缓存修复、客户端刷新收敛与安全 P2（见下方 0.9.4 小节与 `docs/release-notes/0.9.4.md`）；`v0.9.4` 标签已推，GitHub Release 已于 2026-12-18（10:25:11Z）补建。
 
-**更早版本：`0.9.3` 及以前已发布；历史发布记录保留在下方对应小节和 `docs/evidence/`。** 当前基线以顶部 0.9.8/0.9.7/0.9.6 信息与各版本小节为准，不再在此重复旧版打包快照。
+**更早版本：`0.9.3` 及以前已发布；历史发布记录保留在下方对应小节和 `docs/evidence/`。** 当前基线以顶部 0.9.9/0.9.8/0.9.7 信息与各版本小节为准，不再在此重复旧版打包快照。
+
+## 0.9.9（已发布 2026-12-25T09:04:14Z）
+
+- 分支：`0.9.9`，从 `main` 的 `a3b3e1c` 分出；版本号与 `CLIENT_VERSION` 为 0.9.9。
+- 范围：倒计时「否」改为取消但保留（发现项保留、本轮预算保持已用、取消不再写 ack、下一句真人消息后释放预算并按新一轮重新倒计时、移除「本轮已取消」标签）；宿主提问收到空回答/`NO_PROVIDER` 后每约 5 秒重试同一提问直到截止；首次发问记录 `user-questions/request` 监听顺序；记录 console-hm 0.9.3 监听生命周期问题（`claimed` 监听随 `mp-ws` 断线消失，修复在 console-hm 侧）。详见 `CHANGELOG.md`、`docs/release-notes/0.9.9.md` 与 `docs/evidence/2026-12-25-0.9.9-console-hm-listener/README.md`。
+- 测试清单：**414** 项（宿主 290 = 288 通过 + 2 项 Windows 跳过、客户端 58、生命周期 53、生命周期客户端 2、提问桥 11）。2026-12-25 全量 `npm run ci`（带子进程权限）通过：客户端重建、测试、EOL（30 个文本文件全 LF）与产物一致性检查均通过；Node 20.5 五个测试文件全部通过（host 288 通过 + 2 跳过、client 58、auto-lifecycle 53、auto-lifecycle-client 2、countdown-question 11）；Node 24.21 `npm run ci` 通过。
+- 发布（2026-12-25，本机 `npm publish --ignore-scripts --registry https://registry.npmjs.org --access public`）：`dsh-planbox-dyb@0.9.9`，`publishTimestamp=1798189454`（`2026-12-25T09:04:14.930Z`），`gitHead=3b3c222d939ce51134dbefb0cc75dcfd53b3b6ea`，37 文件 / 1,552,051 B unpacked / 965,611 B packed，shasum `6af4c48d613f379f4d68393a5db7fdcd3b581fc9`，`dist-tags.latest=0.9.9`。
+- `main` 已快进到 `0.9.9`（`3b3c222`）；annotated tag `v0.9.9`（对象 `bfb33f01fbad3f0085f128e23845177df7b1eeff`，指向 `3b3c222`）已推 origin 与 GitHub；`market/index.json` 发布前预置 0.9.9 条目（预估 `1798189930`），发布后 `main` 回填真实值 `1798189454`；GitHub Release `v0.9.9` 已发布（2026-12-25T09:07:42Z，id `497138652`，https://github.com/LukeYzb/dsh-planbox-dyb/releases/tag/v0.9.9）。
+- CI：GitHub Actions run `51760147759`（main，`3b3c222`）与 `51760147544`（`0.9.9`）ubuntu/windows × node 20/24 四个 job 全部 success；本地 Node 20.5 与 Node 24.21 均 414 项全通过。
+- 实机：Windows 桌面端 2026-12-25 拉取并加载 0.9.9 最新代码，此前已实测「否」保留、下一句真人消息重排与随后的重启续跑；Mac 侧在 0.9.9 分支（诊断版 `470f29b`，后续 `82662fa` 仅追加记录和 CHANGELOG）完成 console-hm 0.9.3 漏卡现场记录，并验证 PlanBox 触发、重试、「否」保留与下一句真人消息重排正常；用户确认发布。
+- dshmarket：上游条目已收录；awesome-dsh-plugin PR #26006 已合并（2026-12-24T16:31:18Z，描述更新为 180 秒默认倒计时）；平台目录从 npm 读取，2026-12-25 发布后核对 awesome-dsh-plugin 页仍显示旧版本/60 秒文案，dshmarket 目录需等平台重建后复查。
 
 ## 0.9.8（已发布 2026-12-24T05:34:30Z）
 
@@ -102,16 +115,16 @@
 
 发布不是"npm publish 就结束"。每次发版按下表同步；能自动化的进仓库，不能自动化的在发布当天人工确认：
 
-| 面 | 载体 | 谁更新 | 状态（0.9.8 已发布） |
+| 面 | 载体 | 谁更新 | 状态（0.9.9 已发布） |
 |---|---|---|---|
-| npm 包 | registry tarball | `npm publish` | ✅ 0.9.8（2026-12-24，latest）；0.9.7 为上一版 |
-| npm 页面 | 包内 README / screenshots.json | 只能随新版本发布 | ✅ 随 0.9.7 tarball 刷新为 0.9.7 面板图（6 张 3200×1800，模拟数据） |
-| GitHub / CodeArts README | 仓库 README + assets | git push | ✅ 已随 0.9.8 发布与回填推送到 `main` |
+| npm 包 | registry tarball | `npm publish` | ✅ 0.9.9（2026-12-25，latest）；0.9.8 为上一版 |
+| npm 页面 | 包内 README / screenshots.json | 只能随新版本发布 | ✅ 随 0.9.9 tarball 发布；README/截图未改，沿用 0.9.7 面板图（6 张 3200×1800，模拟数据） |
+| GitHub / CodeArts README | 仓库 README + assets | git push | ✅ 已随 0.9.9 发布与回填推送到 `main` |
 | 仓库 About / 项目描述 | GitHub / CodeArts 网页字段 | 网页或 API | ✅ 已设置（发布者维护；本轮未改动） |
-| awesome-dsh-plugin 条目 | 上游 `data/plugins/…yml` | PR | ⏳ PR #26006 已提交、待合并（60 → 180 秒文案，2026-12-24） |
-| dshmarket 目录 | dsh-plugin-catalog | 平台重建 | ⏳ 2026-12-24 核对仍列 0.9.6 与旧描述；等 PR 合并 + 平台重建后复查 |
+| awesome-dsh-plugin 条目 | 上游 `data/plugins/…yml` | PR | ✅ PR #26006 已合并（2026-12-24T16:31:18Z，60 → 180 秒描述）；上游条目已更新 |
+| dshmarket 目录 | dsh-plugin-catalog | 平台重建 | ⏳ 2026-12-25 发布后核对平台目录仍显示旧版本/旧描述；版本从 npm 读取，等平台重建后复查 |
 | dshmarket 截图 | 仓库 README（raw HEAD） | git push 即生效 | ✅ 6 张 3200×1800（0.9.7 时期面板状态示意；模拟数据） |
-| GitHub Release | Releases 页 | 网页/API | ✅ v0.9.8 已发布（2026-12-24T06:02:05Z）；v0.9.4–v0.9.7 已公开 |
+| GitHub Release | Releases 页 | 网页/API | ✅ v0.9.9 已发布（2026-12-25T09:07:42Z）；v0.9.4–v0.9.8 已公开 |
 
 **约定：**
 
@@ -124,19 +137,19 @@
 
 | 项 | 现状 | 需要 |
 |---|---|---|
-| 干净 profile 的 UI 冒烟 | 最终构建已在隔离 `DSH_HOME` 安装并 3 次启动成功（bootId `29344:1798075443045` / `30328:1798075446992` / `30032:1798075450863`，端口 50972 / 50974 / 50979） | 无（发布后按需真机 UI 走查） |
-| CI | `.github/workflows/ci.yml` 已存在；0.9.8 `main` 的 `npm run ci` 已通过（2026-12-24，409 项测试、EOL 与产物一致） | 远端 Actions run `51514424025` 四 job 全 success；如 0.9.8 提交触发新 run 可再核对 |
-| 外部 GitHub Release 正文 | v0.9.8 已发布；v0.9.6 / v0.9.5 / v0.9.4 仍含过时的“待创建”行 | v0.9.8 无待办；历史三版可选替换为 `docs/release-notes/github/` 的新正文 |
-| awesome-dsh-plugin 描述 | PR #26006 已提交、待合并（2026-12-24） | 等上游合并后复查页面文案 |
-| dshmarket 目录 | 2026-12-24 核对仍为 0.9.6 / 旧描述 | 等 PR 合并与平台每日重建后复查 0.9.7 与新描述 |
-| 后续维护项 | 0.9.7 未纳入的安全/架构 P2 | 另开后续版本或安全批次评估 |
+| 干净 profile 的 UI 冒烟 | 0.9.9 未单独复跑隔离 profile；发布时运行中的 0.9.9 已加载，`npm run ci` 与 GitHub Actions 四 job 通过 | 无（发布后按需真机 UI 走查或补隔离 profile 冒烟） |
+| CI | `.github/workflows/ci.yml` 已存在；0.9.9 `main` 的 `npm run ci` 已通过（2026-12-25，414 项测试、EOL 与产物一致）；Actions run `51760147759`（main）与 `51760147544`（0.9.9）四 job 全 success | 无；回填提交触发的新 run 可按需复查 |
+| 外部 GitHub Release 正文 | v0.9.9 已发布；v0.9.6 / v0.9.5 / v0.9.4 仍含过时的“待创建”行 | v0.9.9 无待办；历史三版可选替换为 `docs/release-notes/github/` 的新正文 |
+| awesome-dsh-plugin 描述 | PR #26006 已合并（2026-12-24T16:31:18Z）；上游条目已是 180 秒描述，平台页面缓存待重建 | 等平台重建后复查页面文案 |
+| dshmarket 目录 | 2026-12-25 发布后核对平台目录仍为旧版本/旧描述 | 等平台每日从 npm 重建后复查 0.9.9 与新描述 |
+| 后续维护项 | 0.9.7 未纳入的安全/架构 P2；0.9.9 的 console-hm 监听生命周期问题在 console-hm 侧 | 另开后续版本或安全批次评估；跟踪 console-hm 修复 |
 
 ## 代码改动发布门禁
 
 任何功能代码改动，发布前按顺序执行：
 
 1. **专家验收**：先让对应专家审查实现、边界和测试，不以“本机测试过了”替代；
-2. **Windows 本机验证**：跑 `npm test`（当前 409 项 = 宿主 289（287 通过 + 2 项 Windows 跳过）+ 客户端 58 + 生命周期 53 + 生命周期客户端 2 + 提问桥 7；带子进程权限的全量 `npm run ci` 已通过）；
+2. **Windows 本机验证**：跑 `npm test`（当前 414 项 = 宿主 290（288 通过 + 2 项 Windows 跳过）+ 客户端 58 + 生命周期 53 + 生命周期客户端 2 + 提问桥 11；带子进程权限的全量 `npm run ci` 已通过；Node 20.5 五个测试文件通过）；
 3. **Mac 验证按用户确认记录**：不默认 Mac 浏览器已覆盖，也不额外索要逐项验证材料；用户确认后即写入本文件；
 4. Mac 验证结果记录到本文件；未确认前不发布正式版本。
 
@@ -172,7 +185,7 @@
 
 ### 质量
 
-- [x] 测试通过（0.9.8 `main`：409 项 = 宿主 289（287 通过 + 2 项 Windows 跳过）+ 客户端 58 + 生命周期 53 + 生命周期客户端 2 + 提问桥 7；Node 20.5 与 Node 24.21 均全通过；0.9.6 为 387 项；历史数量见下方 CHANGELOG/版本小节）
+- [x] 测试通过（0.9.9 `main`：414 项 = 宿主 290（288 通过 + 2 项 Windows 跳过）+ 客户端 58 + 生命周期 53 + 生命周期客户端 2 + 提问桥 11；Node 20.5 与 Node 24.21 均全通过；历史数量见下方 CHANGELOG/版本小节）
 - [x] macOS 上 0.7.0 同样 41 + 11 全过（DSH 0.2.2-rc.5 / Node 24.19.0，`node --check` 通过）
 - [x] CI 工作流已配置（`.github/workflows/ci.yml`）；本地 `npm run ci` 以发布门禁结果为准，远端 Actions 运行结果发布前另核
 - [x] 至少一张面板截图或 GIF（用于 README 和社区目录验证；当前中文 3 张 + 英文 3 张，含设置齿轮与撤回忽略）

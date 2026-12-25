@@ -4,7 +4,7 @@
 
 别让“要重启才生效”的步骤被忘在旧会话里。PlanBox 把重启/中断任务按会话 + 回合收进计划任务，重启后在侧栏面板审核、继续或忽略；扫描会话最后一轮命中触发词 + 异常中断检测。
 
-**状态：`0.9.8` 是 npm latest（2026-12-24T05:34:30Z 发布，`gitHead=9921d6e`，`publishTimestamp=1798090470`）；`v0.9.8` 标签已推 origin 与 GitHub，`market/index.json` 已回填；发布记录见 `RELEASE.md` 的 0.9.8 小节，发布说明见 `docs/release-notes/0.9.8.md`，Node 20 修复分析见 `docs/evidence/2026-12-24-0.9.7-ci-node20-failure/README.md`；GitHub Release `v0.9.8` 已发布（2026-12-24T06:02:05Z）；上一版 `0.9.7` 与其 GitHub Release、历史 `v0.9.6`、`v0.9.5`、`v0.9.4` 均已发布；awesome-dsh-plugin 描述更新 PR #26006 已提交、待合并。** 插件目录为 `dsh-planbox-dyb/`；最终从 `main` 打包发布。
+**状态：`0.9.9` 是 npm latest（2026-12-25T09:04:14Z 发布，`gitHead=3b3c222`，`publishTimestamp=1798189454`）；`v0.9.9` 标签已推 origin 与 GitHub，`market/index.json` 已回填；发布记录见 `RELEASE.md` 的 0.9.9 小节，发布说明见 `docs/release-notes/0.9.9.md`，console-hm 漏卡记录见 `docs/evidence/2026-12-25-0.9.9-console-hm-listener/README.md`；GitHub Release `v0.9.9` 已发布（2026-12-25T09:07:42Z）；上一版 `0.9.8` 及其 GitHub Release、历史 `v0.9.7`、`v0.9.6`、`v0.9.5`、`v0.9.4` 均已发布；awesome-dsh-plugin 描述更新 PR #26006 已合并（2026-12-24），dshmarket 公开目录待平台按 npm 重建后刷新。** 插件目录为 `dsh-planbox-dyb/`；最终从 `main` 打包发布。
 
 **平台**：宿主 Windows 桌面端（DSH Desktop 0.15.0 三连自动重启通过）；客户端为 DSH Web（Windows 桌面端 / Mac 浏览器，Mac 网页端已确认）。macOS 宿主已在 DSH Desktop 0.2.3-alpha.3 验证自动重启桥链路（`c13f383`），0.9.6 的 macOS 宿主验证已由用户确认（2026-12-18）；Linux 与 iOS/iPadOS 未实机验证，不作为兼容承诺。**Desktop 自动重启需 DSH Desktop ≥ 0.2.3-alpha.3（`restartHarness`）；0.2.2-rc.x 降级为“手动重启 + 重启后自动续跑”。**
 
@@ -72,11 +72,12 @@
 
 | 分支 | 用途 | 当前版本 |
 |---|---|---|
+| `0.9.9` | 0.9.9 版本分支（从 `main` 的 `a3b3e1c` 分出；发布 tag `v0.9.9`；已合并回 `main`） | 0.9.9（已发布） |
 | `0.9.8` | 0.9.8 补丁分支（从 `main` 的 `9a5ff4d` 分出；发布 tag `v0.9.8`；已合并回 `main`） | 0.9.8（已发布） |
-| `main` | **长期分支**：Windows 桌面端 + Mac 网页端验证与发布都在这条线上 | 0.9.8（已发布） |
+| `main` | **长期分支**：Windows 桌面端 + Mac 网页端验证与发布都在这条线上 | 0.9.9（已发布） |
 | `win-legacy` | 最初原型分支（仅本地保留，作参考） | — |
 
-- 版本开发先在 `0.9.8` 这类版本分支上进行，完成并测试通过后合并回 `main`；小修可继续走短命分支（如 `feat/<主题>`）；
+- 版本开发先在 `0.9.9` 这类版本分支上进行，完成并测试通过后合并回 `main`；小修可继续走短命分支（如 `feat/<主题>`）；
 - Windows 桌面端与 Mac 网页端的验证都直接在 `main` 上做，结果记录到 `RELEASE.md`；
 - 发布时从 `main` 打 `vX.Y.Z` tag；
 - 已删除的历史版本分支（`0.9.7` 及更早，2026-12-24 清理；此前的 `snbc_win`、`mac`、`release/0.9.0`、`publish` 等）保留在 `v0.9.x` 标签中，需要时可用 `git switch -c <分支> v0.9.x` 从 tag 恢复；`win-legacy` 为最初原型分支，保留作参考。
@@ -114,7 +115,7 @@ GitHub 网页地址：https://github.com/LukeYzb/dsh-planbox-dyb
 
 Don't let restart-required steps sit forgotten in an old session. **PlanBox** turns unfinished work from before a restart into reviewable plan tasks pinned to their session turn. It combines keyword/assistant-tail scanning and interrupted-turn detection; after the restart you review the details, fill a continuation suggestion, resume, or dismiss from the sidebar.
 
-**Status:** `0.9.8` is npm latest (published 2026-12-24T05:34:30Z, `gitHead=9921d6e`, `publishTimestamp=1798090470`); the `v0.9.8` tag is pushed to origin and GitHub, and `market/index.json` is backfilled. Release details are in `RELEASE.md`, release notes in `docs/release-notes/0.9.8.md`, and Node 20 CI fix evidence in `docs/evidence/2026-12-24-0.9.7-ci-node20-failure/README.md`; the GitHub Release `v0.9.8` is published (2026-12-24T06:02:05Z); the previous `0.9.7` and its GitHub Release, and the older GitHub Releases `v0.9.6`, `v0.9.5`, and `v0.9.4`, are published; the awesome-dsh-plugin description-update PR #26006 is open.
+**Status:** `0.9.9` is npm latest (published 2026-12-25T09:04:14Z, `gitHead=3b3c222`, `publishTimestamp=1798189454`); the `v0.9.9` tag is pushed to origin and GitHub, and `market/index.json` is backfilled. Release details are in `RELEASE.md`, release notes in `docs/release-notes/0.9.9.md`, and the console-hm listener issue record in `docs/evidence/2026-12-25-0.9.9-console-hm-listener/README.md`; the GitHub Release `v0.9.9` is published (2026-12-25T09:07:42Z); the previous `0.9.8` and its GitHub Release, and the older GitHub Releases `v0.9.7`, `v0.9.6`, `v0.9.5`, and `v0.9.4`, are published; the awesome-dsh-plugin description-update PR #26006 is merged (2026-12-24), and the public dshmarket directory is awaiting its platform rebuild from npm.
 
 **Platform:** host on Windows desktop (DSH Desktop 0.15.0, three consecutive auto-restarts passed); client is DSH Web (Windows desktop / Mac browser, Mac browser confirmed). macOS hosts were verified on DSH Desktop 0.2.3-alpha.3 with the restart bridge chain (`c13f383`); the 0.9.6 macOS host verification was confirmed by the user on 2026-12-18. Linux and iOS/iPadOS are not claimed as verified platforms.
 

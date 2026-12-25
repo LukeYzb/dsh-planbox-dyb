@@ -108,7 +108,7 @@
 
 ## 日志与排查
 
-- 浏览器控制台：`[planbox-dyb] client v0.9.8`（应与当前 `package.json`/`CLIENT_VERSION` 版本一致）；
+- 浏览器控制台：`[planbox-dyb] client v0.9.9`（应与当前 `package.json`/`CLIENT_VERSION` 版本一致）；
 - 宿主日志：DSH 启动终端或启动器保存的 host 日志；
 - 工具：模型只能调用只读的 `planbox_list`；`planbox_resume` / `planbox_defer` 都不注册给模型，恢复与登记只走浏览器侧栏。
 
@@ -161,7 +161,7 @@
 | 维度 | 状态 |
 |---|---|
 | macOS + Web/CLI | macOS 宿主 0.9.6 已验证通过（用户确认，2026-12-18）；Web 客户端可用 |
-| Windows + Desktop | 0.9.7 实机已验证；0.9.8 为 Node 20 测试修复补丁，Node 20/24 CI 均通过 |
+| Windows + Desktop | 0.9.9 实机已加载并完成「否」保留/下一句真人消息重排验证；Node 20/24 CI 均通过 |
 | macOS Desktop | 0.9.6 已验证通过；自动重启桥链路已在 DSH Desktop 0.2.3-alpha.3 验证 |
 | Linux / iOS | 不在承诺内 |
 | 中文 / 英文 | 客户端词表齐全；工具、API、续跑提示、列表标签双语 |
@@ -179,7 +179,7 @@
 - 只回溯最近 7 天的异常中断（可调）；
 - 面板不再周期轮询：刷新由宿主推送流、打开/切回、操作与忙碌后补拉触发；顶部横幅由推送/焦点唤醒（失败 1s→30s 退避），不参与重启判断；状态/列表也能手动刷新；
 - 自动重启只换 Harness 子进程，壳（Electron 主进程）不退出；重启后 Windows 通知区域可能短暂留下旧托盘图标，鼠标划过即消失——这是系统托盘缓存，进程树里没有残留（2026-12-10 实测：壳 PID 不变、旧 Harness/子进程都已退出、窗口仍只有一个）；
-- `0.9.8` 是 npm latest（2026-12-24T05:34:30Z，`gitHead=9921d6e`）；`v0.9.8` 标签与 `market/index.json` 已回填；`0.9.7`（含「否 / 是」双路径与 Windows 实机记录，证据见 `docs/evidence/2026-12-23-0.9.7-maintenance/README.md`）与更早 `0.9.6`、`0.9.5`、`0.9.4` 已发布；0.9.8 的 Node 20 CI 修复分析见 `docs/evidence/2026-12-24-0.9.7-ci-node20-failure/README.md`；GitHub Release `v0.9.8` 已发布（2026-12-24T06:02:05Z）；历史缺口与外部目录状态见 `RELEASE.md`。
+- `0.9.9` 是 npm latest（2026-12-25T09:04:14Z，`gitHead=3b3c222`）；`v0.9.9` 标签与 `market/index.json` 已回填；`0.9.9` 的「否」取消但保留、宿主提问重试与 console-hm 监听诊断见 `docs/release-notes/0.9.9.md` 与 `docs/evidence/2026-12-25-0.9.9-console-hm-listener/README.md`；`0.9.8` 及更早版本已发布；GitHub Release `v0.9.9` 已发布（2026-12-25T09:07:42Z）；历史缺口与外部目录状态见 `RELEASE.md`。
 
 ## Windows 数据目录 ACL（实测记录）
 

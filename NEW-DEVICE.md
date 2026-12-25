@@ -112,7 +112,7 @@ node dsh-planbox-dyb\test\client.test.mjs
 git add -A; git commit -m "..."; git push
 ```
 
-- 改完 bump `package.json` 的版本（当前 npm latest `0.9.8`；下个版本请在版本分支准备并在发布前再确认），同步改 `src/client/01-helpers.js` 里的 `CLIENT_VERSION` 并重跑 `scripts/build-client.mjs`；
+- 改完 bump `package.json` 的版本（当前 npm latest `0.9.9`；下个版本请在版本分支准备并在发布前再确认），同步改 `src/client/01-helpers.js` 里的 `CLIENT_VERSION` 并重跑 `scripts/build-client.mjs`；
 - 两台同时改时：`index.js` / `client.js` 是一人一块，别交叉改同一段；
 - 功能改动走短命 `feat/*` 分支，测试通过后合回 `main`；Windows / macOS 验证都在 `main` 上做，验收通过后从 `main` 打 tag 发布。
 
