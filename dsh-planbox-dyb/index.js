@@ -3235,6 +3235,26 @@ function countdownQuestionTarget(ctx, items) {
 let lastQuestionAgentMissDeadline = 0;
 
 /**
+ * 诊断用：记录 user-questions/request 的监听顺序，定位 console-hm 是否在链上。
+ * 只读取 Cordis 的当前 listener 数组，不改变任何监听或提问行为。
+ */
+function describeCountdownQuestionHooks(ctx) {
+  try {
+    const hooks = ctx?.events?._hooks?.['user-questions/request'];
+    if (!Array.isArray(hooks)) return 'unavailable';
+    const parts = hooks.map((hook, index) => {
+      const owner = String(hook?.ctx?.fiber?.runtime?.name ?? 'unknown');
+      const callback = String(hook?.callback?.name ?? 'anonymous');
+      const flags = `${hook?.removed ? 'removed ' : ''}${hook?.global ? 'global ' : ''}${hook?.prepend ? 'prepend ' : ''}`.trim();
+      return `${index}:${flags ? `${flags} ` : ''}${owner} (${callback})`;
+    });
+    return `${hooks.length} 个 [${parts.join(' | ')}]`;
+  } catch (error) {
+    return `读取失败：${String(error?.message ?? error).slice(0, 120)}`;
+  }
+}
+
+/**
  * 静默模式倒计时：在宿主侧发 user-questions/request。console-hm 等宿主侧通道
  * （监听 user-questions/request）会把它推送到手机。
  *
@@ -3303,6 +3323,7 @@ function armCountdownQuestion(ctx, store, items, deadline, now) {
   });
   if (started && !wasActive) {
     plog(store, `倒计时宿主提问已发出（scope=${questionScope}，session=${target.sessionId}，console-hm 等外部通道可见）`);
+    plog(store, `倒计时提问监听顺序：${describeCountdownQuestionHooks(ctx)}`);
   }
   return started;
 }
