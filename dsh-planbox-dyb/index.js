@@ -3284,7 +3284,22 @@ function armCountdownQuestion(ctx, store, items, deadline, now) {
       const code = String(error?.code ?? '');
       plog(store, `倒计时宿主提问未被接管：${code || String(error?.message ?? error)}`);
     },
-    onIgnored: () => plog(store, '倒计时宿主提问收到无法识别的回答，倒计时继续'),
+    onIgnored: (answer) => {
+      const answers = Array.isArray(answer?.answers) ? answer.answers : [];
+      const first = answers[0];
+      const selected = Array.isArray(first?.selected) ? first.selected.length : 0;
+      const customLength = typeof first?.custom === 'string' ? first.custom.length : 0;
+      plog(
+        store,
+        `倒计时宿主提问收到无法识别的回答（answers=${answers.length}，selected=${selected}，custom=${customLength}），倒计时继续`,
+      );
+    },
+    onRetryAttempt: ({ attempt, remainingMs }) => {
+      plog(
+        store,
+        `倒计时宿主提问重试（第 ${Number(attempt) || 0} 次，剩余 ${Math.max(0, Math.ceil((Number(remainingMs) || 0) / 1000))} 秒）`,
+      );
+    },
   });
   if (started && !wasActive) {
     plog(store, `倒计时宿主提问已发出（scope=${questionScope}，session=${target.sessionId}，console-hm 等外部通道可见）`);

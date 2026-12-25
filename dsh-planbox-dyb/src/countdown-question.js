@@ -121,8 +121,36 @@ export function buildCountdownQuestion(options = {}) {
  */
 export function createCountdownQuestionBridge(deps = {}) {
   const clock = typeof deps.now === 'function' ? deps.now : () => Date.now();
+  const retryMs = Math.max(0, Number(deps.retryMs ?? 5_000) || 0);
   let active = null;
   let attemptedDeadline = 0;
+  let retryTimer = null;
+  let retryAttempt = 0;
+  let retryAttemptDeadline = 0;
+
+  const clearRetryTimer = () => {
+    if (retryTimer !== null) clearTimeout(retryTimer);
+    retryTimer = null;
+  };
+
+  // 空回答 / NO_PROVIDER 不等于用户拒绝：只重试同一次提问，不重置倒计时。
+  // 每次重试由调用方（同一 bridge 的 tick）决定是否仍在倒计时窗口内。
+  const scheduleRetry = (options) => {
+    if (retryMs <= 0 || retryTimer !== null) return;
+    const deadline = Number(options?.deadline ?? 0) || 0;
+    if (deadline <= 0) return;
+    const remaining = deadline - (Number(clock()) || 0);
+    if (remaining <= 0) return;
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      if (retryAttemptDeadline !== deadline || bridge.active) return;
+      if ((Number(clock()) || 0) >= deadline) return;
+      attemptedDeadline = 0;
+      retryAttempt += 1;
+      bridge.start({ ...options, now: Number(clock()) || 0 });
+    }, Math.max(1, Math.min(retryMs, remaining)));
+    retryTimer.unref?.();
+  };
 
   const bridge = {
     get active() {
@@ -134,14 +162,20 @@ export function createCountdownQuestionBridge(deps = {}) {
     },
 
     /**
-     * 为一次倒计时发出宿主提问。同一次倒计时（同一 deadline）只尝试一次；
-     * 正在等待同一 deadline 时不会重复发。
+     * 为一次倒计时发出宿主提问。正在等待同一 deadline 时不会重复发；
+     * 空回答 / NO_PROVIDER 后由 bridge 按 retryMs 重试同一次提问，直到倒计时截止。
+     * 明确回答「是/否」或 stop/reset 会结束重试。
      * @param {object} options
      * @returns {boolean} 是否真正发出（或已在等待同一 deadline）。
      */
     start(options = {}) {
       const deadline = Number(options.deadline ?? 0) || 0;
       if (deadline <= 0) return false;
+      if (retryAttemptDeadline !== deadline) {
+        clearRetryTimer();
+        retryAttemptDeadline = deadline;
+        retryAttempt = 0;
+      }
       if (active !== null) {
         if (active.deadline === deadline) return true;
         bridge.stop('replaced');
@@ -190,7 +224,19 @@ export function createCountdownQuestionBridge(deps = {}) {
         } catch {
           /* 回调失败不影响倒计时 */
         }
+        scheduleRetry(options);
         return false;
+      }
+      if (retryAttempt > 0) {
+        try {
+          options.onRetryAttempt?.({
+            attempt: retryAttempt,
+            deadline,
+            remainingMs,
+          });
+        } catch {
+          /* 回调失败不影响倒计时 */
+        }
       }
       let retriedRoot = false;
       const finishAnswer = (answer) => {
@@ -208,6 +254,7 @@ export function createCountdownQuestionBridge(deps = {}) {
             /* 回调失败不影响倒计时 */
           }
         }
+        if (decision !== 'now' && decision !== 'cancel') scheduleRetry(options);
       };
       const failRequest = (error) => {
         if (active !== entry) return;
@@ -243,6 +290,7 @@ export function createCountdownQuestionBridge(deps = {}) {
         } catch {
           /* 回调失败不影响倒计时 */
         }
+        scheduleRetry(options);
       };
       Promise.resolve(pending).then(finishAnswer, failRequest);
       return true;
@@ -254,6 +302,7 @@ export function createCountdownQuestionBridge(deps = {}) {
      * @returns {boolean} 是否确实撤销了一个活动提问。
      */
     stop(reason = '') {
+      clearRetryTimer();
       if (active === null) return false;
       const entry = active;
       active = null;
@@ -269,6 +318,8 @@ export function createCountdownQuestionBridge(deps = {}) {
     reset() {
       bridge.stop('reset');
       attemptedDeadline = 0;
+      retryAttempt = 0;
+      retryAttemptDeadline = 0;
     },
   };
   return bridge;

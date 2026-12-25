@@ -236,3 +236,126 @@ test('bridge retries once in root scope when the agent-scoped question has no pr
   assert.equal(nowCount, 1);
   assert.equal(bridge.active, false);
 });
+
+test('bridge retries an empty answer and still applies a later yes', async () => {
+  let calls = 0;
+  let ignored = 0;
+  let nowCount = 0;
+  let retryInfo = null;
+  const bridge = createCountdownQuestionBridge({ now: () => 1_000, retryMs: 15 });
+  const started = bridge.start({
+    ctx: fakeCtx(() => {
+      calls += 1;
+      if (calls === 1) return Promise.resolve({ answers: [] });
+      return Promise.resolve({ answers: [{ id: COUNTDOWN_QUESTION_ID, selected: ['是'] }] });
+    }),
+    deadline: 60_000,
+    now: 1_000,
+    items: [{ sessionId: 's-retry' }],
+    onIgnored: () => {
+      ignored += 1;
+    },
+    onRetryAttempt: (info) => {
+      retryInfo = info;
+    },
+    onNow: () => {
+      nowCount += 1;
+    },
+  });
+  assert.equal(started, true);
+  await settle();
+  assert.equal(calls, 1);
+  assert.equal(ignored, 1, '空回答先记为 ignored');
+  assert.equal(bridge.active, false);
+  assert.equal(
+    bridge.start({ ctx: fakeCtx(() => new Promise(() => {})), deadline: 60_000, now: 1_000, items: [] }),
+    false,
+    '重试等待期间同一 deadline 不会被 tick 重复发问',
+  );
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(calls, 2, '空回答后按 retryMs 重试');
+  assert.equal(retryInfo?.attempt, 1);
+  assert.equal(retryInfo?.deadline, 60_000);
+  assert.equal(nowCount, 1, '重试得到的明确回答仍驱动立即重启');
+  assert.equal(bridge.active, false);
+});
+
+test('bridge retries NO_PROVIDER and stops retrying after a cancel answer', async () => {
+  let calls = 0;
+  let errors = 0;
+  let cancels = 0;
+  const bridge = createCountdownQuestionBridge({ now: () => 1_000, retryMs: 15 });
+  bridge.start({
+    ctx: fakeCtx(() => {
+      calls += 1;
+      if (calls === 1) {
+        return Promise.reject(Object.assign(new Error('no answerer'), { code: 'NO_PROVIDER' }));
+      }
+      return Promise.resolve({ answers: [{ id: COUNTDOWN_QUESTION_ID, selected: ['否'] }] });
+    }),
+    deadline: 60_000,
+    now: 1_000,
+    items: [],
+    onError: () => {
+      errors += 1;
+    },
+    onCancel: () => {
+      cancels += 1;
+    },
+  });
+  await settle();
+  assert.equal(calls, 1);
+  assert.equal(errors, 1);
+  assert.equal(bridge.active, false);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(calls, 2, 'NO_PROVIDER 后继续重试同一提问');
+  assert.equal(cancels, 1);
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.equal(calls, 2, '明确取消后不再重试');
+});
+
+test('bridge stop cancels a pending retry timer and does not send after cancel', async () => {
+  let calls = 0;
+  let ignored = 0;
+  const bridge = createCountdownQuestionBridge({ now: () => 1_000, retryMs: 15 });
+  bridge.start({
+    ctx: fakeCtx(() => {
+      calls += 1;
+      return Promise.resolve({ answers: [] });
+    }),
+    deadline: 60_000,
+    now: 1_000,
+    items: [],
+    onIgnored: () => {
+      ignored += 1;
+    },
+  });
+  await settle();
+  assert.equal(calls, 1);
+  assert.equal(ignored, 1);
+  bridge.stop('countdown-cleared');
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.equal(calls, 1, '倒计时取消后不应再发重试提问');
+});
+
+test('bridge does not schedule a retry when the deadline has passed', async () => {
+  let now = 1_000;
+  let calls = 0;
+  const bridge = createCountdownQuestionBridge({ now: () => now, retryMs: 15 });
+  bridge.start({
+    ctx: fakeCtx(() => {
+      calls += 1;
+      return Promise.resolve({ answers: [] });
+    }),
+    deadline: 1_010,
+    now: 1_000,
+    items: [],
+    onIgnored: () => {
+      now = 1_010;
+    },
+  });
+  await settle();
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.equal(calls, 1, '窗口结束前没有剩余时间就不重试');
+  assert.equal(bridge.active, false);
+});
