@@ -25,7 +25,7 @@
 - `main` 已快进到 `0.9.9`（`3b3c222`）；annotated tag `v0.9.9`（对象 `bfb33f01fbad3f0085f128e23845177df7b1eeff`，指向 `3b3c222`）已推 origin 与 GitHub；`market/index.json` 发布前预置 0.9.9 条目（预估 `1798189930`），发布后 `main` 回填真实值 `1798189454`；GitHub Release `v0.9.9` 已发布（2026-12-25T09:07:42Z，id `497138652`，https://github.com/LukeYzb/dsh-planbox-dyb/releases/tag/v0.9.9）。
 - CI：GitHub Actions run `51760147759`（main，`3b3c222`）与 `51760147544`（`0.9.9`）ubuntu/windows × node 20/24 四个 job 全部 success；本地 Node 20.5 与 Node 24.21 均 414 项全通过。
 - 实机：Windows 桌面端 2026-12-25 拉取并加载 0.9.9 最新代码，此前已实测「否」保留、下一句真人消息重排与随后的重启续跑；Mac 侧在 0.9.9 分支（诊断版 `470f29b`，后续 `82662fa` 仅追加记录和 CHANGELOG）完成 console-hm 0.9.3 漏卡现场记录，并验证 PlanBox 触发、重试、「否」保留与下一句真人消息重排正常；用户确认发布。
-- dshmarket：上游条目已收录；awesome-dsh-plugin PR #26006 已合并（2026-12-24T16:31:18Z，描述更新为 180 秒默认倒计时）；平台目录从 npm 读取，2026-12-25 发布后核对 awesome-dsh-plugin 页仍显示旧版本/60 秒文案，dshmarket 目录需等平台重建后复查。
+- dshmarket：上游条目已收录；awesome-dsh-plugin PR #26006 已合并（2026-12-24T16:31:18Z，描述更新为 180 秒默认倒计时）；平台目录从 npm 读取，`dsh-plugin-catalog` 最新构建 `2026.1225.40680`（2026-12-25T07:22:22Z）早于本次 npm 发布（09:04:14Z），因此 dshmarket 目录下一次平台重建前不会包含 0.9.9；2026-12-25 发布后核对 awesome-dsh-plugin 页仍显示旧版本/60 秒文案。
 
 ## 0.9.8（已发布 2026-12-24T05:34:30Z）
 
@@ -122,7 +122,7 @@
 | GitHub / CodeArts README | 仓库 README + assets | git push | ✅ 已随 0.9.9 发布与回填推送到 `main` |
 | 仓库 About / 项目描述 | GitHub / CodeArts 网页字段 | 网页或 API | ✅ 已设置（发布者维护；本轮未改动） |
 | awesome-dsh-plugin 条目 | 上游 `data/plugins/…yml` | PR | ✅ PR #26006 已合并（2026-12-24T16:31:18Z，60 → 180 秒描述）；上游条目已更新 |
-| dshmarket 目录 | dsh-plugin-catalog | 平台重建 | ⏳ 2026-12-25 发布后核对平台目录仍显示旧版本/旧描述；版本从 npm 读取，等平台重建后复查 |
+| dshmarket 目录 | dsh-plugin-catalog | 平台重建 | ⏳ 目录包最新 `2026.1225.40680` 构建于 2026-12-25T07:22:22Z，早于本次 09:04:14Z 发布；平台下一次重建前仍为旧版本/旧描述，等重建后复查 0.9.9 |
 | dshmarket 截图 | 仓库 README（raw HEAD） | git push 即生效 | ✅ 6 张 3200×1800（0.9.7 时期面板状态示意；模拟数据） |
 | GitHub Release | Releases 页 | 网页/API | ✅ v0.9.9 已发布（2026-12-25T09:07:42Z）；v0.9.4–v0.9.8 已公开 |
 
@@ -141,7 +141,7 @@
 | CI | `.github/workflows/ci.yml` 已存在；0.9.9 `main` 的 `npm run ci` 已通过（2026-12-25，414 项测试、EOL 与产物一致）；Actions run `51760147759`（main）与 `51760147544`（0.9.9）四 job 全 success | 无；回填提交触发的新 run 可按需复查 |
 | 外部 GitHub Release 正文 | v0.9.9 已发布；v0.9.6 / v0.9.5 / v0.9.4 仍含过时的“待创建”行 | v0.9.9 无待办；历史三版可选替换为 `docs/release-notes/github/` 的新正文 |
 | awesome-dsh-plugin 描述 | PR #26006 已合并（2026-12-24T16:31:18Z）；上游条目已是 180 秒描述，平台页面缓存待重建 | 等平台重建后复查页面文案 |
-| dshmarket 目录 | 2026-12-25 发布后核对平台目录仍为旧版本/旧描述 | 等平台每日从 npm 重建后复查 0.9.9 与新描述 |
+| dshmarket 目录 | 目录包最新 `2026.1225.40680` 构建于 2026-12-25T07:22:22Z，早于 0.9.9 发布；平台目录仍为旧版本/旧描述 | 等平台每日从 npm 重建后复查 0.9.9 与新描述 |
 | 后续维护项 | 0.9.7 未纳入的安全/架构 P2；0.9.9 的 console-hm 监听生命周期问题在 console-hm 侧 | 另开后续版本或安全批次评估；跟踪 console-hm 修复 |
 
 ## 代码改动发布门禁
