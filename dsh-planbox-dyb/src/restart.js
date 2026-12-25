@@ -155,7 +155,8 @@ export function clearRestartWindow(store, state, reason = '', options = {}) {
 /**
  * 新一句真人发言、且当时没有倒计时在走：解除「本轮已用」额度，
  * 让残留的发现项（例如手动重启后还没被消费的那条）能重新进入倒计时。
- * 有倒计时在走时由 cancelCountdownForActivity 处理并保留额度，避免「取消 → 立刻再弹」。
+ * 有倒计时在走时由 cancelCountdownForActivity 先撤掉窗口，调用方随后仍调用本函数：
+ * 这句真人消息就是新一轮，它的回合结束后可以重新起倒计时。
  * @param {object} store - 持久存储。
  * @param {number} seq - 这句真人消息的 seq（仅在没有事件时间时作为兼容兜底）。
  * @param {number} [at] - 这句真人消息的事件时间（epoch ms）；跨会话的 seq 不可比较。
@@ -180,6 +181,9 @@ export function releaseRestartBudgetForUser(store, seq, at = 0) {
     ...state,
     restartBudgetUsed: false,
     restartBudgetUserSeq: Math.max(Number(state.restartBudgetUserSeq ?? 0) || 0, next),
+    // 新一轮真人发言：上一轮「已取消」的展示标记不再保留。
+    suppressedFingerprint: '',
+    suppressedAt: 0,
   });
   return true;
 }
@@ -201,8 +205,9 @@ export function ensureRestartBudgetTimestamp(store, now = Date.now()) {
 }
 
 /**
- * 用户发言把当前倒计时叫停时，把这条消息的 seq 记进额度水位：
- * 本轮额度保持已用，但后续兜底比较不会把它当成「新的一轮发言」而立刻重新起倒计时。
+ * 把一句真人消息的 seq/时间记进额度水位但不释放额度。
+ * 保留作兼容 helper：现在真人消息即使撤掉了倒计时，也按「这句就是新一轮」释放预算
+ * （见 releaseRestartBudgetForUser 与 user/message 事件路径），事件路径不再调用本函数。
  * @param {object} store - 持久存储。
  * @param {number} seq - 这句真人消息的 seq。
  * @param {number} [at] - 这句真人消息的事件时间（epoch ms）；同时推进预算时间基线，

@@ -134,7 +134,6 @@ import {
   disposeAutoRestartState,
   ensureRestartBudgetTimestamp,
   pushAutoRestart,
-  rememberRestartBudgetSeq,
   releaseRestartBudgetForUser,
   restorePendingRestart,
   restartRuntime,
@@ -1816,8 +1815,8 @@ export function cancelCountdownForActivity(store) {
   const state = readAutoRun(store);
   if (Number(state.restartAt ?? 0) === 0 && Number(state.desktopBridge ?? 0) === 0) return false;
   // 用户叫停：只清倒计时窗口（restartAt/desktopBridge/requestedFingerprint），
-  // 保留 restartItems 与 restartBudgetUsed，等下一次新的真人发言再重新判断，
-  // 避免「取消 → 立即重起倒计时」。
+  // 保留 restartItems；本轮预算由调用方（真人消息事件 / running=false 兜底）
+  // 按「这句真人消息就是新一轮」来释放，这样该回合回复完成后仍可因有发现而重新计时。
   updateState(store, { restartAt: 0, requestedFingerprint: '', desktopBridge: 0 });
   countdownQuestionBridge.stop('user-activity');
   return true;
@@ -2637,11 +2636,15 @@ async function autoRestartTickInner(ctx, store, options = {}) {
       autoRestarts: kept,
       // 桥没被接住＝这次重启没发生，把本轮额度也退回来，否则这一批永远 user-limit。
       restartBudgetUsed: false,
+      suppressedFingerprint: '',
+      suppressedAt: 0,
     });
     // 后续的倒计时写入用的是同一份 state，这里同步更新，避免把扣掉的预算又写回去。
     state.desktopBridge = 0;
     state.autoRestarts = kept;
     state.restartBudgetUsed = false;
+    state.suppressedFingerprint = '';
+    state.suppressedAt = 0;
   }
   // 启动时没等到会话（大 profile 启动慢）：这里补一次自动续跑。
   if (state.status === 'no-sessions') {
@@ -2849,6 +2852,9 @@ async function autoRestartTickInner(ctx, store, options = {}) {
         ...latest,
         restartBudgetUsed: false,
         restartBudgetUserSeq: Math.max(Number(latest.restartBudgetUserSeq ?? 0) || 0, maxUserSeq),
+        // 新一轮真人发言已释放预算：本轮取消的内部标记一并清掉。
+        suppressedFingerprint: '',
+        suppressedAt: 0,
       };
       writeAutoRun(store, state);
       plog(store, '检测到预算后的新真人发言（会话尾部核对），重置重启额度');
@@ -2888,7 +2894,13 @@ async function autoRestartTickInner(ctx, store, options = {}) {
     }
     if (!budgetReleasedByTime) {
       if (maxUserSeq > (Number(state.restartBudgetUserSeq ?? 0) || 0)) {
-        state = { ...state, restartBudgetUsed: false, restartBudgetUserSeq: maxUserSeq };
+        state = {
+          ...state,
+          restartBudgetUsed: false,
+          restartBudgetUserSeq: maxUserSeq,
+          suppressedFingerprint: '',
+          suppressedAt: 0,
+        };
         writeAutoRun(store, state);
         plog(store, `检测到新一轮真人发言（seq=${maxUserSeq}），重置重启额度`);
       } else {
@@ -2958,6 +2970,9 @@ async function autoRestartTickInner(ctx, store, options = {}) {
           (max, item) => Math.max(max, Number(item.userSeq ?? 0) || 0),
           Number(state.restartBudgetUserSeq ?? 0) || 0,
         ),
+        // 新窗口开始：上一轮取消的内部标记不再保留。
+        suppressedFingerprint: '',
+        suppressedAt: 0,
       });
       // 静默模式（chatNotice=false）：倒计时判断卡由页面按 /state 渲染（仿审批卡，否/是）；
       // 默认模式保持旧行为，仍只发会话提示。
@@ -2990,6 +3005,8 @@ async function autoRestartTickInner(ctx, store, options = {}) {
         (max, item) => Math.max(max, Number(item.userSeq ?? 0) || 0),
         Number(immediate.restartBudgetUserSeq ?? 0) || 0,
       ),
+      suppressedFingerprint: '',
+      suppressedAt: 0,
     });
   }
   // 同理：到点执行时也用最新状态，别把 await 期间写下的失败记录/尝试次数抹掉。
@@ -3275,34 +3292,43 @@ function armCountdownQuestion(ctx, store, items, deadline, now) {
   return started;
 }
 
-/** 取消当前这一批倒计时并把指纹记入 ack（供卡片 / 手机 / 接口共用）。 */
+/**
+ * 取消当前这一批倒计时（卡片 / 手机 / 接口共用）。
+ * 「取消但保留」：不结算发现项；本轮预算保持已用，直到下一句真人消息释放它。
+ * 取消后到下一句真人消息之前不会立刻重弹；下一句真人消息的回合结束后，
+ * 只要发现箱里还有发现项，仍会重新起倒计时。
+ */
 function cancelRestartBatch(store, reason = 'cancel') {
   const state = readAutoRun(store);
   const armed = String(state.requestedFingerprint ?? '');
-  // 取消的这批任务已经结束，必须把对应的发现项结算掉；否则旧的用户触发项会继续
-  // 占据粘性发现，后续助手触发（或新的用户触发）会被“保留旧用户项”逻辑压住，
-  // 表现为面板一直显示旧任务、新的倒计时迟迟不来。
-  for (const item of Array.isArray(state.restartItems) ? state.restartItems : []) {
-    if ((item?.source !== 'scan' && item?.source !== 'abnormal') || !item?.sessionId) continue;
-    const userSeq = Number(item.userSeq ?? 0) || 0;
-    if (userSeq > 0 && typeof store.markScanConsumed === 'function') {
-      store.markScanConsumed(item.sessionId, userSeq);
-    } else if (typeof store.markScanSettled === 'function') {
-      store.markScanSettled(item.sessionId);
-    }
-  }
+  const now = Date.now();
+  // 不结算、不隐藏发现：被取消的发现继续留在扫描结果与面板里。
+  // 「取消后不立刻重弹」由本轮预算负责：保持已用并把时间基线推进到取消时刻，
+  // 下一句真人消息才会释放它（见 user/message 与 tick 的预算兜底）。
+  const canceledItems = Array.isArray(state.restartItems) ? state.restartItems : [];
+  const budgetUserSeq = canceledItems.reduce(
+    (max, item) => Math.max(max, Number(item?.userSeq ?? 0) || 0),
+    Number(state.restartBudgetUserSeq ?? 0) || 0,
+  );
   writeAutoRun(store, {
     ...state,
     restartAt: 0,
     requestedFingerprint: '',
     desktopBridge: 0,
     restartItems: [],
-    ackFingerprint: armed !== '' ? armed : String(state.ackFingerprint ?? ''),
+    restartBudgetUsed: true,
+    restartBudgetAt: Math.max(Number(state.restartBudgetAt ?? 0) || 0, now),
+    restartBudgetUserSeq: budgetUserSeq,
+    // 仅供排查/审计；面板不展示，自动资格也不读它；下一句真人消息会清掉。
+    suppressedFingerprint: armed,
+    suppressedAt: now,
+    // ack 只压住同一指纹；长期保留会让下一句真人消息回复完成后也无法重启。
+    // 取消不再写 ack；若残留的 ack 正好是本批指纹，一并清掉。
+    ...(armed !== '' && state.ackFingerprint === armed ? { ackFingerprint: '' } : {}),
   });
   countdownQuestionBridge.stop(reason);
-  // 取消只结算了 auto-run 里的这一批；/pending 的无刷新读取可能仍拿着取消前的
-  // 扫描缓存直到 SCAN_TTL_MS 到期，界面就会继续显示已取消的旧项。失效扫描结果，
-  // 让下一次读取重新收集（逐会话缓存保留，避免把没变化的会话全部重读一遍）。
+  // 不结算后，/pending 需要重新收集才能看到保留的发现；只失效内存结果，
+  // 逐会话缓存保留，避免把没变化的会话全部重读一遍。
   try {
     if (typeof store.invalidateScan === 'function') store.invalidateScan({ keepSessions: true });
   } catch {
@@ -3378,8 +3404,8 @@ function announceCountdown(ctx, store, fingerprint, items, options = {}) {
     : Math.round(AUTO_RESTART_NOTICE_MS / 60_000);
   const count = Array.isArray(items) ? items.length : 0;
   const text =
-    `${RESUME_PREFIX}将在 ${minutes} 分钟后自动重启 DSH（${count} 条待续任务）；回复任意消息（如“取消”）可撤销。\n` +
-    `DSH will restart automatically in ${minutes} minute(s) (${count} pending); reply anything (e.g. "cancel") to cancel.`;
+    `${RESUME_PREFIX}将在 ${minutes} 分钟后自动重启 DSH（${count} 条待续任务）；回复任意消息（如“取消”）可先撤掉本轮倒计时，该回合结束后若仍有待续任务会再次倒计时。\n` +
+    `DSH will restart automatically in ${minutes} minute(s) (${count} pending); reply anything (e.g. "cancel") to cancel this round — if pending tasks remain, the countdown starts again after the turn.`;
 
   rememberBounded(announcedCountdowns, key, 20);
   const sessions = new Set(
@@ -4507,7 +4533,7 @@ export function registerRoutes(ctx, store, connection) {
           const action = body?.action === 'cancel' ? 'cancel' : body?.action === 'now' ? 'now' : '';
           if (action === '') return json(400, { ok: false, message: 'action 必须是 now 或 cancel / action must be now or cancel' });
           if (action === 'cancel') {
-            // 取消只压住「这一批」：清倒计时并把指纹记进 ack，避免下一次巡检又弹；
+            // 取消只撤本轮：清倒计时窗口、发现不结算；本轮预算保持已用直到下一句真人消息。
             // 总开关保持开启，用户不必再去手动打开。
             cancelRestartBatch(store, 'restart-api-cancel');
             return json(200, { ok: true, action: 'cancel', autoResume: store.config().autoResume === true });
@@ -5179,9 +5205,15 @@ export function apply(ctx) {
                 seq: 0,
                 at: 0,
               }));
-              if (spoke.spoke && cancelCountdownForActivity(store)) {
-                rememberRestartBudgetSeq(store, spoke.seq, spoke.at || Date.now());
-                console.log('[planbox-dyb] running=false 兜底检测到用户已发言，撤掉倒计时');
+              if (spoke.spoke) {
+                if (cancelCountdownForActivity(store)) {
+                  console.log('[planbox-dyb] running=false 兜底检测到用户已发言，撤掉倒计时');
+                }
+                // 统一口径：这句真人消息就是新一轮；释放本轮预算，
+                // 让本次回合结束时只要还有发现就重新起倒计时。
+                if (releaseRestartBudgetForUser(store, spoke.seq, spoke.at || Date.now())) {
+                  console.log('[planbox-dyb] running=false 兜底检测到用户已发言，释放本轮重启额度');
+                }
               }
             })();
             return;
@@ -5235,23 +5267,20 @@ export function apply(ctx) {
               // 角标不用等下一轮；running=true 的扫描仍作为 user/message 不投递时的兜底。
               if (sessionId !== '') void scanSessionNow(ctx, store, sessionId);
               if (store.scanHint) delete store.scanHint[sessionId];
-            if (cancelCountdownForActivity(store)) {
-              console.log('[planbox-dyb] 用户继续对话，撤掉倒计时');
-              // 叫停的这句发言也消耗本轮额度：推进预算水位，避免事件/兜底把它当成新的一轮立刻再起倒计时。
-              rememberRestartBudgetSeq(
-                store,
-                Number(event.seq ?? 0) || 0,
-                Number(event.time ?? 0) || Date.now(),
-              );
-            } else if (
-              releaseRestartBudgetForUser(
-                store,
-                Number(event.seq ?? 0) || 0,
-                Number(event.time ?? 0) || Date.now(),
-              )
-            ) {
-              console.log('[planbox-dyb] 用户新发言，重置重启额度');
-            }
+              if (cancelCountdownForActivity(store)) {
+                console.log('[planbox-dyb] 用户继续对话，撤掉倒计时');
+              }
+              // 统一口径：这句真人消息就是新一轮。即使它刚好撤掉了倒计时，也释放本轮预算；
+              // 该回合回复完成后，只要发现箱里还有发现，就会重新起倒计时（期间还能再点否）。
+              if (
+                releaseRestartBudgetForUser(
+                  store,
+                  Number(event.seq ?? 0) || 0,
+                  Number(event.time ?? 0) || Date.now(),
+                )
+              ) {
+                console.log('[planbox-dyb] 用户新发言，重置重启额度');
+              }
             }
             return;
           }

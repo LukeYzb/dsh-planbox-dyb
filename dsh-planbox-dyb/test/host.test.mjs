@@ -1161,7 +1161,7 @@ test('apply wires per-session forced scans, delayed turn-end scans and cleanup',
   }
 });
 
-test('apply wires user/message cancellation to the budget time baseline', async () => {
+test("a real user message that cancels a countdown releases this round's budget", async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'planbox-budget-wire-'));
   const before = process.env.DSH_PLANBOX_DIR;
   process.env.DSH_PLANBOX_DIR = dataDir;
@@ -1245,9 +1245,9 @@ test('apply wires user/message cancellation to the budget time baseline', async 
     await new Promise((resolve) => setTimeout(resolve, 20));
     const state = JSON.parse(fs.readFileSync(path.join(dataDir, 'auto-run.json'), 'utf8'));
     assert.equal(state.restartAt, 0, '用户消息应取消倒计时');
-    assert.equal(state.restartBudgetUsed, true, '叫停不退还本轮额度');
+    assert.equal(state.restartBudgetUsed, false, '这句真人消息就是新一轮，应释放本轮额度');
     assert.equal(state.restartBudgetUserSeq, 11);
-    assert.equal(state.restartBudgetAt, now + 5_000, '叫停消息同步推进预算时间基线');
+    assert.equal(state.restartBudgetAt, now - 10_000, '释放额度不再改写预算时间基线');
   } finally {
     for (const dispose of disposers) {
       try {
@@ -2062,6 +2062,31 @@ test('collectPending lets a manual task hide same-turn auto/interrupted items', 
     pending.items.map((item) => item.id),
     [manual.id, 'abnormal:s1'],
   );
+});
+
+test('a canceled round keeps scan items in pending and shows them as ordinary discoveries', async () => {
+  const { ctx } = fakeHost({ sessions: [] });
+  const store = tempStore();
+  const scanItem = {
+    id: 'scan:s-canceled',
+    source: 'scan',
+    sessionId: 's-canceled',
+    title: '发现',
+    snippet: '待续任务',
+    prompt: '',
+    updatedAt: 1_000,
+    userSeq: 5,
+  };
+  store.scanCache = { at: Date.now(), value: { items: [scanItem], scannedAt: Date.now() } };
+  updateState(store, { suppressedFingerprint: 'fp', suppressedAt: Date.now() });
+  const pending = await collectPending(ctx, store, { refresh: false, now: Date.now() });
+  assert.equal(pending.items.length, 1, '取消不结算，发现仍在待续列表');
+  assert.equal(pending.items[0].source, 'scan');
+  assert.equal(pending.items[0].canceled, undefined, '取消态不改展示标签，仍按普通「发现」展示');
+  updateState(store, { suppressedFingerprint: '', suppressedAt: 0 });
+  const again = await collectPending(ctx, store, { refresh: false, now: Date.now() });
+  assert.equal(again.items.length, 1);
+  assert.equal(again.items[0].canceled, undefined, '下一轮真人消息后恢复普通发现');
 });
 
 test('manual registrations are separate per turn; automatic stays per session', () => {
@@ -5173,7 +5198,7 @@ test('cancelling a countdown keeps restart items for the next real turn', () => 
   const state = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
   assert.equal(state.restartAt, 0, '叫停应清掉倒计时');
   assert.deepEqual(state.restartItems, [{ sessionId: 'a' }], '叫停应保留待续项');
-  assert.equal(state.restartBudgetUsed, true, '叫停不应退款额度');
+  assert.equal(state.restartBudgetUsed, true, '这个底层 helper 只清窗口；真实消息路径随后按新一轮释放预算');
 });
 
 test('model queue items stay out of the automatic path', async () => {
@@ -5773,7 +5798,10 @@ test('restart route can fire now or postpone the batch without switching off', a
   assert.equal(store.config().autoResume, true, '取消不应关闭总开关');
   const state = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'auto-run.json'), 'utf8'));
   assert.equal(Number(state.restartAt), 0);
-  assert.equal(state.ackFingerprint, 'f-2', '取消的批次要记进 ack，避免立刻又弹');
+  assert.notEqual(state.ackFingerprint, 'f-2', '取消不再用 ack 长期压住同一批指纹');
+  assert.equal(state.restartBudgetUsed, true, '取消后本轮预算继续挡住立刻重弹');
+  assert.equal(state.suppressedFingerprint, 'f-2', '记录本轮取消的内部标记');
+  assert.ok(Number(state.suppressedAt ?? 0) > 0);
 });
 
 test('desktopHostDetected follows the Desktop marker', () => {

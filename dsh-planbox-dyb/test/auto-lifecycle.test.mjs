@@ -25,7 +25,7 @@ import {
   filterUnchangedAnchors,
   pendingFingerprint,
   releaseAckOnEnable,
-  rememberRestartBudgetSeq,
+  releaseRestartBudgetForUser,
   registerRoutes,
 } from '../index.js';
 import { countdownQuestionBridge } from '../src/countdown-question.js';
@@ -815,10 +815,26 @@ test('a host-question "否" answer cancels the armed countdown batch', async () 
   assert.equal(cleared.restartAt, 0, '手机点「否」会撤掉倒计时');
   assert.equal(cleared.requestedFingerprint, '');
   assert.deepEqual(cleared.restartItems, []);
-  assert.equal(cleared.ackFingerprint, armed.requestedFingerprint, '同一批任务记入 ack，避免立刻再起倒计时');
-  assert.equal(store.scanConsumed()['s-phone'], 7, '手机取消后旧触发项必须结算，避免压住后续助手触发');
+  assert.equal(cleared.ackFingerprint ?? '', '', '取消不再用 ack 长期压住同一批指纹');
+  assert.equal(cleared.restartBudgetUsed, true, '本轮预算保持已用，挡住取消后立刻重弹');
+  assert.equal(cleared.restartBudgetUserSeq, 7);
+  assert.ok(Number(cleared.restartBudgetAt ?? 0) > 0, '预算时间基线推进到取消时刻');
+  assert.equal(cleared.suppressedFingerprint, armed.requestedFingerprint, '记录本轮取消的内部标记');
+  assert.ok(Number(cleared.suppressedAt ?? 0) > 0);
+  assert.equal(store.scanConsumed()['s-phone'] ?? 0, 0, '取消不结算发现项，发现继续保留');
   assert.equal(store.scanCache, null, '取消后扫描缓存必须失效，不能继续返回已取消的旧项');
   assert.ok(Number(store.scanEpoch ?? 0) > epochBefore, '取消后扫描代际递增，旧结果不再被复用');
+  const blocked = await autoRestartTick(ctx, store, restartOptions(items, { noticeMs: 60_000 }));
+  assert.equal(blocked.action, 'user-limit', '取消后还没有新真人消息，不应立刻重新起倒计时');
+  // 下一句真人消息就是新一轮：它释放预算后，这个回合结束即可因仍有发现而重新起倒计时。
+  assert.equal(releaseRestartBudgetForUser(store, 8, Date.now() + 1_000), true, '新真人消息释放本轮预算');
+  assert.equal(readAuto(store).suppressedAt, 0, '新真人消息清掉本轮取消的内部标记');
+  const rearmed = await autoRestartTick(
+    ctx,
+    store,
+    restartOptions(items, { noticeMs: 60_000, now: Date.now() }),
+  );
+  assert.equal(rearmed.action, 'countdown', '新真人消息之后仍可按原发现重新起倒计时');
   countdownQuestionBridge.reset();
 });
 
@@ -897,7 +913,7 @@ test('auto restart uses a one-shot budget per user message', async () => {
   assert.equal(first.action, 'countdown');
   assert.equal(readAuto(store).restartBudgetUsed, true, '起倒计时即占用本轮额度');
 
-  // 倒计时被用户叫停：本轮额度不退款，restartItems 保留，等下一次新的真人发言再判断。
+  // 只清窗口、还没等到新真人消息：本轮额度仍在，restartItems 保留，巡检不重弹。
   assert.equal(cancelCountdownForActivity(store), true);
   const blocked = await autoRestartTick({}, store, options);
   assert.equal(blocked.action, 'user-limit');
@@ -927,7 +943,8 @@ test('a newer real user message refreshes the budget without session events', as
   assert.equal(readAuto(store).restartBudgetUserSeq, 10, '占用额度时记住当时的真人消息 seq');
   assert.equal(cancelCountdownForActivity(store), true);
 
-  // 同一轮：seq 没前进，仍然被额度挡住（防止同一句触发反复重启）。
+  // 只做窗口清理、没有新真人消息：seq 没前进，仍被额度挡住。
+  // 真实事件路径会在这句新消息上释放预算（见上一条用例）。
   const blocked = await run([base], 10_000_100);
   assert.equal(blocked.action, 'user-limit');
 
@@ -1832,7 +1849,7 @@ test('an abnormal-only pending batch never arms a countdown or boot resume', asy
   assert.equal((readAuto(store) ?? {}).resumed ?? 0, 0);
 });
 
-test('a canceling user message advances the budget baseline and does not re-arm', async () => {
+test('a canceling user message releases the budget and the same discovery can re-arm', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
   const base = {
@@ -1843,65 +1860,39 @@ test('a canceling user message advances the budget baseline and does not re-arm'
     userSeq: 10,
     updatedAt: 1,
   };
-  const run = (items, now, ctx = {}) =>
-    autoRestartTick(ctx, store, {
+  const run = (items, now) =>
+    autoRestartTick({}, store, {
       now,
-      listed: { items: [{ sessionId: 'cancel', running: false, updatedAt: 100_000_150 }] },
+      listed: { items: [{ sessionId: 'cancel', running: false, updatedAt: now }] },
       pending: { items },
       resumable: items,
       noticeMs: 60_000,
       exit: () => {},
     });
 
-  const first = await run([base], 100_000_000);
+  const first = await run([base], Date.now() - 10_000);
   assert.equal(first.action, 'countdown');
   assert.equal(cancelCountdownForActivity(store), true);
-  // 模拟 session/event 的 user/message 取消路径：同一句取消发言推进时间基线。
-  assert.equal(rememberRestartBudgetSeq(store, 11, 100_000_050), true);
-  const ctx = {
-    sessionController: {
-      events: async () => ({
-        records: [
-          {
-            type: 'event',
-            event: {
-              seq: 11,
-              type: 'user/message',
-              time: 100_000_050,
-              data: { source: { kind: 'user' }, content: [{ type: 'text', text: '取消' }] },
-            },
-          },
-        ],
-      }),
-    },
-  };
-  const blocked = await run([base], 100_000_100, ctx);
-  assert.equal(blocked.action, 'user-limit', '叫停消息本身不能被时间兜底当新一轮');
-  assert.equal(readAuto(store).restartAt, 0);
-  assert.equal(readAuto(store).restartBudgetUsed, true);
-
-  const newer = {
-    sessionController: {
-      events: async () => ({
-        records: [
-          {
-            type: 'event',
-            event: {
-              seq: 12,
-              type: 'user/message',
-              time: 100_020_100,
-              data: { source: { kind: 'user' }, content: [{ type: 'text', text: '新的一轮' }] },
-            },
-          },
-        ],
-      }),
-    },
-  };
-  const next = await run([base], 100_020_200, newer);
-  assert.equal(next.action, 'countdown', '叫停之后更晚的新真人消息仍应释放额度');
+  const afterCancel = readAuto(store);
+  assert.equal(afterCancel.restartAt, 0);
+  assert.equal(afterCancel.restartBudgetUsed, true, '取消后预算仍占住本轮');
+  assert.equal(afterCancel.restartBudgetUserSeq, 10);
+  // 统一口径：撤销倒计时的这句真人消息就是新一轮，事件处理器会释放预算；
+  // 这里直接验证释放后，同一发现（身份未变）可以重新起倒计时。
+  assert.equal(
+    releaseRestartBudgetForUser(store, 11, Date.now() + 1_000),
+    true,
+    '撤销倒计时的真人消息也释放本轮预算',
+  );
+  const again = await run([base], Date.now() + 2_000);
+  assert.equal(again.action, 'countdown', '同一发现（身份未变）在新一轮真人消息后仍可重新起倒计时');
+  const rearmed = readAuto(store);
+  assert.ok(rearmed.restartAt > 0);
+  assert.equal(rearmed.restartBudgetUsed, true, '重新起倒计时会再次占用本轮额度');
+  assert.equal(rearmed.restartBudgetUserSeq, 11, '预算水位保留新的真人消息 seq');
 });
 
-test('a cross-session cancel message does not release the budget via the time fallback', async () => {
+test('a canceling user message in another session releases the global budget', async () => {
   const store = tempStore();
   store.saveConfig({ autoResume: true });
   const item = {
@@ -1913,11 +1904,11 @@ test('a cross-session cancel message does not release the budget via the time fa
     updatedAt: 1,
   };
   const first = await autoRestartTick({}, store, {
-    now: 200_000_000,
+    now: Date.now() - 5_000,
     listed: {
       items: [
         { sessionId: 'budget', running: false, updatedAt: 1 },
-        { sessionId: 'other', running: false, updatedAt: 200_000_010 },
+        { sessionId: 'other', running: false, updatedAt: Date.now() },
       ],
     },
     pending: { items: [item] },
@@ -1927,31 +1918,17 @@ test('a cross-session cancel message does not release the budget via the time fa
   });
   assert.equal(first.action, 'countdown');
   assert.equal(cancelCountdownForActivity(store), true);
-  // 取消消息来自 another session；事件路径仍必须把它的时间记为预算基线。
-  assert.equal(rememberRestartBudgetSeq(store, 21, 200_000_050), true);
-  const ctx = {
-    sessionController: {
-      events: async () => ({
-        records: [
-          {
-            type: 'event',
-            event: {
-              seq: 21,
-              type: 'user/message',
-              time: 200_000_050,
-              data: { source: { kind: 'user' }, content: [{ type: 'text', text: '取消' }] },
-            },
-          },
-        ],
-      }),
-    },
-  };
-  const blocked = await autoRestartTick(ctx, store, {
-    now: 200_000_100,
+  assert.equal(
+    releaseRestartBudgetForUser(store, 21, Date.now() + 1_000),
+    true,
+    '跨会话的撤销消息同样释放全局预算',
+  );
+  const again = await autoRestartTick({}, store, {
+    now: Date.now() + 2_000,
     listed: {
       items: [
         { sessionId: 'budget', running: false, updatedAt: 1 },
-        { sessionId: 'other', running: false, updatedAt: 200_000_050 },
+        { sessionId: 'other', running: false, updatedAt: Date.now() },
       ],
     },
     pending: { items: [item] },
@@ -1959,8 +1936,7 @@ test('a cross-session cancel message does not release the budget via the time fa
     noticeMs: 60_000,
     exit: () => {},
   });
-  assert.equal(blocked.action, 'user-limit', '跨会话叫停消息也不能被时间兜底释放');
-  assert.equal(readAuto(store).restartAt, 0);
+  assert.equal(again.action, 'countdown', '全局预算释放后，发现可在新回合重新起倒计时');
 });
 
 test('autoRestartTick drops a stale batch when the scan epoch changes during an await', async () => {
