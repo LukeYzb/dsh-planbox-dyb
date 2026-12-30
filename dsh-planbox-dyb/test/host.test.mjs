@@ -95,7 +95,13 @@ scanSessionNow,
   resumeCarriedSessions,
 } from '../index.js';
 import { claimInstanceLease, instanceLeaseOwner, writeJsonAtomic } from '../src/store.js';
-import { PREVIOUS_DEFAULT_KEYWORDS, PREVIOUS_DEFAULT_KEYWORD_SETS, PREVIOUS_DEFAULT_EXCLUDES } from '../src/config.js';
+import {
+  CONFIG_VERSION,
+  PREVIOUS_DEFAULT_KEYWORDS,
+  PREVIOUS_DEFAULT_KEYWORD_SETS,
+  PREVIOUS_DEFAULT_EXCLUDES,
+  PREVIOUS_DEFAULT_EXCLUDE_SETS,
+} from '../src/config.js';
 import { regexListMatches } from '../src/scan.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -708,6 +714,25 @@ test('quoted trigger examples in an assistant reply do not arm a restart', async
   });
   const scanned = await scanCandidates(ctx, tempStore(), { refresh: true, now: 10_000 });
   assert.equal(scanned.items.length, 0, '引号里的示例不能触发重启');
+});
+
+test('a negation within three characters of the trigger suppresses a user discovery', async () => {
+  const makeHost = (text) => fakeHost({
+    sessions: [{
+      sessionId: 'negation',
+      updatedAt: 5_000,
+      blank: false,
+      running: false,
+      projections: { values: { title: '否定词边界' } },
+    }],
+    events: {
+      negation: [userEvent(text, { kind: 'user' }, 1_000)],
+    },
+  });
+  const excluded = await scanCandidates(makeHost('没有等待重启后执行，继续处理').ctx, tempStore(), { refresh: true, now: 10_000 });
+  assert.equal(excluded.items.length, 0, '否定词在触发词 3 字内不应登记发现');
+  const allowed = await scanCandidates(makeHost('等待重启后执行，继续处理').ctx, tempStore(), { refresh: true, now: 10_000 });
+  assert.equal(allowed.items.length, 1, '没有否定词时仍应登记发现');
 });
 
 test('a matching scan candidate survives a non-cancelling follow-up', async () => {
@@ -6629,15 +6654,66 @@ test('previous regex defaults migrate to the improved defaults', () => {
   assert.deepEqual(custom.excludeKeywords, ['自定义排除']);
 });
 
+test('0.9.9 default exclusions migrate, while custom exclusions are preserved', () => {
+  const migrated = normalizeConfig({
+    excludeKeywords: [...PREVIOUS_DEFAULT_EXCLUDE_SETS[0]],
+  });
+  assert.deepEqual(migrated.excludeKeywords, [...DEFAULT_CONFIG.excludeKeywords]);
+  const custom = normalizeConfig({ excludeKeywords: ['自定义排除'] });
+  assert.deepEqual(custom.excludeKeywords, ['自定义排除']);
+});
+
+test('config v5 default exclusions migrate and persist with the current config version', () => {
+  const store = tempStore();
+  fs.writeFileSync(
+    path.join(store.dataDir, 'config.json'),
+    JSON.stringify({
+      version: 5,
+      keywords: [...DEFAULT_CONFIG.keywords],
+      excludeKeywords: [...PREVIOUS_DEFAULT_EXCLUDE_SETS[0]],
+    }),
+  );
+  const config = store.config();
+  assert.deepEqual(config.excludeKeywords, [...DEFAULT_CONFIG.excludeKeywords]);
+  const written = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'config.json'), 'utf8'));
+  assert.equal(written.version, CONFIG_VERSION);
+});
+
 test('regex defaults cover common restart wording and skip questions/negations', () => {
   const hit = (text) =>
     regexListMatches(text, DEFAULT_CONFIG.keywords) &&
     !regexListMatches(text, DEFAULT_CONFIG.excludeKeywords);
-  for (const text of ['重启：需要', '重启：需要验证', '重启后验证', '重启验证', '必须改完后重启', '需要重启', '需重启', '记得完成后重启', 'restart needed', 'needs a restart', 'continue after restart']) {
+  for (const text of ['重启：需要', '重启：需要验证', '重启后验证', '重启验证', '必须改完后重启', '需要重启', '需重启', '记得完成后重启', '等待重启后执行，继续处理', '特别等待重启后继续', '没有等待很久以后重启后继续', 'restart needed', 'needs a restart', 'continue after restart']) {
     assert.equal(hit(text), true, text);
   }
-  for (const text of ['重启：需要多久', '不需要重启', '无需重启', '重启不是必须的', '暂时不用重启', 'restart not needed', 'without restart']) {
+  for (const text of ['重启：需要多久', '不需要重启', '无需重启', '重启不是必须的', '暂时不用重启', '没有等待重启后执行', '没有等待重启后执行，继续处理', '无等待重启后执行，继续处理', '不要等待重启后执行，继续处理', '未等待重启后执行，继续处理', '没有等待重启后继续', '重启后没有继续', '重启后执行没有继续', 'restart not needed', 'without restart']) {
     assert.equal(hit(text), false, text);
+  }
+});
+
+test('default exclusions reject negations within three characters of a trigger word', () => {
+  const excluded = (text) => regexListMatches(text, DEFAULT_CONFIG.excludeKeywords);
+  for (const text of [
+    '没有等待重启后执行',
+    '没有等待重启后执行，继续处理',
+    '无等待重启后执行，继续处理',
+    '不要等待重启后执行，继续处理',
+    '未等待重启后执行，继续处理',
+    '没有等待重启后继续',
+    '重启后没有继续',
+    '重启后执行没有继续',
+    '重启后不能继续',
+    '没有等待的重启后继续',
+  ]) {
+    assert.equal(excluded(text), true, text);
+  }
+  for (const text of [
+    '等待重启后执行，继续处理',
+    '重启后执行完继续验证',
+    '特别等待重启后继续',
+    '没有等待很久以后重启后继续',
+  ]) {
+    assert.equal(excluded(text), false, text);
   }
 });
 

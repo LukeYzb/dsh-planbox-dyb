@@ -56,11 +56,27 @@ export const PREVIOUS_DEFAULT_EXCLUDES = Object.freeze([
   '(?:no need to|do not|don\'t|without)\\s+(?:restart|resume|continue|verify)',
 ]);
 
+/** 0.9.9 / config v5 的 6 条默认排除词；只用于迁移旧默认集合，不覆盖用户自定义。 */
+const PREVIOUS_DEFAULT_EXCLUDES_V5 = Object.freeze([
+  '(?:不需要|不用|不必|无需|先别|(?<![区分个特性能级类识告派])别)(?:重启|继续|验证|复验|检查|测试)',
+  '(?:不需要|不用|不必|无需|先别|暂不|暂时不|先不)[^。；\\n]{0,8}(?:重启|继续|验证|复验|检查|测试)',
+  '(?:重启|继续|验证)[^。；\\n]{0,6}(?:不必要|不是必须|可以不做|不用做|不需要|无需)',
+  '(?:no need to|do not|don\'t|without)\\s+(?:restart|resume|continue|verify)',
+  '(?:no|not|never)[^\\n.]{0,20}(?:need|necessary)[^\\n.]{0,20}(?:restart|relaunch)',
+  '(?:restart|relaunch)[^\\n.]{0,20}(?:not needed|unnecessary)',
+]);
+
+/** 历史默认排除词集合；只有整份完全等于旧默认时才迁移，避免覆盖用户自定义。 */
+export const PREVIOUS_DEFAULT_EXCLUDE_SETS = Object.freeze([
+  PREVIOUS_DEFAULT_EXCLUDES_V5,
+  PREVIOUS_DEFAULT_EXCLUDES,
+]);
+
 const FUZZY_GAP = 5;
 
 export const CONFIG_LIMIT = 20;
 /** 扫描时最多匹配的文本长度：正则由用户提供，限制输入面以降低灾难性回溯风险。 */
-export const CONFIG_VERSION = 5;
+export const CONFIG_VERSION = 6;
 /** 旧版本里过宽的默认排除词；模糊匹配会误伤“不用担心，重启后继续”。 */
 export const LEGACY_DEFAULT_EXCLUDES = Object.freeze([
   '不重启',
@@ -133,9 +149,12 @@ export function normalizeConfig(input = {}) {
       ? rawKeywords
       : [...DEFAULT_KEYWORDS];
   const rawExcludes = splitWords(input?.excludeKeywords);
+  const looksPreviousDefaultExcludes = PREVIOUS_DEFAULT_EXCLUDE_SETS.some((known) =>
+    sameList(rawExcludes, known),
+  );
   const excludeKeywords = !Object.hasOwn(input ?? {}, 'excludeKeywords')
     ? [...DEFAULT_EXCLUDE_KEYWORDS]
-    : sameList(rawExcludes, PREVIOUS_DEFAULT_EXCLUDES)
+    : looksPreviousDefaultExcludes
       ? [...DEFAULT_EXCLUDE_KEYWORDS]
       : rawExcludes;
   return {
