@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({
 
 		const NS = "planbox";
 		const API = "/api/planbox";
-const CLIENT_VERSION = "0.9.9";
+const CLIENT_VERSION = "1.0.0";
 
 		const FALLBACK = {
 			open: "计划箱",
