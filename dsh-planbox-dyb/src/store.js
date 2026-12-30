@@ -312,7 +312,8 @@ export function createStore(options = {}) {
         normalized.excludeKeywords.length > 0 && filteredExcludes.length === 0
           ? [...DEFAULT_CONFIG.excludeKeywords]
           : filteredExcludes;
-      const migrated = normalizeConfig({ keywords, excludeKeywords });
+      // 迁移只换关键词集合，不能顺手丢掉用户的其它开关（autoResume/chatNotice 等）。
+      const migrated = normalizeConfig({ ...raw, keywords, excludeKeywords });
       writeJsonAtomic(configFile, { version: CONFIG_VERSION, ...migrated });
       return migrated;
     },

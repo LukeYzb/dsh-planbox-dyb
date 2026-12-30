@@ -6669,14 +6669,25 @@ test('config v5 default exclusions migrate and persist with the current config v
     path.join(store.dataDir, 'config.json'),
     JSON.stringify({
       version: 5,
+      autoResume: true,
+      idleMinutes: 1,
+      restartNoticeSeconds: 180,
+      injectPolicy: true,
+      chatNotice: false,
       keywords: [...DEFAULT_CONFIG.keywords],
       excludeKeywords: [...PREVIOUS_DEFAULT_EXCLUDE_SETS[0]],
     }),
   );
   const config = store.config();
   assert.deepEqual(config.excludeKeywords, [...DEFAULT_CONFIG.excludeKeywords]);
+  assert.equal(config.autoResume, true, '迁移不能把自动继续关掉');
+  assert.equal(config.chatNotice, false, '迁移不能把静默模式改回会话提示');
+  assert.equal(config.idleMinutes, 1, '迁移不能丢掉空闲分钟数');
+  assert.equal(config.injectPolicy, true, '迁移不能丢掉系统提示开关');
   const written = JSON.parse(fs.readFileSync(path.join(store.dataDir, 'config.json'), 'utf8'));
   assert.equal(written.version, CONFIG_VERSION);
+  assert.equal(written.autoResume, true);
+  assert.equal(written.chatNotice, false);
 });
 
 test('regex defaults cover common restart wording and skip questions/negations', () => {
